@@ -1,0 +1,7 @@
+# Memória local dos agentes e configurações da sessão
+.claude/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
