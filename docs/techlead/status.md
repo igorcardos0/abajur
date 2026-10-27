@@ -4,7 +4,7 @@ Atualizado: 2026-10-27 · Plano: v1.0 (aguardando aprovação)
 
 | ID | Lead | Onda | Tipo | Status | Relatório |
 |---|---|---|---|---|---|
-| O0-IN-01 | lead-infra | 0 | IMPLEMENTACAO | pendente | — |
+| O0-IN-01 | lead-infra | 0 | IMPLEMENTACAO | APROVADO_COM_RESSALVAS (verify verde, conferido pelo techlead; pendência: verify:supply-chain na O1) | relatorios/O0-IN-01-lead-infra.md |
 | O0-DS-01 | lead-design | 0 | IMPLEMENTACAO | pendente | — |
 | O0-SE-01 | lead-seguranca | 0 | ESPECIFICACAO | APROVADO_COM_RESSALVAS (ressalvas resolvidas no ADR-009) | relatorios/O0-SE-01-lead-seguranca.md |
 | O0-BE-01 | lead-backend | 0 | IMPLEMENTACAO (spike + contratos) | pendente | — |
