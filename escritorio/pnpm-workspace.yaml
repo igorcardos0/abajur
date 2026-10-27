@@ -3,6 +3,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # Exact entries (not tests/*): tests/fixtures holds spike package.json files that must not become workspaces.
+  - 'tests/e2e'
+  - 'tests/perf'
 
 # `pnpm add` writes exact versions (no ^ or ~).
 saveExact: true
@@ -36,6 +39,11 @@ blockExoticSubdeps: true
 # Install fails when a dependency has build scripts that were not reviewed below (pnpm default, made explicit).
 strictDepBuilds: true
 
+# Incident (2026-10-27): a read-only `pnpm exec` by a sub silently ran an install outside the lock (the default
+# verifyDepsBeforeRun is `install`). With several agents running pnpm in parallel, that is a race on node_modules
+# and the lockfile. `warn` only reports the drift; the install happens only under the lock (regras-paralelo §1).
+verifyDepsBeforeRun: warn
+
 # Explicit allowlist of dependencies allowed to run install scripts. Justification for each entry is in
 # docs/infra/runbook.md §8.3 ("Scripts de instalação aprovados"). Never use dangerouslyAllowAllBuilds.
 allowBuilds:
@@ -56,16 +64,26 @@ catalog:
   '@electron/rebuild': 4.2.1
   '@eslint/js': 9.39.5
   '@tailwindcss/postcss': 4.3.3
+  '@testing-library/dom': 10.4.2
+  '@testing-library/jest-dom': 7.0.1
+  '@testing-library/react': 16.3.3
+  '@testing-library/user-event': 14.6.8
+  '@types/better-sqlite3': 9.6.0
   '@types/node': 24.19.2
   '@types/react': 19.3.0
   '@types/react-dom': 19.3.0
+  axe-core: 4.14.0
+  better-sqlite3: 13.0.3
   class-variance-authority: 0.7.1
   cn: 0.5.0
+  drizzle-orm: 0.45.4
   electron: 45.0.0
   eslint: 9.39.5
   eslint-config-next: 16.4.3
   eslint-config-prettier: 10.1.8
+  fast-check: 4.10.2
   globals: 17.13.0
+  jsdom: 30.1.3
   lucide-react: 1.61.0
   next: 16.4.3
   playwright-core: 1.64.1

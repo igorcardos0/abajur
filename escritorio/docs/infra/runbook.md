@@ -127,6 +127,9 @@ Por isso o projeto **não tem `.npmrc`**.
 - `catalog:` no `pnpm-workspace.yaml` é a fonte única das versões (sempre exatas). Os `package.json` usam `"catalog:"`.
   Atualizar uma ferramenta = mudar uma linha no catálogo + `pnpm install` + `pnpm verify`.
 - `catalogMode: prefer`: ao adicionar uma dependência que já está no catálogo, o pnpm usa a versão do catálogo.
+- **`pnpm add` grava no catálogo da raiz:** com `catalogMode: prefer`, uma dependência nova pode ser gravada como entrada nova
+  do `catalog:` do `pnpm-workspace.yaml` da raiz, e não só no `package.json` do pacote. Depois de `pnpm add`, revise o diff do
+  `pnpm-workspace.yaml` antes de seguir.
 
 ### 8.2 Política de supply chain do install (SR-145, REC-17)
 
@@ -188,6 +191,57 @@ grava um `AGENTS.md` com instruções dentro do repositório.
 O pnpm 12.11.2 **não lê** a variável `npm_config_store_dir` (que aponta para `X:\cache\pnpm-store`): o store efetivo é
 `C:\Users\igord\AppData\Local\pnpm\store\v11` (`pnpm store path`). Como o projeto também está em `C:`, isso permite hard links
 (com store em outro volume o pnpm copiaria os arquivos). Mudar o local do store é decisão do usuário (config global), não do projeto.
+
+### 8.6 Verificação automática de supply chain
+
+`scripts/verify-supply-chain.mjs` confere que a política das §8.2 a §8.4 continua de pé. Ele só **lê** arquivos e não redefine
+nenhum valor. Roda como primeira etapa do `pnpm verify`.
+
+```bash
+pnpm verify:supply-chain                                   # repositório atual
+node scripts/verify-supply-chain.mjs --root <dir>          # contra uma cópia (é o que os testes fazem)
+pnpm test:scripts                                          # testes do script (node:test), em diretórios temporários
+```
+
+A saída tem uma linha por checagem (`PASS` ou `FAIL` + motivo). O código de saída é `0` quando tudo passa e `1` quando
+qualquer checagem falha ou um arquivo não pode ser lido.
+
+| Checagem | Requisito | Falha quando |
+|---|---|---|
+| `pnpm-workspace.yaml` legível | SR-145 | O YAML usa construção fora do subconjunto lido pelo script: âncora, alias, tag, merge `<<`, bloco `\|`/`>`, escalar multilinha, chave duplicada, tab na indentação. Na dúvida, o script falha, não passa. |
+| Grafia das chaves | SR-145 | Uma chave da política aparece com outra grafia (`dangerously-allow-all-builds`, `trust_lockfile`...). |
+| `strictDepBuilds` | SR-145, SC-02 | Diferente de `true` ou ausente. |
+| `dangerouslyAllowAllBuilds` | SR-145, SC-02 | Presente com valor diferente de `false`. |
+| `minimumReleaseAge` | SR-145, SC-03 | Ausente, não inteiro (`'4320'`, `04320`) ou menor que `4320`. |
+| `minimumReleaseAgeIgnoreMissingTime` | SR-145, SC-03 | Diferente de `false` ou ausente. |
+| `minimumReleaseAgeStrict` | SR-145, SC-03 | Presente com valor diferente de `true` (com `false`, o pnpm cai para uma versão nova demais sem avisar). |
+| `trustPolicy` | SR-145, SC-03 | Diferente de `no-downgrade` ou ausente. |
+| `trustPolicyIgnoreAfter` | SR-145, SC-03 | Presente: ele desliga a trust policy para pacotes mais antigos que N minutos. |
+| `trustLockfile` | SR-145 | Diferente de `false` ou ausente. |
+| `blockExoticSubdeps` | SR-145, SC-06 | Diferente de `true` ou ausente. |
+| `skills.dirs` | SR-145, SC-17 | `skills` ausente ou `dirs` diferente de lista vazia. |
+| `packages` (globs) | SR-146 | Ausente ou com um glob que inclui `tests/fixtures` (ex.: `tests/*`). |
+| `allowBuilds` | SR-145, SC-02 | Valor diferente de `true`/`false`; chave sem linha na tabela da §8.3; decisão da tabela (`aprovado`/`negado`) diferente do valor no YAML; justificativa vazia. |
+| `trustPolicyExclude` | SR-145 | Entrada que não é versão exata `nome@x.y.z` (faixa, `\|\|`, padrão, só o nome); sem linha `TP-NN` na tabela de exceções da §8.2 (colunas ID, Opção, Entrada); ID repetido; ID sem comentário no YAML. |
+| `minimumReleaseAgeExclude` | SR-145 | As mesmas regras, com ID `MRA-NN`. |
+| Variáveis de ambiente | SR-145 | Uma variável `npm_config_*`/`pnpm_config_*` sobrescreve uma chave da política com valor mais fraco (ex.: `pnpm_config_trust_lockfile=true`). |
+| `.npmrc` | §8 | Existe `.npmrc` na raiz. |
+| Lockfile | SC-06 | Alguma `resolution` não é só `{integrity: ...}` (tarball, git, diretório); chave de pacote ou versão de importer que não é versão do registro; specifier `git+`/`github:`/`https:`/`file:`/`link:`/atalho `usuario/repo` numa dependência externa. Também há uma varredura textual das linhas `resolution:`, independente do parser. |
+| `package.json` internos | SR-146, SC-04 | Em `package.json` da raiz, dos globs do workspace e de `apps/*` e `packages/*` (sem `node_modules`, `.next` e `tests/fixtures`): dependência `@escritorio/*` (ou alias `npm:@escritorio/...`) em `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`, `overrides`, `resolutions` ou `pnpm.overrides` que não começa com `workspace:`. `catalog:` vale só se a entrada do catálogo começar com `workspace:`. As entradas `@escritorio/*` do catálogo e de `overrides` do `pnpm-workspace.yaml` seguem a mesma regra. |
+| Lockfile internos | SR-146, SC-04 | Uma dependência `@escritorio/*` de um importer não resolve para `link:`. |
+| Fichas | SR-147, SC-05 | Uma dependência direta externa dos importers do lockfile (`dependencies`, `devDependencies`, `optionalDependencies`, `configDependencies`) não tem título `` ## `<nome>` `` em `docs/infra/dependencias.md`, ou o arquivo não existe. O próprio pnpm (`packageManagerDependencies`) fica de fora: ele é fixado pelo campo `packageManager`. |
+
+**Por que o script tem um parser de YAML próprio** (`scripts/lib/mini-yaml.mjs`): uma biblioteca seria dependência nova (com
+ficha e superfície de supply chain no próprio gate). O parser lê só o subconjunto que o pnpm grava e que o `pnpm-workspace.yaml`
+usa, e falha em qualquer outra construção. Ele foi conferido contra o `js-yaml` com o `pnpm-lock.yaml` e o `pnpm-workspace.yaml`
+reais (resultado idêntico).
+
+**Quando uma checagem falhar:** corrija a causa (volte o valor da política, escreva a ficha, registre a exceção com ID nesta
+seção 8). Nunca afrouxe o script para fazer o `verify` passar. Mudar um valor da política exige revisão do lead-seguranca.
+
+**Limites conhecidos:** o script não lê a configuração global do pnpm do usuário (`pnpm config list` fora do projeto) nem o
+`pnpmfile`. Ele também não substitui o install: as checagens de idade e de confiança de cada versão são feitas pelo próprio pnpm
+no `pnpm install`.
 
 ## 9. Versões e justificativas
 

@@ -15,6 +15,7 @@ rmdir "$LOCK"; trap - EXIT
 
 - Se a trava existir há mais de 15 minutos, alguém travou. Nesse caso, registre isso no relatório e só então remova a trava.
 - **Nunca** rode `pnpm install` dentro de laços de teste.
+- Não conte com o install implícito do `pnpm run` ou do `pnpm exec`. O workspace usa `verifyDepsBeforeRun: warn` (O1-IN-03). Se aparecer o aviso de dependências desatualizadas, rode o install pela trava acima.
 
 ## 2. Escopo de arquivos
 - Mexa só nos caminhos do seu briefing.

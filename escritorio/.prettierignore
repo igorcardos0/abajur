@@ -1,6 +1,9 @@
 # Documentation is written by several areas in PT-BR (with tables); keep it as authored.
 docs/**
 
+# Local agent memory and config (not project code)
+.claude/
+
 # Generated or vendored
 pnpm-lock.yaml
 node_modules/

@@ -14,7 +14,9 @@
     "test": "turbo run test",
     "build": "turbo run build",
     "format": "prettier --write .",
-    "verify": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify": "pnpm run verify:supply-chain && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify:supply-chain": "node scripts/verify-supply-chain.mjs",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "start:desktop": "pnpm run build && pnpm --filter @escritorio/desktop start",
     "smoke": "pnpm run build && pnpm --filter @escritorio/desktop smoke"
   },

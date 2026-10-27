@@ -33,3 +33,6 @@ Thumbs.db
 
 # Electron copies of native modules built by `pnpm --filter @escritorio/desktop rebuild:native` (per machine/ABI)
 apps/desktop/native/
+
+# Rust (Cargo) build output of the native hook in packages/hooks/native
+target/
