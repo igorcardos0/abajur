@@ -441,6 +441,88 @@ describe('fichas de dependências (SR-147)', () => {
   });
 });
 
+/** @param {string} dir @param {string} rel @param {string} text */
+function appendFile(dir, rel, text) {
+  const file = path.join(dir, rel);
+  writeFileSync(file, readFileSync(file, 'utf8') + text);
+}
+
+describe('aceite: pnpmfile e mecanismos de instalação (SR-145)', () => {
+  for (const name of ['.pnpmfile.cjs', 'pnpmfile.mjs']) {
+    test(`${name} na raiz falha (código executado na instalação)`, () => {
+      const dir = makeCopy();
+      writeFileSync(path.join(dir, name), 'module.exports = { hooks: {} };\n');
+      assertFails(run(['--root', dir]), ['SR-145 pnpmfile']);
+    });
+  }
+
+  test('chave pnpmfile sem linha PM-NN no runbook falha', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'pnpmfile: ./x.cjs\n');
+    assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
+  });
+
+  test('chave globalPnpmfile sem justificativa falha', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'globalPnpmfile: /tmp/g.cjs\n');
+    assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
+  });
+
+  test('chave packageExtensions sem linha PM-NN no runbook falha', () => {
+    const dir = makeCopy();
+    appendFile(
+      dir,
+      'pnpm-workspace.yaml',
+      'packageExtensions:\n  foo:\n    dependencies:\n      bar: 1.0.0\n',
+    );
+    assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
+  });
+
+  test('chave patchedDependencies sem linha PM-NN no runbook falha', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'patchedDependencies:\n  foo@1.0.0: patches/foo.patch\n');
+    assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
+  });
+
+  test('grafia alternativa de packageExtensions falha (grafia canônica)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'packageextensions: {}\n');
+    assertFails(run(['--root', dir]), ['SR-145 grafia das chaves']);
+  });
+});
+
+describe('aceite: quebra de linha isolada esconde chave (parser fail-closed)', () => {
+  const CR = String.fromCharCode(13);
+  const LF = String.fromCharCode(10);
+  const LS = String.fromCharCode(0x2028);
+  test('CR solto escondendo minimumReleaseAge falha no pnpm-workspace.yaml', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', '# comentário' + CR + 'minimumReleaseAge: 1440' + LF);
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 pnpm-workspace.yaml']);
+    assert.ok(r.stdout.includes('quebra de linha isolada (U+000D)'), r.stdout);
+  });
+
+  test('U+2028 escondendo minimumReleaseAge falha no pnpm-workspace.yaml', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', '# comentário' + LS + 'minimumReleaseAge: 1440' + LF);
+    assertFails(run(['--root', dir]), ['SR-145 pnpm-workspace.yaml']);
+  });
+
+  test('CR solto no lockfile falha (checagem de texto do SC-06)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-lock.yaml', '# nota' + CR + 'resolution: {tarball: https://example.invalid/x.tgz}' + LF);
+    assertFails(run(['--root', dir]), ['SC-06 lockfile']);
+  });
+
+  test('CRLF continua válido (não é quebra isolada)', () => {
+    const dir = makeCopy();
+    const file = path.join(dir, 'pnpm-workspace.yaml');
+    writeFileSync(file, readFileSync(file, 'utf8').split(LF).join(CR + LF));
+    assert.equal(run(['--root', dir]).code, 0);
+  });
+});
+
 describe('CLI', () => {
   test('--root inexistente sai com 1', () => {
     const r = run(['--root', path.join(tmpdir(), 'escritorio-nao-existe-0b9f')]);

@@ -26,11 +26,31 @@ export class YamlSubsetError extends Error {
 const RESERVED_START = new Set(['&', '*', '!', '|', '>', '%', '@', '`', '?']);
 
 /**
+ * Rejects line breaks that this parser would split differently from pnpm. The parser splits on "\n"
+ * (CRLF allowed); pnpm's YAML reader also treats a lone CR, U+0085, U+2028 and U+2029 as line
+ * breaks. A key hidden behind one of them would be invisible to the gate, so the text fails closed.
+ * @param {string} text
+ * @throws {YamlSubsetError}
+ */
+export function assertNoLooseBreaks(text) {
+  const re = new RegExp('\r(?!\n)|[' + String.fromCharCode(0x85, 0x2028, 0x2029) + ']', 'g');
+  const m = re.exec(text);
+  if (!m) return;
+  const line = text.slice(0, m.index).split('\n').length;
+  const code = m[0].codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0');
+  throw new YamlSubsetError(
+    `quebra de linha isolada (U+${code}) não suportada: o pnpm a trata como fim de linha e este leitor não`,
+    line,
+  );
+}
+
+/**
  * Parses every document of a YAML text. Empty documents are dropped.
  * @param {string} text
  * @returns {unknown[]}
  */
 export function parseYamlDocuments(text) {
+  assertNoLooseBreaks(text);
   const rawLines = text.replace(/^﻿/, '').split(/\r?\n/);
   /** @type {{ indent: number, text: string, n: number }[][]} */
   const docs = [];

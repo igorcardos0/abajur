@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { parseYaml, parseYamlDocuments } from './lib/mini-yaml.mjs';
+import { assertNoLooseBreaks, parseYaml, parseYamlDocuments } from './lib/mini-yaml.mjs';
 
 const MIN_RELEASE_AGE = 4320;
 // `name@x.y.z` (optionally scoped, optional prerelease/build). No ranges, no `||`, no patterns.
@@ -46,7 +46,18 @@ const POLICY_KEYS = [
   'blockExoticSubdeps',
   'allowBuilds',
   'skills',
+  'pnpmfile',
+  'globalPnpmfile',
+  'packageExtensions',
+  'patchedDependencies',
 ];
+
+// Settings that run code or change dependency resolution outside the reviewed YAML values. Each one present
+// in pnpm-workspace.yaml needs a PM-NN row in runbook §8.2 (table "ID | Mecanismo | Justificativa").
+const MECHANISM_KEYS = ['pnpmfile', 'globalPnpmfile', 'packageExtensions', 'patchedDependencies'];
+
+// pnpmfile files that pnpm loads from the project root by default (code executed on install).
+const PNPMFILE_NAMES = ['.pnpmfile.cjs', '.pnpmfile.mjs', '.pnpmfile.js', 'pnpmfile.cjs', 'pnpmfile.mjs', 'pnpmfile.js'];
 
 /** @param {string} key */
 const normalizeKey = (key) => key.toLowerCase().replace(/[-_.]/g, '');
@@ -88,6 +99,7 @@ export function runChecks({ root, env = {} }) {
   let runbook = null;
   try {
     runbook = read('docs/infra/runbook.md');
+    assertNoLooseBreaks(runbook);
   } catch (e) {
     fail('SR-145 runbook', `docs/infra/runbook.md ilegível: ${errMsg(e)}`);
   }
@@ -95,6 +107,7 @@ export function runChecks({ root, env = {} }) {
   if (ws) checkPolicy(ws, wsRaw, runbook, pass, fail);
   checkEnv(env, pass, fail);
   checkNpmrc(root, pass, fail);
+  checkPnpmfile(root, pass, fail);
 
   // ---- Lockfile (SC-06) ---------------------------------------------------------------------
   /** @type {Record<string, any>[] | null} */
@@ -102,6 +115,7 @@ export function runChecks({ root, env = {} }) {
   let lockRaw = '';
   try {
     lockRaw = read('pnpm-lock.yaml');
+    assertNoLooseBreaks(lockRaw);
     const docs = parseYamlDocuments(lockRaw);
     if (docs.length === 0 || !docs.every(isPlainObject))
       throw new Error('documento vazio ou não-mapa');
@@ -229,6 +243,7 @@ function checkPolicy(ws, wsRaw, runbook, pass, fail) {
 
   checkExceptions(ws, wsRaw, sec82, 'trustPolicyExclude', 'TP', pass, fail);
   checkExceptions(ws, wsRaw, sec82, 'minimumReleaseAgeExclude', 'MRA', pass, fail);
+  checkMechanisms(ws, wsRaw, sec82, pass, fail);
 }
 
 /**
@@ -390,6 +405,58 @@ function checkNpmrc(root, pass, fail) {
     );
   }
   return pass(id, 'ausente');
+}
+
+/**
+ * A pnpmfile in the project root is code that pnpm runs on install. No exception: the file must not exist.
+ * @param {string} root
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkPnpmfile(root, pass, fail) {
+  const id = 'SR-145 pnpmfile';
+  const found = PNPMFILE_NAMES.filter((n) => existsSync(path.join(root, n)));
+  if (found.length) {
+    return fail(id, `${found.join(', ')} na raiz: código que o pnpm executa na instalação (proibido)`);
+  }
+  return pass(id, 'nenhum pnpmfile na raiz');
+}
+
+/**
+ * Mechanisms that alter installation (MECHANISM_KEYS) are allowed only with a PM-NN row in runbook
+ * §8.2 whose "Mecanismo" cell is the key, a justification, and the same ID in a comment of the YAML.
+ * @param {Record<string, any>} ws
+ * @param {string} wsRaw
+ * @param {string | null} sec82
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkMechanisms(ws, wsRaw, sec82, pass, fail) {
+  const id = 'SR-145 mecanismos de instalação';
+  const present = MECHANISM_KEYS.filter((k) => Object.hasOwn(ws, k));
+  if (present.length === 0) {
+    return pass(id, 'nenhum mecanismo (pnpmfile, packageExtensions, patchedDependencies) declarado');
+  }
+  if (sec82 === null) return fail(id, 'runbook §8.2 não encontrado');
+  const table = findTable(sec82, ['id', 'mecanismo', 'justificativa']);
+  if (!table) return fail(id, 'tabela "ID | Mecanismo | Justificativa" ausente no §8.2');
+  /** @type {string[]} */
+  const problems = [];
+  for (const key of present) {
+    const rows = table.rows.filter((r) => r.mecanismo === key);
+    if (rows.length !== 1) {
+      problems.push(`${key}: ${rows.length === 0 ? 'sem linha' : 'linhas duplicadas'} no runbook §8.2`);
+      continue;
+    }
+    const rowId = rows[0].id;
+    if (!/^PM-\d{2,}$/.test(rowId)) problems.push(`${key}: ID "${rowId}" fora do padrão PM-NN`);
+    if (rows[0].justificativa.trim().length < 10) problems.push(`${key}: sem justificativa`);
+    if (!new RegExp(`#.*\\b${rowId}\\b`).test(wsRaw)) {
+      problems.push(`${key}: ${rowId} sem comentário no pnpm-workspace.yaml`);
+    }
+  }
+  if (problems.length) return fail(id, problems.join('; '));
+  return pass(id, `${present.join(', ')} justificado no runbook §8.2 (PM-NN)`);
 }
 
 // ================================================================================================

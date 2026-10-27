@@ -162,6 +162,14 @@ do zero e cada uma desceu **um patch**, sem nenhuma exceção de idade: `typescr
 Nenhuma exceção de `minimumReleaseAgeExclude` existe hoje. Para uma correção de segurança urgente: `minimumReleaseAgeExclude:
 ['pacote@x.y.z']`, com ID `MRA-NN` nesta tabela, comentário no YAML e aprovação do lead-seguranca; remova quando a versão passar de 72 h.
 
+**Mecanismos que alteram a instalação** (`pnpmfile`, `globalPnpmfile`, `packageExtensions`, `patchedDependencies`): nenhum existe hoje.
+Um arquivo `.pnpmfile.*` / `pnpmfile.*` na raiz é proibido, sem exceção (código executado pelo pnpm na instalação). Cada uma das
+quatro chaves só entra no `pnpm-workspace.yaml` com uma linha nesta tabela (ID `PM-NN`, mesmo ID em comentário no YAML),
+justificativa e revisão do lead-seguranca.
+
+| ID | Mecanismo | Justificativa | Revisar quando |
+|---|---|---|---|
+
 ### 8.3 Scripts de instalação aprovados (`allowBuilds`)
 
 O pnpm 12 bloqueia scripts de instalação por padrão, e `strictDepBuilds: true` faz o install falhar diante de um pacote não revisado.
