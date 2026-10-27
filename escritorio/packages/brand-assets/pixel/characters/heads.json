@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "$description": "Cabeças 12 × 12 (só preenchimento; o contorno externo é aplicado pelo compositor na silhueta inteira). front = vista SE (3/4 de frente, rosto virado para a direita); back = vista NE (de costas). O cabelo cobre a parte de cima e a nuca.",
+  "box": [12, 12],
+  "legend": {
+    "s": "skin",
+    "S": "skinShade",
+    "L": "skinLight",
+    "k": "skinLine",
+    "e": "eye",
+    "b": "blush"
+  },
+  "views": {
+    "front": {
+      "open": [
+        "............",
+        "...ssssss...",
+        "..sssssssL..",
+        ".ssssssssLs.",
+        ".sssssssssss",
+        ".Ssssssssssk",
+        ".SkSsseSsesk",
+        ".SSSsseSsess",
+        ".SSssssssssk",
+        "..SSsssksss.",
+        "...SSsssss..",
+        ".....SSS...."
+      ],
+      "closed": [
+        "............",
+        "...ssssss...",
+        "..sssssssL..",
+        ".ssssssssLs.",
+        ".sssssssssss",
+        ".Ssssssssssk",
+        ".SkSssssssss",
+        ".SSSsseSsess",
+        ".SSssssssssk",
+        "..SSsssksss.",
+        "...SSsssss..",
+        ".....SSS...."
+      ]
+    },
+    "back": {
+      "open": [
+        "............",
+        "...ssssss...",
+        "..ssssssss..",
+        ".ssssssssss.",
+        ".sssssssssss",
+        ".Sssssssssss",
+        ".SSsssssskss",
+        ".SSssssssSss",
+        ".SSSssssssS.",
+        "..SSSssssS..",
+        "...SSSSSS...",
+        "....SSSS...."
+      ],
+      "closed": [
+        "............",
+        "...ssssss...",
+        "..ssssssss..",
+        ".ssssssssss.",
+        ".sssssssssss",
+        ".Sssssssssss",
+        ".SSsssssskss",
+        ".SSssssssSss",
+        ".SSSssssssS.",
+        "..SSSssssS..",
+        "...SSSSSS...",
+        "....SSSS...."
+      ]
+    }
+  }
+}

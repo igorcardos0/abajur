@@ -1,0 +1,893 @@
+{
+  "$schema": "./sounds.schema.json",
+  "$description": "Identidade sonora do Escritório: receitas procedurais para WebAudio (contrato com o frontend). Spec e regras em docs/design/sons.md. WAVs de escuta em docs/design/previews/sons/ (scripts/render-sounds.ts).",
+  "version": 1,
+  "sampleRate": 48000,
+  "master": {
+    "gainDb": 0,
+    "userVolumeDefault": 0.7,
+    "limiter": { "thresholdDb": -6, "kneeDb": 6, "ratio": 12, "attackMs": 3, "releaseMs": 150 }
+  },
+  "buses": {
+    "ui": {
+      "description": "Avisos da interface (erro, precisa de você, onda concluída, projeto entregue). Toca mesmo com a janela fora de foco.",
+      "gainDb": 0,
+      "mutedByDefault": false,
+      "muteWhenUnfocused": false,
+      "maxVoices": 4
+    },
+    "cena": {
+      "description": "Sons dos personagens (teclado, passos, entrega).",
+      "gainDb": -4,
+      "mutedByDefault": false,
+      "muteWhenUnfocused": true,
+      "maxVoices": 12
+    },
+    "ambiente": {
+      "description": "Loop noturno opcional.",
+      "gainDb": -6,
+      "mutedByDefault": true,
+      "muteWhenUnfocused": true,
+      "maxVoices": 1
+    }
+  },
+  "sounds": {
+    "teclado": {
+      "description": "Digitação no teclado da mesa: clique curto filtrado + batida grave. Variações por tecla e randomização para nunca soar em loop.",
+      "trigger": {
+        "event": "agent.typing",
+        "when": "Agente em working com ferramenta de edição (Edit, Write, NotebookEdit) e personagem sentado à mesa, no escritório aberto na tela. A cena dispara uma tecla por evento da animação de digitar (ritmo de 6 a 11 teclas/s, com pausas de 250 a 900 ms).",
+        "notWhen": "Replay acima de 2x, janela fora de foco ou agente fora da área visível (culling)."
+      },
+      "bus": "cena",
+      "priority": 2,
+      "maxVoices": 6,
+      "voiceSteal": "oldest",
+      "cooldownMs": 0,
+      "gainDb": -18,
+      "durationMs": 60,
+      "randomize": { "pitchCents": [-120, 120], "gainDb": [-3, 0], "startJitterMs": [0, 12] },
+      "variants": [
+        {
+          "id": "tecla",
+          "weight": 0.78,
+          "layers": [
+            {
+              "comment": "clique da tecla",
+              "source": { "type": "noise", "color": "white" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 18,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "bandpass", "frequencyHz": 3400, "q": 1.4 },
+              "gainDb": 0
+            },
+            {
+              "comment": "batida grave da tecla no fim do curso",
+              "source": {
+                "type": "oscillator",
+                "waveform": "triangle",
+                "frequencyHz": 240,
+                "frequencyRamp": { "toHz": 140, "durationMs": 25, "curve": "exponential" }
+              },
+              "startMs": 1,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 26,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 900, "q": 0 },
+              "gainDb": -9
+            }
+          ]
+        },
+        {
+          "id": "tecla-grave",
+          "weight": 0.12,
+          "layers": [
+            {
+              "comment": "clique da tecla",
+              "source": { "type": "noise", "color": "white" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 22,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "bandpass", "frequencyHz": 2600, "q": 1.2 },
+              "gainDb": 0
+            },
+            {
+              "comment": "batida grave da tecla no fim do curso",
+              "source": {
+                "type": "oscillator",
+                "waveform": "triangle",
+                "frequencyHz": 200,
+                "frequencyRamp": { "toHz": 120, "durationMs": 25, "curve": "exponential" }
+              },
+              "startMs": 1,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 30,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 900, "q": 0 },
+              "gainDb": -8
+            }
+          ]
+        },
+        {
+          "id": "espaco",
+          "weight": 0.07,
+          "layers": [
+            {
+              "comment": "clique da tecla",
+              "source": { "type": "noise", "color": "white" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 40,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "bandpass", "frequencyHz": 1500, "q": 0.9 },
+              "gainDb": 0
+            },
+            {
+              "comment": "batida grave da tecla no fim do curso",
+              "source": {
+                "type": "oscillator",
+                "waveform": "triangle",
+                "frequencyHz": 150,
+                "frequencyRamp": { "toHz": 90, "durationMs": 25, "curve": "exponential" }
+              },
+              "startMs": 1,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 48,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 900, "q": 0 },
+              "gainDb": -6
+            }
+          ]
+        },
+        {
+          "id": "enter",
+          "weight": 0.03,
+          "layers": [
+            {
+              "comment": "clique da tecla",
+              "source": { "type": "noise", "color": "white" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 26,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "bandpass", "frequencyHz": 2200, "q": 1.1 },
+              "gainDb": 0
+            },
+            {
+              "comment": "batida grave da tecla no fim do curso",
+              "source": {
+                "type": "oscillator",
+                "waveform": "triangle",
+                "frequencyHz": 170,
+                "frequencyRamp": { "toHz": 100, "durationMs": 25, "curve": "exponential" }
+              },
+              "startMs": 1,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 34,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 900, "q": 0 },
+              "gainDb": -7
+            },
+            {
+              "comment": "segundo toque (retorno da tecla)",
+              "source": { "type": "noise", "color": "white" },
+              "startMs": 45,
+              "envelope": {
+                "attackMs": 0.5,
+                "decayMs": 18,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 4,
+                "curve": "exponential"
+              },
+              "filter": { "type": "bandpass", "frequencyHz": 2530, "q": 1.1 },
+              "gainDb": -5
+            }
+          ]
+        }
+      ],
+      "crowd": {
+        "maxAudibleSources": 4,
+        "attenuationDbPerDoubling": 3,
+        "selection": "Só os 4 agentes digitando mais próximos do centro da câmera soam; cada vez que o número de fontes audíveis dobra, o teclado cai 3 dB (1 fonte: 0 dB; 2: -3 dB; 4: -6 dB)."
+      },
+      "preview": {
+        "durationMs": 3977,
+        "seed": 7,
+        "events": [
+          { "atMs": 0, "variant": "tecla" },
+          { "atMs": 96, "variant": "tecla" },
+          { "atMs": 214, "variant": "tecla-grave" },
+          { "atMs": 298, "variant": "tecla" },
+          { "atMs": 429, "variant": "tecla" },
+          { "atMs": 531, "variant": "tecla" },
+          { "atMs": 621, "variant": "espaco" },
+          { "atMs": 771, "variant": "tecla" },
+          { "atMs": 859, "variant": "tecla" },
+          { "atMs": 971, "variant": "tecla-grave" },
+          { "atMs": 1068, "variant": "tecla" },
+          { "atMs": 1208, "variant": "tecla" },
+          { "atMs": 1294, "variant": "tecla" },
+          { "atMs": 1398, "variant": "enter" },
+          { "atMs": 1520, "variant": "tecla" },
+          { "atMs": 1613, "variant": "tecla" },
+          { "atMs": 1722, "variant": "tecla" },
+          { "atMs": 1882, "variant": "tecla-grave" },
+          { "atMs": 1973, "variant": "tecla" },
+          { "atMs": 2072, "variant": "tecla" },
+          { "atMs": 2189, "variant": "espaco" },
+          { "atMs": 2285, "variant": "tecla" },
+          { "atMs": 2403, "variant": "tecla" },
+          { "atMs": 2487, "variant": "tecla" },
+          { "atMs": 3138, "variant": "tecla" },
+          { "atMs": 3240, "variant": "tecla" },
+          { "atMs": 3330, "variant": "tecla" },
+          { "atMs": 3480, "variant": "tecla-grave" },
+          { "atMs": 3568, "variant": "tecla" },
+          { "atMs": 3680, "variant": "tecla" }
+        ]
+      }
+    },
+    "passos": {
+      "description": "Passo macio em piso de madeira: baque grave curto + ruído marrom abafado + raspada leve do sapato.",
+      "trigger": {
+        "event": "agent.footstep",
+        "when": "Cada quadro de apoio do pé na animação de andar (chegar pela porta, ir entregar o relatório, voltar à mesa). Pé esquerdo e direito alternam a variante.",
+        "notWhen": "Replay acima de 2x ou agente fora da área visível."
+      },
+      "bus": "cena",
+      "priority": 3,
+      "maxVoices": 4,
+      "voiceSteal": "oldest",
+      "cooldownMs": 0,
+      "gainDb": -16,
+      "durationMs": 110,
+      "randomize": { "pitchCents": [-80, 80], "gainDb": [-2, 0], "startJitterMs": [0, 8] },
+      "variants": [
+        {
+          "id": "esquerdo",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "corpo do passo",
+              "source": { "type": "noise", "color": "brown" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 2,
+                "decayMs": 70,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 12,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 520, "q": 0 },
+              "gainDb": 0
+            },
+            {
+              "comment": "baque grave",
+              "source": {
+                "type": "oscillator",
+                "waveform": "sine",
+                "frequencyHz": 110,
+                "frequencyRamp": { "toHz": 55, "durationMs": 60, "curve": "exponential" }
+              },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 1,
+                "decayMs": 60,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 10,
+                "curve": "exponential"
+              },
+              "gainDb": -4
+            },
+            {
+              "comment": "raspada do sapato",
+              "source": { "type": "noise", "color": "pink" },
+              "startMs": 4,
+              "envelope": {
+                "attackMs": 1,
+                "decayMs": 16,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 6,
+                "curve": "exponential"
+              },
+              "filter": { "type": "highpass", "frequencyHz": 2500, "q": 0 },
+              "gainDb": -20
+            }
+          ]
+        },
+        {
+          "id": "direito",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "corpo do passo",
+              "source": { "type": "noise", "color": "brown" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 2,
+                "decayMs": 70,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 12,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 460, "q": 0 },
+              "gainDb": 0
+            },
+            {
+              "comment": "baque grave",
+              "source": {
+                "type": "oscillator",
+                "waveform": "sine",
+                "frequencyHz": 100,
+                "frequencyRamp": { "toHz": 50, "durationMs": 60, "curve": "exponential" }
+              },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 1,
+                "decayMs": 60,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 10,
+                "curve": "exponential"
+              },
+              "gainDb": -4
+            },
+            {
+              "comment": "raspada do sapato",
+              "source": { "type": "noise", "color": "pink" },
+              "startMs": 4,
+              "envelope": {
+                "attackMs": 1,
+                "decayMs": 16,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 6,
+                "curve": "exponential"
+              },
+              "filter": { "type": "highpass", "frequencyHz": 2500, "q": 0 },
+              "gainDb": -20
+            }
+          ]
+        }
+      ],
+      "preview": {
+        "durationMs": 2300,
+        "seed": 11,
+        "events": [
+          { "atMs": 0, "variant": "esquerdo" },
+          { "atMs": 440, "variant": "direito" },
+          { "atMs": 900, "variant": "esquerdo" },
+          { "atMs": 1330, "variant": "direito" },
+          { "atMs": 1790, "variant": "esquerdo" }
+        ]
+      }
+    },
+    "entrega": {
+      "description": "Relatório entregue: folhas de papel deslizando + dois toques suaves de sino (Mi5, Si5).",
+      "trigger": {
+        "event": "agent.delivered",
+        "when": "O personagem chega a quem o chamou e entrega o relatório (SubagentStop do subagente com relatório)."
+      },
+      "bus": "cena",
+      "priority": 5,
+      "maxVoices": 2,
+      "voiceSteal": "oldest",
+      "cooldownMs": 300,
+      "gainDb": -12,
+      "durationMs": 820,
+      "randomize": { "pitchCents": [-30, 30], "gainDb": [-1.5, 0], "startJitterMs": [0, 0] },
+      "variants": [
+        {
+          "id": "padrao",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "papel deslizando",
+              "source": { "type": "noise", "color": "pink" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 15,
+                "decayMs": 150,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 30,
+                "curve": "exponential"
+              },
+              "filter": {
+                "type": "bandpass",
+                "frequencyHz": 2800,
+                "q": 0.8,
+                "frequencyRamp": { "toHz": 5200, "durationMs": 160, "curve": "linear" }
+              },
+              "gainDb": -4
+            },
+            {
+              "comment": "segunda folha",
+              "source": { "type": "noise", "color": "pink" },
+              "startMs": 120,
+              "envelope": {
+                "attackMs": 8,
+                "decayMs": 90,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 20,
+                "curve": "exponential"
+              },
+              "filter": { "type": "bandpass", "frequencyHz": 3600, "q": 1 },
+              "gainDb": -10
+            },
+            {
+              "comment": "toque suave",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 200, "frequencyHz": 659.25, "name": "Mi5" },
+                { "startMs": 290, "frequencyHz": 987.77, "name": "Si5" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 3,
+                "decayMs": 380,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 60,
+                "curve": "exponential"
+              },
+              "gainDb": -8
+            },
+            {
+              "comment": "brilho do toque (oitava)",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 200, "frequencyHz": 1318.51, "name": "Mi6" },
+                { "startMs": 290, "frequencyHz": 1975.53, "name": "Si6" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 2,
+                "decayMs": 150,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 30,
+                "curve": "exponential"
+              },
+              "gainDb": -22
+            }
+          ]
+        }
+      ],
+      "preview": { "durationMs": 1100, "seed": 3, "events": [{ "atMs": 50, "variant": "padrao" }] }
+    },
+    "erro": {
+      "description": "Falha: duas notas graves e macias descendo (Lá3 para Fá3), triângulo abafado. Avisa sem alarmar.",
+      "trigger": {
+        "event": "agent.error",
+        "when": "PostToolUseFailure ou agente entrando em error.",
+        "notWhen": "Outro erro tocou há menos de 1,5 s (os erros se agrupam)."
+      },
+      "bus": "ui",
+      "priority": 7,
+      "maxVoices": 1,
+      "voiceSteal": "reject",
+      "cooldownMs": 1500,
+      "gainDb": -14,
+      "durationMs": 660,
+      "randomize": { "pitchCents": [0, 0], "gainDb": [0, 0], "startJitterMs": [0, 0] },
+      "variants": [
+        {
+          "id": "padrao",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "duas notas descendentes",
+              "source": { "type": "oscillator", "waveform": "triangle" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 220, "name": "Lá3" },
+                { "startMs": 170, "frequencyHz": 174.61, "name": "Fá3" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 10,
+                "decayMs": 320,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 80,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 900, "q": 0 },
+              "gainDb": -2
+            },
+            {
+              "comment": "corpo grave (oitava abaixo)",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 110, "name": "Lá2" },
+                { "startMs": 170, "frequencyHz": 87.31, "name": "Fá2" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 12,
+                "decayMs": 300,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 80,
+                "curve": "exponential"
+              },
+              "gainDb": -9
+            }
+          ]
+        }
+      ],
+      "preview": { "durationMs": 1000, "seed": 5, "events": [{ "atMs": 50, "variant": "padrao" }] }
+    },
+    "precisa-de-voce": {
+      "description": "Chamado distinto: carrilhão de duas notas subindo uma quarta (Lá5 para Ré6) com parcial de sino. É o som mais audível e o único que abaixa a cena.",
+      "trigger": {
+        "event": "session.needs-you",
+        "when": "Pedido de permissão (PermissionRequest), pergunta do TechLead (AskUserQuestion) ou aprovação de plano pendente em qualquer sessão."
+      },
+      "bus": "ui",
+      "priority": 10,
+      "maxVoices": 1,
+      "voiceSteal": "reject",
+      "cooldownMs": 10000,
+      "gainDb": -6,
+      "durationMs": 1250,
+      "randomize": { "pitchCents": [0, 0], "gainDb": [0, 0], "startJitterMs": [0, 0] },
+      "variants": [
+        {
+          "id": "padrao",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "carrilhão",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 880, "name": "Lá5" },
+                { "startMs": 180, "frequencyHz": 1174.66, "name": "Ré6" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 4,
+                "decayMs": 700,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 200,
+                "curve": "exponential"
+              },
+              "gainDb": -3
+            },
+            {
+              "comment": "parcial de sino (2,76x)",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 2428.8, "name": "parcial" },
+                { "startMs": 180, "frequencyHz": 3242.06, "name": "parcial" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 2,
+                "decayMs": 260,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 60,
+                "curve": "exponential"
+              },
+              "gainDb": -21
+            },
+            {
+              "comment": "fundamental suave (oitava abaixo)",
+              "source": { "type": "oscillator", "waveform": "triangle" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 440, "name": "Lá4" },
+                { "startMs": 180, "frequencyHz": 587.33, "name": "Ré5" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 8,
+                "decayMs": 600,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 200,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 1500, "q": 0 },
+              "gainDb": -12
+            }
+          ]
+        }
+      ],
+      "repeat": {
+        "intervalMs": 30000,
+        "maxRepeats": 2,
+        "coalesceWindowMs": 2000,
+        "stopWhen": "O pedido é respondido, a sessão é aberta no app ou o usuário silencia o alerta. Depois de 2 repetições (60 s) fica em silêncio: só o alerta visual e a notificação do Windows continuam."
+      },
+      "duck": { "bus": "cena", "gainDb": -10, "attackMs": 40, "holdMs": 900, "releaseMs": 400 },
+      "preview": { "durationMs": 1600, "seed": 1, "events": [{ "atMs": 50, "variant": "padrao" }] }
+    },
+    "onda-concluida": {
+      "description": "Onda concluída: acorde de Sol maior arpejado rápido (Sol4, Si4, Ré5), quente e curto.",
+      "trigger": {
+        "event": "wave.completed",
+        "when": "O status.md da sessão marca a onda como concluída (ou o TechLead fecha a onda)."
+      },
+      "bus": "ui",
+      "priority": 6,
+      "maxVoices": 1,
+      "voiceSteal": "oldest",
+      "cooldownMs": 2000,
+      "gainDb": -12,
+      "durationMs": 860,
+      "randomize": { "pitchCents": [0, 0], "gainDb": [0, 0], "startJitterMs": [0, 0] },
+      "variants": [
+        {
+          "id": "padrao",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "arpejo (triângulo)",
+              "source": { "type": "oscillator", "waveform": "triangle" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 392, "name": "Sol4" },
+                { "startMs": 70, "frequencyHz": 493.88, "name": "Si4" },
+                { "startMs": 140, "frequencyHz": 587.33, "name": "Ré5" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 6,
+                "decayMs": 520,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 160,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 2500, "q": 0 },
+              "gainDb": -4
+            },
+            {
+              "comment": "corpo (seno)",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 392, "name": "Sol4" },
+                { "startMs": 70, "frequencyHz": 493.88, "name": "Si4" },
+                { "startMs": 140, "frequencyHz": 587.33, "name": "Ré5" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 6,
+                "decayMs": 600,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 160,
+                "curve": "exponential"
+              },
+              "gainDb": -8
+            }
+          ]
+        }
+      ],
+      "preview": { "durationMs": 1200, "seed": 2, "events": [{ "atMs": 50, "variant": "padrao" }] }
+    },
+    "projeto-entregue": {
+      "description": "Projeto entregue: arpejo ascendente de Dó maior (Dó5 a Dó6) que abre num acorde sustentado e um brilho leve. Comemorativo, cerca de 2 s.",
+      "trigger": {
+        "event": "project.delivered",
+        "when": "O TechLead entrega o relatório final da sessão (fim da última onda)."
+      },
+      "bus": "ui",
+      "priority": 9,
+      "maxVoices": 1,
+      "voiceSteal": "reject",
+      "cooldownMs": 10000,
+      "gainDb": -7,
+      "durationMs": 2050,
+      "randomize": { "pitchCents": [0, 0], "gainDb": [0, 0], "startJitterMs": [0, 0] },
+      "variants": [
+        {
+          "id": "padrao",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "arpejo",
+              "source": { "type": "oscillator", "waveform": "sine" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 523.25, "name": "Dó5" },
+                { "startMs": 110, "frequencyHz": 659.25, "name": "Mi5" },
+                { "startMs": 220, "frequencyHz": 783.99, "name": "Sol5" },
+                { "startMs": 330, "frequencyHz": 1046.5, "name": "Dó6" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 4,
+                "decayMs": 450,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 100,
+                "curve": "exponential"
+              },
+              "gainDb": -8
+            },
+            {
+              "comment": "arpejo (triângulo, cor)",
+              "source": { "type": "oscillator", "waveform": "triangle" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 523.25, "name": "Dó5" },
+                { "startMs": 110, "frequencyHz": 659.25, "name": "Mi5" },
+                { "startMs": 220, "frequencyHz": 783.99, "name": "Sol5" },
+                { "startMs": 330, "frequencyHz": 1046.5, "name": "Dó6" }
+              ],
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 4,
+                "decayMs": 300,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 80,
+                "curve": "exponential"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 3000, "q": 0 },
+              "gainDb": -14
+            },
+            {
+              "comment": "acorde sustentado",
+              "source": { "type": "oscillator", "waveform": "triangle" },
+              "notes": [
+                { "startMs": 0, "frequencyHz": 261.63, "name": "Dó4" },
+                { "startMs": 0, "frequencyHz": 329.63, "name": "Mi4" },
+                { "startMs": 0, "frequencyHz": 392, "name": "Sol4" }
+              ],
+              "startMs": 380,
+              "envelope": {
+                "attackMs": 150,
+                "decayMs": 300,
+                "sustain": 0.5,
+                "holdMs": 400,
+                "releaseMs": 800,
+                "curve": "linear"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 1800, "q": 0 },
+              "gainDb": -15
+            },
+            {
+              "comment": "brilho",
+              "source": { "type": "noise", "color": "white" },
+              "startMs": 330,
+              "envelope": {
+                "attackMs": 50,
+                "decayMs": 900,
+                "sustain": 0,
+                "holdMs": 0,
+                "releaseMs": 200,
+                "curve": "exponential"
+              },
+              "filter": { "type": "highpass", "frequencyHz": 7000, "q": 0 },
+              "gainDb": -36
+            }
+          ]
+        }
+      ],
+      "preview": { "durationMs": 2500, "seed": 4, "events": [{ "atMs": 50, "variant": "padrao" }] }
+    },
+    "ambiente": {
+      "description": "Ambiente noturno opcional: tom de sala (ruído marrom abafado) + bordão grave muito baixo (Lá2 e Mi3). Loop procedural, desligado por padrão.",
+      "trigger": {
+        "event": "scene.ambient",
+        "when": "Escritório aberto na tela e ambiente ligado pelo usuário em Configurações > Sons. Entra com fade de 4 s.",
+        "notWhen": "Janela fora de foco, app em segundo plano ou replay."
+      },
+      "bus": "ambiente",
+      "priority": 0,
+      "maxVoices": 1,
+      "voiceSteal": "reject",
+      "cooldownMs": 0,
+      "gainDb": -20,
+      "durationMs": 16000,
+      "randomize": { "pitchCents": [0, 0], "gainDb": [0, 0], "startJitterMs": [0, 0] },
+      "variants": [
+        {
+          "id": "padrao",
+          "weight": 1,
+          "layers": [
+            {
+              "comment": "tom de sala",
+              "source": { "type": "noise", "color": "brown" },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 4000,
+                "decayMs": 0,
+                "sustain": 1,
+                "holdMs": 8000,
+                "releaseMs": 4000,
+                "curve": "linear"
+              },
+              "filter": { "type": "lowpass", "frequencyHz": 320, "q": 0 },
+              "gainDb": -2
+            },
+            {
+              "comment": "bordão Lá2",
+              "source": { "type": "oscillator", "waveform": "sine", "frequencyHz": 110 },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 4000,
+                "decayMs": 0,
+                "sustain": 1,
+                "holdMs": 8000,
+                "releaseMs": 4000,
+                "curve": "linear"
+              },
+              "gainDb": -14
+            },
+            {
+              "comment": "bordão Mi3",
+              "source": {
+                "type": "oscillator",
+                "waveform": "sine",
+                "frequencyHz": 164.81,
+                "detuneCents": 3
+              },
+              "startMs": 0,
+              "envelope": {
+                "attackMs": 4000,
+                "decayMs": 0,
+                "sustain": 1,
+                "holdMs": 8000,
+                "releaseMs": 4000,
+                "curve": "linear"
+              },
+              "gainDb": -17
+            }
+          ]
+        }
+      ],
+      "loop": { "crossfadeMs": 4000 },
+      "preview": { "durationMs": 16000, "seed": 9, "events": [{ "atMs": 0, "variant": "padrao" }] }
+    }
+  }
+}

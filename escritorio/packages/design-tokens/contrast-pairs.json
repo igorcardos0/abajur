@@ -1,0 +1,3328 @@
+{
+  "$description": "Pares frente/fundo usados pelos tokens semantic e component (dark). O teste src/contrast.test.ts calcula a razão WCAG 2.2 de cada par e exige o alvo do tipo; todo token de cor público precisa aparecer em ao menos um par ou na lista \"decorative\" com o motivo. O relatório docs/design/contraste.md é gerado pelo build.",
+  "targets": {
+    "text": 4.5,
+    "large-text": 3,
+    "component": 3,
+    "focus": 3,
+    "disabled": 3
+  },
+  "pairs": [
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Título sobre fundo da janela"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Corpo sobre fundo da janela"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Texto secundário sobre fundo da janela"
+    },
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Título sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Corpo sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Texto secundário sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Título sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Corpo sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Texto secundário sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.selected",
+      "kind": "text",
+      "use": "Título sobre linha selecionada"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.selected",
+      "kind": "text",
+      "use": "Corpo sobre linha selecionada"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.selected",
+      "kind": "text",
+      "use": "Texto secundário sobre linha selecionada"
+    },
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.hover",
+      "kind": "text",
+      "use": "Título sobre item em hover"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.hover",
+      "kind": "text",
+      "use": "Corpo sobre item em hover"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.hover",
+      "kind": "text",
+      "use": "Texto secundário sobre item em hover"
+    },
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.pressed",
+      "kind": "text",
+      "use": "Título sobre item em hover de menu"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.pressed",
+      "kind": "text",
+      "use": "Corpo sobre item em hover de menu"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.pressed",
+      "kind": "text",
+      "use": "Texto secundário sobre item em hover de menu"
+    },
+    {
+      "fg": "color.fg.strong",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Título sobre bloco embutido"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Corpo sobre bloco embutido"
+    },
+    {
+      "fg": "color.fg.secondary",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Texto secundário sobre bloco embutido"
+    },
+    {
+      "fg": "color.fg.tertiary",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Metadado sobre fundo da janela"
+    },
+    {
+      "fg": "color.fg.tertiary",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Metadado sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.tertiary",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Metadado sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.tertiary",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Metadado sobre bloco embutido"
+    },
+    {
+      "fg": "color.fg.disabled",
+      "bg": "color.surface.base",
+      "kind": "disabled",
+      "use": "Rótulo desabilitado sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.disabled",
+      "bg": "color.surface.raised",
+      "kind": "disabled",
+      "use": "Rótulo desabilitado sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.link",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Link sobre fundo da janela"
+    },
+    {
+      "fg": "color.fg.link",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Link sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.link",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Link sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.link",
+      "bg": "color.surface.selected",
+      "kind": "text",
+      "use": "Link sobre linha selecionada"
+    },
+    {
+      "fg": "color.fg.link",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Link sobre bloco embutido"
+    },
+    {
+      "fg": "color.fg.link-hover",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Link em hover sobre fundo da janela"
+    },
+    {
+      "fg": "color.fg.link-hover",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Link em hover sobre painel/cartão"
+    },
+    {
+      "fg": "color.fg.link-hover",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Link em hover sobre campo/menu"
+    },
+    {
+      "fg": "color.fg.on-accent",
+      "bg": "color.accent.fill",
+      "kind": "text",
+      "use": "Texto sobre fill"
+    },
+    {
+      "fg": "color.fg.on-accent",
+      "bg": "color.accent.fill-hover",
+      "kind": "text",
+      "use": "Texto sobre fill-hover"
+    },
+    {
+      "fg": "color.fg.on-accent",
+      "bg": "color.accent.fill-pressed",
+      "kind": "text",
+      "use": "Texto sobre fill-pressed"
+    },
+    {
+      "fg": "color.fg.on-inverse",
+      "bg": "color.surface.inverse",
+      "kind": "text",
+      "use": "Texto sobre fundo invertido"
+    },
+    {
+      "fg": "color.line.component",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda de componente sobre fundo da janela"
+    },
+    {
+      "fg": "color.line.strong",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda em hover sobre fundo da janela"
+    },
+    {
+      "fg": "color.line.focus",
+      "bg": "color.surface.app",
+      "kind": "focus",
+      "use": "Borda de campo com foco sobre fundo da janela"
+    },
+    {
+      "fg": "color.line.component",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda de componente sobre painel/cartão"
+    },
+    {
+      "fg": "color.line.strong",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda em hover sobre painel/cartão"
+    },
+    {
+      "fg": "color.line.focus",
+      "bg": "color.surface.base",
+      "kind": "focus",
+      "use": "Borda de campo com foco sobre painel/cartão"
+    },
+    {
+      "fg": "color.line.component",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Borda de componente sobre campo/menu"
+    },
+    {
+      "fg": "color.line.strong",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Borda em hover sobre campo/menu"
+    },
+    {
+      "fg": "color.line.focus",
+      "bg": "color.surface.raised",
+      "kind": "focus",
+      "use": "Borda de campo com foco sobre campo/menu"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.surface.app",
+      "kind": "focus",
+      "use": "Anel de foco sobre fundo da janela"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.surface.base",
+      "kind": "focus",
+      "use": "Anel de foco sobre painel/cartão"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.surface.raised",
+      "kind": "focus",
+      "use": "Anel de foco sobre campo/menu"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.surface.selected",
+      "kind": "focus",
+      "use": "Anel de foco sobre linha selecionada"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.surface.inset",
+      "kind": "focus",
+      "use": "Anel de foco sobre bloco embutido"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.surface.pressed",
+      "kind": "focus",
+      "use": "Anel de foco sobre item em hover de menu"
+    },
+    {
+      "fg": "color.focus.ring",
+      "bg": "color.accent.soft.bg",
+      "kind": "focus",
+      "use": "Anel de foco sobre destaque âmbar suave"
+    },
+    {
+      "fg": "color.accent.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Texto âmbar sobre fundo da janela"
+    },
+    {
+      "fg": "color.accent.fill",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Indicador/preenchimento âmbar sobre fundo da janela"
+    },
+    {
+      "fg": "color.accent.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Texto âmbar sobre painel/cartão"
+    },
+    {
+      "fg": "color.accent.fill",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Indicador/preenchimento âmbar sobre painel/cartão"
+    },
+    {
+      "fg": "color.accent.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Texto âmbar sobre campo/menu"
+    },
+    {
+      "fg": "color.accent.fill",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Indicador/preenchimento âmbar sobre campo/menu"
+    },
+    {
+      "fg": "color.accent.fill",
+      "bg": "color.surface.selected",
+      "kind": "component",
+      "use": "Barra de item selecionado"
+    },
+    {
+      "fg": "color.accent.soft.text",
+      "bg": "color.accent.soft.bg",
+      "kind": "text",
+      "use": "Texto sobre âmbar suave"
+    },
+    {
+      "fg": "color.accent.soft.border",
+      "bg": "color.accent.soft.bg",
+      "kind": "component",
+      "use": "Borda do âmbar suave"
+    },
+    {
+      "fg": "color.area.techlead.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área techlead: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.techlead.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área techlead: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.techlead.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área techlead: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.techlead.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área techlead: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.techlead.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área techlead: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.techlead.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área techlead: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.techlead.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área techlead: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.techlead.soft.text",
+      "bg": "color.area.techlead.soft.bg",
+      "kind": "text",
+      "use": "Área techlead: chip suave"
+    },
+    {
+      "fg": "color.area.techlead.soft.border",
+      "bg": "color.area.techlead.soft.bg",
+      "kind": "component",
+      "use": "Área techlead: borda do chip suave"
+    },
+    {
+      "fg": "color.area.techlead.solid.text",
+      "bg": "color.area.techlead.solid.bg",
+      "kind": "text",
+      "use": "Área techlead: chip sólido"
+    },
+    {
+      "fg": "color.area.techlead.solid.text",
+      "bg": "color.area.techlead.solid.bg-hover",
+      "kind": "text",
+      "use": "Área techlead: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.frontend.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área frontend: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.frontend.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área frontend: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.frontend.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área frontend: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.frontend.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área frontend: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.frontend.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área frontend: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.frontend.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área frontend: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.frontend.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área frontend: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.frontend.soft.text",
+      "bg": "color.area.frontend.soft.bg",
+      "kind": "text",
+      "use": "Área frontend: chip suave"
+    },
+    {
+      "fg": "color.area.frontend.soft.border",
+      "bg": "color.area.frontend.soft.bg",
+      "kind": "component",
+      "use": "Área frontend: borda do chip suave"
+    },
+    {
+      "fg": "color.area.frontend.solid.text",
+      "bg": "color.area.frontend.solid.bg",
+      "kind": "text",
+      "use": "Área frontend: chip sólido"
+    },
+    {
+      "fg": "color.area.frontend.solid.text",
+      "bg": "color.area.frontend.solid.bg-hover",
+      "kind": "text",
+      "use": "Área frontend: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.backend.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área backend: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.backend.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área backend: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.backend.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área backend: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.backend.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área backend: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.backend.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área backend: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.backend.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área backend: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.backend.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área backend: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.backend.soft.text",
+      "bg": "color.area.backend.soft.bg",
+      "kind": "text",
+      "use": "Área backend: chip suave"
+    },
+    {
+      "fg": "color.area.backend.soft.border",
+      "bg": "color.area.backend.soft.bg",
+      "kind": "component",
+      "use": "Área backend: borda do chip suave"
+    },
+    {
+      "fg": "color.area.backend.solid.text",
+      "bg": "color.area.backend.solid.bg",
+      "kind": "text",
+      "use": "Área backend: chip sólido"
+    },
+    {
+      "fg": "color.area.backend.solid.text",
+      "bg": "color.area.backend.solid.bg-hover",
+      "kind": "text",
+      "use": "Área backend: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.dados.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área dados: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.dados.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área dados: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.dados.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área dados: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.dados.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área dados: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.dados.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área dados: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.dados.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área dados: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.dados.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área dados: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.dados.soft.text",
+      "bg": "color.area.dados.soft.bg",
+      "kind": "text",
+      "use": "Área dados: chip suave"
+    },
+    {
+      "fg": "color.area.dados.soft.border",
+      "bg": "color.area.dados.soft.bg",
+      "kind": "component",
+      "use": "Área dados: borda do chip suave"
+    },
+    {
+      "fg": "color.area.dados.solid.text",
+      "bg": "color.area.dados.solid.bg",
+      "kind": "text",
+      "use": "Área dados: chip sólido"
+    },
+    {
+      "fg": "color.area.dados.solid.text",
+      "bg": "color.area.dados.solid.bg-hover",
+      "kind": "text",
+      "use": "Área dados: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.infra.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área infra: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.infra.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área infra: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.infra.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área infra: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.infra.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área infra: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.infra.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área infra: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.infra.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área infra: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.infra.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área infra: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.infra.soft.text",
+      "bg": "color.area.infra.soft.bg",
+      "kind": "text",
+      "use": "Área infra: chip suave"
+    },
+    {
+      "fg": "color.area.infra.soft.border",
+      "bg": "color.area.infra.soft.bg",
+      "kind": "component",
+      "use": "Área infra: borda do chip suave"
+    },
+    {
+      "fg": "color.area.infra.solid.text",
+      "bg": "color.area.infra.solid.bg",
+      "kind": "text",
+      "use": "Área infra: chip sólido"
+    },
+    {
+      "fg": "color.area.infra.solid.text",
+      "bg": "color.area.infra.solid.bg-hover",
+      "kind": "text",
+      "use": "Área infra: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.design.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área design: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.design.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área design: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.design.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área design: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.design.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área design: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.design.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área design: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.design.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área design: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.design.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área design: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.design.soft.text",
+      "bg": "color.area.design.soft.bg",
+      "kind": "text",
+      "use": "Área design: chip suave"
+    },
+    {
+      "fg": "color.area.design.soft.border",
+      "bg": "color.area.design.soft.bg",
+      "kind": "component",
+      "use": "Área design: borda do chip suave"
+    },
+    {
+      "fg": "color.area.design.solid.text",
+      "bg": "color.area.design.solid.bg",
+      "kind": "text",
+      "use": "Área design: chip sólido"
+    },
+    {
+      "fg": "color.area.design.solid.text",
+      "bg": "color.area.design.solid.bg-hover",
+      "kind": "text",
+      "use": "Área design: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.qa.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área qa: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.qa.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área qa: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.qa.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área qa: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.qa.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área qa: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.qa.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área qa: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.qa.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área qa: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.qa.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área qa: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.qa.soft.text",
+      "bg": "color.area.qa.soft.bg",
+      "kind": "text",
+      "use": "Área qa: chip suave"
+    },
+    {
+      "fg": "color.area.qa.soft.border",
+      "bg": "color.area.qa.soft.bg",
+      "kind": "component",
+      "use": "Área qa: borda do chip suave"
+    },
+    {
+      "fg": "color.area.qa.solid.text",
+      "bg": "color.area.qa.solid.bg",
+      "kind": "text",
+      "use": "Área qa: chip sólido"
+    },
+    {
+      "fg": "color.area.qa.solid.text",
+      "bg": "color.area.qa.solid.bg-hover",
+      "kind": "text",
+      "use": "Área qa: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.seguranca.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área seguranca: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.seguranca.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área seguranca: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.seguranca.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área seguranca: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.seguranca.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área seguranca: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.seguranca.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área seguranca: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.seguranca.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área seguranca: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.seguranca.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área seguranca: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.seguranca.soft.text",
+      "bg": "color.area.seguranca.soft.bg",
+      "kind": "text",
+      "use": "Área seguranca: chip suave"
+    },
+    {
+      "fg": "color.area.seguranca.soft.border",
+      "bg": "color.area.seguranca.soft.bg",
+      "kind": "component",
+      "use": "Área seguranca: borda do chip suave"
+    },
+    {
+      "fg": "color.area.seguranca.solid.text",
+      "bg": "color.area.seguranca.solid.bg",
+      "kind": "text",
+      "use": "Área seguranca: chip sólido"
+    },
+    {
+      "fg": "color.area.seguranca.solid.text",
+      "bg": "color.area.seguranca.solid.bg-hover",
+      "kind": "text",
+      "use": "Área seguranca: chip sólido em hover"
+    },
+    {
+      "fg": "color.area.mobile.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área mobile: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.mobile.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área mobile: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.mobile.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área mobile: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.mobile.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área mobile: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.mobile.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área mobile: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.mobile.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área mobile: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.mobile.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área mobile: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.mobile.soft.text",
+      "bg": "color.area.mobile.soft.bg",
+      "kind": "text",
+      "use": "Área mobile: chip suave"
+    },
+    {
+      "fg": "color.area.mobile.soft.border",
+      "bg": "color.area.mobile.soft.bg",
+      "kind": "component",
+      "use": "Área mobile: borda do chip suave"
+    },
+    {
+      "fg": "color.area.mobile.solid.text",
+      "bg": "color.area.mobile.solid.bg",
+      "kind": "text",
+      "use": "Área mobile: chip sólido"
+    },
+    {
+      "fg": "color.area.mobile.solid.text",
+      "bg": "color.area.mobile.solid.bg-hover",
+      "kind": "text",
+      "use": "Área mobile: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.working.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado working: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.working.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado working: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.working.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado working: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.working.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado working: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.working.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado working: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.working.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado working: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.working.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado working: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.working.soft.text",
+      "bg": "color.status.working.soft.bg",
+      "kind": "text",
+      "use": "Estado working: chip suave"
+    },
+    {
+      "fg": "color.status.working.soft.border",
+      "bg": "color.status.working.soft.bg",
+      "kind": "component",
+      "use": "Estado working: borda do chip suave"
+    },
+    {
+      "fg": "color.status.working.solid.text",
+      "bg": "color.status.working.solid.bg",
+      "kind": "text",
+      "use": "Estado working: chip sólido"
+    },
+    {
+      "fg": "color.status.working.solid.text",
+      "bg": "color.status.working.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado working: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.thinking.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado thinking: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.thinking.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado thinking: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.thinking.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado thinking: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.thinking.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado thinking: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.thinking.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado thinking: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.thinking.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado thinking: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.thinking.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado thinking: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.thinking.soft.text",
+      "bg": "color.status.thinking.soft.bg",
+      "kind": "text",
+      "use": "Estado thinking: chip suave"
+    },
+    {
+      "fg": "color.status.thinking.soft.border",
+      "bg": "color.status.thinking.soft.bg",
+      "kind": "component",
+      "use": "Estado thinking: borda do chip suave"
+    },
+    {
+      "fg": "color.status.thinking.solid.text",
+      "bg": "color.status.thinking.solid.bg",
+      "kind": "text",
+      "use": "Estado thinking: chip sólido"
+    },
+    {
+      "fg": "color.status.thinking.solid.text",
+      "bg": "color.status.thinking.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado thinking: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.idle.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado idle: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.idle.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado idle: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.idle.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado idle: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.idle.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado idle: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.idle.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado idle: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.idle.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado idle: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.idle.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado idle: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.idle.soft.text",
+      "bg": "color.status.idle.soft.bg",
+      "kind": "text",
+      "use": "Estado idle: chip suave"
+    },
+    {
+      "fg": "color.status.idle.soft.border",
+      "bg": "color.status.idle.soft.bg",
+      "kind": "component",
+      "use": "Estado idle: borda do chip suave"
+    },
+    {
+      "fg": "color.status.idle.solid.text",
+      "bg": "color.status.idle.solid.bg",
+      "kind": "text",
+      "use": "Estado idle: chip sólido"
+    },
+    {
+      "fg": "color.status.idle.solid.text",
+      "bg": "color.status.idle.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado idle: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.paused.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado paused: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.paused.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado paused: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.paused.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado paused: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.paused.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado paused: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.paused.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado paused: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.paused.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado paused: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.paused.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado paused: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.paused.soft.text",
+      "bg": "color.status.paused.soft.bg",
+      "kind": "text",
+      "use": "Estado paused: chip suave"
+    },
+    {
+      "fg": "color.status.paused.soft.border",
+      "bg": "color.status.paused.soft.bg",
+      "kind": "component",
+      "use": "Estado paused: borda do chip suave"
+    },
+    {
+      "fg": "color.status.paused.solid.text",
+      "bg": "color.status.paused.solid.bg",
+      "kind": "text",
+      "use": "Estado paused: chip sólido"
+    },
+    {
+      "fg": "color.status.paused.solid.text",
+      "bg": "color.status.paused.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado paused: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.stopped.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado stopped: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.stopped.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado stopped: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.stopped.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado stopped: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.stopped.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado stopped: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.stopped.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado stopped: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.stopped.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado stopped: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.stopped.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado stopped: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.stopped.soft.text",
+      "bg": "color.status.stopped.soft.bg",
+      "kind": "text",
+      "use": "Estado stopped: chip suave"
+    },
+    {
+      "fg": "color.status.stopped.soft.border",
+      "bg": "color.status.stopped.soft.bg",
+      "kind": "component",
+      "use": "Estado stopped: borda do chip suave"
+    },
+    {
+      "fg": "color.status.stopped.solid.text",
+      "bg": "color.status.stopped.solid.bg",
+      "kind": "text",
+      "use": "Estado stopped: chip sólido"
+    },
+    {
+      "fg": "color.status.stopped.solid.text",
+      "bg": "color.status.stopped.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado stopped: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.error.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado error: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.error.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado error: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.error.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado error: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.error.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado error: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.error.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado error: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.error.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado error: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.error.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado error: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.error.soft.text",
+      "bg": "color.status.error.soft.bg",
+      "kind": "text",
+      "use": "Estado error: chip suave"
+    },
+    {
+      "fg": "color.status.error.soft.border",
+      "bg": "color.status.error.soft.bg",
+      "kind": "component",
+      "use": "Estado error: borda do chip suave"
+    },
+    {
+      "fg": "color.status.error.solid.text",
+      "bg": "color.status.error.solid.bg",
+      "kind": "text",
+      "use": "Estado error: chip sólido"
+    },
+    {
+      "fg": "color.status.error.solid.text",
+      "bg": "color.status.error.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado error: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.delivered.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado delivered: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.delivered.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado delivered: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.delivered.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado delivered: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.delivered.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado delivered: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.delivered.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado delivered: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.delivered.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado delivered: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.delivered.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado delivered: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.delivered.soft.text",
+      "bg": "color.status.delivered.soft.bg",
+      "kind": "text",
+      "use": "Estado delivered: chip suave"
+    },
+    {
+      "fg": "color.status.delivered.soft.border",
+      "bg": "color.status.delivered.soft.bg",
+      "kind": "component",
+      "use": "Estado delivered: borda do chip suave"
+    },
+    {
+      "fg": "color.status.delivered.solid.text",
+      "bg": "color.status.delivered.solid.bg",
+      "kind": "text",
+      "use": "Estado delivered: chip sólido"
+    },
+    {
+      "fg": "color.status.delivered.solid.text",
+      "bg": "color.status.delivered.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado delivered: chip sólido em hover"
+    },
+    {
+      "fg": "color.status.needs-you.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Estado needs-you: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.needs-you.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Estado needs-you: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.needs-you.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Estado needs-you: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.status.needs-you.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Estado needs-you: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.status.needs-you.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Estado needs-you: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.status.needs-you.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Estado needs-you: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.status.needs-you.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Estado needs-you: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.status.needs-you.soft.text",
+      "bg": "color.status.needs-you.soft.bg",
+      "kind": "text",
+      "use": "Estado needs-you: chip suave"
+    },
+    {
+      "fg": "color.status.needs-you.soft.border",
+      "bg": "color.status.needs-you.soft.bg",
+      "kind": "component",
+      "use": "Estado needs-you: borda do chip suave"
+    },
+    {
+      "fg": "color.status.needs-you.solid.text",
+      "bg": "color.status.needs-you.solid.bg",
+      "kind": "text",
+      "use": "Estado needs-you: chip sólido"
+    },
+    {
+      "fg": "color.status.needs-you.solid.text",
+      "bg": "color.status.needs-you.solid.bg-hover",
+      "kind": "text",
+      "use": "Estado needs-you: chip sólido em hover"
+    },
+    {
+      "fg": "color.feedback.success.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Feedback success: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.success.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Feedback success: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.success.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Feedback success: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.success.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Feedback success: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.feedback.success.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Feedback success: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.success.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Feedback success: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.success.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Feedback success: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.success.soft.text",
+      "bg": "color.feedback.success.soft.bg",
+      "kind": "text",
+      "use": "Feedback success: chip suave"
+    },
+    {
+      "fg": "color.feedback.success.soft.border",
+      "bg": "color.feedback.success.soft.bg",
+      "kind": "component",
+      "use": "Feedback success: borda do chip suave"
+    },
+    {
+      "fg": "color.feedback.success.solid.text",
+      "bg": "color.feedback.success.solid.bg",
+      "kind": "text",
+      "use": "Feedback success: chip sólido"
+    },
+    {
+      "fg": "color.feedback.success.solid.text",
+      "bg": "color.feedback.success.solid.bg-hover",
+      "kind": "text",
+      "use": "Feedback success: chip sólido em hover"
+    },
+    {
+      "fg": "color.feedback.warning.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Feedback warning: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.warning.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Feedback warning: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.warning.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Feedback warning: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.warning.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Feedback warning: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.feedback.warning.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Feedback warning: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.warning.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Feedback warning: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.warning.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Feedback warning: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.warning.soft.text",
+      "bg": "color.feedback.warning.soft.bg",
+      "kind": "text",
+      "use": "Feedback warning: chip suave"
+    },
+    {
+      "fg": "color.feedback.warning.soft.border",
+      "bg": "color.feedback.warning.soft.bg",
+      "kind": "component",
+      "use": "Feedback warning: borda do chip suave"
+    },
+    {
+      "fg": "color.feedback.warning.solid.text",
+      "bg": "color.feedback.warning.solid.bg",
+      "kind": "text",
+      "use": "Feedback warning: chip sólido"
+    },
+    {
+      "fg": "color.feedback.warning.solid.text",
+      "bg": "color.feedback.warning.solid.bg-hover",
+      "kind": "text",
+      "use": "Feedback warning: chip sólido em hover"
+    },
+    {
+      "fg": "color.feedback.danger.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Feedback danger: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.danger.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Feedback danger: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.danger.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Feedback danger: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.danger.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Feedback danger: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.feedback.danger.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Feedback danger: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.danger.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Feedback danger: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.danger.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Feedback danger: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.danger.soft.text",
+      "bg": "color.feedback.danger.soft.bg",
+      "kind": "text",
+      "use": "Feedback danger: chip suave"
+    },
+    {
+      "fg": "color.feedback.danger.soft.border",
+      "bg": "color.feedback.danger.soft.bg",
+      "kind": "component",
+      "use": "Feedback danger: borda do chip suave"
+    },
+    {
+      "fg": "color.feedback.danger.solid.text",
+      "bg": "color.feedback.danger.solid.bg",
+      "kind": "text",
+      "use": "Feedback danger: chip sólido"
+    },
+    {
+      "fg": "color.feedback.danger.solid.text",
+      "bg": "color.feedback.danger.solid.bg-hover",
+      "kind": "text",
+      "use": "Feedback danger: chip sólido em hover"
+    },
+    {
+      "fg": "color.feedback.info.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Feedback info: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.info.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Feedback info: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.info.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Feedback info: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.info.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Feedback info: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.feedback.info.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Feedback info: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.feedback.info.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Feedback info: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.feedback.info.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Feedback info: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.feedback.info.soft.text",
+      "bg": "color.feedback.info.soft.bg",
+      "kind": "text",
+      "use": "Feedback info: chip suave"
+    },
+    {
+      "fg": "color.feedback.info.soft.border",
+      "bg": "color.feedback.info.soft.bg",
+      "kind": "component",
+      "use": "Feedback info: borda do chip suave"
+    },
+    {
+      "fg": "color.feedback.info.solid.text",
+      "bg": "color.feedback.info.solid.bg",
+      "kind": "text",
+      "use": "Feedback info: chip sólido"
+    },
+    {
+      "fg": "color.feedback.info.solid.text",
+      "bg": "color.feedback.info.solid.bg-hover",
+      "kind": "text",
+      "use": "Feedback info: chip sólido em hover"
+    },
+    {
+      "fg": "color.scene.balloon.text",
+      "bg": "color.scene.balloon.bg",
+      "kind": "text",
+      "use": "Texto do balão da cena"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.scene.badge.visitor-bg",
+      "kind": "text",
+      "use": "Crachá de visitante"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.techlead.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área techlead"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.frontend.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área frontend"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.backend.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área backend"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.dados.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área dados"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.infra.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área infra"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.design.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área design"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.qa.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área qa"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.seguranca.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área seguranca"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.mobile.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área mobile"
+    },
+    {
+      "fg": "color.scene.needs-you-halo",
+      "bg": "color.scene.backdrop",
+      "kind": "component",
+      "use": "Halo de needs-you sobre o fundo da cena"
+    },
+    {
+      "fg": "color.scene.selection",
+      "bg": "color.scene.backdrop",
+      "kind": "component",
+      "use": "Anel de seleção sobre o fundo da cena"
+    },
+    {
+      "fg": "color.scene.hover",
+      "bg": "color.scene.backdrop",
+      "kind": "component",
+      "use": "Contorno de hover sobre o fundo da cena"
+    },
+    {
+      "fg": "color.chart.area.techlead",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série techlead sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.techlead",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série techlead sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.frontend",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série frontend sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.frontend",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série frontend sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.backend",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série backend sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.backend",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série backend sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.dados",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série dados sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.dados",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série dados sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.infra",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série infra sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.infra",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série infra sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.design",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série design sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.design",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série design sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.qa",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série qa sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.qa",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série qa sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.seguranca",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série seguranca sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.seguranca",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série seguranca sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.mobile",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série mobile sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.mobile",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série mobile sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.axis",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Linha de eixo"
+    },
+    {
+      "fg": "color.chart.label",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Rótulo de eixo/legenda"
+    },
+    {
+      "fg": "color.chart.unavailable-hatch",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Hachura de indisponível"
+    },
+    {
+      "fg": "button.primary.text",
+      "bg": "button.primary.bg",
+      "kind": "text",
+      "use": "Botão primário (bg)"
+    },
+    {
+      "fg": "button.primary.text",
+      "bg": "button.primary.bg-hover",
+      "kind": "text",
+      "use": "Botão primário (bg-hover)"
+    },
+    {
+      "fg": "button.primary.text",
+      "bg": "button.primary.bg-pressed",
+      "kind": "text",
+      "use": "Botão primário (bg-pressed)"
+    },
+    {
+      "fg": "button.secondary.text",
+      "bg": "button.secondary.bg",
+      "kind": "text",
+      "use": "Botão secundário (bg)"
+    },
+    {
+      "fg": "button.secondary.text",
+      "bg": "button.secondary.bg-hover",
+      "kind": "text",
+      "use": "Botão secundário (bg-hover)"
+    },
+    {
+      "fg": "button.secondary.text",
+      "bg": "button.secondary.bg-pressed",
+      "kind": "text",
+      "use": "Botão secundário (bg-pressed)"
+    },
+    {
+      "fg": "button.secondary.border",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do botão secundário sobre fundo da janela"
+    },
+    {
+      "fg": "button.secondary.border-hover",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do botão secundário em hover sobre fundo da janela"
+    },
+    {
+      "fg": "button.primary.bg",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Botão primário sobre fundo da janela"
+    },
+    {
+      "fg": "button.danger.bg",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Botão destrutivo sobre fundo da janela"
+    },
+    {
+      "fg": "button.secondary.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda do botão secundário sobre painel/cartão"
+    },
+    {
+      "fg": "button.secondary.border-hover",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda do botão secundário em hover sobre painel/cartão"
+    },
+    {
+      "fg": "button.primary.bg",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Botão primário sobre painel/cartão"
+    },
+    {
+      "fg": "button.danger.bg",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Botão destrutivo sobre painel/cartão"
+    },
+    {
+      "fg": "button.ghost.text",
+      "bg": "button.ghost.bg-hover",
+      "kind": "text",
+      "use": "Botão fantasma sobre button.ghost.bg-hover"
+    },
+    {
+      "fg": "button.ghost.text-muted",
+      "bg": "button.ghost.bg-hover",
+      "kind": "text",
+      "use": "Botão fantasma discreto sobre button.ghost.bg-hover"
+    },
+    {
+      "fg": "button.ghost.text",
+      "bg": "button.ghost.bg-pressed",
+      "kind": "text",
+      "use": "Botão fantasma sobre button.ghost.bg-pressed"
+    },
+    {
+      "fg": "button.ghost.text-muted",
+      "bg": "button.ghost.bg-pressed",
+      "kind": "text",
+      "use": "Botão fantasma discreto sobre button.ghost.bg-pressed"
+    },
+    {
+      "fg": "button.ghost.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Botão fantasma sobre color.surface.base"
+    },
+    {
+      "fg": "button.ghost.text-muted",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Botão fantasma discreto sobre color.surface.base"
+    },
+    {
+      "fg": "button.ghost.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Botão fantasma sobre color.surface.app"
+    },
+    {
+      "fg": "button.ghost.text-muted",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Botão fantasma discreto sobre color.surface.app"
+    },
+    {
+      "fg": "button.danger.text",
+      "bg": "button.danger.bg",
+      "kind": "text",
+      "use": "Botão destrutivo (bg)"
+    },
+    {
+      "fg": "button.danger.text",
+      "bg": "button.danger.bg-hover",
+      "kind": "text",
+      "use": "Botão destrutivo (bg-hover)"
+    },
+    {
+      "fg": "button.danger.text",
+      "bg": "button.danger.bg-pressed",
+      "kind": "text",
+      "use": "Botão destrutivo (bg-pressed)"
+    },
+    {
+      "fg": "button.disabled.text",
+      "bg": "button.disabled.bg",
+      "kind": "disabled",
+      "use": "Botão desabilitado"
+    },
+    {
+      "fg": "input.text",
+      "bg": "input.bg",
+      "kind": "text",
+      "use": "Texto digitado"
+    },
+    {
+      "fg": "input.placeholder",
+      "bg": "input.bg",
+      "kind": "text",
+      "use": "Placeholder"
+    },
+    {
+      "fg": "input.border",
+      "bg": "input.bg",
+      "kind": "component",
+      "use": "Campo: border contra o fundo do campo"
+    },
+    {
+      "fg": "input.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Campo: border contra o painel"
+    },
+    {
+      "fg": "input.border-hover",
+      "bg": "input.bg",
+      "kind": "component",
+      "use": "Campo: border-hover contra o fundo do campo"
+    },
+    {
+      "fg": "input.border-hover",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Campo: border-hover contra o painel"
+    },
+    {
+      "fg": "input.border-focus",
+      "bg": "input.bg",
+      "kind": "focus",
+      "use": "Campo: border-focus contra o fundo do campo"
+    },
+    {
+      "fg": "input.border-focus",
+      "bg": "color.surface.base",
+      "kind": "focus",
+      "use": "Campo: border-focus contra o painel"
+    },
+    {
+      "fg": "input.border-error",
+      "bg": "input.bg",
+      "kind": "component",
+      "use": "Campo: border-error contra o fundo do campo"
+    },
+    {
+      "fg": "input.border-error",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Campo: border-error contra o painel"
+    },
+    {
+      "fg": "input.error-text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Mensagem de erro do campo"
+    },
+    {
+      "fg": "input.counter-text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Contador de caracteres"
+    },
+    {
+      "fg": "input.counter-limit",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Contador perto do limite"
+    },
+    {
+      "fg": "input.disabled-text",
+      "bg": "input.disabled-bg",
+      "kind": "disabled",
+      "use": "Campo desabilitado"
+    },
+    {
+      "fg": "control.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda de checkbox/radio sobre painel/cartão"
+    },
+    {
+      "fg": "control.border",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Borda de checkbox/radio sobre campo/menu"
+    },
+    {
+      "fg": "control.checked-fg",
+      "bg": "control.checked-bg",
+      "kind": "component",
+      "use": "Visto do checkbox marcado"
+    },
+    {
+      "fg": "control.checked-bg",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Checkbox marcado sobre o painel"
+    },
+    {
+      "fg": "control.track-off-border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Trilho do switch desligado"
+    },
+    {
+      "fg": "control.thumb-off",
+      "bg": "control.track-off-bg",
+      "kind": "component",
+      "use": "Botão do switch desligado"
+    },
+    {
+      "fg": "control.track-on-bg",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Trilho do switch ligado"
+    },
+    {
+      "fg": "control.thumb-on",
+      "bg": "control.track-on-bg",
+      "kind": "component",
+      "use": "Botão do switch ligado"
+    },
+    {
+      "fg": "control.slider-range",
+      "bg": "control.slider-track",
+      "kind": "component",
+      "use": "Faixa preenchida do slider"
+    },
+    {
+      "fg": "control.slider-range",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Faixa do slider sobre o painel"
+    },
+    {
+      "fg": "control.slider-thumb",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Botão do slider"
+    },
+    {
+      "fg": "control.slider-thumb-border",
+      "bg": "control.slider-thumb",
+      "kind": "component",
+      "use": "Borda do botão do slider"
+    },
+    {
+      "fg": "tabs.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Aba (text)"
+    },
+    {
+      "fg": "tabs.text-hover",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Aba (text-hover)"
+    },
+    {
+      "fg": "tabs.text-active",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Aba (text-active)"
+    },
+    {
+      "fg": "tabs.indicator",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Indicador da aba ativa"
+    },
+    {
+      "fg": "session-card.title-text",
+      "bg": "session-card.bg",
+      "kind": "text",
+      "use": "Título do cartão de sessão (session-card.bg)"
+    },
+    {
+      "fg": "session-card.meta-text",
+      "bg": "session-card.bg",
+      "kind": "text",
+      "use": "Metadado do cartão de sessão (session-card.bg)"
+    },
+    {
+      "fg": "session-card.ended-text",
+      "bg": "session-card.bg",
+      "kind": "text",
+      "use": "Sessão encerrada (session-card.bg)"
+    },
+    {
+      "fg": "session-card.title-text",
+      "bg": "session-card.bg-hover",
+      "kind": "text",
+      "use": "Título do cartão de sessão (session-card.bg-hover)"
+    },
+    {
+      "fg": "session-card.meta-text",
+      "bg": "session-card.bg-hover",
+      "kind": "text",
+      "use": "Metadado do cartão de sessão (session-card.bg-hover)"
+    },
+    {
+      "fg": "session-card.ended-text",
+      "bg": "session-card.bg-hover",
+      "kind": "text",
+      "use": "Sessão encerrada (session-card.bg-hover)"
+    },
+    {
+      "fg": "session-card.border-hover",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do cartão em hover"
+    },
+    {
+      "fg": "session-card.border-needs-you",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do cartão que precisa de você"
+    },
+    {
+      "fg": "chip.neutral-text",
+      "bg": "chip.neutral-bg",
+      "kind": "text",
+      "use": "Chip neutro"
+    },
+    {
+      "fg": "chip.neutral-border",
+      "bg": "chip.neutral-bg",
+      "kind": "component",
+      "use": "Borda do chip neutro"
+    },
+    {
+      "fg": "permission-card.border",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do cartão de permissão pendente"
+    },
+    {
+      "fg": "permission-card.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda do cartão de permissão no painel"
+    },
+    {
+      "fg": "permission-card.rule-text",
+      "bg": "permission-card.rule-bg",
+      "kind": "text",
+      "use": "Regra de \"aprovar para a sessão\""
+    },
+    {
+      "fg": "permission-card.rule-border",
+      "bg": "permission-card.rule-bg",
+      "kind": "component",
+      "use": "Borda da regra"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "permission-card.header-bg",
+      "kind": "text",
+      "use": "Cabeçalho do cartão de permissão"
+    },
+    {
+      "fg": "command-block.text",
+      "bg": "command-block.bg",
+      "kind": "text",
+      "use": "Comando em mono"
+    },
+    {
+      "fg": "command-block.escape-text",
+      "bg": "command-block.escape-bg",
+      "kind": "text",
+      "use": "Escape visível (⟨U+202E⟩)"
+    },
+    {
+      "fg": "command-block.escape-border",
+      "bg": "command-block.escape-bg",
+      "kind": "component",
+      "use": "Borda do escape visível"
+    },
+    {
+      "fg": "command-block.more-text",
+      "bg": "command-block.bg",
+      "kind": "text",
+      "use": "\"+N caracteres\""
+    },
+    {
+      "fg": "command-block.line-number",
+      "bg": "command-block.bg",
+      "kind": "text",
+      "use": "Número de linha"
+    },
+    {
+      "fg": "command-block.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda do bloco de comando"
+    },
+    {
+      "fg": "untrusted.text",
+      "bg": "untrusted.bg",
+      "kind": "text",
+      "use": "Conteúdo não confiável"
+    },
+    {
+      "fg": "untrusted.meta-text",
+      "bg": "untrusted.bg",
+      "kind": "text",
+      "use": "Metadado do conteúdo não confiável"
+    },
+    {
+      "fg": "untrusted.label-text",
+      "bg": "untrusted.label-bg",
+      "kind": "text",
+      "use": "Rótulo de origem"
+    },
+    {
+      "fg": "untrusted.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda tracejada"
+    },
+    {
+      "fg": "secret-chip.text",
+      "bg": "secret-chip.bg",
+      "kind": "text",
+      "use": "Chip de segredo mascarado"
+    },
+    {
+      "fg": "secret-chip.icon",
+      "bg": "secret-chip.bg",
+      "kind": "component",
+      "use": "Ícone do chip de segredo"
+    },
+    {
+      "fg": "secret-chip.border",
+      "bg": "untrusted.bg",
+      "kind": "component",
+      "use": "Borda do chip de segredo sobre conteúdo não confiável"
+    },
+    {
+      "fg": "pause-counter.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Contador de pausa sobre painel/cartão"
+    },
+    {
+      "fg": "pause-counter.warn-text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Contador em aviso sobre painel/cartão"
+    },
+    {
+      "fg": "pause-counter.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Contador de pausa sobre campo/menu"
+    },
+    {
+      "fg": "pause-counter.warn-text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Contador em aviso sobre campo/menu"
+    },
+    {
+      "fg": "pause-counter.bar-fill",
+      "bg": "pause-counter.bar-track",
+      "kind": "component",
+      "use": "Barra da pausa"
+    },
+    {
+      "fg": "pause-counter.bar-warn",
+      "bg": "pause-counter.bar-track",
+      "kind": "component",
+      "use": "Barra da pausa em aviso"
+    },
+    {
+      "fg": "message-status.draft",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Status da mensagem draft sobre painel/cartão"
+    },
+    {
+      "fg": "message-status.draft",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Status da mensagem draft sobre campo/menu"
+    },
+    {
+      "fg": "message-status.queued",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Status da mensagem queued sobre painel/cartão"
+    },
+    {
+      "fg": "message-status.queued",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Status da mensagem queued sobre campo/menu"
+    },
+    {
+      "fg": "message-status.delivered",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Status da mensagem delivered sobre painel/cartão"
+    },
+    {
+      "fg": "message-status.delivered",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Status da mensagem delivered sobre campo/menu"
+    },
+    {
+      "fg": "message-status.unconfirmed",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Status da mensagem unconfirmed sobre painel/cartão"
+    },
+    {
+      "fg": "message-status.unconfirmed",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Status da mensagem unconfirmed sobre campo/menu"
+    },
+    {
+      "fg": "message-status.failed",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Status da mensagem failed sobre painel/cartão"
+    },
+    {
+      "fg": "message-status.failed",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Status da mensagem failed sobre campo/menu"
+    },
+    {
+      "fg": "timeline.marker-spawn",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: marker-spawn sobre o trilho"
+    },
+    {
+      "fg": "timeline.marker-delivered",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: marker-delivered sobre o trilho"
+    },
+    {
+      "fg": "timeline.marker-error",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: marker-error sobre o trilho"
+    },
+    {
+      "fg": "timeline.marker-permission",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: marker-permission sobre o trilho"
+    },
+    {
+      "fg": "timeline.marker-user-action",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: marker-user-action sobre o trilho"
+    },
+    {
+      "fg": "timeline.marker-wave",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: marker-wave sobre o trilho"
+    },
+    {
+      "fg": "timeline.playhead",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do tempo: playhead sobre o trilho"
+    },
+    {
+      "fg": "timeline.progress-fill",
+      "bg": "timeline.track-bg",
+      "kind": "component",
+      "use": "Linha do que já tocou"
+    },
+    {
+      "fg": "timeline.tick-label",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Rótulo de tempo da linha do tempo"
+    },
+    {
+      "fg": "replay-seal.text",
+      "bg": "replay-seal.bg",
+      "kind": "text",
+      "use": "Selo \"Replay\""
+    },
+    {
+      "fg": "replay-seal.border",
+      "bg": "replay-seal.bg",
+      "kind": "component",
+      "use": "Borda do selo \"Replay\""
+    },
+    {
+      "fg": "hud.text",
+      "bg": "hud.bg",
+      "kind": "text",
+      "use": "Texto do HUD"
+    },
+    {
+      "fg": "hud.meta-text",
+      "bg": "hud.bg",
+      "kind": "text",
+      "use": "Metadado do HUD"
+    },
+    {
+      "fg": "scene-list.row-text",
+      "bg": "scene-list.row-hover",
+      "kind": "text",
+      "use": "Lista acessível: linha (scene-list.row-hover)"
+    },
+    {
+      "fg": "scene-list.row-meta",
+      "bg": "scene-list.row-hover",
+      "kind": "text",
+      "use": "Lista acessível: metadado (scene-list.row-hover)"
+    },
+    {
+      "fg": "scene-list.row-text",
+      "bg": "scene-list.row-selected",
+      "kind": "text",
+      "use": "Lista acessível: linha (scene-list.row-selected)"
+    },
+    {
+      "fg": "scene-list.row-meta",
+      "bg": "scene-list.row-selected",
+      "kind": "text",
+      "use": "Lista acessível: metadado (scene-list.row-selected)"
+    },
+    {
+      "fg": "scene-list.row-text",
+      "bg": "scene-list.header-bg",
+      "kind": "text",
+      "use": "Lista acessível: linha (scene-list.header-bg)"
+    },
+    {
+      "fg": "scene-list.row-meta",
+      "bg": "scene-list.header-bg",
+      "kind": "text",
+      "use": "Lista acessível: metadado (scene-list.header-bg)"
+    },
+    {
+      "fg": "scene-list.row-indicator",
+      "bg": "scene-list.row-selected",
+      "kind": "component",
+      "use": "Barra da linha selecionada"
+    },
+    {
+      "fg": "nav-rail.item-text",
+      "bg": "nav-rail.bg",
+      "kind": "text",
+      "use": "Item da navegação"
+    },
+    {
+      "fg": "nav-rail.item-text",
+      "bg": "nav-rail.item-hover",
+      "kind": "text",
+      "use": "Item da navegação em hover"
+    },
+    {
+      "fg": "nav-rail.item-text-active",
+      "bg": "nav-rail.item-active",
+      "kind": "text",
+      "use": "Item ativo da navegação"
+    },
+    {
+      "fg": "nav-rail.indicator",
+      "bg": "nav-rail.item-active",
+      "kind": "component",
+      "use": "Barra do item ativo"
+    },
+    {
+      "fg": "nav-rail.indicator",
+      "bg": "nav-rail.bg",
+      "kind": "component",
+      "use": "Barra do item ativo contra a navegação"
+    },
+    {
+      "fg": "title-bar.text",
+      "bg": "title-bar.bg",
+      "kind": "text",
+      "use": "Barra de título"
+    },
+    {
+      "fg": "title-bar.text-strong",
+      "bg": "title-bar.bg",
+      "kind": "text",
+      "use": "Barra de título (nome da sessão)"
+    },
+    {
+      "fg": "panel.section-title",
+      "bg": "panel.bg",
+      "kind": "text",
+      "use": "Título de seção do painel"
+    },
+    {
+      "fg": "toast.text",
+      "bg": "toast.bg",
+      "kind": "text",
+      "use": "Toast"
+    },
+    {
+      "fg": "toast.meta-text",
+      "bg": "toast.bg",
+      "kind": "text",
+      "use": "Metadado do toast"
+    },
+    {
+      "fg": "toast.border",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do toast sobre fundo da janela"
+    },
+    {
+      "fg": "toast.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda do toast sobre painel/cartão"
+    },
+    {
+      "fg": "banner.info-text",
+      "bg": "banner.info-bg",
+      "kind": "text",
+      "use": "Faixa global info"
+    },
+    {
+      "fg": "banner.info-border",
+      "bg": "banner.info-bg",
+      "kind": "component",
+      "use": "Borda da faixa info"
+    },
+    {
+      "fg": "banner.warning-text",
+      "bg": "banner.warning-bg",
+      "kind": "text",
+      "use": "Faixa global warning"
+    },
+    {
+      "fg": "banner.warning-border",
+      "bg": "banner.warning-bg",
+      "kind": "component",
+      "use": "Borda da faixa warning"
+    },
+    {
+      "fg": "banner.danger-text",
+      "bg": "banner.danger-bg",
+      "kind": "text",
+      "use": "Faixa global danger"
+    },
+    {
+      "fg": "banner.danger-border",
+      "bg": "banner.danger-bg",
+      "kind": "component",
+      "use": "Borda da faixa danger"
+    },
+    {
+      "fg": "tooltip.text",
+      "bg": "tooltip.bg",
+      "kind": "text",
+      "use": "Tooltip"
+    },
+    {
+      "fg": "dialog.border",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do modal do app (aproximação: véu escurece o fundo)"
+    },
+    {
+      "fg": "menu.item-text",
+      "bg": "menu.bg",
+      "kind": "text",
+      "use": "Item de menu (menu.bg)"
+    },
+    {
+      "fg": "menu.item-meta",
+      "bg": "menu.bg",
+      "kind": "text",
+      "use": "Metadado de menu (menu.bg)"
+    },
+    {
+      "fg": "menu.item-text",
+      "bg": "menu.item-hover",
+      "kind": "text",
+      "use": "Item de menu (menu.item-hover)"
+    },
+    {
+      "fg": "menu.item-meta",
+      "bg": "menu.item-hover",
+      "kind": "text",
+      "use": "Metadado de menu (menu.item-hover)"
+    },
+    {
+      "fg": "menu.item-danger",
+      "bg": "menu.bg",
+      "kind": "text",
+      "use": "Item destrutivo de menu"
+    },
+    {
+      "fg": "menu.item-danger",
+      "bg": "menu.item-danger-hover",
+      "kind": "text",
+      "use": "Item destrutivo de menu em hover"
+    },
+    {
+      "fg": "menu.border",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Borda do menu sobre fundo da janela"
+    },
+    {
+      "fg": "menu.border",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Borda do menu sobre painel/cartão"
+    },
+    {
+      "fg": "progress.fill",
+      "bg": "progress.track",
+      "kind": "component",
+      "use": "Barra de progresso"
+    },
+    {
+      "fg": "kbd.text",
+      "bg": "kbd.bg",
+      "kind": "text",
+      "use": "Tecla de atalho"
+    },
+    {
+      "fg": "kbd.border",
+      "bg": "kbd.bg",
+      "kind": "component",
+      "use": "Borda da tecla"
+    },
+    {
+      "fg": "empty-state.icon",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Ícone de estado vazio sobre fundo da janela"
+    },
+    {
+      "fg": "empty-state.title",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Título de estado vazio sobre fundo da janela"
+    },
+    {
+      "fg": "empty-state.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Texto de estado vazio sobre fundo da janela"
+    },
+    {
+      "fg": "empty-state.icon",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Ícone de estado vazio sobre painel/cartão"
+    },
+    {
+      "fg": "empty-state.title",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Título de estado vazio sobre painel/cartão"
+    },
+    {
+      "fg": "empty-state.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Texto de estado vazio sobre painel/cartão"
+    },
+    {
+      "fg": "metric-tile.value",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Métrica: value"
+    },
+    {
+      "fg": "metric-tile.label",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Métrica: label"
+    },
+    {
+      "fg": "metric-tile.unavailable",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Métrica: unavailable"
+    },
+    {
+      "fg": "connection.live",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Indicador de conexão live sobre fundo da janela"
+    },
+    {
+      "fg": "connection.live",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Indicador de conexão live sobre painel/cartão"
+    },
+    {
+      "fg": "connection.live-text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Rótulo de conexão live"
+    },
+    {
+      "fg": "connection.catching-up",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Indicador de conexão catching-up sobre fundo da janela"
+    },
+    {
+      "fg": "connection.catching-up",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Indicador de conexão catching-up sobre painel/cartão"
+    },
+    {
+      "fg": "connection.catching-up-text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Rótulo de conexão catching-up"
+    },
+    {
+      "fg": "connection.stopped",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Indicador de conexão stopped sobre fundo da janela"
+    },
+    {
+      "fg": "connection.stopped",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Indicador de conexão stopped sobre painel/cartão"
+    },
+    {
+      "fg": "connection.stopped-text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Rótulo de conexão stopped"
+    },
+    {
+      "fg": "mode-indicator.default-text",
+      "bg": "mode-indicator.default-bg",
+      "kind": "text",
+      "use": "Indicador de modo default"
+    },
+    {
+      "fg": "mode-indicator.default-border",
+      "bg": "mode-indicator.default-bg",
+      "kind": "component",
+      "use": "Borda do indicador de modo default"
+    },
+    {
+      "fg": "mode-indicator.restricted-text",
+      "bg": "mode-indicator.restricted-bg",
+      "kind": "text",
+      "use": "Indicador de modo restricted"
+    },
+    {
+      "fg": "mode-indicator.restricted-border",
+      "bg": "mode-indicator.restricted-bg",
+      "kind": "component",
+      "use": "Borda do indicador de modo restricted"
+    },
+    {
+      "fg": "mode-indicator.permissive-text",
+      "bg": "mode-indicator.permissive-bg",
+      "kind": "text",
+      "use": "Indicador de modo permissive"
+    },
+    {
+      "fg": "mode-indicator.permissive-border",
+      "bg": "mode-indicator.permissive-bg",
+      "kind": "component",
+      "use": "Borda do indicador de modo permissive"
+    },
+    {
+      "fg": "chat.user-text",
+      "bg": "chat.user-bg",
+      "kind": "text",
+      "use": "Mensagem sua no chat"
+    },
+    {
+      "fg": "chat.user-border",
+      "bg": "chat.user-bg",
+      "kind": "component",
+      "use": "Borda da sua mensagem"
+    },
+    {
+      "fg": "color.fg.primary",
+      "bg": "chat.agent-bg",
+      "kind": "text",
+      "use": "Mensagem do TechLead no chat"
+    },
+    {
+      "fg": "speech-balloon.text",
+      "bg": "speech-balloon.bg",
+      "kind": "text",
+      "use": "Balão (componente da cena)"
+    },
+    {
+      "fg": "name-badge.text",
+      "bg": "name-badge.visitor-bg",
+      "kind": "text",
+      "use": "Crachá de visitante (componente)"
+    },
+    {
+      "fg": "floor-ring.ring",
+      "bg": "color.scene.backdrop",
+      "kind": "component",
+      "use": "Anel de seleção (componente)"
+    },
+    {
+      "fg": "floor-ring.needs-you-halo",
+      "bg": "color.scene.backdrop",
+      "kind": "component",
+      "use": "Halo (componente)"
+    },
+    {
+      "fg": "floor-ring.hover",
+      "bg": "color.scene.backdrop",
+      "kind": "component",
+      "use": "Hover (componente)"
+    }
+  ],
+  "decorative": [
+    {
+      "token": "color.line.subtle",
+      "reason": "Divisória decorativa (1,66:1 sobre surface.base); nunca é a única pista de um componente."
+    },
+    {
+      "token": "color.surface.overlay",
+      "reason": "Véu translúcido; o contraste do modal é medido contra surface.app."
+    },
+    {
+      "token": "color.surface.transparent",
+      "reason": "Transparente: herda o fundo de baixo (os textos são medidos contra esse fundo)."
+    },
+    {
+      "token": "color.scene.dim",
+      "reason": "Véu translúcido sobre a cena; o texto sobre ele fica em placa opaca."
+    },
+    {
+      "token": "color.scene.balloon.outline",
+      "reason": "Contorno decorativo do balão (a placa já contrasta com a cena)."
+    },
+    {
+      "token": "color.scene.badge.lead-border",
+      "reason": "Borda dourada do crachá de lead: reforço visual; o papel também aparece no painel e na lista."
+    },
+    {
+      "token": "color.chart.grid",
+      "reason": "Grade do gráfico, decorativa."
+    },
+    {
+      "token": "color.chart.sequential.1",
+      "reason": "Mapa de calor: sempre com tabela equivalente e valor no tooltip (não depende de contraste)."
+    },
+    {
+      "token": "color.chart.sequential.2",
+      "reason": "Idem."
+    },
+    {
+      "token": "color.chart.sequential.3",
+      "reason": "Idem."
+    },
+    {
+      "token": "color.chart.sequential.4",
+      "reason": "Idem."
+    },
+    {
+      "token": "color.chart.sequential.5",
+      "reason": "Idem."
+    },
+    {
+      "token": "color.chart.sequential.6",
+      "reason": "Idem."
+    },
+    {
+      "token": "button.ghost.bg",
+      "reason": "Transparente: o botão fantasma é identificado pelo rótulo e pelo foco."
+    },
+    {
+      "token": "button.disabled.border",
+      "reason": "Componente desabilitado (isento pela WCAG 1.4.11)."
+    },
+    {
+      "token": "input.disabled-border",
+      "reason": "Componente desabilitado (isento)."
+    },
+    {
+      "token": "card.border",
+      "reason": "Borda decorativa; o cartão é identificado pelo conteúdo e pelo foco."
+    },
+    {
+      "token": "session-card.border",
+      "reason": "Borda decorativa em repouso; hover e foco têm contraste próprio."
+    },
+    {
+      "token": "portrait.border",
+      "reason": "Moldura decorativa do retrato."
+    },
+    {
+      "token": "portrait.bg",
+      "reason": "Fundo do retrato (pixel art sobre ele)."
+    },
+    {
+      "token": "permission-card.border-resolved",
+      "reason": "Cartão já respondido (só leitura, decorativo)."
+    },
+    {
+      "token": "permission-card.bg",
+      "reason": "Fundo; os textos sobre ele usam fg.* (pares em surface.base)."
+    },
+    {
+      "token": "timeline.track-border",
+      "reason": "Borda decorativa do trilho."
+    },
+    {
+      "token": "timeline.selection",
+      "reason": "Faixa de seleção; os marcadores sobre ela também ficam sobre o trilho (pares medidos)."
+    },
+    {
+      "token": "hud.border",
+      "reason": "Divisória decorativa do HUD."
+    },
+    {
+      "token": "nav-rail.border",
+      "reason": "Divisória decorativa."
+    },
+    {
+      "token": "panel.border",
+      "reason": "Divisória decorativa."
+    },
+    {
+      "token": "panel.bg",
+      "reason": "Fundo; pares em panel.section-title e fg.* sobre surface.base."
+    },
+    {
+      "token": "skeleton.base",
+      "reason": "Placeholder de carregamento (decorativo, com texto \"Carregando…\" para leitor de tela)."
+    },
+    {
+      "token": "skeleton.highlight",
+      "reason": "Idem."
+    },
+    {
+      "token": "dialog.bg",
+      "reason": "Fundo do modal; textos medidos em surface.base."
+    },
+    {
+      "token": "dialog.scrim",
+      "reason": "Véu translúcido."
+    },
+    {
+      "token": "chat.agent-border",
+      "reason": "Borda decorativa da mensagem do TechLead."
+    },
+    {
+      "token": "chat.agent-bg",
+      "reason": "Fundo; par medido com fg.primary."
+    },
+    {
+      "token": "speech-balloon.outline",
+      "reason": "Contorno decorativo."
+    },
+    {
+      "token": "name-badge.lead-border",
+      "reason": "Reforço visual da borda dourada do lead."
+    },
+    {
+      "token": "card.bg",
+      "reason": "Fundo (= surface.base, pares medidos)."
+    },
+    {
+      "token": "session-card.bg",
+      "reason": "Fundo (pares medidos com os textos do cartão)."
+    },
+    {
+      "token": "color.area.techlead.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.frontend.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.backend.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.dados.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.infra.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.design.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.qa.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.seguranca.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.mobile.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.working.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.thinking.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.idle.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.paused.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.stopped.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.error.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.delivered.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.status.needs-you.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.feedback.success.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.feedback.warning.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.feedback.danger.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.feedback.info.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    }
+  ]
+}

@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "$description": "Plantas, bebedouro, cafeteira e itens de mesa. Gerado por scripts/pixel/gen-objects.ts (primitivas isométricas + detalhes desenhados no script); não edite à mão. Sprite: x/y = canto superior esquerdo relativo à origem do objeto (vértice de cima da pegada, no chão). emissive = caracteres que não recebem a tinta ambiente.",
+  "legend": {
+    "a": "area.techlead.400",
+    "b": "area.techlead.600",
+    "c": "foliage.base",
+    "d": "foliage.light",
+    "e": "foliage.shade",
+    "f": "neutral.100",
+    "g": "neutral.200",
+    "h": "neutral.300",
+    "i": "neutral.400",
+    "j": "neutral.500",
+    "k": "neutral.600",
+    "l": "neutral.700",
+    "m": "neutral.800",
+    "n": "neutral.900",
+    "o": "neutral.950",
+    "p": "night.200",
+    "q": "night.300",
+    "r": "night.400",
+    "s": "night.500",
+    "t": "night.700",
+    "u": "primary.500",
+    "v": "primary.600",
+    "w": "primary.700",
+    "x": "primary.800",
+    "y": "primary.900",
+    "z": "primary.950",
+    "A": "status.error.400"
+  },
+  "emissive": "A",
+  "objects": {
+    "plant-tall": {
+      "label": "Planta alta",
+      "category": "plant",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -8,
+                      "y": -13,
+                      "rows": [
+                        ".......oo........",
+                        ".....oocdo..o....",
+                        "....odcccdoodo...",
+                        "...occceccodcdo..",
+                        "..odceccccccceo..",
+                        ".odcccoeccecco...",
+                        "occceoodceccdo...",
+                        "ocecoodcccecccoo.",
+                        ".oeooccecocecccdo",
+                        "..oodceccuoececco",
+                        "..occcecdzuuecoeo",
+                        ".ocecczezzzzueoo.",
+                        "oueczzzlzzzzuuvo.",
+                        "ouuuuuzlzzuuvvvo.",
+                        "ovuuuulluuvvvvwo.",
+                        "ovvvuuuuvvvvwwwo.",
+                        "ovvvvvuuvvwwwwwo.",
+                        "ovvvvvvvwwwwwwwo.",
+                        "ovvvvvvvwwwwwwwo.",
+                        "ovvvvvvvwwwwwwwo.",
+                        "ovvvvvvvwwwwwwwo.",
+                        ".ovvvvvvwwwwwwo..",
+                        "..oovvvvwwwwoo...",
+                        "....oovvwwoo.....",
+                        "......oooo......."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "plant-bush": {
+      "label": "Planta cheia",
+      "category": "plant",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -7,
+                      "y": -5,
+                      "rows": [
+                        ".....oooo.....",
+                        "...oodccdo....",
+                        "..odcccccdoo..",
+                        ".odccecccccdo.",
+                        "odcceccecccco.",
+                        "occcccccecceco",
+                        "ocecceccccecco",
+                        "oueccceccecevo",
+                        "ovueeccceeevwo",
+                        "ovvvuuuvvvwwwo",
+                        "ovvvvvuvwwwwwo",
+                        "ovvvvvvwwwwwwo",
+                        "ovvvvvvwwwwwwo",
+                        ".ovvvvvwwwwwo.",
+                        "..oovvvwwwoo..",
+                        "....oovwoo....",
+                        "......oo......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "plant-desk": {
+      "label": "Suculenta de mesa",
+      "category": "plant",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.06,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -7,
+                      "rows": [
+                        "..oooo...",
+                        ".oudzdo..",
+                        "oudcccdo.",
+                        "odcececdo",
+                        "ovececeo.",
+                        ".ovvwwo..",
+                        "..oooo..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "water-cooler": {
+      "label": "Bebedouro",
+      "category": "appliance",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -8,
+                      "y": -26,
+                      "rows": [
+                        "......oooo......",
+                        "....ooqqqqoo....",
+                        "...oqqqqqqqqo...",
+                        "..opqqqqqqqqso..",
+                        "..oprrqqqqssso..",
+                        "..oprrrrssssso..",
+                        "..oprrrrssssso..",
+                        "..oprrrrssssso..",
+                        "..oprrrrssssso..",
+                        "..oprrrrssssso..",
+                        "..oprrrrssssso..",
+                        "..oprrrrssssso..",
+                        "..orrrrrssssso..",
+                        ".ohrrrrrsssssho.",
+                        "oihhrrrrsssshhjo",
+                        "oiiihhrrsshhjjjo",
+                        "oiiiiihhhhjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiitiiiijjjjjjjo",
+                        "oiitttiijjjjjjjo",
+                        "oiitttiijjjjjjjo",
+                        "oiiittiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        "oiiiiiiijjjjjjjo",
+                        ".oiiiiiijjjjjjo.",
+                        "..ooiiiijjjjoo..",
+                        "....ooiijjoo....",
+                        "......oooo......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coffee-station": {
+      "label": "Cafeteira",
+      "category": "appliance",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -12,
+                      "y": -20,
+                      "rows": [
+                        "...........oo...........",
+                        ".........oolloo.........",
+                        ".......oolllllloo.......",
+                        "......ollllllllllo......",
+                        "......ommllllllnno......",
+                        "......ommmmllnnnno......",
+                        "......ommmmmnnnnno......",
+                        "......ommmmmnnnnno......",
+                        "......ommmmmnnnnno......",
+                        "......ommmmmnnnnno......",
+                        "......omymmmnnnnno......",
+                        "......omyyymnnnnno......",
+                        ".....oomyyAynnnnno......",
+                        "...oowwmyyyynnnnnoo.....",
+                        ".oowwwwmyyyynngnnwwoo...",
+                        "owwwwwwmmyyyngggnwwwwoo.",
+                        "oxxwwwwwwmmyngghwwwwwwwo",
+                        "oxxxxwwwwwwmngghwwwwwyyo",
+                        "oxxxxxxwwwwwwgghwwwyyyyo",
+                        "oxxxxxxxxwwwwwwwwyyyyyyo",
+                        "oxxxxxxxxxxwwwwyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        "oxxxxxxxxxxxxyyyyyyyyyyo",
+                        ".ooxxxxxxxxxxyyyyyyyyyyo",
+                        "...ooxxxxxxxxyyyyyyyyoo.",
+                        ".....ooxxxxxxyyyyyyoo...",
+                        ".......ooxxxxyyyyoo.....",
+                        ".........ooxxyyoo.......",
+                        "...........oooo........."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mug": {
+      "label": "Caneca",
+      "category": "desk-item",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.06,
+                  "frames": [
+                    { "x": -2, "y": -4, "rows": [".ooo..", "oyyyo.", "ogggio", "oggioo", ".ooo.."] }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mug-techlead": {
+      "label": "Caneca do TechLead",
+      "category": "desk-item",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.06,
+                  "frames": [
+                    { "x": -2, "y": -4, "rows": [".ooo..", "oyyyo.", "oaaabo", "oaaboo", ".ooo.."] }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "papers": {
+      "label": "Papéis",
+      "category": "desk-item",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -7,
+                      "y": -8,
+                      "rows": [
+                        "......kgggk....",
+                        "...kfggggiggk..",
+                        ".kffggiggggiggk",
+                        "kffiffggigggkk.",
+                        ".kkffiffggkk...",
+                        "...kkfffkk.....",
+                        ".....kkk......."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

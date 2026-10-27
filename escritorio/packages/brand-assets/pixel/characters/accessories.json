@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "$description": "Acessórios por vista da cabeça. layer: face (sob o cabelo: barba, bigode, sardas), eyewear (sobre o cabelo: óculos, brinco), head (por cima de tudo na cabeça: boné, gorro, fone, faixa), neck (no ponto do pescoço: gravata, borboleta, cachecol), back (no ponto das costas: mochila; under = atrás do corpo na vista de frente). x/y relativos à âncora da camada. A legenda aponta para slots (hair, skinShade…) ou para cores da paleta da cena. Nenhum acessório usa cor de área, exceto a peça de lead (slot lead).",
+  "accessories": {
+    "glasses-round": {
+      "label": "Óculos redondos",
+      "layer": "eyewear",
+      "group": "eyes",
+      "silhouette": false,
+      "legend": {
+        "m": "neutral.800",
+        "q": "night.300"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 5,
+            "y": 5,
+            "rows": [".mm.mm.", "m..m..m", "mq.mq.m", ".mm.mm."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 10,
+            "y": 6,
+            "rows": ["mm"]
+          }
+        }
+      }
+    },
+    "glasses-square": {
+      "label": "Óculos retos",
+      "layer": "eyewear",
+      "group": "eyes",
+      "silhouette": false,
+      "legend": {
+        "m": "primary.800",
+        "q": "night.300"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 4,
+            "y": 5,
+            "rows": ["mmmmmmmm", ".m..mm.m", ".mq.mmqm", ".mmmmmmm"]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 10,
+            "y": 6,
+            "rows": ["mm"]
+          }
+        }
+      }
+    },
+    "headphones": {
+      "label": "Fone de ouvido",
+      "layer": "head",
+      "group": "ears",
+      "silhouette": true,
+      "legend": {
+        "k": "neutral.800",
+        "K": "neutral.900",
+        "m": "neutral.600",
+        "r": "primary.400"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              "....kkkkk.....",
+              "..kk.....kk...",
+              ".k.........k..",
+              "k............k",
+              "k.............",
+              "k.............",
+              "mkk...........",
+              "kKKk..........",
+              "kKrk..........",
+              "kKKk..........",
+              ".kk..........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              ".....kkkk.....",
+              "...kk....kk...",
+              "..k........k..",
+              ".k..........k.",
+              ".k..........k.",
+              ".k..........k.",
+              "mkk........kkm",
+              "kKKk......kKKk",
+              "kKrk......kKKk",
+              "kKKk......kKKk",
+              ".kk........kk."
+            ]
+          }
+        }
+      }
+    },
+    "cap": {
+      "label": "Boné",
+      "layer": "head",
+      "group": "hat",
+      "silhouette": true,
+      "incompatibleHair": ["afro", "bun", "quiff"],
+      "legend": {
+        "c": "night.500",
+        "C": "night.700",
+        "l": "night.400",
+        "b": "night.800"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -3,
+            "rows": [
+              "....cccccc....",
+              "..ccccccllc...",
+              ".cccccccclll..",
+              "cCcccccccccc..",
+              "cCCccccccccccc",
+              "CCCCbbbbbbbbbb",
+              "............bb"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -3,
+            "rows": [
+              "....cccccc....",
+              "..cccllccccc..",
+              ".ccclllcccccc.",
+              "cCcccccccccccc",
+              "cCCcccccccccCc",
+              "CCCCC.CC.CCCCC",
+              "......bb......"
+            ]
+          }
+        }
+      }
+    },
+    "beanie": {
+      "label": "Gorro",
+      "layer": "head",
+      "group": "hat",
+      "silhouette": true,
+      "incompatibleHair": ["afro", "bun", "quiff"],
+      "legend": {
+        "c": "primary.600",
+        "C": "primary.800",
+        "l": "primary.500",
+        "r": "primary.700"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -4,
+            "rows": [
+              "......ll......",
+              ".....cccc.....",
+              "...cccccllc...",
+              "..cccccccllc..",
+              ".ccCccccccccc.",
+              ".cCcCcccccccc.",
+              "rrrrrrrrrrrrrr",
+              "rCrCrCrCrCrCrr"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -4,
+            "rows": [
+              "......ll......",
+              ".....cccc.....",
+              "...ccllcccc...",
+              "..cclllccccc..",
+              ".ccccccccccCc.",
+              ".cccccccccCcC.",
+              "rrrrrrrrrrrrrr",
+              "rCrCrCrCrCrCrr"
+            ]
+          }
+        }
+      }
+    },
+    "headband": {
+      "label": "Faixa de cabelo",
+      "layer": "head",
+      "group": "hat",
+      "silhouette": false,
+      "legend": {
+        "c": "night.400",
+        "C": "night.600"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": 2,
+            "rows": [".ccccccccccc", "CCCcccccccc."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": 2,
+            "rows": ["cccccccccccc", "CCCCCCCCCCCC"]
+          }
+        }
+      }
+    },
+    "tie": {
+      "label": "Gravata",
+      "layer": "neck",
+      "group": "neck",
+      "silhouette": false,
+      "legend": {
+        "t": "night.700",
+        "T": "night.800",
+        "k": "night.600"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": 0,
+            "rows": ["kk", "tT", "tT", "tT", "tT", ".T"]
+          }
+        }
+      }
+    },
+    "bowtie": {
+      "label": "Gravata-borboleta",
+      "layer": "neck",
+      "group": "neck",
+      "silhouette": false,
+      "legend": {
+        "t": "primary.700",
+        "T": "primary.800",
+        "k": "primary.600"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": 0,
+            "rows": ["tTkTt", "tT.Tt"]
+          }
+        }
+      }
+    },
+    "scarf": {
+      "label": "Cachecol",
+      "layer": "neck",
+      "group": "neck",
+      "silhouette": false,
+      "legend": {
+        "s": "neutral.300",
+        "S": "neutral.400",
+        "d": "neutral.500"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -4,
+            "y": -1,
+            "rows": ["ssssssss", "SssssssS", "..dSsS..", "...sS...", "...dS..."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -3,
+            "y": 0,
+            "rows": ["ssssssss", "SSSSSSSS"]
+          }
+        }
+      }
+    },
+    "lead-scarf": {
+      "label": "Lenço de lead",
+      "layer": "neck",
+      "group": "neck",
+      "silhouette": false,
+      "legend": {
+        "s": "lead",
+        "S": "leadShade",
+        "g": "badgeGold"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -4,
+            "y": -1,
+            "rows": ["ssssssss", "SssssssS", "..sSsS..", "...sS...", "...S...."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -3,
+            "y": 0,
+            "rows": ["ssssssss", "SSSSSSSS", "...sS..."]
+          }
+        }
+      }
+    },
+    "beard": {
+      "label": "Barba",
+      "layer": "face",
+      "group": "face",
+      "silhouette": false,
+      "legend": {
+        "h": "hair",
+        "H": "hairShade"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 1,
+            "y": 8,
+            "rows": ["h..........", ".Hh.....hH.", "..hhhhhhhh.", "....HhH...."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 1,
+            "y": 8,
+            "rows": ["H.........H", ".H.......H."]
+          }
+        }
+      }
+    },
+    "mustache": {
+      "label": "Bigode",
+      "layer": "face",
+      "group": "face",
+      "silhouette": false,
+      "legend": {
+        "h": "hair",
+        "H": "hairShade"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 6,
+            "y": 8,
+            "rows": ["hhhhhh", "H....H"]
+          }
+        }
+      }
+    },
+    "freckles": {
+      "label": "Sardas",
+      "layer": "face",
+      "group": "skin",
+      "silhouette": false,
+      "legend": {
+        "k": "skinShade"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 5,
+            "y": 8,
+            "rows": ["k.k..k", ".k...."]
+          }
+        }
+      }
+    },
+    "earring": {
+      "label": "Brinco",
+      "layer": "eyewear",
+      "group": "ears",
+      "silhouette": false,
+      "legend": {
+        "g": "primary.300",
+        "G": "primary.500"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 1,
+            "y": 8,
+            "rows": ["g", "G"]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 10,
+            "y": 8,
+            "rows": ["g", "G"]
+          }
+        }
+      }
+    },
+    "backpack": {
+      "label": "Mochila",
+      "layer": "back",
+      "group": "back",
+      "silhouette": true,
+      "legend": {
+        "b": "primary.700",
+        "B": "primary.800",
+        "l": "primary.600",
+        "s": "primary.900",
+        "k": "primary.500"
+      },
+      "views": {
+        "front": {
+          "under": {
+            "x": -3,
+            "y": -1,
+            "rows": ["..bbbb", ".blllb", "bbbbbb", "bBbbbb", "bBbbbb", "bBBbbb", "BBBBBB", ".BBBB."]
+          },
+          "over": {
+            "x": 0,
+            "y": 0,
+            "rows": ["s.....", "s.....", "s....."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": -1,
+            "rows": [
+              ".bbbbbb.",
+              "bllllllb",
+              "bbbbbbbb",
+              "bBbkkbbb",
+              "bBbbbbbb",
+              "bBbbbbbB",
+              "bBBBBBBB",
+              ".BBBBBB."
+            ]
+          }
+        }
+      }
+    }
+  }
+}

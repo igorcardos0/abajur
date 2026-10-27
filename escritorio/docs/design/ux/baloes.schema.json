@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://escritorio.local/schemas/baloes.schema.json",
+  "title": "Dicionário ferramenta → balão da cena (Escritório)",
+  "description": "Valida docs/design/ux/baloes.json. Regras de leitura em docs/design/ux/baloes.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "maxChars",
+    "ellipsis",
+    "font",
+    "extraction",
+    "badgeLabels",
+    "categories",
+    "commandParsing",
+    "commandClasses",
+    "genericCommand",
+    "rules",
+    "examples"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "maxChars": { "const": 28 },
+    "ellipsis": { "const": "…" },
+    "font": { "const": "Escritorio Pixel" },
+    "extraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stripRanges",
+        "ansi",
+        "whitespace",
+        "redactedMarker",
+        "file",
+        "domain",
+        "program",
+        "server",
+        "skill",
+        "tool",
+        "agent"
+      ],
+      "properties": {
+        "stripRanges": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^U\\+[0-9A-F]{4}(-U\\+[0-9A-F]{4})?$" }
+        },
+        "ansi": { "type": "string", "minLength": 1 },
+        "whitespace": { "type": "string", "minLength": 1 },
+        "redactedMarker": { "const": "[REDACTED:" },
+        "file": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["order", "minSegmentsForElision", "extensionPattern", "outsideProject"],
+          "properties": {
+            "order": { "type": "array", "minItems": 4, "items": { "type": "string" } },
+            "minSegmentsForElision": { "type": "integer", "minimum": 2 },
+            "extensionPattern": { "$ref": "#/$defs/regex" },
+            "outsideProject": { "const": "basename" }
+          }
+        },
+        "domain": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemes", "stripPrefix", "truncate"],
+          "properties": {
+            "schemes": { "type": "array", "items": { "enum": ["http:", "https:"] }, "minItems": 1 },
+            "stripPrefix": { "type": "string" },
+            "truncate": { "const": "start" }
+          }
+        },
+        "program": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pattern", "extensions", "truncate"],
+          "properties": {
+            "pattern": { "$ref": "#/$defs/regex" },
+            "extensions": { "type": "array", "items": { "type": "string", "pattern": "^\\.[a-z0-9]+$" } },
+            "truncate": { "const": "end" }
+          }
+        },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pluginPrefix", "connectorPattern", "pattern", "truncate"],
+          "properties": {
+            "pluginPrefix": { "type": "string" },
+            "connectorPattern": { "$ref": "#/$defs/regex" },
+            "pattern": { "$ref": "#/$defs/regex" },
+            "truncate": { "const": "end" }
+          }
+        },
+        "skill": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pattern", "truncate"],
+          "properties": { "pattern": { "$ref": "#/$defs/regex" }, "truncate": { "const": "end" } }
+        },
+        "tool": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pattern", "truncate"],
+          "properties": { "pattern": { "$ref": "#/$defs/regex" }, "truncate": { "const": "end" } }
+        },
+        "agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source", "overflow", "outsideCatalog"],
+          "properties": {
+            "source": { "type": "string" },
+            "overflow": { "const": "badgeLabel" },
+            "outsideCatalog": { "const": "fallbackTemplate" }
+          }
+        }
+      }
+    },
+    "badgeLabels": {
+      "description": "Os 33 agentes do time → badgeLabel do crachá (≤ 10 caracteres, contrato compartilhado com o kit).",
+      "type": "object",
+      "minProperties": 33,
+      "maxProperties": 33,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,63}$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 10 }
+    },
+    "categories": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["icon", "label"],
+        "properties": {
+          "icon": {
+            "description": "Nome do ícone lucide-react (kebab-case) ou status-<id> (ícone próprio do kit).",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "label": { "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      }
+    },
+    "commandParsing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "separators",
+        "assignments",
+        "trivial",
+        "wrappers",
+        "execWrappers",
+        "shellWrappers",
+        "runners",
+        "runnerSubcommands",
+        "flagsWithValue",
+        "knownBinaries"
+      ],
+      "properties": {
+        "separators": { "$ref": "#/$defs/stringList" },
+        "assignments": { "type": "array", "items": { "$ref": "#/$defs/regex" } },
+        "trivial": { "$ref": "#/$defs/stringList" },
+        "wrappers": { "$ref": "#/$defs/stringList" },
+        "execWrappers": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "shellWrappers": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "runners": { "$ref": "#/$defs/stringList" },
+        "runnerSubcommands": { "$ref": "#/$defs/stringList" },
+        "flagsWithValue": { "$ref": "#/$defs/stringList" },
+        "knownBinaries": { "$ref": "#/$defs/stringList" }
+      }
+    },
+    "commandClasses": {
+      "type": "array",
+      "minItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text", "category", "match"],
+        "properties": {
+          "id": {
+            "enum": [
+              "install",
+              "test",
+              "typecheck",
+              "lint",
+              "migration",
+              "build",
+              "dev-server",
+              "git",
+              "docker"
+            ]
+          },
+          "text": { "$ref": "#/$defs/balloonText" },
+          "category": { "$ref": "#/$defs/id" },
+          "match": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "program": { "$ref": "#/$defs/stringList" },
+                "args0": { "$ref": "#/$defs/stringList" },
+                "anyArg": { "$ref": "#/$defs/stringList" },
+                "script": { "$ref": "#/$defs/stringList" }
+              },
+              "oneOf": [{ "required": ["program"] }, { "required": ["script"] }]
+            }
+          }
+        }
+      }
+    },
+    "genericCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["template", "fallbackTemplate", "category"],
+      "properties": {
+        "template": { "type": "string", "pattern": "\\{program\\}" },
+        "fallbackTemplate": { "$ref": "#/$defs/balloonText" },
+        "category": { "$ref": "#/$defs/id" }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 20,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "examples": {
+      "type": "array",
+      "minItems": 40,
+      "items": { "$ref": "#/$defs/example" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "regex": { "description": "Expressão regular ECMAScript (o teste compila cada uma).", "type": "string", "minLength": 1 },
+    "stringList": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "balloonText": {
+      "description": "Texto final: até 28 caracteres, sem quebra de linha, sem '...' (use '…'), sem ponto final.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 28,
+      "not": { "anyOf": [{ "pattern": "\\.\\.\\." }, { "pattern": "[\\n\\r\\t]" }, { "pattern": "[^.]\\.$" }] }
+    },
+    "template": {
+      "description": "Modelo com no máximo um placeholder; sem o placeholder cabe em 28 caracteres.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^{}]*(\\{(file|domain|program|agent|parent|server|skill|tool)\\}[^{}]*)?$"
+    },
+    "phase": {
+      "enum": [
+        "tool",
+        "tool-error",
+        "thinking",
+        "waiting-permission",
+        "needs-you",
+        "paused",
+        "stopped",
+        "idle",
+        "sleeping",
+        "carrying",
+        "delivered",
+        "celebrating-wave",
+        "celebrating-project",
+        "compacting",
+        "reading-prompt",
+        "reading-message",
+        "ended"
+      ]
+    },
+    "balloon": { "enum": ["speech", "thought", "status", "none"] },
+    "animation": {
+      "description": "Ids de animação do kit (contrato compartilhado).",
+      "enum": [
+        "idle",
+        "walk",
+        "sit",
+        "type",
+        "read",
+        "think",
+        "carry",
+        "handover",
+        "celebrate",
+        "error",
+        "sleep",
+        "paused",
+        "wave"
+      ]
+    },
+    "sound": {
+      "description": "Gatilho de docs/design/sons.md (null = nenhum).",
+      "enum": [
+        null,
+        "agent.typing",
+        "agent.footstep",
+        "agent.delivered",
+        "agent.error",
+        "session.needs-you",
+        "wave.completed",
+        "project.delivered"
+      ]
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "match", "template", "balloon", "animation", "category", "sound"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "description": { "type": "string" },
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["phase"],
+          "properties": {
+            "phase": { "$ref": "#/$defs/phase" },
+            "tool": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" } },
+            "toolPattern": { "$ref": "#/$defs/regex" }
+          }
+        },
+        "template": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/template" }] },
+        "fallbackTemplate": { "$ref": "#/$defs/balloonText" },
+        "fromCommandClass": { "const": true },
+        "balloon": { "$ref": "#/$defs/balloon" },
+        "animation": { "$ref": "#/$defs/animation" },
+        "category": { "$ref": "#/$defs/id" },
+        "sound": { "$ref": "#/$defs/sound" }
+      }
+    },
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "input", "expected"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "note": { "type": "string" },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["phase"],
+          "properties": {
+            "phase": { "$ref": "#/$defs/phase" },
+            "tool": { "type": "string", "maxLength": 256 },
+            "target": { "type": "string", "maxLength": 1000 },
+            "projectDir": { "type": ["string", "null"] },
+            "parent": { "type": "string" }
+          }
+        },
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rule", "text", "balloon", "animation", "category", "sound"],
+          "properties": {
+            "rule": { "$ref": "#/$defs/id" },
+            "text": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/balloonText" }] },
+            "balloon": { "$ref": "#/$defs/balloon" },
+            "animation": { "$ref": "#/$defs/animation" },
+            "category": { "$ref": "#/$defs/id" },
+            "sound": { "$ref": "#/$defs/sound" }
+          }
+        }
+      }
+    }
+  }
+}

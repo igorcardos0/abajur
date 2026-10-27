@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "$description": "Roupas: cada zona do corpo (body-parts.json) aponta para um slot base (cloth, skin, lead…) ou para uma cor da paleta da cena. Os slots base são ligados às rampas pela receita (recipes.json): cloth = area.<área>.400/600/300, lead = area.<área>.600/700, skin = skin.<tom>.*, hair = hair.<cor>.*. A peça de lead (leadPieces) sobrepõe zonas da roupa de sub.",
+  "base": {
+    "outline": "neutral.950",
+    "eye": "neutral.950",
+    "pants": "neutral.700",
+    "pantsShade": "neutral.800",
+    "shoe": "neutral.900",
+    "shoeLight": "neutral.600",
+    "badgeGold": "area.techlead.400"
+  },
+  "pants": {
+    "neutral": { "pants": "neutral.700", "pantsShade": "neutral.800" },
+    "dark": { "pants": "neutral.800", "pantsShade": "neutral.900" },
+    "light": { "pants": "neutral.600", "pantsShade": "neutral.700" }
+  },
+  "outfits": {
+    "tee": {
+      "label": "Camiseta",
+      "zones": {
+        "vest": "cloth",
+        "vestShade": "clothShade",
+        "neck": "skin",
+        "collarBack": "cloth",
+        "waist": "clothShade",
+        "sleeve": "cloth",
+        "sleeveShade": "clothShade",
+        "forearm": "skin",
+        "forearmShade": "skinShade"
+      }
+    },
+    "longsleeve": {
+      "label": "Manga longa",
+      "zones": {
+        "vest": "cloth",
+        "vestShade": "clothShade",
+        "neck": "skin",
+        "collarBack": "clothShade",
+        "waist": "clothShade",
+        "sleeve": "cloth",
+        "sleeveShade": "clothShade",
+        "forearm": "cloth",
+        "forearmShade": "clothShade"
+      }
+    },
+    "hoodie": {
+      "label": "Moletom com capuz",
+      "zones": {
+        "vest": "cloth",
+        "vestShade": "clothShade",
+        "neck": "clothShade",
+        "collarBack": "clothShade",
+        "waist": "clothShade",
+        "sleeve": "cloth",
+        "sleeveShade": "clothShade",
+        "forearm": "cloth",
+        "forearmShade": "clothShade"
+      }
+    },
+    "shirt": {
+      "label": "Camisa de colarinho",
+      "zones": {
+        "vest": "cloth",
+        "vestShade": "clothShade",
+        "neck": "clothLight",
+        "collarBack": "clothLight",
+        "waist": "pantsShade",
+        "sleeve": "cloth",
+        "sleeveShade": "clothShade",
+        "forearm": "skin",
+        "forearmShade": "skinShade"
+      }
+    },
+    "techlead": {
+      "label": "Camisa ouro + blazer (TechLead)",
+      "zones": {
+        "vest": "lead",
+        "vestShade": "leadShade",
+        "neck": "clothLight",
+        "collarBack": "clothLight",
+        "waist": "leadShade",
+        "sleeve": "lead",
+        "sleeveShade": "leadShade",
+        "forearm": "lead",
+        "forearmShade": "leadShade"
+      }
+    },
+    "visitor": {
+      "label": "Visitante (neutra)",
+      "zones": {
+        "vest": "cloth",
+        "vestShade": "clothShade",
+        "neck": "skin",
+        "collarBack": "cloth",
+        "waist": "clothShade",
+        "sleeve": "cloth",
+        "sleeveShade": "clothShade",
+        "forearm": "cloth",
+        "forearmShade": "clothShade"
+      }
+    },
+    "visitor-coat": {
+      "label": "Visitante de casaco",
+      "zones": {
+        "vest": "night.700",
+        "vestShade": "night.800",
+        "neck": "cloth",
+        "collarBack": "night.600",
+        "waist": "night.800",
+        "sleeve": "night.700",
+        "sleeveShade": "night.800",
+        "forearm": "night.700",
+        "forearmShade": "night.800"
+      }
+    }
+  },
+  "leadPieces": {
+    "vest": {
+      "label": "Colete",
+      "zones": { "vest": "lead", "vestShade": "leadShade", "collarBack": "lead" }
+    },
+    "cardigan": {
+      "label": "Cardigã",
+      "zones": {
+        "vest": "lead",
+        "vestShade": "leadShade",
+        "collarBack": "lead",
+        "sleeve": "lead",
+        "sleeveShade": "leadShade",
+        "forearm": "lead",
+        "forearmShade": "leadShade"
+      }
+    },
+    "scarf": {
+      "label": "Lenço",
+      "zones": {},
+      "accessory": "lead-scarf"
+    }
+  }
+}

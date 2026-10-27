@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "$description": "Balões da cena (uma linha, até 28 caracteres; texto e truncamento são do design-ux-ui). nine = caixa mínima em 9-slice (slice = bordas fixas [esq, topo, dir, base]; a linha e a coluna do meio esticam). tail = ponta abaixo da caixa (x relativo ao centro, y relativo à base da caixa). padding = do canto da caixa até o conteúdo (ícone 9 × 9 + 3 px + texto de 11 px de altura). Âncora do balão = ponta da cauda.",
+  "legend": { "b": "neutral.600", "p": "neutral.950", "s": "neutral.900" },
+  "textColor": "neutral.100",
+  "maxChars": 28,
+  "maxContentWidth": 168,
+  "gapAboveHead": 2,
+  "kinds": {
+    "speech": {
+      "nine": { "rows": [".bbb.", "bpppb", "bpppb", "bpppb", ".bbb."], "slice": [2, 2, 2, 2] },
+      "tail": { "x": -2, "y": -1, "rows": ["bpppb", ".bpb.", "..b.."] },
+      "padding": [3, 1, 3, 1],
+      "minWidth": 15
+    },
+    "thought": {
+      "nine": {
+        "rows": ["..bbb..", ".bpppb.", "bpppppb", "bpppppb", "bpppppb", ".bpppb.", "..bbb.."],
+        "slice": [3, 3, 3, 3]
+      },
+      "tail": { "x": -4, "y": 0, "rows": [".bb..", "bppb.", ".bb..", "....b"] },
+      "padding": [4, 1, 4, 1],
+      "minWidth": 17
+    },
+    "status": {
+      "nine": { "rows": [".bbb.", "bpppb", "bpppb", "bpppb", ".bbb."], "slice": [2, 2, 2, 2] },
+      "tail": { "x": -2, "y": -1, "rows": ["bpppb", ".bpb.", "..b.."] },
+      "padding": [2, 2, 2, 2],
+      "minWidth": 13
+    }
+  },
+  "thinkingDots": {
+    "fps": 3,
+    "frames": [
+      ["#....", "....."],
+      ["#.#..", "....."],
+      ["#.#.#", "....."]
+    ]
+  }
+}

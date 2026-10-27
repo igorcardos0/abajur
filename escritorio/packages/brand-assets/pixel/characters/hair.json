@@ -1,0 +1,629 @@
+{
+  "version": 1,
+  "$description": "Estilos de cabelo por vista da cabeça (front = SE, back = NE). x/y relativos ao canto superior esquerdo da cabeça 12 × 12. under = desenhado antes do corpo (cabelo que cai atrás das costas na vista de frente); over = desenhado depois da cabeça. Só preenchimento: o contorno é da silhueta inteira.",
+  "legend": { "h": "hair", "H": "hairShade", "j": "hairLight" },
+  "styles": {
+    "crop": {
+      "label": "Curto",
+      "silhouette": "short",
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": -1,
+            "rows": [
+              "...hhhhhh...",
+              "..hhhhhjjh..",
+              ".hhhhhhhjjh.",
+              "hhhhhhhhhhjh",
+              "hHhhhhhhhhhh",
+              "hHHhhhhhhhhh",
+              "hHH.h..h.h..",
+              "HH.........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": -1,
+            "rows": [
+              "...hhhhhh...",
+              "..hhhhhjjh..",
+              ".hhhhhhhjjh.",
+              "hhhhhhhhhhjh",
+              "hhhhhhhhhhhh",
+              "hHhhhhhhhhhh",
+              "hHhhhhhhhhHh",
+              "HHhhhhhhhhHH",
+              ".HHHhhhhHHH.",
+              "..HHHHHHHH.."
+            ]
+          }
+        }
+      }
+    },
+    "sidepart": {
+      "label": "Repartido de lado",
+      "silhouette": "swoop",
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              "....hhhhhh....",
+              "..hhhhhhhhhh..",
+              ".hhhhhjjjjhhh.",
+              "hhhhhhhhjjjhhh",
+              "hhhhhhhhhhhhhh",
+              "hhHhhhhhhhhhhh",
+              ".hHhhhhhhhhhhh",
+              ".hHH....hhhhhh",
+              ".HH.........hh",
+              ".HH..........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              "....hhhhhh....",
+              "..hhhhhhhhhh..",
+              ".hhhjjjjhhhhh.",
+              "hhhjjjhhhhhhhh",
+              "hhhhhhhhhhhhhh",
+              ".hhhhhhhhhhhh.",
+              ".hHhhhhhhhhhh.",
+              ".hHhhhhhhhhHh.",
+              ".HHhhhhhhhhHH.",
+              "..HHHhhhhHHH..",
+              "...HHHHHHHH..."
+            ]
+          }
+        }
+      }
+    },
+    "buzz": {
+      "label": "Raspado",
+      "silhouette": "flat",
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": 0,
+            "rows": ["...hhhhhh...", "..hhhhhhjh..", ".hhhhhhhhjh.", ".Hhhhhhhhhhh", ".HHh........"]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": 0,
+            "rows": [
+              "...hhhhhh...",
+              "..hhhhhhjh..",
+              ".hhhhhhhhjh.",
+              ".hhhhhhhhhhh",
+              ".Hhhhhhhhhhh",
+              ".HHhhhhhhhhh",
+              ".HHhhhhhhhHh",
+              ".HHHhhhhhHH.",
+              "..HHHHHHHH.."
+            ]
+          }
+        }
+      }
+    },
+    "afro": {
+      "label": "Black power",
+      "silhouette": "round-big",
+      "views": {
+        "front": {
+          "over": {
+            "x": -2,
+            "y": -4,
+            "rows": [
+              ".....hhhhhh.....",
+              "...hhhhhhhhhh...",
+              "..hhhhhhhhjjhh..",
+              ".hhhhhhhhhhjjhh.",
+              ".hhhhhhhhhhhjhhh",
+              "hhhhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhhhh",
+              "hHHhhhhhhhhhhhhH",
+              "hHHHh.h..h.h.hHH",
+              ".HHHH.........HH",
+              ".HHHH..........H",
+              "..HH............"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -2,
+            "y": -4,
+            "rows": [
+              ".....hhhhhh.....",
+              "...hhhhhhhhhh...",
+              "..hhhhhhjjhhhh..",
+              ".hhhhhhjjhhhhhh.",
+              "hhhhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhhHh",
+              "hHHhhhhhhhhhhhHH",
+              ".HHhhhhhhhhhhHH.",
+              ".HHHhhhhhhhhHHH.",
+              "..HHHHHHHHHHHH..",
+              "....HHHHHHHH...."
+            ]
+          }
+        }
+      }
+    },
+    "curly": {
+      "label": "Cacheado curto",
+      "silhouette": "bumpy",
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              "...h.hh.hh.h..",
+              "..hhhhhhhhhhh.",
+              ".hhjhhjhhjhhhh",
+              "hhhhhhhhhhhjhh",
+              "hhHhhhhHhhhhhh",
+              ".hHhhhhhhhhhhh",
+              ".hHHhhhhhhhhhh",
+              ".HHHh.hh.h.h..",
+              ".HH..........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              "...h.hh.hh.h..",
+              "..hhhhhhhhhhh.",
+              ".hhjhhjhhjhhhh",
+              "hhhhhhhhhhhhhh",
+              "hhHhhhHhhhHhhh",
+              ".hhhhhhhhhhhhh",
+              ".hHhhjhhhjhhhh",
+              ".hHhhhhhhhhhH.",
+              ".HHHhhHhhhHHH.",
+              "..HHHHHHHHHH..",
+              "...H.HH.HH...."
+            ]
+          }
+        }
+      }
+    },
+    "bob": {
+      "label": "Chanel",
+      "silhouette": "bob",
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -1,
+            "rows": [
+              "...hhhhhhh....",
+              "..hhhhhhhjhh..",
+              ".hhhhhhhhhjhh.",
+              "hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHHh.......hhh",
+              "hHHH........hh",
+              "hHHH.........h",
+              "hHHH.........h",
+              "hHHH........hh",
+              ".HHH.........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -1,
+            "rows": [
+              "...hhhhhhh....",
+              "..hhhhhhhjhh..",
+              ".hhhhhhhhhjhh.",
+              "hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhHh",
+              "hHhhhhhhhhhhHh",
+              "hHHhhhhhhhhHHh",
+              "hHHHHHHHHHHHHh",
+              ".HHHHHHHHHHHH."
+            ]
+          }
+        }
+      }
+    },
+    "long": {
+      "label": "Longo liso",
+      "silhouette": "long",
+      "views": {
+        "front": {
+          "under": {
+            "x": -1,
+            "y": 4,
+            "rows": [
+              "hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHHhhhhhhhhhHh",
+              "hHHhhhhhhhhhHh",
+              "HHHhhhhhhhhhHH",
+              "HHHHhhhhhhhHHH",
+              ".HHHHHHHHHHHH.",
+              ".HH........HH."
+            ]
+          },
+          "over": {
+            "x": -1,
+            "y": -1,
+            "rows": [
+              "....hhhhhh....",
+              "..hhhhhhjjhh..",
+              ".hhhhhhhhjjhh.",
+              "hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhh",
+              "hHhhhhh.hhhhhh",
+              "hHHh.......hhh",
+              "hHHH........hh",
+              "hHHH.........h",
+              "hHHH.........h",
+              "hHHH........hh"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -1,
+            "rows": [
+              "....hhhhhh....",
+              "..hhhhhhjjhh..",
+              ".hhhhhhhhjjhh.",
+              "hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhHh",
+              "hHhhhhhhhhhhHh",
+              "hHhhhhhhhhhhHh",
+              "hHhhhhhhhhhhHh",
+              "hHHhhhhhhhhhHh",
+              "hHHhhhhhhhhhHh",
+              "hHHhhhhhhhhHHh",
+              "HHHhhhhhhhhHHH",
+              "HHHHhhhhhhHHHH",
+              ".HHHHHHHHHHHH."
+            ]
+          }
+        }
+      }
+    },
+    "ponytail": {
+      "label": "Rabo de cavalo",
+      "silhouette": "tail",
+      "views": {
+        "front": {
+          "under": {
+            "x": -4,
+            "y": 2,
+            "rows": [
+              "..hhh",
+              ".hhhh",
+              "hhhjh",
+              "hhhh.",
+              "hhhH.",
+              "hhH..",
+              ".hH..",
+              ".HH..",
+              "..H.."
+            ]
+          },
+          "over": {
+            "x": 0,
+            "y": -1,
+            "rows": [
+              "...hhhhhh...",
+              "..hhhhhjjh..",
+              ".hhhhhhhjjh.",
+              "hhhhhhhhhhhh",
+              "hHhhhhhhhhhh",
+              "hHHhhhhhhhhh",
+              "hHH.........",
+              "HH.........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": -1,
+            "rows": [
+              "...hhhhhh...",
+              "..hhhhhjjh..",
+              ".hhhhhhhjjh.",
+              "hhhhhhhhhhhh",
+              "hhhhhhhhhhhh",
+              "hHhhhhhhhhhh",
+              "hHhhhHHhhhHh",
+              "HHhhhjhhhhHH",
+              ".HHHhhhhHHH.",
+              "..HHHhhhHH..",
+              ".....hhH....",
+              ".....hhH....",
+              ".....hHH....",
+              ".....hH.....",
+              "......H....."
+            ]
+          }
+        }
+      }
+    },
+    "bun": {
+      "label": "Coque",
+      "silhouette": "top",
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": -5,
+            "rows": [
+              "....hhhh....",
+              "...hhhjjh...",
+              "...hhhhhh...",
+              "....HHHH....",
+              "...hhhhhh...",
+              "..hhhhhjjh..",
+              ".hhhhhhhjjh.",
+              "hhhhhhhhhhhh",
+              "hHhhhhhhhhhh",
+              "hHHhhhhhhhhh",
+              "hHH.........",
+              "HH.........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": -5,
+            "rows": [
+              "....hhhh....",
+              "...hhjjhh...",
+              "...hhhhhh...",
+              "....HHHH....",
+              "...hhhhhh...",
+              "..hhhhhjjh..",
+              ".hhhhhhhjjh.",
+              "hhhhhhhhhhhh",
+              "hhhhhhhhhhhh",
+              "hHhhhhhhhhhh",
+              "hHhhhhhhhhHh",
+              "HHhhhhhhhhHH",
+              ".HHHhhhhHHH.",
+              "..HHHHHHHH.."
+            ]
+          }
+        }
+      }
+    },
+    "braids": {
+      "label": "Tranças",
+      "silhouette": "braids",
+      "views": {
+        "front": {
+          "under": {
+            "x": -2,
+            "y": 4,
+            "rows": [
+              "hhhh..........",
+              "hHhh..........",
+              "hhHh..........",
+              "hHhh..........",
+              "hhHh..........",
+              "hHhh..........",
+              "hhHh..........",
+              "hHhh..........",
+              ".Hh...........",
+              ".hH...........",
+              "..H..........."
+            ]
+          },
+          "over": {
+            "x": -1,
+            "y": -1,
+            "rows": [
+              "...hhhhhhh....",
+              "..hhHhhHhhh...",
+              ".hhhHhhhHhhh..",
+              "hhhhHhhhhHhhh.",
+              "hhhhHhhhhhHhhh",
+              "hHhhh.h..h.hhh",
+              "hHhh........hh",
+              "hHHh.........h",
+              "hHhH.........h",
+              "hHHh.........h",
+              "hHhH........hh",
+              ".hHh.........h"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -1,
+            "rows": [
+              "...hhhhhhh....",
+              "..hhHhhHhhh...",
+              ".hhhHhhhHhhh..",
+              "hhhhHhhhhHhhh.",
+              "hhhhHhhhhHhhhh",
+              "hhHhhHhhhHhhhh",
+              "hhHhhHhhhHhhHh",
+              "hhHhhHhhhHhhHh",
+              "hHhHhHhhHhHhHh",
+              "hHhHhHhhHhHhHh",
+              "hHhHhHhhHhHhHh",
+              "hhHhhHhhhHhhHh",
+              "hHhHhHhhHhHhHh",
+              "hhHhhHhhhHhhHh",
+              "hHhHhHhhHhHhHh",
+              ".HhH.Hh.Hh.HH.",
+              "..H...H..H..H."
+            ]
+          }
+        }
+      }
+    },
+    "quiff": {
+      "label": "Topete",
+      "silhouette": "tall-front",
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": -4,
+            "rows": [
+              "......hhhh..",
+              "....hhhjjjh.",
+              "...hhhhhjjhh",
+              "..hhhhhhhhhh",
+              ".hhhhhhhhhhh",
+              "hhhhhhhhhhhh",
+              "HHhhhhhhhhhh",
+              "HHHhhhhhhhh.",
+              "HHH.........",
+              "HH.........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": -4,
+            "rows": [
+              "..hhhh......",
+              ".hjjjhhh....",
+              "hhjjhhhhh...",
+              "hhhhhhhhhh..",
+              "hhhhhhhhhhh.",
+              "hhhhhhhhhhhh",
+              "HHhhhhhhhhhh",
+              "HHHhhhhhhhhh",
+              "HHHhhhhhhhhH",
+              "HHHHHHHHHHHH",
+              ".HHHHHHHHHH."
+            ]
+          }
+        }
+      }
+    },
+    "wavy": {
+      "label": "Ondulado médio",
+      "silhouette": "medium-wavy",
+      "views": {
+        "front": {
+          "under": {
+            "x": -2,
+            "y": 4,
+            "rows": [
+              "hhhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhhh",
+              "hhHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhhhh",
+              "hhHhhhhhhhhhhhh",
+              ".hHHhhhhhhhhhh.",
+              ".HH.h.hh.hh.hH."
+            ]
+          },
+          "over": {
+            "x": -2,
+            "y": -2,
+            "rows": [
+              ".....hhhhhh....",
+              "...hhhhhhjjhh..",
+              "..hhhhhhhhjjhh.",
+              ".hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhh",
+              "hhHhhhhhhh.hhhh",
+              "hHhH.......hhhh",
+              ".hHH.........hh",
+              "hHhH.........hh",
+              ".hHH..........h",
+              "hHhH.........hh",
+              ".hH...........h"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -2,
+            "y": -2,
+            "rows": [
+              ".....hhhhhh....",
+              "...hhhhhhjjhh..",
+              "..hhhhhhhhjjhh.",
+              ".hhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhh",
+              "hhhhhhhhhhhhhhh",
+              "hhHhhhhhhhhhhhh",
+              "hHhhhhhhhhhhHhh",
+              "hhHhhhhhhhhhhHh",
+              "hHhhhhhhhhhhHhh",
+              "hhHhhhhhhhhhhHh",
+              "hHhhhhhhhhhhHhh",
+              "hhHhhhhhhhhhhHh",
+              ".hHHhhhhhhhhHh.",
+              ".HH.h.hh.hh.HH."
+            ]
+          }
+        }
+      }
+    },
+    "bald": {
+      "label": "Careca com laterais",
+      "silhouette": "bald",
+      "views": {
+        "front": {
+          "over": {
+            "x": 0,
+            "y": 4,
+            "rows": ["hh..........", "hHH.........", "HH.........."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 0,
+            "y": 5,
+            "rows": ["hh........hh", "HHhhhhhhhhHH", ".HHHHHHHHHH."]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,893 @@
+{
+  "$description": "Paleta da marca do Escritório (W3C DTCG, Format Module 2025.10). Gerada por scripts/build-palette.ts: não edite à mão.",
+  "$extensions": {
+    "com.escritorio.brand": {
+      "generator": "packages/brand-assets/scripts/build-palette.ts",
+      "steps": ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950"],
+      "lightness": {
+        "chromatic": {
+          "50": 0.97,
+          "100": 0.935,
+          "200": 0.885,
+          "300": 0.815,
+          "400": 0.725,
+          "500": 0.635,
+          "600": 0.545,
+          "700": 0.455,
+          "800": 0.365,
+          "900": 0.285,
+          "950": 0.225
+        },
+        "neutral": {
+          "50": 0.965,
+          "100": 0.925,
+          "200": 0.86,
+          "300": 0.785,
+          "400": 0.69,
+          "500": 0.585,
+          "600": 0.48,
+          "700": 0.38,
+          "800": 0.295,
+          "900": 0.235,
+          "950": 0.19
+        }
+      },
+      "chromaCurve": {
+        "50": 0.18,
+        "100": 0.3,
+        "200": 0.52,
+        "300": 0.78,
+        "400": 1,
+        "500": 1,
+        "600": 0.94,
+        "700": 0.84,
+        "800": 0.7,
+        "900": 0.55,
+        "950": 0.45
+      },
+      "lShiftTaper": {
+        "50": 0.15,
+        "100": 0.3,
+        "200": 0.6,
+        "300": 1,
+        "400": 1,
+        "500": 1,
+        "600": 1,
+        "700": 1,
+        "800": 0.7,
+        "900": 0.4,
+        "950": 0.25
+      },
+      "gamutMapping": "sRGB por redução de croma com L e H fixos (bisseção); componentes arredondados (L e C com 4 casas, H com 2); se o arredondamento sair do gamut, C desce 0,0001 por vez; o hex é recalculado do valor arredondado.",
+      "roles": {
+        "neutral": {
+          "bg-app": "950",
+          "bg-surface": "900",
+          "bg-raised": "800",
+          "bg-selected": "700",
+          "border-subtle": "700",
+          "border-component": "500",
+          "text-tertiary": "400",
+          "text-secondary": "300",
+          "text-primary": "50"
+        },
+        "chromatic": {
+          "text": "300",
+          "fill-solid": "400",
+          "fill-solid-hover": "300",
+          "text-on-solid": "neutral.950",
+          "fill-subtle": "900",
+          "text-on-subtle": "200",
+          "border": "500",
+          "base-tone": "400"
+        }
+      }
+    }
+  },
+  "neutral": {
+    "50": {
+      "$value": { "colorSpace": "oklch", "components": [0.965, 0.008, 58], "hex": "#f8f2ee" }
+    },
+    "100": {
+      "$value": { "colorSpace": "oklch", "components": [0.925, 0.012, 58], "hex": "#ede4df" }
+    },
+    "200": {
+      "$value": { "colorSpace": "oklch", "components": [0.86, 0.016, 58], "hex": "#d9cfc7" }
+    },
+    "300": {
+      "$value": { "colorSpace": "oklch", "components": [0.785, 0.02, 58], "hex": "#c3b6ad" }
+    },
+    "400": {
+      "$value": { "colorSpace": "oklch", "components": [0.69, 0.022, 58], "hex": "#a6988e" }
+    },
+    "500": {
+      "$value": { "colorSpace": "oklch", "components": [0.585, 0.022, 58], "hex": "#86796f" }
+    },
+    "600": {
+      "$value": { "colorSpace": "oklch", "components": [0.48, 0.021, 58], "hex": "#675b52" }
+    },
+    "700": {
+      "$value": { "colorSpace": "oklch", "components": [0.38, 0.019, 58], "hex": "#4a4039" }
+    },
+    "800": {
+      "$value": { "colorSpace": "oklch", "components": [0.295, 0.017, 58], "hex": "#332b24" }
+    },
+    "900": {
+      "$value": { "colorSpace": "oklch", "components": [0.235, 0.015, 58], "hex": "#241c17" }
+    },
+    "950": {
+      "$value": { "colorSpace": "oklch", "components": [0.19, 0.013, 58], "hex": "#18120e" }
+    },
+    "$type": "color",
+    "$description": "Neutros quentes (madeira escura, papel). 950 fundo do app, 900 superfície, 800 elevado, 700 selecionado e divisória, 500 borda de componente e texto desabilitado, 400 texto terciário, 300 texto secundário, 100/50 texto primário.",
+    "$extensions": {
+      "com.escritorio.brand": {
+        "hue": 58,
+        "chroma": {
+          "50": 0.008,
+          "100": 0.012,
+          "200": 0.016,
+          "300": 0.02,
+          "400": 0.022,
+          "500": 0.022,
+          "600": 0.021,
+          "700": 0.019,
+          "800": 0.017,
+          "900": 0.015,
+          "950": 0.013
+        }
+      }
+    }
+  },
+  "primary": {
+    "50": {
+      "$value": { "colorSpace": "oklch", "components": [0.97, 0.0216, 70], "hex": "#fff3e6" }
+    },
+    "100": {
+      "$value": { "colorSpace": "oklch", "components": [0.935, 0.048, 70], "hex": "#ffe5c8" }
+    },
+    "200": {
+      "$value": { "colorSpace": "oklch", "components": [0.885, 0.0858, 70], "hex": "#fed09b" }
+    },
+    "300": {
+      "$value": { "colorSpace": "oklch", "components": [0.815, 0.1287, 70], "hex": "#f8b35f" }
+    },
+    "400": {
+      "$value": { "colorSpace": "oklch", "components": [0.725, 0.157, 70], "hex": "#e39200" }
+    },
+    "500": {
+      "$value": { "colorSpace": "oklch", "components": [0.635, 0.1375, 70], "hex": "#bf7900" }
+    },
+    "600": {
+      "$value": { "colorSpace": "oklch", "components": [0.545, 0.118, 70], "hex": "#9b6200" }
+    },
+    "700": {
+      "$value": { "colorSpace": "oklch", "components": [0.455, 0.0985, 70], "hex": "#794b00" }
+    },
+    "800": {
+      "$value": { "colorSpace": "oklch", "components": [0.365, 0.079, 70], "hex": "#583600" }
+    },
+    "900": {
+      "$value": { "colorSpace": "oklch", "components": [0.285, 0.0617, 70], "hex": "#3d2400" }
+    },
+    "950": {
+      "$value": { "colorSpace": "oklch", "components": [0.225, 0.0487, 70], "hex": "#2a1700" }
+    },
+    "$type": "color",
+    "$description": "Âmbar do abajur: acento principal da marca. 400 preenchimento de ação primária e foco, 300 texto de destaque e link, 500 hover do preenchimento.",
+    "$extensions": { "com.escritorio.brand": { "hue": 70, "chroma": 0.165, "lShift": 0 } }
+  },
+  "phosphor": {
+    "50": {
+      "$value": { "colorSpace": "oklch", "components": [0.97, 0.0234, 162], "hex": "#e8faf0" }
+    },
+    "100": {
+      "$value": { "colorSpace": "oklch", "components": [0.935, 0.039, 162], "hex": "#d4f2e2" }
+    },
+    "200": {
+      "$value": { "colorSpace": "oklch", "components": [0.885, 0.0676, 162], "hex": "#b2e8cc" }
+    },
+    "300": {
+      "$value": { "colorSpace": "oklch", "components": [0.815, 0.1014, 162], "hex": "#83d7ae" }
+    },
+    "400": {
+      "$value": { "colorSpace": "oklch", "components": [0.725, 0.13, 162], "hex": "#49bf8d" }
+    },
+    "500": {
+      "$value": { "colorSpace": "oklch", "components": [0.635, 0.13, 162], "hex": "#22a272" }
+    },
+    "600": {
+      "$value": { "colorSpace": "oklch", "components": [0.545, 0.1195, 162], "hex": "#00855a" }
+    },
+    "700": {
+      "$value": { "colorSpace": "oklch", "components": [0.455, 0.0997, 162], "hex": "#006745" }
+    },
+    "800": {
+      "$value": { "colorSpace": "oklch", "components": [0.365, 0.08, 162], "hex": "#004b31" }
+    },
+    "900": {
+      "$value": { "colorSpace": "oklch", "components": [0.285, 0.0625, 162], "hex": "#003320" }
+    },
+    "950": {
+      "$value": { "colorSpace": "oklch", "components": [0.225, 0.0493, 162], "hex": "#002314" }
+    },
+    "$type": "color",
+    "$description": "Brilho de fósforo do monitor CRT (apoio). Só na cena (telas ligadas, código rolando) e em detalhes de terminal; não é cor de estado na UI.",
+    "$extensions": { "com.escritorio.brand": { "hue": 162, "chroma": 0.13, "lShift": 0 } }
+  },
+  "night": {
+    "50": {
+      "$value": { "colorSpace": "oklch", "components": [0.97, 0.0135, 262], "hex": "#f0f5ff" }
+    },
+    "100": {
+      "$value": { "colorSpace": "oklch", "components": [0.935, 0.0225, 262], "hex": "#e1eaf9" }
+    },
+    "200": {
+      "$value": { "colorSpace": "oklch", "components": [0.885, 0.039, 262], "hex": "#cbdaf4" }
+    },
+    "300": {
+      "$value": { "colorSpace": "oklch", "components": [0.815, 0.0585, 262], "hex": "#aec3e9" }
+    },
+    "400": {
+      "$value": { "colorSpace": "oklch", "components": [0.725, 0.075, 262], "hex": "#8da7d6" }
+    },
+    "500": {
+      "$value": { "colorSpace": "oklch", "components": [0.635, 0.075, 262], "hex": "#728bb9" }
+    },
+    "600": {
+      "$value": { "colorSpace": "oklch", "components": [0.545, 0.0705, 262], "hex": "#5a709a" }
+    },
+    "700": {
+      "$value": { "colorSpace": "oklch", "components": [0.455, 0.063, 262], "hex": "#43577a" }
+    },
+    "800": {
+      "$value": { "colorSpace": "oklch", "components": [0.365, 0.0525, 262], "hex": "#2f3e5a" }
+    },
+    "900": {
+      "$value": { "colorSpace": "oklch", "components": [0.285, 0.0413, 262], "hex": "#1f2a3f" }
+    },
+    "950": {
+      "$value": { "colorSpace": "oklch", "components": [0.225, 0.0338, 262], "hex": "#131c2c" }
+    },
+    "$type": "color",
+    "$description": "Azul da noite nas janelas (apoio). Céu, reflexos frios e contraluz da cena; na UI só em ilustração, nunca como acento.",
+    "$extensions": { "com.escritorio.brand": { "hue": 262, "chroma": 0.075, "lShift": 0 } }
+  },
+  "area": {
+    "$type": "color",
+    "$description": "Cor de cada área do time: roupa na pixel art e chip na UI. Tom-base = 400; texto = 300; chip suave = 900 com texto 200.",
+    "techlead": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9775, 0.0228, 84], "hex": "#fff7e7" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.95, 0.045, 84], "hex": "#fdedcd" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.915, 0.078, 84], "hex": "#fcdfa8" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.865, 0.117, 84], "hex": "#f7cc74" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.775, 0.15, 84], "hex": "#e3ac26" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.685, 0.1405, 84], "hex": "#c29101" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.595, 0.1221, 84], "hex": "#a17700" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.505, 0.1036, 84], "hex": "#805e00" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.4, 0.0821, 84], "hex": "#5c4300" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.305, 0.0626, 84], "hex": "#3e2c00" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2375, 0.0487, 84], "hex": "#291c00" }
+      },
+      "$description": "TechLead: ouro do abajur (a luz da sala).",
+      "$extensions": { "com.escritorio.brand": { "hue": 84, "chroma": 0.15, "lShift": 0.05 } }
+    },
+    "frontend": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.976, 0.0118, 32], "hex": "#fff4f2" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.947, 0.0267, 32], "hex": "#ffe7e2" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.909, 0.0474, 32], "hex": "#ffd6ce" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.855, 0.0793, 32], "hex": "#ffbdaf" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.765, 0.1404, 32], "hex": "#ff8f79" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.675, 0.15, 32], "hex": "#e46f59" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.585, 0.141, 32], "hex": "#c15643" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.495, 0.126, 32], "hex": "#9d4131" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.393, 0.105, 32], "hex": "#742b1f" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.301, 0.0825, 32], "hex": "#501a11" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.235, 0.0675, 32], "hex": "#380e08" }
+      },
+      "$description": "Frontend: coral.",
+      "$extensions": { "com.escritorio.brand": { "hue": 32, "chroma": 0.15, "lShift": 0.04 } }
+    },
+    "backend": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.97, 0.027, 156], "hex": "#e7fbee" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.935, 0.045, 156], "hex": "#d2f3dd" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.885, 0.078, 156], "hex": "#b0e9c4" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.815, 0.117, 156], "hex": "#7fd9a3" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.725, 0.15, 156], "hex": "#41c17d" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.635, 0.15, 156], "hex": "#13a563" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.545, 0.1321, 156], "hex": "#00864e" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.455, 0.1103, 156], "hex": "#00683b" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.365, 0.0885, 156], "hex": "#004c2a" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.285, 0.0691, 156], "hex": "#00341b" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.225, 0.0545, 156], "hex": "#002310" }
+      },
+      "$description": "Backend: verde-folha.",
+      "$extensions": { "com.escritorio.brand": { "hue": 156, "chroma": 0.15, "lShift": 0 } }
+    },
+    "dados": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.958, 0.0252, 224], "hex": "#e0f5fe" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.911, 0.042, 224], "hex": "#c5e8f7" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.837, 0.0728, 224], "hex": "#95d4ed" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.735, 0.1092, 224], "hex": "#4eb8dc" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.645, 0.1211, 224], "hex": "#009cc4" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.555, 0.1042, 224], "hex": "#007fa0" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.465, 0.0873, 224], "hex": "#00637d" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.375, 0.0704, 224], "hex": "#00495d" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.309, 0.058, 224], "hex": "#003646" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.253, 0.0475, 224], "hex": "#002733" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.205, 0.0385, 224], "hex": "#001b24" }
+      },
+      "$description": "Dados: azul-petróleo.",
+      "$extensions": { "com.escritorio.brand": { "hue": 224, "chroma": 0.14, "lShift": -0.08 } }
+    },
+    "infra": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.958, 0.0201, 280], "hex": "#eef0ff" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.911, 0.0436, 280], "hex": "#dbdfff" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.837, 0.078, 280], "hex": "#bfc5fc" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.735, 0.117, 280], "hex": "#9ba1f2" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.645, 0.15, 280], "hex": "#7d80e6" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.555, 0.15, 280], "hex": "#6465c8" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.465, 0.141, 280], "hex": "#4d4ba5" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.375, 0.126, 280], "hex": "#373481" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.309, 0.105, 280], "hex": "#282663" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.253, 0.0825, 280], "hex": "#1c1b48" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.205, 0.0675, 280], "hex": "#121135" }
+      },
+      "$description": "Infra: anil.",
+      "$extensions": { "com.escritorio.brand": { "hue": 280, "chroma": 0.15, "lShift": -0.08 } }
+    },
+    "design": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9625, 0.0228, 346], "hex": "#ffedf6" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.92, 0.045, 346], "hex": "#fcd9eb" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.855, 0.078, 346], "hex": "#f6bbda" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.765, 0.117, 346], "hex": "#e894c2" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.675, 0.15, 346], "hex": "#d66daa" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.585, 0.15, 346], "hex": "#b8518e" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.495, 0.141, 346], "hex": "#973a73" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.405, 0.126, 346], "hex": "#762557" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.33, 0.105, 346], "hex": "#591941" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.265, 0.0825, 346], "hex": "#40102e" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2125, 0.0675, 346], "hex": "#2d081f" }
+      },
+      "$description": "Design: rosa-framboesa.",
+      "$extensions": { "com.escritorio.brand": { "hue": 346, "chroma": 0.15, "lShift": -0.05 } }
+    },
+    "qa": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.958, 0.027, 104], "hex": "#f4f2de" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.911, 0.045, 104], "hex": "#e6e4c2" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.837, 0.078, 104], "hex": "#d2cd91" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.735, 0.117, 104], "hex": "#b6ad4e" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.645, 0.1362, 104], "hex": "#9c9100" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.555, 0.1172, 104], "hex": "#7f7500" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.465, 0.0981, 104], "hex": "#635b00" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.375, 0.0791, 104], "hex": "#484300" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.309, 0.0652, 104], "hex": "#363100" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.253, 0.0534, 104], "hex": "#272300" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.205, 0.0432, 104], "hex": "#1b1800" }
+      },
+      "$description": "QA: oliva.",
+      "$extensions": { "com.escritorio.brand": { "hue": 104, "chroma": 0.15, "lShift": -0.08 } }
+    },
+    "seguranca": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9715, 0.0157, 300], "hex": "#f7f3ff" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.938, 0.0347, 300], "hex": "#eee6ff" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.891, 0.0622, 300], "hex": "#e1d2ff" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.825, 0.1028, 300], "hex": "#d0b7ff" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.735, 0.15, 300], "hex": "#b891f9" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.645, 0.15, 300], "hex": "#9c76da" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.555, 0.141, 300], "hex": "#815cb8" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.465, 0.126, 300], "hex": "#654694" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.372, 0.105, 300], "hex": "#49306f" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.289, 0.0825, 300], "hex": "#321f4d" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2275, 0.0675, 300], "hex": "#221337" }
+      },
+      "$description": "Segurança: lavanda-violeta.",
+      "$extensions": { "com.escritorio.brand": { "hue": 300, "chroma": 0.15, "lShift": 0.01 } }
+    },
+    "mobile": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9805, 0.0252, 192], "hex": "#e6fefd" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.956, 0.042, 192], "hex": "#d1faf8" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.927, 0.0728, 192], "hex": "#adf7f3" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.885, 0.1092, 192], "hex": "#77f0ec" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.795, 0.1364, 192], "hex": "#01d7d3" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.705, 0.121, 192], "hex": "#00b7b3" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.615, 0.1055, 192], "hex": "#019895" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.525, 0.0901, 192], "hex": "#007a78" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.414, 0.071, 192], "hex": "#005755" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.313, 0.0537, 192], "hex": "#003938" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2425, 0.0416, 192], "hex": "#002625" }
+      },
+      "$description": "Mobile: verde-água.",
+      "$extensions": { "com.escritorio.brand": { "hue": 192, "chroma": 0.14, "lShift": 0.07 } }
+    }
+  },
+  "status": {
+    "$type": "color",
+    "$description": "Cor de cada estado do agente. Nunca é o único portador: sempre com ícone e rótulo. Tom de ponto/ícone = 400; texto = 300.",
+    "working": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9745, 0.0252, 148], "hex": "#ecfced" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.944, 0.042, 148], "hex": "#daf5dd" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.903, 0.0728, 148], "hex": "#bfedc4" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.845, 0.1092, 148], "hex": "#9ae0a4" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.755, 0.14, 148], "hex": "#6bc87b" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.665, 0.14, 148], "hex": "#4eab60" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.575, 0.1316, 148], "hex": "#378d49" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.485, 0.1176, 148], "hex": "#247036" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.386, 0.098, 148], "hex": "#135223" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.297, 0.077, 148], "hex": "#083715" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2325, 0.063, 148], "hex": "#02250b" }
+      },
+      "$description": "Trabalhando: verde de fósforo (monitor ligado).",
+      "$extensions": { "com.escritorio.brand": { "hue": 148, "chroma": 0.14, "lShift": 0.03 } }
+    },
+    "thinking": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.979, 0.0107, 292], "hex": "#f8f7ff" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.953, 0.0242, 292], "hex": "#efedff" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.921, 0.0413, 292], "hex": "#e5e1ff" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.875, 0.0666, 292], "hex": "#d6cfff" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.785, 0.119, 292], "hex": "#baabff" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.695, 0.12, 292], "hex": "#9f8ee1" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.605, 0.1128, 292], "hex": "#8374bf" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.515, 0.1008, 292], "hex": "#695c9c" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.407, 0.084, 292], "hex": "#4b4073" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.309, 0.066, 292], "hex": "#31294e" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.24, 0.054, 292], "hex": "#201a36" }
+      },
+      "$description": "Pensando: lavanda.",
+      "$extensions": { "com.escritorio.brand": { "hue": 292, "chroma": 0.12, "lShift": 0.06 } }
+    },
+    "idle": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.964, 0.0063, 77], "hex": "#f5f3ee" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.923, 0.0105, 77], "hex": "#eae5de" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.861, 0.0182, 77], "hex": "#d8d0c4" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.775, 0.0273, 77], "hex": "#c0b4a3" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.685, 0.035, 77], "hex": "#a69782" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.595, 0.035, 77], "hex": "#8b7c68" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.505, 0.0329, 77], "hex": "#6f6350" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.415, 0.0294, 77], "hex": "#554a3a" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.337, 0.0245, 77], "hex": "#3e3629" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.269, 0.0193, 77], "hex": "#2c251c" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.215, 0.0158, 77], "hex": "#1e1911" }
+      },
+      "$description": "Ocioso: areia (discreto, quente).",
+      "$extensions": { "com.escritorio.brand": { "hue": 77, "chroma": 0.035, "lShift": -0.04 } }
+    },
+    "paused": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9618, 0.0194, 245], "hex": "#e8f4ff" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.9185, 0.033, 245], "hex": "#d3e7f9" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.852, 0.0572, 245], "hex": "#b0d3f2" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.76, 0.0858, 245], "hex": "#82b7e4" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.67, 0.11, 245], "hex": "#569cd4" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.58, 0.11, 245], "hex": "#3a80b7" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.49, 0.1034, 245], "hex": "#226597" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.4, 0.0924, 245], "hex": "#0e4b76" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.3265, 0.077, 245], "hex": "#063759" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.263, 0.0605, 245], "hex": "#042740" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2113, 0.0495, 245], "hex": "#021a2e" }
+      },
+      "$description": "Pausado: azul-aço (frio, calmo).",
+      "$extensions": { "com.escritorio.brand": { "hue": 245, "chroma": 0.11, "lShift": -0.055 } }
+    },
+    "stopped": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.955, 0.0054, 270], "hex": "#eff0f4" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.905, 0.009, 270], "hex": "#dddfe6" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.825, 0.0156, 270], "hex": "#c2c5d0" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.715, 0.0234, 270], "hex": "#9da3b2" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.625, 0.03, 270], "hex": "#80879a" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.535, 0.03, 270], "hex": "#666d7f" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.445, 0.0282, 270], "hex": "#4e5364" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.355, 0.0252, 270], "hex": "#373b49" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.295, 0.021, 270], "hex": "#282c37" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.245, 0.0165, 270], "hex": "#1d2029" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2, 0.0135, 270], "hex": "#14161c" }
+      },
+      "$description": "Parado pelo usuário: ardósia fria e escura (discreto, diferente do ocioso).",
+      "$extensions": { "com.escritorio.brand": { "hue": 270, "chroma": 0.03, "lShift": -0.1 } }
+    },
+    "error": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9565, 0.0217, 32], "hex": "#ffece8" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.908, 0.048, 32], "hex": "#ffd6cd" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.831, 0.0884, 32], "hex": "#fcb3a4" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.725, 0.1326, 32], "hex": "#ed8570" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.635, 0.17, 32], "hex": "#de5a43" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.545, 0.17, 32], "hex": "#bf3d27" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.455, 0.1598, 32], "hex": "#9c230f" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.365, 0.1383, 32], "hex": "#761000" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.302, 0.1144, 32], "hex": "#5b0900" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.249, 0.0935, 32], "hex": "#440600" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2025, 0.0765, 32], "hex": "#310300" }
+      },
+      "$description": "Erro: vermelho-telha, macio.",
+      "$extensions": { "com.escritorio.brand": { "hue": 32, "chroma": 0.17, "lShift": -0.09 } }
+    },
+    "delivered": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.9678, 0.027, 80], "hex": "#fef3e1" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.9305, 0.045, 80], "hex": "#f8e5c7" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.876, 0.078, 80], "hex": "#f1d19c" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.8, 0.117, 80], "hex": "#e5b560" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.71, 0.147, 80], "hex": "#d19500" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.62, 0.1284, 80], "hex": "#ae7c00" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.53, 0.1097, 80], "hex": "#8d6300" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.44, 0.0911, 80], "hex": "#6d4c00" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.3545, 0.0734, 80], "hex": "#503600" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.279, 0.0577, 80], "hex": "#372500" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.2213, 0.0458, 80], "hex": "#261800" }
+      },
+      "$description": "Entregue: dourado (relatório entregue).",
+      "$extensions": { "com.escritorio.brand": { "hue": 80, "chroma": 0.15, "lShift": -0.015 } }
+    },
+    "needs-you": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.982, 0.0098, 354], "hex": "#fff7f9" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.959, 0.0229, 354], "hex": "#ffebf2" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.933, 0.0384, 354], "hex": "#ffdfeb" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.895, 0.0623, 354], "hex": "#ffccdf" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.805, 0.127, 354], "hex": "#ff9cc5" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.715, 0.2, 354], "hex": "#fd63ac" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.625, 0.188, 354], "hex": "#d84b8f" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.535, 0.168, 354], "hex": "#b23774" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.421, 0.14, 354], "hex": "#832152" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.317, 0.11, 354], "hex": "#591036" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.245, 0.09, 354], "hex": "#3e0623" }
+      },
+      "$description": "Precisa de você: rosa-chama claro, o de maior saliência; sempre com pulso suave, ícone e rótulo.",
+      "$extensions": { "com.escritorio.brand": { "hue": 354, "chroma": 0.2, "lShift": 0.08 } }
+    }
+  }
+}

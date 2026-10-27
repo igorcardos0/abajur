@@ -1,0 +1,52 @@
+{
+  "name": "@escritorio/brand-assets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Brand assets of Escritorio: palette (DTCG), logos, app icon, sound recipes, pixel-art kit (data + reference compositor), fonts and status/area icons.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pixel": "./src/pixel/index.ts",
+    "./pixel/*": "./pixel/*",
+    "./palette/*": "./palette/*",
+    "./logos/*": "./logos/*",
+    "./app-icon/*": "./app-icon/*",
+    "./sounds/*": "./sounds/*",
+    "./fonts/*": "./fonts/*",
+    "./icons/*": "./icons/*"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "palette": "node scripts/build-palette.ts",
+    "logos": "node scripts/build-logos.ts",
+    "app-icon": "node scripts/build-app-icon.ts",
+    "ico:verify": "node scripts/verify-ico.ts app-icon/app.ico",
+    "sounds": "node scripts/render-sounds.ts",
+    "previews": "node scripts/render-previews.ts",
+    "svg:optimize": "node scripts/optimize-svg.ts",
+    "svg:check": "node scripts/check-svg.ts",
+    "pixel:generate": "node scripts/pixel/gen-body.ts && node scripts/pixel/gen-objects.ts && node scripts/pixel/gen-layout.ts && node scripts/pixel/gen-font.ts && node scripts/pixel/gen-ui.ts && node scripts/pixel/gen-palette.ts",
+    "pixel:validate": "node scripts/validate-pixel.ts",
+    "pixel:preview": "node scripts/preview-pixel.ts",
+    "pixel:bench": "node scripts/pixel/bench.ts",
+    "fonts:build": "node scripts/build-fonts.ts",
+    "icons:build": "node scripts/build-icons.ts"
+  },
+  "devDependencies": {
+    "@escritorio/config": "workspace:*",
+    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "catalog:",
+    "@types/pngjs": "6.0.5",
+    "ajv": "8.20.0",
+    "eslint": "catalog:",
+    "pngjs": "7.0.0",
+    "prettier": "catalog:",
+    "svgo": "4.1.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

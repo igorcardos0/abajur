@@ -1,0 +1,12 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`determinism > composes the same bytes twice (pure, no hidden state) and pins the hashes of key frames 1`] = `
+[
+  "3c3ca545",
+  "18817673",
+  "99f91287",
+  "befeaa37",
+]
+`;
+
+exports[`determinism > composes the same bytes twice (pure, no hidden state) and pins the hashes of key frames 2`] = `"c5f9364d"`;

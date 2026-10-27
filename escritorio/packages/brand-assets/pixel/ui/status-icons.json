@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "$description": "Ícones de estado em pixel, 9 × 9, traço de 1–2 px, distinguíveis só pela forma. f = status.<id>.400, l = .300, d = .600, k = neutral.950. needs-you: 2 quadros (halo / sem halo) a 1,25 fps; o motor aplica alfa 100 % → 60 % (ciclo de 1,6 s, guia §8); com movimento reduzido fica no quadro do halo (reducedFrame).",
+  "size": 9,
+  "legend": { "f": "fill", "l": "light", "d": "dark", "k": "neutral.950" },
+  "slots": { "fill": "400", "light": "300", "dark": "600" },
+  "icons": {
+    "working": {
+      "label": "trabalhando",
+      "metaphor": "teclado",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          ".........",
+          ".........",
+          ".fffffff.",
+          "f.......f",
+          "f.l.l.l.f",
+          "f.......f",
+          "f.lllll.f",
+          ".fffffff.",
+          "........."
+        ]
+      ]
+    },
+    "thinking": {
+      "label": "pensando",
+      "metaphor": "balão com reticências",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          ".fffffff.",
+          "f.......f",
+          "f.......f",
+          "f.l.l.l.f",
+          "f.......f",
+          ".fff.fff.",
+          "...ff....",
+          "...f.....",
+          "........."
+        ]
+      ]
+    },
+    "idle": {
+      "label": "ocioso",
+      "metaphor": "xícara com vapor",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          "..l..l...",
+          "...l..l..",
+          "..l..l...",
+          ".........",
+          "fffffff..",
+          "f.....fff",
+          "f.....f.f",
+          ".f...ffff",
+          "..fff...."
+        ]
+      ]
+    },
+    "paused": {
+      "label": "pausado",
+      "metaphor": "duas barras",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          ".........",
+          ".ll...ll.",
+          ".ff...ff.",
+          ".ff...ff.",
+          ".ff...ff.",
+          ".ff...ff.",
+          ".ff...ff.",
+          ".dd...dd.",
+          "........."
+        ]
+      ]
+    },
+    "stopped": {
+      "label": "parado",
+      "metaphor": "quadrado",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          ".........",
+          ".lllllll.",
+          ".lffffff.",
+          ".lffffff.",
+          ".lffffff.",
+          ".lffffff.",
+          ".lffffff.",
+          ".ffffffd.",
+          "........."
+        ]
+      ]
+    },
+    "error": {
+      "label": "erro",
+      "metaphor": "triângulo com exclamação",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          "....l....",
+          "...lfl...",
+          "...fkf...",
+          "..ffkff..",
+          "..ffkff..",
+          ".fffffff.",
+          ".fffkfff.",
+          "fffffffff",
+          "........."
+        ]
+      ]
+    },
+    "delivered": {
+      "label": "entregue",
+      "metaphor": "folha com visto",
+      "reducedFrame": 0,
+      "frames": [
+        [
+          ".fffff...",
+          ".f...ff..",
+          ".f....f..",
+          ".f...lf..",
+          ".fl.l.f..",
+          ".f.l..f..",
+          ".f....f..",
+          ".ffffff..",
+          "........."
+        ]
+      ]
+    },
+    "needs-you": {
+      "label": "precisa de você",
+      "metaphor": "sino tocando",
+      "fps": 1.25,
+      "reducedFrame": 0,
+      "frames": [
+        [
+          "l...f...l",
+          "...fff...",
+          "l.fllff.l",
+          "..fffff..",
+          "..fffff..",
+          ".fffffff.",
+          "fffffffff",
+          "....d....",
+          "........."
+        ],
+        [
+          "....f....",
+          "...fff...",
+          "..fllff..",
+          "..fffff..",
+          "..fffff..",
+          ".fffffff.",
+          "fffffffff",
+          "....d....",
+          "........."
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "$description": "Itens na mão (posição = âncora item da pose). As mãos (slot hand) são redesenhadas por cima do item.",
+  "legend": {
+    "w": "neutral.100",
+    "W": "neutral.300",
+    "k": "neutral.500",
+    "d": "primary.400",
+    "D": "primary.600"
+  },
+  "items": {
+    "report": {
+      "label": "Relatório",
+      "sprite": {
+        "x": 0,
+        "y": 0,
+        "rows": [".dD..", "wwwwW", "wkkwW", "wwwwW", "wkkkW", "wwwwW", "WWWWW"]
+      }
+    }
+  }
+}

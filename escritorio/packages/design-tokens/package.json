@@ -1,0 +1,35 @@
+{
+  "name": "@escritorio/design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Design tokens of Escritorio (W3C DTCG 2025.10, dark theme): CSS variables, shadcn/ui and Tailwind 4 themes and typed TS values, built with Style Dictionary.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.json": "./tokens.json",
+    "./css/tokens.css": "./generated/css/tokens.css",
+    "./css/shadcn.css": "./generated/css/shadcn.css",
+    "./tailwind/theme.css": "./generated/tailwind/theme.css"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "sync:palette": "node scripts/sync-palette.ts",
+    "contrast:report": "node scripts/contrast-report.ts",
+    "validate:baloes": "node scripts/validate-baloes.ts",
+    "microcopy": "node scripts/ux-microcopy.ts"
+  },
+  "devDependencies": {
+    "@escritorio/brand-assets": "workspace:*",
+    "@escritorio/config": "workspace:*",
+    "@types/node": "catalog:",
+    "ajv": "8.20.0",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "style-dictionary": "5.7.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

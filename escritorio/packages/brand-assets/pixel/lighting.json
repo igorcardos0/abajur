@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "$description": "Luz por faixa de horário (em degraus, sem interpolação: guia §7.2). Os sprites são pintados na luz da noite (noite = base: mul branco, add zero). Pipeline do motor e do compositor de referência (docs/design/pixel-art.md §4): piso × mul → poças (add) → objetos e personagens ordenados × mul (pixels emissivos × emissive) → brilhos (add) → lift add em toda a área do escritório → UI da cena sem luz. mul/add são parâmetros de luz em hex (não são cores da paleta).",
+  "modes": ["auto", "night", "day"],
+  "fixed": {
+    "night": "noite",
+    "day": "tarde"
+  },
+  "bands": [
+    {
+      "id": "madrugada",
+      "label": "Madrugada (00:00–05:00)",
+      "from": 0,
+      "ambient": {
+        "mul": "#b4b8d8",
+        "add": "#000000"
+      },
+      "window": {
+        "skyTop": "night.950",
+        "skyBottom": "night.900",
+        "stars": true,
+        "moon": true,
+        "glass": "night.900"
+      },
+      "lights": {
+        "lamp": 1,
+        "crt": 1,
+        "window": 0.7
+      },
+      "windowLight": "night.500",
+      "emissive": 1
+    },
+    {
+      "id": "amanhecer",
+      "label": "Amanhecer (05:00–07:00)",
+      "from": 300,
+      "ambient": {
+        "mul": "#d6cfd8",
+        "add": "#000000"
+      },
+      "window": {
+        "skyTop": "night.600",
+        "skyBottom": "primary.300",
+        "stars": false,
+        "moon": false,
+        "glass": "night.600"
+      },
+      "lights": {
+        "lamp": 1,
+        "crt": 1,
+        "window": 0.9
+      },
+      "windowLight": "primary.400",
+      "emissive": 1
+    },
+    {
+      "id": "manha",
+      "label": "Manhã (07:00–12:00)",
+      "from": 420,
+      "ambient": {
+        "mul": "#ffffff",
+        "add": "#221e1a"
+      },
+      "window": {
+        "skyTop": "night.300",
+        "skyBottom": "night.200",
+        "stars": false,
+        "moon": false,
+        "glass": "night.300"
+      },
+      "lights": {
+        "lamp": 0.5,
+        "crt": 0.7,
+        "window": 1.8
+      },
+      "windowLight": "night.200",
+      "emissive": 0.9
+    },
+    {
+      "id": "tarde",
+      "label": "Tarde (12:00–17:00)",
+      "from": 720,
+      "ambient": {
+        "mul": "#ffffff",
+        "add": "#201c18"
+      },
+      "window": {
+        "skyTop": "night.400",
+        "skyBottom": "night.200",
+        "stars": false,
+        "moon": false,
+        "glass": "night.300"
+      },
+      "lights": {
+        "lamp": 0.5,
+        "crt": 0.7,
+        "window": 1.6
+      },
+      "windowLight": "primary.100",
+      "emissive": 0.9
+    },
+    {
+      "id": "fim-de-tarde",
+      "label": "Fim de tarde (17:00–18:30)",
+      "from": 1020,
+      "ambient": {
+        "mul": "#f2e8dc",
+        "add": "#0c0806"
+      },
+      "window": {
+        "skyTop": "night.500",
+        "skyBottom": "primary.300",
+        "stars": false,
+        "moon": false,
+        "glass": "night.500"
+      },
+      "lights": {
+        "lamp": 1,
+        "crt": 1,
+        "window": 1.2
+      },
+      "windowLight": "primary.300",
+      "emissive": 1
+    },
+    {
+      "id": "anoitecer",
+      "label": "Anoitecer (18:30–20:00)",
+      "from": 1110,
+      "ambient": {
+        "mul": "#eae6f2",
+        "add": "#000000"
+      },
+      "window": {
+        "skyTop": "night.800",
+        "skyBottom": "night.600",
+        "stars": true,
+        "moon": false,
+        "glass": "night.700"
+      },
+      "lights": {
+        "lamp": 1,
+        "crt": 1,
+        "window": 0.9
+      },
+      "windowLight": "night.400",
+      "emissive": 1
+    },
+    {
+      "id": "noite",
+      "label": "Noite (20:00–24:00)",
+      "from": 1200,
+      "ambient": {
+        "mul": "#ffffff",
+        "add": "#000000"
+      },
+      "window": {
+        "skyTop": "night.950",
+        "skyBottom": "night.900",
+        "stars": true,
+        "moon": true,
+        "glass": "night.900"
+      },
+      "lights": {
+        "lamp": 1,
+        "crt": 1,
+        "window": 0.8
+      },
+      "windowLight": "night.400",
+      "emissive": 1
+    }
+  ]
+}

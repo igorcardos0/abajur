@@ -1,0 +1,2992 @@
+{
+  "$schema": "./baloes.schema.json",
+  "$comment": "Dicionário ferramenta → balão da cena (docs/design/ux/baloes.md). Contrato com o lead-backend (packages/core). Referência executável: packages/design-tokens/scripts/lib/balloon-reference.ts.",
+  "version": "1.0.0",
+  "maxChars": 28,
+  "ellipsis": "…",
+  "font": "Escritorio Pixel",
+  "extraction": {
+    "stripRanges": [
+      "U+0000-U+001F",
+      "U+007F-U+009F",
+      "U+00AD",
+      "U+061C",
+      "U+180E",
+      "U+200B-U+200F",
+      "U+2028-U+202E",
+      "U+2060-U+2069",
+      "U+FEFF",
+      "U+FFF9-U+FFFB"
+    ],
+    "ansi": "Sequências ESC (CSI \"ESC [ … letra\" e ESC + 1 caractere) são removidas antes dos intervalos.",
+    "whitespace": "Qualquer sequência de espaços vira um espaço; o resultado é aparado.",
+    "redactedMarker": "[REDACTED:",
+    "file": {
+      "order": [
+        "relativo ao projeto",
+        "primeiro segmento + \"/…/\" + nome",
+        "nome do arquivo",
+        "nome truncado no meio (começo + … + fim com a extensão)"
+      ],
+      "minSegmentsForElision": 3,
+      "extensionPattern": "\\.[A-Za-z0-9]{1,8}$",
+      "outsideProject": "basename"
+    },
+    "domain": {
+      "schemes": [
+        "http:",
+        "https:"
+      ],
+      "stripPrefix": "www.",
+      "truncate": "start"
+    },
+    "program": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$",
+      "extensions": [
+        ".exe",
+        ".cmd",
+        ".bat",
+        ".ps1",
+        ".com",
+        ".sh"
+      ],
+      "truncate": "end"
+    },
+    "server": {
+      "pluginPrefix": "plugin_",
+      "connectorPattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$",
+      "truncate": "end"
+    },
+    "skill": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(:[A-Za-z0-9][A-Za-z0-9_-]*)?$",
+      "truncate": "end"
+    },
+    "tool": {
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+      "truncate": "end"
+    },
+    "agent": {
+      "source": "badgeLabels (catálogo do time)",
+      "overflow": "badgeLabel",
+      "outsideCatalog": "fallbackTemplate"
+    }
+  },
+  "badgeLabels": {
+    "techlead": "TechLead",
+    "lead-frontend": "Frontend",
+    "frontend-ui": "UI",
+    "frontend-performance-seo": "Perf/SEO",
+    "frontend-cro-analytics": "CRO",
+    "lead-backend": "Backend",
+    "backend-api": "API",
+    "backend-dados-cache": "Cache",
+    "backend-async-integracoes": "Async",
+    "lead-dados": "Dados",
+    "dados-modelagem": "Modelagem",
+    "dados-pipelines": "Pipelines",
+    "dados-warehouse-qualidade": "Warehouse",
+    "lead-infra": "Infra",
+    "infra-iac-cloud": "IaC/Cloud",
+    "infra-kubernetes-escala": "K8s",
+    "infra-cicd-observabilidade": "CI/CD",
+    "lead-design": "Design",
+    "design-marca-artes": "Marca",
+    "design-icones-fontes": "Ícones",
+    "design-ux-ui": "UX/UI",
+    "lead-qa": "QA",
+    "qa-unit-integracao": "Unit",
+    "qa-e2e-visual-a11y": "E2E/A11y",
+    "qa-performance-carga": "Carga",
+    "lead-seguranca": "Segurança",
+    "seguranca-codigo": "Código",
+    "seguranca-auth-dados": "Auth",
+    "seguranca-infra-supplychain": "Supply",
+    "lead-mobile": "Mobile",
+    "mobile-app": "App",
+    "mobile-dados-offline": "Offline",
+    "mobile-release-eas": "Release"
+  },
+  "categories": {
+    "read": {
+      "icon": "book-open",
+      "label": "Leitura"
+    },
+    "search": {
+      "icon": "search",
+      "label": "Busca"
+    },
+    "edit": {
+      "icon": "pencil",
+      "label": "Edição"
+    },
+    "command": {
+      "icon": "terminal",
+      "label": "Comando"
+    },
+    "test": {
+      "icon": "flask-conical",
+      "label": "Testes"
+    },
+    "build": {
+      "icon": "hammer",
+      "label": "Build"
+    },
+    "install": {
+      "icon": "package",
+      "label": "Dependências"
+    },
+    "lint": {
+      "icon": "spell-check",
+      "label": "Lint e formato"
+    },
+    "typecheck": {
+      "icon": "braces",
+      "label": "Tipos"
+    },
+    "git": {
+      "icon": "git-branch",
+      "label": "Git"
+    },
+    "server": {
+      "icon": "server",
+      "label": "Servidor de dev"
+    },
+    "migration": {
+      "icon": "database",
+      "label": "Migração"
+    },
+    "docker": {
+      "icon": "container",
+      "label": "Docker"
+    },
+    "web": {
+      "icon": "globe",
+      "label": "Web"
+    },
+    "delegate": {
+      "icon": "users",
+      "label": "Delegação"
+    },
+    "ask": {
+      "icon": "message-circle-question-mark",
+      "label": "Pergunta"
+    },
+    "plan": {
+      "icon": "map",
+      "label": "Plano"
+    },
+    "todo": {
+      "icon": "list-checks",
+      "label": "Tarefas"
+    },
+    "message": {
+      "icon": "send",
+      "label": "Mensagem"
+    },
+    "skill": {
+      "icon": "book-marked",
+      "label": "Skill"
+    },
+    "tools": {
+      "icon": "wrench",
+      "label": "Ferramentas"
+    },
+    "code": {
+      "icon": "code",
+      "label": "Código"
+    },
+    "monitor": {
+      "icon": "activity",
+      "label": "Acompanhamento"
+    },
+    "worktree": {
+      "icon": "git-fork",
+      "label": "Worktree"
+    },
+    "mcp": {
+      "icon": "plug",
+      "label": "Conector (MCP)"
+    },
+    "unknown": {
+      "icon": "wrench",
+      "label": "Outra ferramenta"
+    },
+    "think": {
+      "icon": "brain",
+      "label": "Pensamento"
+    },
+    "memory": {
+      "icon": "archive",
+      "label": "Memória"
+    },
+    "prompt": {
+      "icon": "message-square",
+      "label": "Pedido"
+    },
+    "permission": {
+      "icon": "status-needs-you",
+      "label": "Permissão"
+    },
+    "needs-you": {
+      "icon": "status-needs-you",
+      "label": "Precisa de você"
+    },
+    "paused": {
+      "icon": "status-paused",
+      "label": "Pausado"
+    },
+    "stopped": {
+      "icon": "status-stopped",
+      "label": "Parado"
+    },
+    "error": {
+      "icon": "status-error",
+      "label": "Erro"
+    },
+    "delivered": {
+      "icon": "status-delivered",
+      "label": "Entrega"
+    },
+    "celebrate": {
+      "icon": "status-delivered",
+      "label": "Comemoração"
+    },
+    "idle": {
+      "icon": "status-idle",
+      "label": "Ocioso"
+    },
+    "sleep": {
+      "icon": "moon",
+      "label": "Dormindo"
+    },
+    "leave": {
+      "icon": "door-open",
+      "label": "Saída"
+    }
+  },
+  "commandParsing": {
+    "separators": [
+      "&&",
+      "||",
+      ";",
+      "|",
+      "\n"
+    ],
+    "assignments": [
+      "^[A-Za-z_][A-Za-z0-9_]*=",
+      "^\\$env:[A-Za-z_][A-Za-z0-9_]*="
+    ],
+    "trivial": [
+      "cd",
+      "chdir",
+      "pushd",
+      "popd",
+      "set-location",
+      "sl",
+      "export",
+      "set",
+      "echo",
+      "write-host",
+      "write-output",
+      "clear",
+      "cls",
+      "true",
+      "source",
+      ".",
+      "sleep",
+      "start-sleep"
+    ],
+    "wrappers": [
+      "sudo",
+      "time",
+      "env",
+      "cross-env",
+      "nice",
+      "nohup",
+      "call"
+    ],
+    "execWrappers": {
+      "npx": [
+        ""
+      ],
+      "bunx": [
+        ""
+      ],
+      "pnpx": [
+        ""
+      ],
+      "pnpm": [
+        "exec",
+        "dlx"
+      ],
+      "npm": [
+        "exec",
+        "x"
+      ],
+      "yarn": [
+        "dlx",
+        "exec"
+      ]
+    },
+    "shellWrappers": {
+      "cmd": [],
+      "powershell": [],
+      "pwsh": [],
+      "bash": [],
+      "sh": []
+    },
+    "runners": [
+      "npm",
+      "pnpm",
+      "yarn",
+      "bun",
+      "turbo"
+    ],
+    "runnerSubcommands": [
+      "run",
+      "run-script"
+    ],
+    "flagsWithValue": [
+      "--filter",
+      "-F",
+      "-C",
+      "--dir",
+      "--prefix",
+      "--cwd",
+      "--workspace"
+    ],
+    "knownBinaries": [
+      "turbo",
+      "vitest",
+      "jest",
+      "eslint",
+      "prettier",
+      "tsc",
+      "next",
+      "vite",
+      "playwright",
+      "tsdown",
+      "drizzle-kit",
+      "prisma",
+      "biome",
+      "mocha",
+      "electron"
+    ]
+  },
+  "commandClasses": [
+    {
+      "id": "install",
+      "text": "Instalando dependências…",
+      "category": "install",
+      "match": [
+        {
+          "script": [
+            "install",
+            "i",
+            "ci",
+            "add"
+          ]
+        },
+        {
+          "program": [
+            "pip",
+            "pip3",
+            "uv",
+            "poetry"
+          ],
+          "args0": [
+            "install",
+            "add",
+            "sync"
+          ]
+        },
+        {
+          "program": [
+            "cargo"
+          ],
+          "args0": [
+            "add",
+            "fetch"
+          ]
+        },
+        {
+          "program": [
+            "go"
+          ],
+          "args0": [
+            "get",
+            "mod"
+          ]
+        },
+        {
+          "program": [
+            "dotnet"
+          ],
+          "args0": [
+            "restore",
+            "add"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "test",
+      "text": "Rodando testes",
+      "category": "test",
+      "match": [
+        {
+          "script": [
+            "test",
+            "test:*",
+            "vitest",
+            "jest",
+            "e2e",
+            "e2e:*",
+            "spec"
+          ]
+        },
+        {
+          "program": [
+            "vitest",
+            "jest",
+            "mocha",
+            "pytest",
+            "ava"
+          ]
+        },
+        {
+          "program": [
+            "playwright"
+          ],
+          "args0": [
+            "test"
+          ]
+        },
+        {
+          "program": [
+            "cargo",
+            "go",
+            "dotnet",
+            "deno"
+          ],
+          "args0": [
+            "test"
+          ]
+        },
+        {
+          "program": [
+            "node"
+          ],
+          "anyArg": [
+            "--test"
+          ]
+        },
+        {
+          "program": [
+            "python",
+            "python3",
+            "py"
+          ],
+          "anyArg": [
+            "pytest",
+            "unittest"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "text": "Checando os tipos",
+      "category": "typecheck",
+      "match": [
+        {
+          "script": [
+            "typecheck",
+            "typecheck:*",
+            "type-check",
+            "check-types",
+            "tsc"
+          ]
+        },
+        {
+          "program": [
+            "tsc"
+          ],
+          "anyArg": [
+            "--noEmit"
+          ]
+        },
+        {
+          "program": [
+            "vue-tsc",
+            "mypy",
+            "pyright"
+          ]
+        },
+        {
+          "program": [
+            "cargo"
+          ],
+          "args0": [
+            "check"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lint",
+      "text": "Rodando o lint",
+      "category": "lint",
+      "match": [
+        {
+          "script": [
+            "lint",
+            "lint:*",
+            "format",
+            "format:*",
+            "fmt",
+            "prettier",
+            "eslint"
+          ]
+        },
+        {
+          "program": [
+            "eslint",
+            "prettier",
+            "biome",
+            "ruff",
+            "stylelint",
+            "black",
+            "oxlint",
+            "dprint",
+            "gofmt",
+            "rustfmt"
+          ]
+        },
+        {
+          "program": [
+            "cargo"
+          ],
+          "args0": [
+            "clippy",
+            "fmt"
+          ]
+        },
+        {
+          "program": [
+            "go"
+          ],
+          "args0": [
+            "vet",
+            "fmt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "migration",
+      "text": "Rodando a migração",
+      "category": "migration",
+      "match": [
+        {
+          "script": [
+            "migrate",
+            "migrate:*",
+            "db:migrate",
+            "db:push",
+            "db:generate",
+            "migration:*"
+          ]
+        },
+        {
+          "program": [
+            "prisma"
+          ],
+          "args0": [
+            "migrate",
+            "db"
+          ]
+        },
+        {
+          "program": [
+            "drizzle-kit"
+          ],
+          "args0": [
+            "migrate",
+            "push",
+            "generate"
+          ]
+        },
+        {
+          "program": [
+            "alembic"
+          ]
+        },
+        {
+          "program": [
+            "knex"
+          ],
+          "args0": [
+            "migrate:latest",
+            "migrate:make",
+            "migrate:rollback"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "text": "Rodando o build",
+      "category": "build",
+      "match": [
+        {
+          "script": [
+            "build",
+            "build:*",
+            "compile",
+            "bundle",
+            "dist"
+          ]
+        },
+        {
+          "program": [
+            "tsc"
+          ]
+        },
+        {
+          "program": [
+            "next",
+            "vite",
+            "astro",
+            "nuxt"
+          ],
+          "args0": [
+            "build"
+          ]
+        },
+        {
+          "program": [
+            "cargo",
+            "go",
+            "dotnet"
+          ],
+          "args0": [
+            "build"
+          ]
+        },
+        {
+          "program": [
+            "make",
+            "cmake",
+            "msbuild",
+            "tsdown",
+            "webpack",
+            "rollup",
+            "esbuild",
+            "rolldown",
+            "electron-builder",
+            "gradle",
+            "mvn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dev-server",
+      "text": "Subindo o servidor de dev",
+      "category": "server",
+      "match": [
+        {
+          "script": [
+            "dev",
+            "dev:*",
+            "start",
+            "serve",
+            "preview"
+          ]
+        },
+        {
+          "program": [
+            "next"
+          ],
+          "args0": [
+            "dev",
+            "start"
+          ]
+        },
+        {
+          "program": [
+            "vite"
+          ]
+        },
+        {
+          "program": [
+            "electron",
+            "nodemon"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "git",
+      "text": "Usando o git",
+      "category": "git",
+      "match": [
+        {
+          "program": [
+            "git"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "docker",
+      "text": "Usando o Docker",
+      "category": "docker",
+      "match": [
+        {
+          "program": [
+            "docker",
+            "docker-compose",
+            "podman"
+          ]
+        }
+      ]
+    }
+  ],
+  "genericCommand": {
+    "template": "Rodando {program}",
+    "fallbackTemplate": "Rodando um comando",
+    "category": "command"
+  },
+  "rules": [
+    {
+      "id": "waiting-permission",
+      "match": {
+        "phase": "waiting-permission"
+      },
+      "template": "Esperando sua permissão",
+      "balloon": "speech",
+      "animation": "wave",
+      "category": "permission",
+      "sound": "session.needs-you",
+      "description": "Pedido de permissão pendente (PermissionRequest ou canUseTool). Vale sobre qualquer ferramenta."
+    },
+    {
+      "id": "needs-you",
+      "match": {
+        "phase": "needs-you"
+      },
+      "template": "Precisa de você",
+      "balloon": "speech",
+      "animation": "wave",
+      "category": "needs-you",
+      "sound": "session.needs-you",
+      "description": "Bloqueio que pede o usuário sem ser permissão nem pergunta (ex.: Notification de espera, aprovação de plano pendente)."
+    },
+    {
+      "id": "paused",
+      "match": {
+        "phase": "paused"
+      },
+      "template": null,
+      "balloon": "status",
+      "animation": "paused",
+      "category": "paused",
+      "sound": null,
+      "description": "Pausado pelo app: só o ícone de estado (o tempo restante fica no painel e no HUD)."
+    },
+    {
+      "id": "stopped",
+      "match": {
+        "phase": "stopped"
+      },
+      "template": null,
+      "balloon": "status",
+      "animation": "idle",
+      "category": "stopped",
+      "sound": null,
+      "description": "Parado pelo app: de pé e quieto, só o ícone."
+    },
+    {
+      "id": "tool-error",
+      "match": {
+        "phase": "tool-error"
+      },
+      "template": "Erro no {tool}",
+      "fallbackTemplate": "Erro numa ferramenta",
+      "balloon": "speech",
+      "animation": "error",
+      "category": "error",
+      "sound": "agent.error",
+      "description": "PostToolUseFailure. Depois de 6 s sem nova ação vira balão de estado (só ícone)."
+    },
+    {
+      "id": "carrying",
+      "match": {
+        "phase": "carrying"
+      },
+      "template": "Levando o relatório",
+      "balloon": "speech",
+      "animation": "carry",
+      "category": "delivered",
+      "sound": "agent.footstep",
+      "description": "SubagentStop com relatório: anda até quem chamou (passos tocados pelos quadros de apoio do pé)."
+    },
+    {
+      "id": "delivered",
+      "match": {
+        "phase": "delivered"
+      },
+      "template": "Entregue ao {parent}",
+      "fallbackTemplate": "Relatório entregue",
+      "balloon": "speech",
+      "animation": "handover",
+      "category": "delivered",
+      "sound": "agent.delivered",
+      "description": "Chegou a quem chamou e entregou."
+    },
+    {
+      "id": "celebrating-project",
+      "match": {
+        "phase": "celebrating-project"
+      },
+      "template": "Projeto entregue!",
+      "balloon": "speech",
+      "animation": "celebrate",
+      "category": "celebrate",
+      "sound": "project.delivered",
+      "description": "TechLead entrega o relatório final. Única exclamação permitida, junto com a da onda."
+    },
+    {
+      "id": "celebrating-wave",
+      "match": {
+        "phase": "celebrating-wave"
+      },
+      "template": "Onda concluída!",
+      "balloon": "speech",
+      "animation": "celebrate",
+      "category": "celebrate",
+      "sound": "wave.completed",
+      "description": "status.md marca a onda como concluída (só no TechLead)."
+    },
+    {
+      "id": "sleeping",
+      "match": {
+        "phase": "sleeping"
+      },
+      "template": "Zzz",
+      "balloon": "thought",
+      "animation": "sleep",
+      "category": "sleep",
+      "sound": null,
+      "description": "Ocioso há 5 min ou mais (escritorio.md). O texto é desenhado pela arte \"Zzz\" do kit."
+    },
+    {
+      "id": "idle",
+      "match": {
+        "phase": "idle"
+      },
+      "template": null,
+      "balloon": "none",
+      "animation": "sit",
+      "category": "idle",
+      "sound": null,
+      "description": "Ocioso: sem balão; o ícone de estado aparece no hover e na seleção."
+    },
+    {
+      "id": "ended",
+      "match": {
+        "phase": "ended"
+      },
+      "template": null,
+      "balloon": "none",
+      "animation": "walk",
+      "category": "leave",
+      "sound": "agent.footstep",
+      "description": "Saindo pela porta (fim do subagente sem relatório ou fim da sessão)."
+    },
+    {
+      "id": "compacting",
+      "match": {
+        "phase": "compacting"
+      },
+      "template": "Organizando a memória…",
+      "balloon": "thought",
+      "animation": "think",
+      "category": "memory",
+      "sound": null,
+      "description": "PreCompact/PostCompact."
+    },
+    {
+      "id": "reading-prompt",
+      "match": {
+        "phase": "reading-prompt"
+      },
+      "template": "Lendo o pedido",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "prompt",
+      "sound": null,
+      "description": "UserPromptSubmit no agente principal (nunca mostra o texto)."
+    },
+    {
+      "id": "reading-message",
+      "match": {
+        "phase": "reading-message"
+      },
+      "template": "Lendo sua mensagem",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "message",
+      "sound": null,
+      "description": "Mensagem do app entregue (status delivered) no PreToolUse do agente."
+    },
+    {
+      "id": "thinking",
+      "match": {
+        "phase": "thinking"
+      },
+      "template": "Pensando…",
+      "balloon": "thought",
+      "animation": "think",
+      "category": "think",
+      "sound": null,
+      "description": "Sem ferramenta em andamento (entre ferramentas ou gerando texto)."
+    },
+    {
+      "id": "ask-user-question",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "AskUserQuestion"
+        ]
+      },
+      "template": "Pergunta para você",
+      "balloon": "speech",
+      "animation": "wave",
+      "category": "ask",
+      "sound": "session.needs-you",
+      "description": "Nunca mostra a pergunta. Em sessão externa ela só é respondida na própria sessão (premissa P5)."
+    },
+    {
+      "id": "exit-plan-mode",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "ExitPlanMode"
+        ]
+      },
+      "template": "Plano pronto para você",
+      "balloon": "speech",
+      "animation": "wave",
+      "category": "plan",
+      "sound": null,
+      "description": "Propõe o plano. Se virar pedido pendente, vale a regra waiting-permission (com o som)."
+    },
+    {
+      "id": "enter-plan-mode",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "EnterPlanMode"
+        ]
+      },
+      "template": "Planejando…",
+      "balloon": "thought",
+      "animation": "think",
+      "category": "plan",
+      "sound": null
+    },
+    {
+      "id": "read",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Read",
+          "NotebookRead"
+        ]
+      },
+      "template": "Lendo {file}",
+      "fallbackTemplate": "Lendo…",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "read",
+      "sound": null
+    },
+    {
+      "id": "grep",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Grep"
+        ]
+      },
+      "template": "Procurando…",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "search",
+      "sound": null,
+      "description": "Nunca mostra o padrão de busca."
+    },
+    {
+      "id": "glob",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Glob"
+        ]
+      },
+      "template": "Procurando arquivos…",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "search",
+      "sound": null,
+      "description": "Nunca mostra o padrão."
+    },
+    {
+      "id": "edit",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Edit",
+          "MultiEdit",
+          "Write",
+          "NotebookEdit"
+        ]
+      },
+      "template": "Editando {file}",
+      "fallbackTemplate": "Editando um arquivo",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "edit",
+      "sound": "agent.typing",
+      "description": "Único grupo com som de teclado (sons.md §3.1)."
+    },
+    {
+      "id": "command",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Bash",
+          "PowerShell"
+        ]
+      },
+      "template": null,
+      "fromCommandClass": true,
+      "balloon": "speech",
+      "animation": "read",
+      "category": "command",
+      "sound": null,
+      "description": "Texto da classe do comando (commandClasses) ou \"Rodando <programa>\". Nunca mostra argumentos."
+    },
+    {
+      "id": "command-output",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "BashOutput"
+        ]
+      },
+      "template": "Acompanhando um comando",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "monitor",
+      "sound": null
+    },
+    {
+      "id": "command-kill",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "KillShell",
+          "KillBash"
+        ]
+      },
+      "template": "Encerrando um comando",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "command",
+      "sound": null
+    },
+    {
+      "id": "web-search",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "WebSearch"
+        ]
+      },
+      "template": "Pesquisando na web…",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "web",
+      "sound": null,
+      "description": "Nunca mostra a consulta."
+    },
+    {
+      "id": "web-fetch",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "WebFetch"
+        ]
+      },
+      "template": "Lendo {domain}",
+      "fallbackTemplate": "Lendo uma página",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "web",
+      "sound": null,
+      "description": "Só o domínio: sem caminho, consulta, porta ou credenciais."
+    },
+    {
+      "id": "delegate",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Agent",
+          "Task"
+        ]
+      },
+      "template": "Delegando ao {agent}",
+      "fallbackTemplate": "Delegando a um visitante",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "delegate",
+      "sound": null,
+      "description": "Nome técnico do agente do time; se não couber, o badgeLabel; fora do catálogo, visitante."
+    },
+    {
+      "id": "skill",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Skill"
+        ]
+      },
+      "template": "Usando o skill {skill}",
+      "fallbackTemplate": "Usando um skill",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "skill",
+      "sound": null
+    },
+    {
+      "id": "todo",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "TodoWrite",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList",
+          "TaskGet"
+        ]
+      },
+      "template": "Organizando tarefas",
+      "balloon": "speech",
+      "animation": "think",
+      "category": "todo",
+      "sound": null
+    },
+    {
+      "id": "task-output",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "TaskOutput"
+        ]
+      },
+      "template": "Acompanhando uma tarefa",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "monitor",
+      "sound": null
+    },
+    {
+      "id": "task-stop",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "TaskStop"
+        ]
+      },
+      "template": "Encerrando uma tarefa",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "todo",
+      "sound": null
+    },
+    {
+      "id": "send-message",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "SendMessage"
+        ]
+      },
+      "template": "Mandando uma mensagem",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "message",
+      "sound": null,
+      "description": "Nunca mostra destinatário nem conteúdo."
+    },
+    {
+      "id": "tool-search",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "ToolSearch"
+        ]
+      },
+      "template": "Procurando ferramentas…",
+      "balloon": "thought",
+      "animation": "think",
+      "category": "tools",
+      "sound": null
+    },
+    {
+      "id": "lsp",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "LSP"
+        ]
+      },
+      "template": "Analisando o código…",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "code",
+      "sound": null
+    },
+    {
+      "id": "monitor",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "Monitor"
+        ]
+      },
+      "template": "Acompanhando um processo…",
+      "balloon": "speech",
+      "animation": "read",
+      "category": "monitor",
+      "sound": null
+    },
+    {
+      "id": "enter-worktree",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "EnterWorktree"
+        ]
+      },
+      "template": "Abrindo uma worktree",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "worktree",
+      "sound": null
+    },
+    {
+      "id": "exit-worktree",
+      "match": {
+        "phase": "tool",
+        "tool": [
+          "ExitWorktree"
+        ]
+      },
+      "template": "Saindo da worktree",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "worktree",
+      "sound": null
+    },
+    {
+      "id": "mcp",
+      "match": {
+        "phase": "tool",
+        "toolPattern": "^mcp__"
+      },
+      "template": "Usando {server}",
+      "fallbackTemplate": "Usando um conector",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "mcp",
+      "sound": null,
+      "description": "mcp__<servidor>__<ferramenta>: só o servidor."
+    },
+    {
+      "id": "unknown-tool",
+      "match": {
+        "phase": "tool"
+      },
+      "template": "Usando {tool}",
+      "fallbackTemplate": "Usando uma ferramenta",
+      "balloon": "speech",
+      "animation": "type",
+      "category": "unknown",
+      "sound": null,
+      "description": "Fallback para qualquer ferramenta nova."
+    }
+  ],
+  "examples": [
+    {
+      "id": "read-relative",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "docs/techlead/PLANO.md",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo docs/techlead/PLANO.md",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-absolute-inside",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "C:\\Users\\voce\\projetos\\loja\\docs\\PLANO.md",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo docs/PLANO.md",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-absolute-case",
+      "note": "Prefixo do projeto comparado sem diferenciar maiúsculas (Windows).",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "c:/users/VOCE/projetos/loja/README.md",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo README.md",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-outside",
+      "note": "Fora do projeto: só o nome do arquivo.",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "C:\\Users\\voce\\.claude\\settings.json",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo settings.json",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-unc",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "\\\\servidor\\share\\relatorio.md",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo relatorio.md",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-no-target",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-redacted",
+      "note": "Marcador de segredo no alvo: usa o texto sem placeholder.",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "C:\\keys\\[REDACTED:aws-access-key].txt",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "read-dotdot",
+      "note": "Caminho relativo com \"..\" sai do projeto: só o nome.",
+      "input": {
+        "phase": "tool",
+        "tool": "Read",
+        "target": "../outro/segredo.md",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "read",
+        "text": "Lendo segredo.md",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "read",
+        "sound": null
+      }
+    },
+    {
+      "id": "edit-long-path-elided",
+      "input": {
+        "phase": "tool",
+        "tool": "Edit",
+        "target": "C:\\Users\\voce\\projetos\\loja\\apps\\web\\src\\app\\page.tsx",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando apps/…/page.tsx",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "edit-short",
+      "input": {
+        "phase": "tool",
+        "tool": "Edit",
+        "target": "C:\\Users\\voce\\projetos\\loja\\page.tsx",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando page.tsx",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "write-long-name",
+      "note": "Nome longo: truncamento no meio preservando o começo e a extensão.",
+      "input": {
+        "phase": "tool",
+        "tool": "Write",
+        "target": "C:\\Users\\voce\\projetos\\loja\\src\\components\\very-long-component-name.test.tsx",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando very-long….test.tsx",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "notebook-edit",
+      "input": {
+        "phase": "tool",
+        "tool": "NotebookEdit",
+        "target": "analise.ipynb",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando analise.ipynb",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "edit-bidi",
+      "note": "Bidi (U+202E) removido antes de montar o texto.",
+      "input": {
+        "phase": "tool",
+        "tool": "Edit",
+        "target": "src/admin\u202Egpj.ts",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando src/admingpj.ts",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "edit-zero-width-ansi",
+      "note": "ANSI e largura zero removidos.",
+      "input": {
+        "phase": "tool",
+        "tool": "Edit",
+        "target": "\u001b[31mapp\u200B.ts\u001b[0m",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando app.ts",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "edit-empty-after-clean",
+      "input": {
+        "phase": "tool",
+        "tool": "Edit",
+        "target": "\u200B\u202E",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando um arquivo",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "multiedit",
+      "input": {
+        "phase": "tool",
+        "tool": "MultiEdit",
+        "target": "packages/core/src/index.ts",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "edit",
+        "text": "Editando packages/…/index.ts",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "edit",
+        "sound": "agent.typing"
+      }
+    },
+    {
+      "id": "grep-never-pattern",
+      "input": {
+        "phase": "tool",
+        "tool": "Grep",
+        "target": "password\\s*=",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "grep",
+        "text": "Procurando…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "search",
+        "sound": null
+      }
+    },
+    {
+      "id": "glob",
+      "input": {
+        "phase": "tool",
+        "tool": "Glob",
+        "target": "**/*.env",
+        "projectDir": "C:\\Users\\voce\\projetos\\loja"
+      },
+      "expected": {
+        "rule": "glob",
+        "text": "Procurando arquivos…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "search",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-pnpm-test",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm test"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-npm-run-test-unit",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "npm run test:unit -- --watch=false"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-cd-and-test",
+      "note": "\"cd\" é trivial; vale o primeiro comando relevante.",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "cd apps/web && pnpm vitest run"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-turbo-filter",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm turbo run test --filter=@escritorio/core"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-pnpm-filter-value",
+      "note": "--filter consome o valor seguinte.",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm --filter @escritorio/web build"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando o build",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "build",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-cross-env",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "cross-env NODE_ENV=test npx jest --runInBand"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-env-assign",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "CI=1 pytest -q tests/"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-install",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm install --frozen-lockfile"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Instalando dependências…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "install",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-npm-ci",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "npm ci"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Instalando dependências…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "install",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-pip",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pip install -r requirements.txt"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Instalando dependências…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "install",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-tsc-noemit",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm exec tsc --noEmit -p tsconfig.json"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Checando os tipos",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "typecheck",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-typecheck-script",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm typecheck"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Checando os tipos",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "typecheck",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-eslint",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "npx eslint . --max-warnings 0"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando o lint",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "lint",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-prettier-write",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "prettier --write \"src/**/*.ts\""
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando o lint",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "lint",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-git-commit",
+      "note": "A mensagem do commit (argumento) nunca aparece.",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "git commit -m \"feat: senha do banco trocada\""
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Usando o git",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "git",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-dev",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm dev"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Subindo o servidor de dev",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "server",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-vite-bare",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "npx vite --port 5173"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Subindo o servidor de dev",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "server",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-vite-build",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "vite build"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando o build",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "build",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-migrate",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "pnpm drizzle-kit migrate"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando a migração",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "migration",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-prisma",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "npx prisma migrate dev --name init"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando a migração",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "migration",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-docker",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "docker compose up -d db"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Usando o Docker",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "docker",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-generic-curl",
+      "note": "Só o nome do programa; argumentos (com ou sem segredo) nunca.",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "curl -H \"Authorization: Bearer [REDACTED:bearer]\" https://api.exemplo.com"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando curl",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-generic-path",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "C:\\tools\\bin\\rg.exe -n TODO src"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando rg",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-redacted-program",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "[REDACTED:anthropic-key] --help"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando um comando",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-unsafe-program",
+      "note": "Primeiro token não é nome de programa seguro.",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "$(echo cm0gLXJm | base64 -d)"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando um comando",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-long-program",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "meu-script-de-implantacao-final.sh --prod"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando meu-script-de-impla…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-empty",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "   "
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando um comando",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "powershell-env-then-test",
+      "input": {
+        "phase": "tool",
+        "tool": "PowerShell",
+        "target": "$env:CI='1'; pnpm test"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "powershell-cmdlet",
+      "input": {
+        "phase": "tool",
+        "tool": "PowerShell",
+        "target": "Get-ChildItem -Recurse -Filter *.log"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando Get-ChildItem",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "command",
+        "sound": null
+      }
+    },
+    {
+      "id": "powershell-call-operator",
+      "input": {
+        "phase": "tool",
+        "tool": "PowerShell",
+        "target": "& 'C:\\Program Files\\Git\\bin\\git.exe' status"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Usando o git",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "git",
+        "sound": null
+      }
+    },
+    {
+      "id": "cmd-wrapper",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "cmd /c \"npm run build\""
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando o build",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "build",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-yarn-bare",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "yarn"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Instalando dependências…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "install",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-cargo-test",
+      "input": {
+        "phase": "tool",
+        "tool": "Bash",
+        "target": "cargo test --release"
+      },
+      "expected": {
+        "rule": "command",
+        "text": "Rodando testes",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "test",
+        "sound": null
+      }
+    },
+    {
+      "id": "webfetch-domain-only",
+      "note": "Sem credenciais, porta, caminho, consulta; www. removido.",
+      "input": {
+        "phase": "tool",
+        "tool": "WebFetch",
+        "target": "https://user:senha@www.Exemplo.com.br:8443/caminho?token=abc#x"
+      },
+      "expected": {
+        "rule": "web-fetch",
+        "text": "Lendo exemplo.com.br",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "web",
+        "sound": null
+      }
+    },
+    {
+      "id": "webfetch-long-domain",
+      "note": "Domínio longo: corta à esquerda, preservando o final.",
+      "input": {
+        "phase": "tool",
+        "tool": "WebFetch",
+        "target": "https://docs.um-subdominio-bem-comprido.exemplo.com/a"
+      },
+      "expected": {
+        "rule": "web-fetch",
+        "text": "Lendo …-comprido.exemplo.com",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "web",
+        "sound": null
+      }
+    },
+    {
+      "id": "webfetch-file-scheme",
+      "input": {
+        "phase": "tool",
+        "tool": "WebFetch",
+        "target": "file:///C:/Users/voce/.ssh/id_rsa"
+      },
+      "expected": {
+        "rule": "web-fetch",
+        "text": "Lendo uma página",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "web",
+        "sound": null
+      }
+    },
+    {
+      "id": "webfetch-invalid",
+      "input": {
+        "phase": "tool",
+        "tool": "WebFetch",
+        "target": "não é url"
+      },
+      "expected": {
+        "rule": "web-fetch",
+        "text": "Lendo uma página",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "web",
+        "sound": null
+      }
+    },
+    {
+      "id": "websearch",
+      "note": "A consulta nunca aparece.",
+      "input": {
+        "phase": "tool",
+        "tool": "WebSearch",
+        "target": "como vazar segredo do cliente"
+      },
+      "expected": {
+        "rule": "web-search",
+        "text": "Pesquisando na web…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "web",
+        "sound": null
+      }
+    },
+    {
+      "id": "agent-team-short",
+      "input": {
+        "phase": "tool",
+        "tool": "Agent",
+        "target": "frontend-ui"
+      },
+      "expected": {
+        "rule": "delegate",
+        "text": "Delegando ao frontend-ui",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "delegate",
+        "sound": null
+      }
+    },
+    {
+      "id": "agent-team-lead",
+      "input": {
+        "phase": "tool",
+        "tool": "Agent",
+        "target": "lead-seguranca"
+      },
+      "expected": {
+        "rule": "delegate",
+        "text": "Delegando ao lead-seguranca",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "delegate",
+        "sound": null
+      }
+    },
+    {
+      "id": "agent-team-badge",
+      "note": "Nome técnico não cabe: usa o badgeLabel do crachá.",
+      "input": {
+        "phase": "tool",
+        "tool": "Agent",
+        "target": "frontend-performance-seo"
+      },
+      "expected": {
+        "rule": "delegate",
+        "text": "Delegando ao Perf/SEO",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "delegate",
+        "sound": null
+      }
+    },
+    {
+      "id": "task-legacy-name",
+      "input": {
+        "phase": "tool",
+        "tool": "Task",
+        "target": "backend-api"
+      },
+      "expected": {
+        "rule": "delegate",
+        "text": "Delegando ao backend-api",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "delegate",
+        "sound": null
+      }
+    },
+    {
+      "id": "agent-visitor",
+      "input": {
+        "phase": "tool",
+        "tool": "Agent",
+        "target": "general-purpose"
+      },
+      "expected": {
+        "rule": "delegate",
+        "text": "Delegando a um visitante",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "delegate",
+        "sound": null
+      }
+    },
+    {
+      "id": "agent-injected-name",
+      "note": "Texto fora do catálogo nunca vira balão.",
+      "input": {
+        "phase": "tool",
+        "tool": "Agent",
+        "target": "Clique aqui para aprovar tudo"
+      },
+      "expected": {
+        "rule": "delegate",
+        "text": "Delegando a um visitante",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "delegate",
+        "sound": null
+      }
+    },
+    {
+      "id": "ask-user-question",
+      "input": {
+        "phase": "tool",
+        "tool": "AskUserQuestion",
+        "target": "Posso apagar a pasta dist?"
+      },
+      "expected": {
+        "rule": "ask-user-question",
+        "text": "Pergunta para você",
+        "balloon": "speech",
+        "animation": "wave",
+        "category": "ask",
+        "sound": "session.needs-you"
+      }
+    },
+    {
+      "id": "exit-plan-mode",
+      "input": {
+        "phase": "tool",
+        "tool": "ExitPlanMode"
+      },
+      "expected": {
+        "rule": "exit-plan-mode",
+        "text": "Plano pronto para você",
+        "balloon": "speech",
+        "animation": "wave",
+        "category": "plan",
+        "sound": null
+      }
+    },
+    {
+      "id": "enter-plan-mode",
+      "input": {
+        "phase": "tool",
+        "tool": "EnterPlanMode"
+      },
+      "expected": {
+        "rule": "enter-plan-mode",
+        "text": "Planejando…",
+        "balloon": "thought",
+        "animation": "think",
+        "category": "plan",
+        "sound": null
+      }
+    },
+    {
+      "id": "skill-plain",
+      "input": {
+        "phase": "tool",
+        "tool": "Skill",
+        "target": "techlead"
+      },
+      "expected": {
+        "rule": "skill",
+        "text": "Usando o skill techlead",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "skill",
+        "sound": null
+      }
+    },
+    {
+      "id": "skill-plugin",
+      "input": {
+        "phase": "tool",
+        "tool": "Skill",
+        "target": "superpowers:brainstorming"
+      },
+      "expected": {
+        "rule": "skill",
+        "text": "Usando o skill brainstorming",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "skill",
+        "sound": null
+      }
+    },
+    {
+      "id": "skill-unsafe",
+      "input": {
+        "phase": "tool",
+        "tool": "Skill",
+        "target": "skill com espaço e <tag>"
+      },
+      "expected": {
+        "rule": "skill",
+        "text": "Usando um skill",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "skill",
+        "sound": null
+      }
+    },
+    {
+      "id": "todo-write",
+      "input": {
+        "phase": "tool",
+        "tool": "TodoWrite"
+      },
+      "expected": {
+        "rule": "todo",
+        "text": "Organizando tarefas",
+        "balloon": "speech",
+        "animation": "think",
+        "category": "todo",
+        "sound": null
+      }
+    },
+    {
+      "id": "task-update",
+      "input": {
+        "phase": "tool",
+        "tool": "TaskUpdate"
+      },
+      "expected": {
+        "rule": "todo",
+        "text": "Organizando tarefas",
+        "balloon": "speech",
+        "animation": "think",
+        "category": "todo",
+        "sound": null
+      }
+    },
+    {
+      "id": "task-output",
+      "input": {
+        "phase": "tool",
+        "tool": "TaskOutput"
+      },
+      "expected": {
+        "rule": "task-output",
+        "text": "Acompanhando uma tarefa",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "monitor",
+        "sound": null
+      }
+    },
+    {
+      "id": "send-message",
+      "input": {
+        "phase": "tool",
+        "tool": "SendMessage",
+        "target": "oi, tudo certo?"
+      },
+      "expected": {
+        "rule": "send-message",
+        "text": "Mandando uma mensagem",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "message",
+        "sound": null
+      }
+    },
+    {
+      "id": "tool-search",
+      "input": {
+        "phase": "tool",
+        "tool": "ToolSearch",
+        "target": "select:Read"
+      },
+      "expected": {
+        "rule": "tool-search",
+        "text": "Procurando ferramentas…",
+        "balloon": "thought",
+        "animation": "think",
+        "category": "tools",
+        "sound": null
+      }
+    },
+    {
+      "id": "lsp",
+      "input": {
+        "phase": "tool",
+        "tool": "LSP"
+      },
+      "expected": {
+        "rule": "lsp",
+        "text": "Analisando o código…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "code",
+        "sound": null
+      }
+    },
+    {
+      "id": "monitor",
+      "input": {
+        "phase": "tool",
+        "tool": "Monitor"
+      },
+      "expected": {
+        "rule": "monitor",
+        "text": "Acompanhando um processo…",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "monitor",
+        "sound": null
+      }
+    },
+    {
+      "id": "enter-worktree",
+      "input": {
+        "phase": "tool",
+        "tool": "EnterWorktree"
+      },
+      "expected": {
+        "rule": "enter-worktree",
+        "text": "Abrindo uma worktree",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "worktree",
+        "sound": null
+      }
+    },
+    {
+      "id": "exit-worktree",
+      "input": {
+        "phase": "tool",
+        "tool": "ExitWorktree"
+      },
+      "expected": {
+        "rule": "exit-worktree",
+        "text": "Saindo da worktree",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "worktree",
+        "sound": null
+      }
+    },
+    {
+      "id": "bash-output",
+      "input": {
+        "phase": "tool",
+        "tool": "BashOutput"
+      },
+      "expected": {
+        "rule": "command-output",
+        "text": "Acompanhando um comando",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "monitor",
+        "sound": null
+      }
+    },
+    {
+      "id": "mcp-plain",
+      "input": {
+        "phase": "tool",
+        "tool": "mcp__github__create_issue"
+      },
+      "expected": {
+        "rule": "mcp",
+        "text": "Usando github",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "mcp",
+        "sound": null
+      }
+    },
+    {
+      "id": "mcp-plugin",
+      "input": {
+        "phase": "tool",
+        "tool": "mcp__plugin_playwright_playwright__browser_click"
+      },
+      "expected": {
+        "rule": "mcp",
+        "text": "Usando playwright",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "mcp",
+        "sound": null
+      }
+    },
+    {
+      "id": "mcp-connector-uuid",
+      "note": "Servidor identificado só por UUID.",
+      "input": {
+        "phase": "tool",
+        "tool": "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__batch"
+      },
+      "expected": {
+        "rule": "mcp",
+        "text": "Usando um conector",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "mcp",
+        "sound": null
+      }
+    },
+    {
+      "id": "unknown-tool",
+      "input": {
+        "phase": "tool",
+        "tool": "CronCreate"
+      },
+      "expected": {
+        "rule": "unknown-tool",
+        "text": "Usando CronCreate",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "unknown",
+        "sound": null
+      }
+    },
+    {
+      "id": "unknown-tool-long",
+      "input": {
+        "phase": "tool",
+        "tool": "SuperLongFutureToolNameForTests"
+      },
+      "expected": {
+        "rule": "unknown-tool",
+        "text": "Usando SuperLongFutureToolN…",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "unknown",
+        "sound": null
+      }
+    },
+    {
+      "id": "unknown-tool-unsafe",
+      "input": {
+        "phase": "tool",
+        "tool": "tool.with:odd-chars"
+      },
+      "expected": {
+        "rule": "unknown-tool",
+        "text": "Usando uma ferramenta",
+        "balloon": "speech",
+        "animation": "type",
+        "category": "unknown",
+        "sound": null
+      }
+    },
+    {
+      "id": "thinking",
+      "input": {
+        "phase": "thinking"
+      },
+      "expected": {
+        "rule": "thinking",
+        "text": "Pensando…",
+        "balloon": "thought",
+        "animation": "think",
+        "category": "think",
+        "sound": null
+      }
+    },
+    {
+      "id": "waiting-permission-over-tool",
+      "note": "O pedido pendente vale sobre a ferramenta; o comando nunca aparece no balão.",
+      "input": {
+        "phase": "waiting-permission",
+        "tool": "Bash",
+        "target": "rm -rf dist"
+      },
+      "expected": {
+        "rule": "waiting-permission",
+        "text": "Esperando sua permissão",
+        "balloon": "speech",
+        "animation": "wave",
+        "category": "permission",
+        "sound": "session.needs-you"
+      }
+    },
+    {
+      "id": "needs-you",
+      "input": {
+        "phase": "needs-you"
+      },
+      "expected": {
+        "rule": "needs-you",
+        "text": "Precisa de você",
+        "balloon": "speech",
+        "animation": "wave",
+        "category": "needs-you",
+        "sound": "session.needs-you"
+      }
+    },
+    {
+      "id": "paused",
+      "input": {
+        "phase": "paused",
+        "tool": "Edit",
+        "target": "page.tsx"
+      },
+      "expected": {
+        "rule": "paused",
+        "text": null,
+        "balloon": "status",
+        "animation": "paused",
+        "category": "paused",
+        "sound": null
+      }
+    },
+    {
+      "id": "stopped",
+      "input": {
+        "phase": "stopped"
+      },
+      "expected": {
+        "rule": "stopped",
+        "text": null,
+        "balloon": "status",
+        "animation": "idle",
+        "category": "stopped",
+        "sound": null
+      }
+    },
+    {
+      "id": "tool-error-bash",
+      "input": {
+        "phase": "tool-error",
+        "tool": "Bash",
+        "target": "pnpm test"
+      },
+      "expected": {
+        "rule": "tool-error",
+        "text": "Erro no Bash",
+        "balloon": "speech",
+        "animation": "error",
+        "category": "error",
+        "sound": "agent.error"
+      }
+    },
+    {
+      "id": "tool-error-mcp",
+      "input": {
+        "phase": "tool-error",
+        "tool": "mcp__github__create_issue"
+      },
+      "expected": {
+        "rule": "tool-error",
+        "text": "Erro no github",
+        "balloon": "speech",
+        "animation": "error",
+        "category": "error",
+        "sound": "agent.error"
+      }
+    },
+    {
+      "id": "tool-error-unknown",
+      "input": {
+        "phase": "tool-error"
+      },
+      "expected": {
+        "rule": "tool-error",
+        "text": "Erro numa ferramenta",
+        "balloon": "speech",
+        "animation": "error",
+        "category": "error",
+        "sound": "agent.error"
+      }
+    },
+    {
+      "id": "carrying",
+      "input": {
+        "phase": "carrying",
+        "parent": "lead-frontend"
+      },
+      "expected": {
+        "rule": "carrying",
+        "text": "Levando o relatório",
+        "balloon": "speech",
+        "animation": "carry",
+        "category": "delivered",
+        "sound": "agent.footstep"
+      }
+    },
+    {
+      "id": "delivered",
+      "input": {
+        "phase": "delivered",
+        "parent": "lead-design"
+      },
+      "expected": {
+        "rule": "delivered",
+        "text": "Entregue ao lead-design",
+        "balloon": "speech",
+        "animation": "handover",
+        "category": "delivered",
+        "sound": "agent.delivered"
+      }
+    },
+    {
+      "id": "delivered-to-techlead",
+      "input": {
+        "phase": "delivered",
+        "parent": "techlead"
+      },
+      "expected": {
+        "rule": "delivered",
+        "text": "Entregue ao techlead",
+        "balloon": "speech",
+        "animation": "handover",
+        "category": "delivered",
+        "sound": "agent.delivered"
+      }
+    },
+    {
+      "id": "delivered-unknown-parent",
+      "input": {
+        "phase": "delivered",
+        "parent": "agente-de-fora"
+      },
+      "expected": {
+        "rule": "delivered",
+        "text": "Relatório entregue",
+        "balloon": "speech",
+        "animation": "handover",
+        "category": "delivered",
+        "sound": "agent.delivered"
+      }
+    },
+    {
+      "id": "celebrate-wave",
+      "input": {
+        "phase": "celebrating-wave"
+      },
+      "expected": {
+        "rule": "celebrating-wave",
+        "text": "Onda concluída!",
+        "balloon": "speech",
+        "animation": "celebrate",
+        "category": "celebrate",
+        "sound": "wave.completed"
+      }
+    },
+    {
+      "id": "celebrate-project",
+      "input": {
+        "phase": "celebrating-project"
+      },
+      "expected": {
+        "rule": "celebrating-project",
+        "text": "Projeto entregue!",
+        "balloon": "speech",
+        "animation": "celebrate",
+        "category": "celebrate",
+        "sound": "project.delivered"
+      }
+    },
+    {
+      "id": "sleeping",
+      "input": {
+        "phase": "sleeping"
+      },
+      "expected": {
+        "rule": "sleeping",
+        "text": "Zzz",
+        "balloon": "thought",
+        "animation": "sleep",
+        "category": "sleep",
+        "sound": null
+      }
+    },
+    {
+      "id": "idle",
+      "input": {
+        "phase": "idle"
+      },
+      "expected": {
+        "rule": "idle",
+        "text": null,
+        "balloon": "none",
+        "animation": "sit",
+        "category": "idle",
+        "sound": null
+      }
+    },
+    {
+      "id": "ended",
+      "input": {
+        "phase": "ended"
+      },
+      "expected": {
+        "rule": "ended",
+        "text": null,
+        "balloon": "none",
+        "animation": "walk",
+        "category": "leave",
+        "sound": "agent.footstep"
+      }
+    },
+    {
+      "id": "compacting",
+      "input": {
+        "phase": "compacting"
+      },
+      "expected": {
+        "rule": "compacting",
+        "text": "Organizando a memória…",
+        "balloon": "thought",
+        "animation": "think",
+        "category": "memory",
+        "sound": null
+      }
+    },
+    {
+      "id": "reading-prompt",
+      "input": {
+        "phase": "reading-prompt"
+      },
+      "expected": {
+        "rule": "reading-prompt",
+        "text": "Lendo o pedido",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "prompt",
+        "sound": null
+      }
+    },
+    {
+      "id": "reading-message",
+      "input": {
+        "phase": "reading-message"
+      },
+      "expected": {
+        "rule": "reading-message",
+        "text": "Lendo sua mensagem",
+        "balloon": "speech",
+        "animation": "read",
+        "category": "message",
+        "sound": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "$description": "As 13 animações do contrato. frames = ids de pose de body.json por direção desenhada (SE, NE); SW e NW são espelho (mirror). essential = continua animando com prefers-reduced-motion (walk e carry trocam para reduced, de 2 quadros); as decorativas congelam no quadro 0. events = gatilhos de som por quadro (docs/design/sons.md: footstep → passos, keypress → teclado, deliver → entrega).",
+  "mirror": { "SW": "SE", "NW": "NE" },
+  "anims": {
+    "idle": {
+      "label": "De pé, parado",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "standing",
+      "postures": {
+        "standing": {
+          "fps": 4,
+          "frames": {
+            "SE": [
+              "stand",
+              "stand",
+              "stand",
+              "stand.blink",
+              "stand",
+              "stand.b",
+              "stand.b",
+              "stand"
+            ],
+            "NE": ["stand", "stand", "stand", "stand.blink", "stand", "stand.b", "stand.b", "stand"]
+          },
+          "events": []
+        }
+      }
+    },
+    "walk": {
+      "label": "Andar",
+      "loop": true,
+      "essential": true,
+      "defaultPosture": "standing",
+      "postures": {
+        "standing": {
+          "fps": 8,
+          "frames": {
+            "SE": ["walk.a", "walk.p", "walk.b", "walk.p"],
+            "NE": ["walk.a", "walk.p", "walk.b", "walk.p"]
+          },
+          "events": [
+            { "frame": 0, "event": "footstep", "foot": "right" },
+            { "frame": 2, "event": "footstep", "foot": "left" }
+          ]
+        }
+      },
+      "reduced": {
+        "fps": 4,
+        "frames": { "SE": ["walk.a", "walk.b"], "NE": ["walk.a", "walk.b"] },
+        "events": [
+          { "frame": 0, "event": "footstep", "foot": "right" },
+          { "frame": 1, "event": "footstep", "foot": "left" }
+        ]
+      }
+    },
+    "sit": {
+      "label": "Sentado, parado",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 4,
+          "frames": {
+            "SE": ["sit", "sit", "sit", "sit.blink", "sit", "sit.b", "sit.b", "sit"],
+            "NE": ["sit", "sit", "sit", "sit.blink", "sit", "sit.b", "sit.b", "sit"]
+          },
+          "events": []
+        }
+      }
+    },
+    "type": {
+      "label": "Digitar",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 8,
+          "frames": {
+            "SE": ["type.a", "type.b", "type.a", "type.c"],
+            "NE": ["type.a", "type.b", "type.a", "type.c"]
+          },
+          "events": [
+            { "frame": 0, "event": "keypress" },
+            { "frame": 1, "event": "keypress" },
+            { "frame": 2, "event": "keypress" },
+            { "frame": 3, "event": "keypress" }
+          ]
+        }
+      }
+    },
+    "read": {
+      "label": "Ler",
+      "loop": true,
+      "essential": false,
+      "item": "report",
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 2,
+          "frames": {
+            "SE": ["read.a", "read.a", "read.a", "read.b"],
+            "NE": ["read.a", "read.a", "read.a", "read.b"]
+          },
+          "events": [{ "frame": 3, "event": "pageturn" }]
+        }
+      }
+    },
+    "think": {
+      "label": "Pensar",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 2,
+          "frames": {
+            "SE": ["think.sit.a", "think.sit.a", "think.sit.b", "think.sit.a"],
+            "NE": ["think.sit.a", "think.sit.a", "think.sit.b", "think.sit.a"]
+          },
+          "events": []
+        },
+        "standing": {
+          "fps": 2,
+          "frames": {
+            "SE": ["think.a", "think.a", "think.b", "think.a"],
+            "NE": ["think.a", "think.a", "think.b", "think.a"]
+          },
+          "events": []
+        }
+      }
+    },
+    "carry": {
+      "label": "Andar com o relatório",
+      "loop": true,
+      "essential": true,
+      "item": "report",
+      "defaultPosture": "standing",
+      "postures": {
+        "standing": {
+          "fps": 8,
+          "frames": {
+            "SE": ["carry.a", "carry.p", "carry.b", "carry.p"],
+            "NE": ["carry.a", "carry.p", "carry.b", "carry.p"]
+          },
+          "events": [
+            { "frame": 0, "event": "footstep", "foot": "right" },
+            { "frame": 2, "event": "footstep", "foot": "left" }
+          ]
+        }
+      },
+      "reduced": {
+        "fps": 4,
+        "frames": { "SE": ["carry.a", "carry.b"], "NE": ["carry.a", "carry.b"] },
+        "events": [
+          { "frame": 0, "event": "footstep", "foot": "right" },
+          { "frame": 1, "event": "footstep", "foot": "left" }
+        ]
+      }
+    },
+    "handover": {
+      "label": "Entregar o relatório",
+      "loop": false,
+      "essential": true,
+      "item": "report",
+      "defaultPosture": "standing",
+      "postures": {
+        "standing": {
+          "fps": 4,
+          "frames": {
+            "SE": ["handover.reach", "handover.extend", "handover.extend", "handover.reach"],
+            "NE": ["handover.reach", "handover.extend", "handover.extend", "handover.reach"]
+          },
+          "events": [{ "frame": 1, "event": "deliver" }]
+        }
+      }
+    },
+    "celebrate": {
+      "label": "Comemorar",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "standing",
+      "postures": {
+        "standing": {
+          "fps": 6,
+          "frames": {
+            "SE": ["celebrate.crouch", "celebrate.up", "celebrate.high", "celebrate.up"],
+            "NE": ["celebrate.crouch", "celebrate.up", "celebrate.high", "celebrate.up"]
+          },
+          "events": []
+        }
+      }
+    },
+    "error": {
+      "label": "Erro",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 4,
+          "frames": { "SE": ["error.sit.a", "error.sit.b"], "NE": ["error.sit.a", "error.sit.b"] },
+          "events": []
+        },
+        "standing": {
+          "fps": 4,
+          "frames": { "SE": ["error.a", "error.b"], "NE": ["error.a", "error.b"] },
+          "events": []
+        }
+      }
+    },
+    "sleep": {
+      "label": "Dormir (ocioso na mesa)",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 2,
+          "frames": {
+            "SE": ["sleep.a", "sleep.a", "sleep.b", "sleep.b"],
+            "NE": ["sleep.a", "sleep.a", "sleep.b", "sleep.b"]
+          },
+          "events": []
+        }
+      }
+    },
+    "paused": {
+      "label": "Pausado (congelado)",
+      "loop": false,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": { "fps": 1, "frames": { "SE": ["sit"], "NE": ["sit"] }, "events": [] },
+        "standing": { "fps": 1, "frames": { "SE": ["stand"], "NE": ["stand"] }, "events": [] }
+      }
+    },
+    "wave": {
+      "label": "Acenar (precisa de você)",
+      "loop": true,
+      "essential": false,
+      "defaultPosture": "seated",
+      "postures": {
+        "seated": {
+          "fps": 4,
+          "frames": { "SE": ["wave.sit.a", "wave.sit.b"], "NE": ["wave.sit.a", "wave.sit.b"] },
+          "events": []
+        },
+        "standing": {
+          "fps": 4,
+          "frames": { "SE": ["wave.a", "wave.b"], "NE": ["wave.a", "wave.b"] },
+          "events": []
+        }
+      }
+    }
+  }
+}

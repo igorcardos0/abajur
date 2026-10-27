@@ -1,0 +1,4960 @@
+{
+  "color.surface.app": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-surface-app",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Fundo da janela e da cena fora do escritório."
+  },
+  "color.surface.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-color-surface-base",
+    "reference": "{primitive.color.neutral.900}",
+    "description": "Superfície: painéis, barras, cartões, HUD."
+  },
+  "color.surface.raised": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-color-surface-raised",
+    "reference": "{primitive.color.neutral.800}",
+    "description": "Elevado: campos, menus, popovers, toasts."
+  },
+  "color.surface.hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-color-surface-hover",
+    "reference": "{primitive.color.neutral.800}",
+    "description": "Hover de item sobre surface.base."
+  },
+  "color.surface.pressed": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-color-surface-pressed",
+    "reference": "{primitive.color.neutral.700}",
+    "description": "Pressionado; hover de item dentro de menu (surface.raised)."
+  },
+  "color.surface.selected": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-color-surface-selected",
+    "reference": "{primitive.color.neutral.700}",
+    "description": "Linha/item selecionado. Sobre ele, só fg.strong/primary/secondary e chips."
+  },
+  "color.surface.inset": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-surface-inset",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Bloco embutido num painel: comando, log, conteúdo não confiável."
+  },
+  "color.surface.inverse": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-color-surface-inverse",
+    "reference": "{primitive.color.neutral.100}",
+    "description": "Fundo invertido (tooltip)."
+  },
+  "color.surface.overlay": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120eb8",
+    "cssVar": "--esc-color-surface-overlay",
+    "reference": "{primitive.alpha.scrim-72}",
+    "description": "Véu atrás de modal do app."
+  },
+  "color.surface.transparent": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e00",
+    "cssVar": "--esc-color-surface-transparent",
+    "reference": "{primitive.alpha.transparent}",
+    "description": "Sem fundo (botão fantasma em repouso)."
+  },
+  "color.fg.strong": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-color-fg-strong",
+    "reference": "{primitive.color.neutral.50}",
+    "description": "Títulos, números grandes, item ativo."
+  },
+  "color.fg.primary": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-color-fg-primary",
+    "reference": "{primitive.color.neutral.100}",
+    "description": "Texto padrão de corpo."
+  },
+  "color.fg.secondary": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-color-fg-secondary",
+    "reference": "{primitive.color.neutral.300}",
+    "description": "Texto secundário."
+  },
+  "color.fg.tertiary": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-color-fg-tertiary",
+    "reference": "{primitive.color.neutral.400}",
+    "description": "Metadado, carimbo de tempo, placeholder. Só sobre surface.app/base/raised/inset."
+  },
+  "color.fg.disabled": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-color-fg-disabled",
+    "reference": "{primitive.color.neutral.500}",
+    "description": "Texto desabilitado (isento pela WCAG; nunca conteúdo)."
+  },
+  "color.fg.on-accent": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-fg-on-accent",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre accent.fill."
+  },
+  "color.fg.on-inverse": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-fg-on-inverse",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre surface.inverse."
+  },
+  "color.fg.link": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-color-fg-link",
+    "reference": "{primitive.color.primary.300}",
+    "description": "Link e destaque de texto."
+  },
+  "color.fg.link-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#fed09b",
+    "cssVar": "--esc-color-fg-link-hover",
+    "reference": "{primitive.color.primary.200}",
+    "description": "Hover de link."
+  },
+  "color.line.subtle": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-color-line-subtle",
+    "reference": "{primitive.color.neutral.700}",
+    "description": "Divisória decorativa (nunca a única pista de um componente)."
+  },
+  "color.line.component": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-color-line-component",
+    "reference": "{primitive.color.neutral.500}",
+    "description": "Borda de componente: campo, botão secundário, checkbox (≥ 3:1)."
+  },
+  "color.line.strong": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-color-line-strong",
+    "reference": "{primitive.color.neutral.400}",
+    "description": "Borda em hover de campo."
+  },
+  "color.line.focus": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-color-line-focus",
+    "reference": "{primitive.color.primary.400}",
+    "description": "Borda de campo com foco."
+  },
+  "color.accent.fill": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-color-accent-fill",
+    "reference": "{primitive.color.primary.400}",
+    "description": "Âmbar do abajur: ação primária, seleção, indicador ativo."
+  },
+  "color.accent.fill-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-color-accent-fill-hover",
+    "reference": "{primitive.color.primary.300}",
+    "description": "Hover da ação primária."
+  },
+  "color.accent.fill-pressed": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bf7900",
+    "cssVar": "--esc-color-accent-fill-pressed",
+    "reference": "{primitive.color.primary.500}",
+    "description": "Ação primária pressionada."
+  },
+  "color.accent.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-color-accent-text",
+    "reference": "{primitive.color.primary.300}",
+    "description": "Texto em âmbar sobre fundos escuros."
+  },
+  "color.accent.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#3d2400",
+    "cssVar": "--esc-color-accent-soft-bg",
+    "reference": "{primitive.color.primary.900}",
+    "description": "Fundo âmbar suave (seleção na linha do tempo, destaque)."
+  },
+  "color.accent.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#fed09b",
+    "cssVar": "--esc-color-accent-soft-text",
+    "reference": "{primitive.color.primary.200}",
+    "description": "Texto sobre accent.soft.bg."
+  },
+  "color.accent.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bf7900",
+    "cssVar": "--esc-color-accent-soft-border",
+    "reference": "{primitive.color.primary.500}",
+    "description": "Borda sobre accent.soft.bg."
+  },
+  "color.focus.ring": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-color-focus-ring",
+    "reference": "{primitive.color.primary.400}",
+    "description": "Anel de foco (2 px + afastamento de 2 px na cor do fundo)."
+  },
+  "color.area.techlead.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f7cc74",
+    "cssVar": "--esc-color-area-techlead-text",
+    "reference": "{primitive.color.area.techlead.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.techlead.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e3ac26",
+    "cssVar": "--esc-color-area-techlead-base",
+    "reference": "{primitive.color.area.techlead.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.techlead.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a17700",
+    "cssVar": "--esc-color-area-techlead-shade",
+    "reference": "{primitive.color.area.techlead.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.techlead.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#3e2c00",
+    "cssVar": "--esc-color-area-techlead-soft-bg",
+    "reference": "{primitive.color.area.techlead.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.techlead.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#fcdfa8",
+    "cssVar": "--esc-color-area-techlead-soft-text",
+    "reference": "{primitive.color.area.techlead.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.techlead.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c29101",
+    "cssVar": "--esc-color-area-techlead-soft-border",
+    "reference": "{primitive.color.area.techlead.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.techlead.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e3ac26",
+    "cssVar": "--esc-color-area-techlead-solid-bg",
+    "reference": "{primitive.color.area.techlead.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.techlead.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f7cc74",
+    "cssVar": "--esc-color-area-techlead-solid-bg-hover",
+    "reference": "{primitive.color.area.techlead.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.techlead.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-techlead-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.frontend.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ffbdaf",
+    "cssVar": "--esc-color-area-frontend-text",
+    "reference": "{primitive.color.area.frontend.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.frontend.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ff8f79",
+    "cssVar": "--esc-color-area-frontend-base",
+    "reference": "{primitive.color.area.frontend.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.frontend.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c15643",
+    "cssVar": "--esc-color-area-frontend-shade",
+    "reference": "{primitive.color.area.frontend.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.frontend.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#501a11",
+    "cssVar": "--esc-color-area-frontend-soft-bg",
+    "reference": "{primitive.color.area.frontend.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.frontend.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ffd6ce",
+    "cssVar": "--esc-color-area-frontend-soft-text",
+    "reference": "{primitive.color.area.frontend.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.frontend.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e46f59",
+    "cssVar": "--esc-color-area-frontend-soft-border",
+    "reference": "{primitive.color.area.frontend.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.frontend.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ff8f79",
+    "cssVar": "--esc-color-area-frontend-solid-bg",
+    "reference": "{primitive.color.area.frontend.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.frontend.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ffbdaf",
+    "cssVar": "--esc-color-area-frontend-solid-bg-hover",
+    "reference": "{primitive.color.area.frontend.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.frontend.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-frontend-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.backend.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#7fd9a3",
+    "cssVar": "--esc-color-area-backend-text",
+    "reference": "{primitive.color.area.backend.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.backend.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#41c17d",
+    "cssVar": "--esc-color-area-backend-base",
+    "reference": "{primitive.color.area.backend.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.backend.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#00864e",
+    "cssVar": "--esc-color-area-backend-shade",
+    "reference": "{primitive.color.area.backend.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.backend.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#00341b",
+    "cssVar": "--esc-color-area-backend-soft-bg",
+    "reference": "{primitive.color.area.backend.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.backend.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b0e9c4",
+    "cssVar": "--esc-color-area-backend-soft-text",
+    "reference": "{primitive.color.area.backend.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.backend.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#13a563",
+    "cssVar": "--esc-color-area-backend-soft-border",
+    "reference": "{primitive.color.area.backend.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.backend.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#41c17d",
+    "cssVar": "--esc-color-area-backend-solid-bg",
+    "reference": "{primitive.color.area.backend.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.backend.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#7fd9a3",
+    "cssVar": "--esc-color-area-backend-solid-bg-hover",
+    "reference": "{primitive.color.area.backend.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.backend.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-backend-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.dados.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4eb8dc",
+    "cssVar": "--esc-color-area-dados-text",
+    "reference": "{primitive.color.area.dados.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.dados.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#009cc4",
+    "cssVar": "--esc-color-area-dados-base",
+    "reference": "{primitive.color.area.dados.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.dados.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#00637d",
+    "cssVar": "--esc-color-area-dados-shade",
+    "reference": "{primitive.color.area.dados.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.dados.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#002733",
+    "cssVar": "--esc-color-area-dados-soft-bg",
+    "reference": "{primitive.color.area.dados.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.dados.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#95d4ed",
+    "cssVar": "--esc-color-area-dados-soft-text",
+    "reference": "{primitive.color.area.dados.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.dados.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#007fa0",
+    "cssVar": "--esc-color-area-dados-soft-border",
+    "reference": "{primitive.color.area.dados.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.dados.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#009cc4",
+    "cssVar": "--esc-color-area-dados-solid-bg",
+    "reference": "{primitive.color.area.dados.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.dados.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4eb8dc",
+    "cssVar": "--esc-color-area-dados-solid-bg-hover",
+    "reference": "{primitive.color.area.dados.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.dados.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-dados-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.infra.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9ba1f2",
+    "cssVar": "--esc-color-area-infra-text",
+    "reference": "{primitive.color.area.infra.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.infra.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#7d80e6",
+    "cssVar": "--esc-color-area-infra-base",
+    "reference": "{primitive.color.area.infra.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.infra.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4d4ba5",
+    "cssVar": "--esc-color-area-infra-shade",
+    "reference": "{primitive.color.area.infra.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.infra.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#1c1b48",
+    "cssVar": "--esc-color-area-infra-soft-bg",
+    "reference": "{primitive.color.area.infra.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.infra.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bfc5fc",
+    "cssVar": "--esc-color-area-infra-soft-text",
+    "reference": "{primitive.color.area.infra.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.infra.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#6465c8",
+    "cssVar": "--esc-color-area-infra-soft-border",
+    "reference": "{primitive.color.area.infra.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.infra.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#7d80e6",
+    "cssVar": "--esc-color-area-infra-solid-bg",
+    "reference": "{primitive.color.area.infra.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.infra.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9ba1f2",
+    "cssVar": "--esc-color-area-infra-solid-bg-hover",
+    "reference": "{primitive.color.area.infra.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.infra.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-infra-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.design.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e894c2",
+    "cssVar": "--esc-color-area-design-text",
+    "reference": "{primitive.color.area.design.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.design.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d66daa",
+    "cssVar": "--esc-color-area-design-base",
+    "reference": "{primitive.color.area.design.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.design.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#973a73",
+    "cssVar": "--esc-color-area-design-shade",
+    "reference": "{primitive.color.area.design.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.design.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#40102e",
+    "cssVar": "--esc-color-area-design-soft-bg",
+    "reference": "{primitive.color.area.design.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.design.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f6bbda",
+    "cssVar": "--esc-color-area-design-soft-text",
+    "reference": "{primitive.color.area.design.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.design.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b8518e",
+    "cssVar": "--esc-color-area-design-soft-border",
+    "reference": "{primitive.color.area.design.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.design.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d66daa",
+    "cssVar": "--esc-color-area-design-solid-bg",
+    "reference": "{primitive.color.area.design.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.design.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e894c2",
+    "cssVar": "--esc-color-area-design-solid-bg-hover",
+    "reference": "{primitive.color.area.design.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.design.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-design-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.qa.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b6ad4e",
+    "cssVar": "--esc-color-area-qa-text",
+    "reference": "{primitive.color.area.qa.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.qa.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9c9100",
+    "cssVar": "--esc-color-area-qa-base",
+    "reference": "{primitive.color.area.qa.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.qa.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#635b00",
+    "cssVar": "--esc-color-area-qa-shade",
+    "reference": "{primitive.color.area.qa.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.qa.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#272300",
+    "cssVar": "--esc-color-area-qa-soft-bg",
+    "reference": "{primitive.color.area.qa.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.qa.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d2cd91",
+    "cssVar": "--esc-color-area-qa-soft-text",
+    "reference": "{primitive.color.area.qa.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.qa.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#7f7500",
+    "cssVar": "--esc-color-area-qa-soft-border",
+    "reference": "{primitive.color.area.qa.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.qa.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9c9100",
+    "cssVar": "--esc-color-area-qa-solid-bg",
+    "reference": "{primitive.color.area.qa.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.qa.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b6ad4e",
+    "cssVar": "--esc-color-area-qa-solid-bg-hover",
+    "reference": "{primitive.color.area.qa.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.qa.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-qa-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.seguranca.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d0b7ff",
+    "cssVar": "--esc-color-area-seguranca-text",
+    "reference": "{primitive.color.area.seguranca.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.seguranca.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b891f9",
+    "cssVar": "--esc-color-area-seguranca-base",
+    "reference": "{primitive.color.area.seguranca.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.seguranca.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#815cb8",
+    "cssVar": "--esc-color-area-seguranca-shade",
+    "reference": "{primitive.color.area.seguranca.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.seguranca.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#321f4d",
+    "cssVar": "--esc-color-area-seguranca-soft-bg",
+    "reference": "{primitive.color.area.seguranca.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.seguranca.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e1d2ff",
+    "cssVar": "--esc-color-area-seguranca-soft-text",
+    "reference": "{primitive.color.area.seguranca.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.seguranca.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9c76da",
+    "cssVar": "--esc-color-area-seguranca-soft-border",
+    "reference": "{primitive.color.area.seguranca.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.seguranca.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b891f9",
+    "cssVar": "--esc-color-area-seguranca-solid-bg",
+    "reference": "{primitive.color.area.seguranca.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.seguranca.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d0b7ff",
+    "cssVar": "--esc-color-area-seguranca-solid-bg-hover",
+    "reference": "{primitive.color.area.seguranca.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.seguranca.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-seguranca-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.mobile.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#77f0ec",
+    "cssVar": "--esc-color-area-mobile-text",
+    "reference": "{primitive.color.area.mobile.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.mobile.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#01d7d3",
+    "cssVar": "--esc-color-area-mobile-base",
+    "reference": "{primitive.color.area.mobile.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.mobile.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#019895",
+    "cssVar": "--esc-color-area-mobile-shade",
+    "reference": "{primitive.color.area.mobile.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.mobile.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#003938",
+    "cssVar": "--esc-color-area-mobile-soft-bg",
+    "reference": "{primitive.color.area.mobile.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.mobile.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#adf7f3",
+    "cssVar": "--esc-color-area-mobile-soft-text",
+    "reference": "{primitive.color.area.mobile.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.mobile.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#00b7b3",
+    "cssVar": "--esc-color-area-mobile-soft-border",
+    "reference": "{primitive.color.area.mobile.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.mobile.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#01d7d3",
+    "cssVar": "--esc-color-area-mobile-solid-bg",
+    "reference": "{primitive.color.area.mobile.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.mobile.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#77f0ec",
+    "cssVar": "--esc-color-area-mobile-solid-bg-hover",
+    "reference": "{primitive.color.area.mobile.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.mobile.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-mobile-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.working.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9ae0a4",
+    "cssVar": "--esc-color-status-working-text",
+    "reference": "{primitive.color.status.working.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.working.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#6bc87b",
+    "cssVar": "--esc-color-status-working-base",
+    "reference": "{primitive.color.status.working.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.working.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#378d49",
+    "cssVar": "--esc-color-status-working-shade",
+    "reference": "{primitive.color.status.working.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.working.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#083715",
+    "cssVar": "--esc-color-status-working-soft-bg",
+    "reference": "{primitive.color.status.working.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.working.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bfedc4",
+    "cssVar": "--esc-color-status-working-soft-text",
+    "reference": "{primitive.color.status.working.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.working.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4eab60",
+    "cssVar": "--esc-color-status-working-soft-border",
+    "reference": "{primitive.color.status.working.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.working.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#6bc87b",
+    "cssVar": "--esc-color-status-working-solid-bg",
+    "reference": "{primitive.color.status.working.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.working.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9ae0a4",
+    "cssVar": "--esc-color-status-working-solid-bg-hover",
+    "reference": "{primitive.color.status.working.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.working.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-working-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.thinking.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d6cfff",
+    "cssVar": "--esc-color-status-thinking-text",
+    "reference": "{primitive.color.status.thinking.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.thinking.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#baabff",
+    "cssVar": "--esc-color-status-thinking-base",
+    "reference": "{primitive.color.status.thinking.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.thinking.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8374bf",
+    "cssVar": "--esc-color-status-thinking-shade",
+    "reference": "{primitive.color.status.thinking.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.thinking.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#31294e",
+    "cssVar": "--esc-color-status-thinking-soft-bg",
+    "reference": "{primitive.color.status.thinking.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.thinking.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e5e1ff",
+    "cssVar": "--esc-color-status-thinking-soft-text",
+    "reference": "{primitive.color.status.thinking.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.thinking.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9f8ee1",
+    "cssVar": "--esc-color-status-thinking-soft-border",
+    "reference": "{primitive.color.status.thinking.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.thinking.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#baabff",
+    "cssVar": "--esc-color-status-thinking-solid-bg",
+    "reference": "{primitive.color.status.thinking.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.thinking.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d6cfff",
+    "cssVar": "--esc-color-status-thinking-solid-bg-hover",
+    "reference": "{primitive.color.status.thinking.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.thinking.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-thinking-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.idle.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c0b4a3",
+    "cssVar": "--esc-color-status-idle-text",
+    "reference": "{primitive.color.status.idle.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.idle.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a69782",
+    "cssVar": "--esc-color-status-idle-base",
+    "reference": "{primitive.color.status.idle.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.idle.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#6f6350",
+    "cssVar": "--esc-color-status-idle-shade",
+    "reference": "{primitive.color.status.idle.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.idle.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#2c251c",
+    "cssVar": "--esc-color-status-idle-soft-bg",
+    "reference": "{primitive.color.status.idle.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.idle.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d8d0c4",
+    "cssVar": "--esc-color-status-idle-soft-text",
+    "reference": "{primitive.color.status.idle.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.idle.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8b7c68",
+    "cssVar": "--esc-color-status-idle-soft-border",
+    "reference": "{primitive.color.status.idle.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.idle.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a69782",
+    "cssVar": "--esc-color-status-idle-solid-bg",
+    "reference": "{primitive.color.status.idle.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.idle.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c0b4a3",
+    "cssVar": "--esc-color-status-idle-solid-bg-hover",
+    "reference": "{primitive.color.status.idle.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.idle.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-idle-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.paused.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-color-status-paused-text",
+    "reference": "{primitive.color.status.paused.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.paused.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-color-status-paused-base",
+    "reference": "{primitive.color.status.paused.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.paused.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#226597",
+    "cssVar": "--esc-color-status-paused-shade",
+    "reference": "{primitive.color.status.paused.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.paused.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#042740",
+    "cssVar": "--esc-color-status-paused-soft-bg",
+    "reference": "{primitive.color.status.paused.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.paused.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b0d3f2",
+    "cssVar": "--esc-color-status-paused-soft-text",
+    "reference": "{primitive.color.status.paused.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.paused.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#3a80b7",
+    "cssVar": "--esc-color-status-paused-soft-border",
+    "reference": "{primitive.color.status.paused.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.paused.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-color-status-paused-solid-bg",
+    "reference": "{primitive.color.status.paused.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.paused.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-color-status-paused-solid-bg-hover",
+    "reference": "{primitive.color.status.paused.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.paused.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-paused-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.stopped.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9da3b2",
+    "cssVar": "--esc-color-status-stopped-text",
+    "reference": "{primitive.color.status.stopped.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.stopped.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#80879a",
+    "cssVar": "--esc-color-status-stopped-base",
+    "reference": "{primitive.color.status.stopped.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.stopped.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4e5364",
+    "cssVar": "--esc-color-status-stopped-shade",
+    "reference": "{primitive.color.status.stopped.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.stopped.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#1d2029",
+    "cssVar": "--esc-color-status-stopped-soft-bg",
+    "reference": "{primitive.color.status.stopped.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.stopped.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c2c5d0",
+    "cssVar": "--esc-color-status-stopped-soft-text",
+    "reference": "{primitive.color.status.stopped.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.stopped.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#666d7f",
+    "cssVar": "--esc-color-status-stopped-soft-border",
+    "reference": "{primitive.color.status.stopped.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.stopped.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#80879a",
+    "cssVar": "--esc-color-status-stopped-solid-bg",
+    "reference": "{primitive.color.status.stopped.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.stopped.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9da3b2",
+    "cssVar": "--esc-color-status-stopped-solid-bg-hover",
+    "reference": "{primitive.color.status.stopped.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.stopped.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-stopped-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.error.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-color-status-error-text",
+    "reference": "{primitive.color.status.error.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.error.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-color-status-error-base",
+    "reference": "{primitive.color.status.error.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.error.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9c230f",
+    "cssVar": "--esc-color-status-error-shade",
+    "reference": "{primitive.color.status.error.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.error.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#440600",
+    "cssVar": "--esc-color-status-error-soft-bg",
+    "reference": "{primitive.color.status.error.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.error.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#fcb3a4",
+    "cssVar": "--esc-color-status-error-soft-text",
+    "reference": "{primitive.color.status.error.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.error.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bf3d27",
+    "cssVar": "--esc-color-status-error-soft-border",
+    "reference": "{primitive.color.status.error.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.error.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-color-status-error-solid-bg",
+    "reference": "{primitive.color.status.error.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.error.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-color-status-error-solid-bg-hover",
+    "reference": "{primitive.color.status.error.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.error.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-error-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.delivered.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-color-status-delivered-text",
+    "reference": "{primitive.color.status.delivered.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.delivered.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d19500",
+    "cssVar": "--esc-color-status-delivered-base",
+    "reference": "{primitive.color.status.delivered.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.delivered.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8d6300",
+    "cssVar": "--esc-color-status-delivered-shade",
+    "reference": "{primitive.color.status.delivered.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.delivered.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#372500",
+    "cssVar": "--esc-color-status-delivered-soft-bg",
+    "reference": "{primitive.color.status.delivered.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.delivered.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f1d19c",
+    "cssVar": "--esc-color-status-delivered-soft-text",
+    "reference": "{primitive.color.status.delivered.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.delivered.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ae7c00",
+    "cssVar": "--esc-color-status-delivered-soft-border",
+    "reference": "{primitive.color.status.delivered.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.delivered.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d19500",
+    "cssVar": "--esc-color-status-delivered-solid-bg",
+    "reference": "{primitive.color.status.delivered.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.delivered.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-color-status-delivered-solid-bg-hover",
+    "reference": "{primitive.color.status.delivered.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.delivered.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-delivered-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.status.needs-you.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ffccdf",
+    "cssVar": "--esc-color-status-needs-you-text",
+    "reference": "{primitive.color.status.needs-you.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.status.needs-you.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-color-status-needs-you-base",
+    "reference": "{primitive.color.status.needs-you.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.status.needs-you.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d84b8f",
+    "cssVar": "--esc-color-status-needs-you-shade",
+    "reference": "{primitive.color.status.needs-you.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.status.needs-you.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#591036",
+    "cssVar": "--esc-color-status-needs-you-soft-bg",
+    "reference": "{primitive.color.status.needs-you.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.status.needs-you.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ffdfeb",
+    "cssVar": "--esc-color-status-needs-you-soft-text",
+    "reference": "{primitive.color.status.needs-you.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.status.needs-you.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#fd63ac",
+    "cssVar": "--esc-color-status-needs-you-soft-border",
+    "reference": "{primitive.color.status.needs-you.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.status.needs-you.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-color-status-needs-you-solid-bg",
+    "reference": "{primitive.color.status.needs-you.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.status.needs-you.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ffccdf",
+    "cssVar": "--esc-color-status-needs-you-solid-bg-hover",
+    "reference": "{primitive.color.status.needs-you.300}",
+    "description": "Hover do sólido."
+  },
+  "color.status.needs-you.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-status-needs-you-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.feedback.success.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9ae0a4",
+    "cssVar": "--esc-color-feedback-success-text",
+    "reference": "{primitive.color.status.working.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.feedback.success.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#6bc87b",
+    "cssVar": "--esc-color-feedback-success-base",
+    "reference": "{primitive.color.status.working.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.feedback.success.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#378d49",
+    "cssVar": "--esc-color-feedback-success-shade",
+    "reference": "{primitive.color.status.working.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.feedback.success.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#083715",
+    "cssVar": "--esc-color-feedback-success-soft-bg",
+    "reference": "{primitive.color.status.working.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.feedback.success.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bfedc4",
+    "cssVar": "--esc-color-feedback-success-soft-text",
+    "reference": "{primitive.color.status.working.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.feedback.success.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4eab60",
+    "cssVar": "--esc-color-feedback-success-soft-border",
+    "reference": "{primitive.color.status.working.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.feedback.success.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#6bc87b",
+    "cssVar": "--esc-color-feedback-success-solid-bg",
+    "reference": "{primitive.color.status.working.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.feedback.success.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9ae0a4",
+    "cssVar": "--esc-color-feedback-success-solid-bg-hover",
+    "reference": "{primitive.color.status.working.300}",
+    "description": "Hover do sólido."
+  },
+  "color.feedback.success.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-feedback-success-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.feedback.warning.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-color-feedback-warning-text",
+    "reference": "{primitive.color.status.delivered.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.feedback.warning.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d19500",
+    "cssVar": "--esc-color-feedback-warning-base",
+    "reference": "{primitive.color.status.delivered.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.feedback.warning.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8d6300",
+    "cssVar": "--esc-color-feedback-warning-shade",
+    "reference": "{primitive.color.status.delivered.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.feedback.warning.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#372500",
+    "cssVar": "--esc-color-feedback-warning-soft-bg",
+    "reference": "{primitive.color.status.delivered.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.feedback.warning.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f1d19c",
+    "cssVar": "--esc-color-feedback-warning-soft-text",
+    "reference": "{primitive.color.status.delivered.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.feedback.warning.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ae7c00",
+    "cssVar": "--esc-color-feedback-warning-soft-border",
+    "reference": "{primitive.color.status.delivered.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.feedback.warning.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d19500",
+    "cssVar": "--esc-color-feedback-warning-solid-bg",
+    "reference": "{primitive.color.status.delivered.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.feedback.warning.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-color-feedback-warning-solid-bg-hover",
+    "reference": "{primitive.color.status.delivered.300}",
+    "description": "Hover do sólido."
+  },
+  "color.feedback.warning.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-feedback-warning-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.feedback.danger.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-color-feedback-danger-text",
+    "reference": "{primitive.color.status.error.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.feedback.danger.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-color-feedback-danger-base",
+    "reference": "{primitive.color.status.error.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.feedback.danger.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9c230f",
+    "cssVar": "--esc-color-feedback-danger-shade",
+    "reference": "{primitive.color.status.error.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.feedback.danger.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#440600",
+    "cssVar": "--esc-color-feedback-danger-soft-bg",
+    "reference": "{primitive.color.status.error.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.feedback.danger.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#fcb3a4",
+    "cssVar": "--esc-color-feedback-danger-soft-text",
+    "reference": "{primitive.color.status.error.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.feedback.danger.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bf3d27",
+    "cssVar": "--esc-color-feedback-danger-soft-border",
+    "reference": "{primitive.color.status.error.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.feedback.danger.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-color-feedback-danger-solid-bg",
+    "reference": "{primitive.color.status.error.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.feedback.danger.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-color-feedback-danger-solid-bg-hover",
+    "reference": "{primitive.color.status.error.300}",
+    "description": "Hover do sólido."
+  },
+  "color.feedback.danger.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-feedback-danger-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.feedback.info.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-color-feedback-info-text",
+    "reference": "{primitive.color.status.paused.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.feedback.info.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-color-feedback-info-base",
+    "reference": "{primitive.color.status.paused.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.feedback.info.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#226597",
+    "cssVar": "--esc-color-feedback-info-shade",
+    "reference": "{primitive.color.status.paused.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.feedback.info.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#042740",
+    "cssVar": "--esc-color-feedback-info-soft-bg",
+    "reference": "{primitive.color.status.paused.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.feedback.info.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b0d3f2",
+    "cssVar": "--esc-color-feedback-info-soft-text",
+    "reference": "{primitive.color.status.paused.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.feedback.info.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#3a80b7",
+    "cssVar": "--esc-color-feedback-info-soft-border",
+    "reference": "{primitive.color.status.paused.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.feedback.info.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-color-feedback-info-solid-bg",
+    "reference": "{primitive.color.status.paused.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.feedback.info.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-color-feedback-info-solid-bg-hover",
+    "reference": "{primitive.color.status.paused.300}",
+    "description": "Hover do sólido."
+  },
+  "color.feedback.info.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-feedback-info-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.scene.backdrop": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-scene-backdrop",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Fundo do canvas fora do escritório."
+  },
+  "color.scene.dim": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e80",
+    "cssVar": "--esc-color-scene-dim",
+    "reference": "{primitive.alpha.dim-50}",
+    "description": "Véu sobre a cena desconectada ou carregando."
+  },
+  "color.scene.selection": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-color-scene-selection",
+    "reference": "{primitive.color.primary.400}",
+    "description": "Anel de seleção no chão."
+  },
+  "color.scene.hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-color-scene-hover",
+    "reference": "{primitive.color.primary.300}",
+    "description": "Contorno de hover do personagem."
+  },
+  "color.scene.needs-you-halo": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-color-scene-needs-you-halo",
+    "reference": "{primitive.color.status.needs-you.400}",
+    "description": "Halo do personagem que precisa de você."
+  },
+  "color.scene.balloon.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-scene-balloon-bg",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Placa do balão (guia §6.1)."
+  },
+  "color.scene.balloon.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-color-scene-balloon-text",
+    "reference": "{primitive.color.neutral.100}",
+    "description": "Texto do balão."
+  },
+  "color.scene.balloon.outline": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-color-scene-balloon-outline",
+    "reference": "{primitive.color.neutral.700}",
+    "description": "Contorno do balão (decorativo)."
+  },
+  "color.scene.badge.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-scene-badge-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto do crachá sobre a cor da área."
+  },
+  "color.scene.badge.visitor-bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-color-scene-badge-visitor-bg",
+    "reference": "{primitive.color.neutral.300}",
+    "description": "Placa do crachá de visitante."
+  },
+  "color.scene.badge.lead-border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e3ac26",
+    "cssVar": "--esc-color-scene-badge-lead-border",
+    "reference": "{primitive.color.area.techlead.400}",
+    "description": "Borda dourada do crachá de lead."
+  },
+  "color.chart.area.techlead": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e3ac26",
+    "cssVar": "--esc-color-chart-area-techlead",
+    "reference": "{primitive.color.area.techlead.400}",
+    "description": "Série da área TechLead (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.frontend": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ff8f79",
+    "cssVar": "--esc-color-chart-area-frontend",
+    "reference": "{primitive.color.area.frontend.400}",
+    "description": "Série da área Frontend (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.backend": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#41c17d",
+    "cssVar": "--esc-color-chart-area-backend",
+    "reference": "{primitive.color.area.backend.400}",
+    "description": "Série da área Backend (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.dados": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#009cc4",
+    "cssVar": "--esc-color-chart-area-dados",
+    "reference": "{primitive.color.area.dados.400}",
+    "description": "Série da área Dados (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.infra": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#7d80e6",
+    "cssVar": "--esc-color-chart-area-infra",
+    "reference": "{primitive.color.area.infra.400}",
+    "description": "Série da área Infra (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.design": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#d66daa",
+    "cssVar": "--esc-color-chart-area-design",
+    "reference": "{primitive.color.area.design.400}",
+    "description": "Série da área Design (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.qa": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9c9100",
+    "cssVar": "--esc-color-chart-area-qa",
+    "reference": "{primitive.color.area.qa.400}",
+    "description": "Série da área QA (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.seguranca": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#b891f9",
+    "cssVar": "--esc-color-chart-area-seguranca",
+    "reference": "{primitive.color.area.seguranca.400}",
+    "description": "Série da área Segurança (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.mobile": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#01d7d3",
+    "cssVar": "--esc-color-chart-area-mobile",
+    "reference": "{primitive.color.area.mobile.400}",
+    "description": "Série da área Mobile (sempre com rótulo na legenda)."
+  },
+  "color.chart.sequential.1": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#583600",
+    "cssVar": "--esc-color-chart-sequential-1",
+    "reference": "{primitive.color.primary.800}"
+  },
+  "color.chart.sequential.2": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#794b00",
+    "cssVar": "--esc-color-chart-sequential-2",
+    "reference": "{primitive.color.primary.700}"
+  },
+  "color.chart.sequential.3": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#9b6200",
+    "cssVar": "--esc-color-chart-sequential-3",
+    "reference": "{primitive.color.primary.600}"
+  },
+  "color.chart.sequential.4": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#bf7900",
+    "cssVar": "--esc-color-chart-sequential-4",
+    "reference": "{primitive.color.primary.500}"
+  },
+  "color.chart.sequential.5": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-color-chart-sequential-5",
+    "reference": "{primitive.color.primary.400}"
+  },
+  "color.chart.sequential.6": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-color-chart-sequential-6",
+    "reference": "{primitive.color.primary.300}"
+  },
+  "color.chart.grid": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-color-chart-grid",
+    "reference": "{primitive.color.neutral.700}",
+    "description": "Grade do gráfico (decorativa)."
+  },
+  "color.chart.axis": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-color-chart-axis",
+    "reference": "{primitive.color.neutral.500}",
+    "description": "Linha de eixo."
+  },
+  "color.chart.label": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-color-chart-label",
+    "reference": "{primitive.color.neutral.400}",
+    "description": "Rótulo de eixo e legenda (texto terciário)."
+  },
+  "color.chart.unavailable-hatch": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-color-chart-unavailable-hatch",
+    "reference": "{primitive.color.neutral.500}",
+    "description": "Hachura de \"indisponível\"."
+  },
+  "font.family.sans": {
+    "layer": "semantic",
+    "type": "fontFamily",
+    "value": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+    "cssVar": "--esc-font-family-sans",
+    "reference": "{primitive.font.family.plex-sans}",
+    "description": "UI."
+  },
+  "font.family.mono": {
+    "layer": "semantic",
+    "type": "fontFamily",
+    "value": "'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace",
+    "cssVar": "--esc-font-family-mono",
+    "reference": "{primitive.font.family.jetbrains-mono}",
+    "description": "Comandos, caminhos, ids, logs, métricas tabulares."
+  },
+  "font.family.pixel": {
+    "layer": "semantic",
+    "type": "fontFamily",
+    "value": "'Escritorio Pixel', monospace",
+    "cssVar": "--esc-font-family-pixel",
+    "reference": "{primitive.font.family.escritorio-pixel}",
+    "description": "Só cena (crachá e balão)."
+  },
+  "font.weight.regular": {
+    "layer": "semantic",
+    "type": "fontWeight",
+    "value": "400",
+    "cssVar": "--esc-font-weight-regular",
+    "reference": "{primitive.font.weight.regular}"
+  },
+  "font.weight.medium": {
+    "layer": "semantic",
+    "type": "fontWeight",
+    "value": "500",
+    "cssVar": "--esc-font-weight-medium",
+    "reference": "{primitive.font.weight.medium}"
+  },
+  "font.weight.semibold": {
+    "layer": "semantic",
+    "type": "fontWeight",
+    "value": "600",
+    "cssVar": "--esc-font-weight-semibold",
+    "reference": "{primitive.font.weight.semibold}"
+  },
+  "font.weight.bold": {
+    "layer": "semantic",
+    "type": "fontWeight",
+    "value": "700",
+    "cssVar": "--esc-font-weight-bold",
+    "reference": "{primitive.font.weight.bold}"
+  },
+  "typography.display": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "2rem",
+      "fontWeight": "600",
+      "letterSpacing": "-0.16px",
+      "lineHeight": "1.25"
+    },
+    "cssVar": "--esc-typography-display",
+    "reference": null,
+    "description": "32/40, 600, −0,5 %: número grande de métrica, vazio de tela."
+  },
+  "typography.title-1": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "1.5rem",
+      "fontWeight": "600",
+      "letterSpacing": "-0.06px",
+      "lineHeight": "1.3333"
+    },
+    "cssVar": "--esc-typography-title-1",
+    "reference": null,
+    "description": "24/32, 600, −0,25 %: título de tela."
+  },
+  "typography.title-2": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "1.25rem",
+      "fontWeight": "600",
+      "letterSpacing": "0",
+      "lineHeight": "1.4"
+    },
+    "cssVar": "--esc-typography-title-2",
+    "reference": null,
+    "description": "20/28, 600: título de painel."
+  },
+  "typography.title-3": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "1rem",
+      "fontWeight": "600",
+      "letterSpacing": "0",
+      "lineHeight": "1.5"
+    },
+    "cssVar": "--esc-typography-title-3",
+    "reference": null,
+    "description": "16/24, 600: seção de painel."
+  },
+  "typography.body": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "0.875rem",
+      "fontWeight": "400",
+      "letterSpacing": "0",
+      "lineHeight": "1.4286"
+    },
+    "cssVar": "--esc-typography-body",
+    "reference": null,
+    "description": "14/20, 400: texto padrão."
+  },
+  "typography.body-strong": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "0.875rem",
+      "fontWeight": "500",
+      "letterSpacing": "0",
+      "lineHeight": "1.4286"
+    },
+    "cssVar": "--esc-typography-body-strong",
+    "reference": null,
+    "description": "14/20, 500: rótulo, botão."
+  },
+  "typography.small": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "0.8125rem",
+      "fontWeight": "400",
+      "letterSpacing": "0.0325px",
+      "lineHeight": "1.3846"
+    },
+    "cssVar": "--esc-typography-small",
+    "reference": null,
+    "description": "13/18, 400, +0,25 %: metadado, tabela densa."
+  },
+  "typography.caption": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+      "fontSize": "0.75rem",
+      "fontWeight": "500",
+      "letterSpacing": "0.06px",
+      "lineHeight": "1.3333"
+    },
+    "cssVar": "--esc-typography-caption",
+    "reference": null,
+    "description": "12/16, 500, +0,5 %: etiqueta, chip, carimbo de tempo."
+  },
+  "typography.mono": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace",
+      "fontSize": "0.8125rem",
+      "fontWeight": "400",
+      "letterSpacing": "0",
+      "lineHeight": "1.5385"
+    },
+    "cssVar": "--esc-typography-mono",
+    "reference": null,
+    "description": "13/20, 400: comandos, caminhos, logs."
+  },
+  "typography.mono-strong": {
+    "layer": "semantic",
+    "type": "typography",
+    "value": {
+      "fontFamily": "'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace",
+      "fontSize": "0.8125rem",
+      "fontWeight": "500",
+      "letterSpacing": "0",
+      "lineHeight": "1.5385"
+    },
+    "cssVar": "--esc-typography-mono-strong",
+    "reference": null,
+    "description": "13/20, 500: nome técnico em destaque."
+  },
+  "space.unit": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-space-unit",
+    "reference": "{primitive.space.1}",
+    "description": "Unidade do grid (4 px). Base do --spacing do Tailwind."
+  },
+  "space.gutter.page": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1.5rem",
+    "cssVar": "--esc-space-gutter-page",
+    "reference": "{primitive.space.6}",
+    "description": "Margem lateral do conteúdo (padrão/ampla)."
+  },
+  "space.gutter.page-compact": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-space-gutter-page-compact",
+    "reference": "{primitive.space.4}",
+    "description": "Margem lateral na faixa compacta."
+  },
+  "space.inset.panel": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-space-inset-panel",
+    "reference": "{primitive.space.4}",
+    "description": "Padding de painel."
+  },
+  "space.inset.card": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-space-inset-card",
+    "reference": "{primitive.space.4}",
+    "description": "Padding de cartão."
+  },
+  "space.inset.control": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-space-inset-control",
+    "reference": "{primitive.space.3}",
+    "description": "Padding horizontal de campo e botão médio."
+  },
+  "space.inset.tight": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-space-inset-tight",
+    "reference": "{primitive.space.2}",
+    "description": "Padding de chip, célula densa."
+  },
+  "space.stack.2xs": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-space-stack-2xs",
+    "reference": "{primitive.space.1}"
+  },
+  "space.stack.xs": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-space-stack-xs",
+    "reference": "{primitive.space.2}"
+  },
+  "space.stack.sm": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-space-stack-sm",
+    "reference": "{primitive.space.3}"
+  },
+  "space.stack.md": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-space-stack-md",
+    "reference": "{primitive.space.4}"
+  },
+  "space.stack.lg": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1.5rem",
+    "cssVar": "--esc-space-stack-lg",
+    "reference": "{primitive.space.6}"
+  },
+  "space.stack.xl": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-space-stack-xl",
+    "reference": "{primitive.space.8}"
+  },
+  "space.inline.2xs": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-space-inline-2xs",
+    "reference": "{primitive.space.1}"
+  },
+  "space.inline.xs": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-space-inline-xs",
+    "reference": "{primitive.space.1-5}"
+  },
+  "space.inline.sm": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-space-inline-sm",
+    "reference": "{primitive.space.2}"
+  },
+  "space.inline.md": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-space-inline-md",
+    "reference": "{primitive.space.3}"
+  },
+  "space.inline.lg": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-space-inline-lg",
+    "reference": "{primitive.space.4}"
+  },
+  "space.section": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-space-section",
+    "reference": "{primitive.space.8}",
+    "description": "Espaço entre seções de uma tela."
+  },
+  "radius.xs": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.125rem",
+    "cssVar": "--esc-radius-xs",
+    "reference": "{primitive.radius.xs}"
+  },
+  "radius.sm": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-radius-sm",
+    "reference": "{primitive.radius.sm}"
+  },
+  "radius.md": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-radius-md",
+    "reference": "{primitive.radius.md}"
+  },
+  "radius.lg": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-radius-lg",
+    "reference": "{primitive.radius.lg}"
+  },
+  "radius.xl": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-radius-xl",
+    "reference": "{primitive.radius.xl}"
+  },
+  "radius.2xl": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-radius-2xl",
+    "reference": "{primitive.radius.2xl}"
+  },
+  "radius.full": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "9999px",
+    "cssVar": "--esc-radius-full",
+    "reference": "{primitive.radius.full}"
+  },
+  "radius.control": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-radius-control",
+    "reference": "{primitive.radius.md}",
+    "description": "Botão, campo, select."
+  },
+  "radius.card": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-radius-card",
+    "reference": "{primitive.radius.lg}",
+    "description": "Cartão, painel flutuante, toast."
+  },
+  "radius.chip": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-radius-chip",
+    "reference": "{primitive.radius.sm}",
+    "description": "Chip e kbd."
+  },
+  "radius.dialog": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-radius-dialog",
+    "reference": "{primitive.radius.xl}",
+    "description": "Modal do app."
+  },
+  "radius.pill": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "9999px",
+    "cssVar": "--esc-radius-pill",
+    "reference": "{primitive.radius.full}",
+    "description": "Pílula."
+  },
+  "border-width.default": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1px",
+    "cssVar": "--esc-border-width-default",
+    "reference": "{primitive.border-width.1}",
+    "description": "Borda padrão."
+  },
+  "border-width.strong": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-border-width-strong",
+    "reference": "{primitive.border-width.2}",
+    "description": "Borda de destaque (cartão que precisa de você, aba ativa)."
+  },
+  "border-width.indicator": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "3px",
+    "cssVar": "--esc-border-width-indicator",
+    "reference": "{primitive.border-width.3}",
+    "description": "Barra de item ativo/selecionado."
+  },
+  "shadow.raised": {
+    "layer": "semantic",
+    "type": "shadow",
+    "value": "0 1px 2px 0 #18120e66",
+    "cssVar": "--esc-shadow-raised",
+    "reference": "{primitive.shadow.sm}",
+    "description": "Elemento levemente elevado."
+  },
+  "shadow.overlay": {
+    "layer": "semantic",
+    "type": "shadow",
+    "value": "0 2px 4px -1px #18120e66, 0 6px 16px -4px #18120e8c",
+    "cssVar": "--esc-shadow-overlay",
+    "reference": "{primitive.shadow.md}",
+    "description": "Menu, popover, select."
+  },
+  "shadow.dialog": {
+    "layer": "semantic",
+    "type": "shadow",
+    "value": "0 4px 8px -2px #18120e66, 0 16px 40px -8px #18120ea3",
+    "cssVar": "--esc-shadow-dialog",
+    "reference": "{primitive.shadow.lg}",
+    "description": "Modal do app e toast."
+  },
+  "shadow.pressed": {
+    "layer": "semantic",
+    "type": "shadow",
+    "value": "inset 0 1px 2px 0 #18120e8c",
+    "cssVar": "--esc-shadow-pressed",
+    "reference": "{primitive.shadow.pressed}",
+    "description": "Botão pressionado (sombra interna)."
+  },
+  "z.base": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "0",
+    "cssVar": "--esc-z-base",
+    "reference": "{primitive.z.0}"
+  },
+  "z.scene": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "0",
+    "cssVar": "--esc-z-scene",
+    "reference": "{primitive.z.0}",
+    "description": "Canvas da cena."
+  },
+  "z.hud": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "10",
+    "cssVar": "--esc-z-hud",
+    "reference": "{primitive.z.10}",
+    "description": "HUD sobre a cena."
+  },
+  "z.rail": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "20",
+    "cssVar": "--esc-z-rail",
+    "reference": "{primitive.z.20}",
+    "description": "Navegação lateral."
+  },
+  "z.panel": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "30",
+    "cssVar": "--esc-z-panel",
+    "reference": "{primitive.z.30}",
+    "description": "Painel do agente sobreposto (faixa compacta)."
+  },
+  "z.drawer": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "40",
+    "cssVar": "--esc-z-drawer",
+    "reference": "{primitive.z.40}",
+    "description": "Gaveta (lista acessível sobreposta)."
+  },
+  "z.popover": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "50",
+    "cssVar": "--esc-z-popover",
+    "reference": "{primitive.z.50}",
+    "description": "Menu, popover, select."
+  },
+  "z.toast": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "60",
+    "cssVar": "--esc-z-toast",
+    "reference": "{primitive.z.60}"
+  },
+  "z.dialog": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "70",
+    "cssVar": "--esc-z-dialog",
+    "reference": "{primitive.z.70}",
+    "description": "Modal do app."
+  },
+  "z.tooltip": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "80",
+    "cssVar": "--esc-z-tooltip",
+    "reference": "{primitive.z.80}"
+  },
+  "size.icon.xs": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-size-icon-xs",
+    "reference": "{primitive.size.12}",
+    "description": "Ícone dentro de chip pequeno."
+  },
+  "size.icon.sm": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-size-icon-sm",
+    "reference": "{primitive.size.16}"
+  },
+  "size.icon.md": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1.25rem",
+    "cssVar": "--esc-size-icon-md",
+    "reference": "{primitive.size.20}"
+  },
+  "size.icon.lg": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1.5rem",
+    "cssVar": "--esc-size-icon-lg",
+    "reference": "{primitive.size.24}"
+  },
+  "size.target.min": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "1.5rem",
+    "cssVar": "--esc-size-target-min",
+    "reference": "{primitive.size.24}",
+    "description": "Alvo mínimo (WCAG 2.5.8)."
+  },
+  "size.target.default": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-size-target-default",
+    "reference": "{primitive.size.32}",
+    "description": "Alvo recomendado."
+  },
+  "size.target.large": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2.5rem",
+    "cssVar": "--esc-size-target-large",
+    "reference": "{primitive.size.40}",
+    "description": "Alvo de ação principal."
+  },
+  "size.portrait.sm": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-size-portrait-sm",
+    "reference": "{primitive.size.32}",
+    "description": "Retrato 16×16 a 2×."
+  },
+  "size.portrait.md": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "3rem",
+    "cssVar": "--esc-size-portrait-md",
+    "reference": "{primitive.size.48}",
+    "description": "Retrato 16×16 a 3×."
+  },
+  "focus.ring.width": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-focus-ring-width",
+    "reference": "{primitive.border-width.2}",
+    "description": "Espessura do anel de foco."
+  },
+  "focus.ring.offset": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-focus-ring-offset",
+    "reference": "{primitive.border-width.2}",
+    "description": "Afastamento do anel (na cor do fundo)."
+  },
+  "motion.duration.instant": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "0ms",
+    "cssVar": "--esc-motion-duration-instant",
+    "reference": "{primitive.duration.0}"
+  },
+  "motion.duration.fast": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "120ms",
+    "cssVar": "--esc-motion-duration-fast",
+    "reference": "{primitive.duration.120}",
+    "description": "Hover, foco, troca de cor."
+  },
+  "motion.duration.ui": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "160ms",
+    "cssVar": "--esc-motion-duration-ui",
+    "reference": "{primitive.duration.160}",
+    "description": "Transição padrão de UI (abrir menu, trocar aba)."
+  },
+  "motion.duration.slow": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "240ms",
+    "cssVar": "--esc-motion-duration-slow",
+    "reference": "{primitive.duration.240}",
+    "description": "Painel e gaveta entrando."
+  },
+  "motion.duration.pulse": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "1600ms",
+    "cssVar": "--esc-motion-duration-pulse",
+    "reference": "{primitive.duration.1600}",
+    "description": "Ciclo do pulso de needs-you (100 → 60 %)."
+  },
+  "motion.duration.tooltip-delay": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "400ms",
+    "cssVar": "--esc-motion-duration-tooltip-delay",
+    "reference": "{primitive.duration.400}",
+    "description": "Espera antes do tooltip."
+  },
+  "motion.duration.toast-hold": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "6000ms",
+    "cssVar": "--esc-motion-duration-toast-hold",
+    "reference": "{primitive.duration.6000}",
+    "description": "Tempo de um toast informativo na tela."
+  },
+  "motion.easing.ui": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0.2, 0, 0, 1)",
+    "cssVar": "--esc-motion-easing-ui",
+    "reference": "{primitive.easing.out}",
+    "description": "Padrão (ease-out)."
+  },
+  "motion.easing.enter": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0.2, 0, 0, 1)",
+    "cssVar": "--esc-motion-easing-enter",
+    "reference": "{primitive.easing.out}"
+  },
+  "motion.easing.exit": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0.4, 0, 1, 1)",
+    "cssVar": "--esc-motion-easing-exit",
+    "reference": "{primitive.easing.in}"
+  },
+  "motion.easing.move": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0.4, 0, 0.2, 1)",
+    "cssVar": "--esc-motion-easing-move",
+    "reference": "{primitive.easing.in-out}",
+    "description": "Câmera seguindo agente."
+  },
+  "motion.pulse.opacity-min": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "0.6",
+    "cssVar": "--esc-motion-pulse-opacity-min",
+    "reference": "{primitive.opacity.60}",
+    "description": "Opacidade mínima do pulso."
+  },
+  "motion-reduced.duration.instant": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "0ms",
+    "cssVar": "--esc-motion-duration-instant",
+    "reference": "{primitive.duration.0}",
+    "reducedMotionOf": "motion.duration.instant"
+  },
+  "motion-reduced.duration.fast": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "80ms",
+    "cssVar": "--esc-motion-duration-fast",
+    "reference": "{primitive.duration.80}",
+    "reducedMotionOf": "motion.duration.fast"
+  },
+  "motion-reduced.duration.ui": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "80ms",
+    "cssVar": "--esc-motion-duration-ui",
+    "reference": "{primitive.duration.80}",
+    "reducedMotionOf": "motion.duration.ui"
+  },
+  "motion-reduced.duration.slow": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "80ms",
+    "cssVar": "--esc-motion-duration-slow",
+    "reference": "{primitive.duration.80}",
+    "reducedMotionOf": "motion.duration.slow"
+  },
+  "motion-reduced.duration.pulse": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "0ms",
+    "cssVar": "--esc-motion-duration-pulse",
+    "reference": "{primitive.duration.0}",
+    "reducedMotionOf": "motion.duration.pulse",
+    "description": "Sem pulso: halo fixo."
+  },
+  "motion-reduced.duration.tooltip-delay": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "400ms",
+    "cssVar": "--esc-motion-duration-tooltip-delay",
+    "reference": "{primitive.duration.400}",
+    "reducedMotionOf": "motion.duration.tooltip-delay"
+  },
+  "motion-reduced.duration.toast-hold": {
+    "layer": "semantic",
+    "type": "duration",
+    "value": "6000ms",
+    "cssVar": "--esc-motion-duration-toast-hold",
+    "reference": "{primitive.duration.6000}",
+    "reducedMotionOf": "motion.duration.toast-hold"
+  },
+  "motion-reduced.easing.ui": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0, 0, 1, 1)",
+    "cssVar": "--esc-motion-easing-ui",
+    "reference": "{primitive.easing.linear}",
+    "reducedMotionOf": "motion.easing.ui"
+  },
+  "motion-reduced.easing.enter": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0, 0, 1, 1)",
+    "cssVar": "--esc-motion-easing-enter",
+    "reference": "{primitive.easing.linear}",
+    "reducedMotionOf": "motion.easing.enter"
+  },
+  "motion-reduced.easing.exit": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0, 0, 1, 1)",
+    "cssVar": "--esc-motion-easing-exit",
+    "reference": "{primitive.easing.linear}",
+    "reducedMotionOf": "motion.easing.exit"
+  },
+  "motion-reduced.easing.move": {
+    "layer": "semantic",
+    "type": "cubicBezier",
+    "value": "cubic-bezier(0, 0, 1, 1)",
+    "cssVar": "--esc-motion-easing-move",
+    "reference": "{primitive.easing.linear}",
+    "reducedMotionOf": "motion.easing.move"
+  },
+  "motion-reduced.pulse.opacity-min": {
+    "layer": "semantic",
+    "type": "number",
+    "value": "1",
+    "cssVar": "--esc-motion-pulse-opacity-min",
+    "reference": "{primitive.opacity.100}",
+    "reducedMotionOf": "motion.pulse.opacity-min",
+    "description": "Sem pulso."
+  },
+  "breakpoint.compact": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "64rem",
+    "cssVar": "--esc-breakpoint-compact",
+    "reference": "{primitive.breakpoint.compact}",
+    "description": "Faixa compacta: 1024–1279."
+  },
+  "breakpoint.standard": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "80rem",
+    "cssVar": "--esc-breakpoint-standard",
+    "reference": "{primitive.breakpoint.standard}",
+    "description": "Faixa padrão: 1280–1599."
+  },
+  "breakpoint.wide": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "100rem",
+    "cssVar": "--esc-breakpoint-wide",
+    "reference": "{primitive.breakpoint.wide}",
+    "description": "Faixa ampla: ≥ 1600."
+  },
+  "layout.window.min-width": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "64rem",
+    "cssVar": "--esc-layout-window-min-width",
+    "reference": "{primitive.breakpoint.compact}",
+    "description": "Largura mínima da janela."
+  },
+  "layout.window.min-height": {
+    "layer": "semantic",
+    "type": "dimension",
+    "value": "40rem",
+    "cssVar": "--esc-layout-window-min-height",
+    "reference": "{primitive.breakpoint.min-height}",
+    "description": "Altura mínima da janela."
+  },
+  "button.height.sm": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1.75rem",
+    "cssVar": "--esc-button-height-sm",
+    "reference": "{primitive.size.28}",
+    "description": "Botão pequeno (alvo ≥ 24)."
+  },
+  "button.height.md": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-button-height-md",
+    "reference": "{primitive.size.32}",
+    "description": "Botão padrão."
+  },
+  "button.height.lg": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.5rem",
+    "cssVar": "--esc-button-height-lg",
+    "reference": "{primitive.size.40}",
+    "description": "Botão de ação principal de tela."
+  },
+  "button.padding-x.sm": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-button-padding-x-sm",
+    "reference": "{primitive.space.2}"
+  },
+  "button.padding-x.md": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-button-padding-x-md",
+    "reference": "{primitive.space.3}"
+  },
+  "button.padding-x.lg": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-button-padding-x-lg",
+    "reference": "{primitive.space.4}"
+  },
+  "button.gap": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-button-gap",
+    "reference": "{primitive.space.1-5}",
+    "description": "Entre ícone e rótulo."
+  },
+  "button.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-button-radius",
+    "reference": "{semantic.radius.control}"
+  },
+  "button.primary.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-button-primary-bg",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "button.primary.bg-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-button-primary-bg-hover",
+    "reference": "{semantic.color.accent.fill-hover}"
+  },
+  "button.primary.bg-pressed": {
+    "layer": "component",
+    "type": "color",
+    "value": "#bf7900",
+    "cssVar": "--esc-button-primary-bg-pressed",
+    "reference": "{semantic.color.accent.fill-pressed}"
+  },
+  "button.primary.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-button-primary-text",
+    "reference": "{semantic.color.fg.on-accent}"
+  },
+  "button.secondary.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-button-secondary-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "button.secondary.bg-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-button-secondary-bg-hover",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "button.secondary.bg-pressed": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-button-secondary-bg-pressed",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "button.secondary.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-button-secondary-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "button.secondary.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-button-secondary-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "button.secondary.border-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-button-secondary-border-hover",
+    "reference": "{semantic.color.line.strong}"
+  },
+  "button.ghost.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e00",
+    "cssVar": "--esc-button-ghost-bg",
+    "reference": "{semantic.color.surface.transparent}"
+  },
+  "button.ghost.bg-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-button-ghost-bg-hover",
+    "reference": "{semantic.color.surface.hover}"
+  },
+  "button.ghost.bg-pressed": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-button-ghost-bg-pressed",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "button.ghost.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-button-ghost-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "button.ghost.text-muted": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-button-ghost-text-muted",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "button.danger.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-button-danger-bg",
+    "reference": "{semantic.color.feedback.danger.solid.bg}"
+  },
+  "button.danger.bg-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-button-danger-bg-hover",
+    "reference": "{semantic.color.feedback.danger.solid.bg-hover}"
+  },
+  "button.danger.bg-pressed": {
+    "layer": "component",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-button-danger-bg-pressed",
+    "reference": "{semantic.color.feedback.danger.solid.bg}"
+  },
+  "button.danger.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-button-danger-text",
+    "reference": "{semantic.color.feedback.danger.solid.text}"
+  },
+  "button.disabled.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-button-disabled-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "button.disabled.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-button-disabled-text",
+    "reference": "{semantic.color.fg.disabled}"
+  },
+  "button.disabled.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-button-disabled-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "input.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-input-height",
+    "reference": "{primitive.size.32}"
+  },
+  "input.padding-x": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-input-padding-x",
+    "reference": "{primitive.space.3}"
+  },
+  "input.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-input-radius",
+    "reference": "{semantic.radius.control}"
+  },
+  "input.textarea-min-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "6rem",
+    "cssVar": "--esc-input-textarea-min-height",
+    "reference": "{primitive.size.96}",
+    "description": "Altura mínima do campo de mensagem."
+  },
+  "input.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-input-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "input.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-input-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "input.placeholder": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-input-placeholder",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "input.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-input-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "input.border-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-input-border-hover",
+    "reference": "{semantic.color.line.strong}"
+  },
+  "input.border-focus": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-input-border-focus",
+    "reference": "{semantic.color.line.focus}"
+  },
+  "input.border-error": {
+    "layer": "component",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-input-border-error",
+    "reference": "{semantic.color.feedback.danger.base}"
+  },
+  "input.error-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-input-error-text",
+    "reference": "{semantic.color.feedback.danger.text}"
+  },
+  "input.disabled-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-input-disabled-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "input.disabled-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-input-disabled-text",
+    "reference": "{semantic.color.fg.disabled}"
+  },
+  "input.disabled-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-input-disabled-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "input.counter-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-input-counter-text",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "input.counter-limit": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-input-counter-limit",
+    "reference": "{semantic.color.feedback.warning.text}"
+  },
+  "control.size": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-control-size",
+    "reference": "{primitive.size.16}",
+    "description": "Caixa do checkbox/radio (alvo de 24 com o rótulo)."
+  },
+  "control.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-control-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "control.checked-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-control-checked-bg",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "control.checked-fg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-control-checked-fg",
+    "reference": "{semantic.color.fg.on-accent}"
+  },
+  "control.track-off-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-control-track-off-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "control.track-off-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-control-track-off-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "control.thumb-off": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-control-thumb-off",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "control.track-on-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-control-track-on-bg",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "control.thumb-on": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-control-thumb-on",
+    "reference": "{semantic.color.fg.on-accent}"
+  },
+  "control.slider-track": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-control-slider-track",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "control.slider-range": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-control-slider-range",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "control.slider-thumb": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-control-slider-thumb",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "control.slider-thumb-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-control-slider-thumb-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "tabs.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.25rem",
+    "cssVar": "--esc-tabs-height",
+    "reference": "{primitive.size.36}"
+  },
+  "tabs.indicator-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-tabs-indicator-width",
+    "reference": "{semantic.border-width.strong}"
+  },
+  "tabs.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-tabs-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "tabs.text-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-tabs-text-hover",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "tabs.text-active": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-tabs-text-active",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "tabs.indicator": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-tabs-indicator",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "card.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-card-padding",
+    "reference": "{semantic.space.inset.card}"
+  },
+  "card.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-card-radius",
+    "reference": "{semantic.radius.card}"
+  },
+  "card.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-card-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "card.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-card-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "session-card.min-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "17.5rem",
+    "cssVar": "--esc-session-card-min-width",
+    "reference": "{primitive.size.280}"
+  },
+  "session-card.portrait-size": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-session-card-portrait-size",
+    "reference": "{semantic.size.portrait.sm}"
+  },
+  "session-card.border-width-alert": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-session-card-border-width-alert",
+    "reference": "{semantic.border-width.strong}"
+  },
+  "session-card.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-session-card-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "session-card.bg-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-session-card-bg-hover",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "session-card.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-session-card-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "session-card.border-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-session-card-border-hover",
+    "reference": "{semantic.color.line.component}"
+  },
+  "session-card.border-needs-you": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-session-card-border-needs-you",
+    "reference": "{semantic.color.status.needs-you.base}"
+  },
+  "session-card.title-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-session-card-title-text",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "session-card.meta-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-session-card-meta-text",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "session-card.ended-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-session-card-ended-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "chip.height.sm": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1.25rem",
+    "cssVar": "--esc-chip-height-sm",
+    "reference": "{primitive.size.20}"
+  },
+  "chip.height.md": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1.5rem",
+    "cssVar": "--esc-chip-height-md",
+    "reference": "{primitive.size.24}"
+  },
+  "chip.padding-x.sm": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-chip-padding-x-sm",
+    "reference": "{primitive.space.1-5}"
+  },
+  "chip.padding-x.md": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-chip-padding-x-md",
+    "reference": "{primitive.space.2}"
+  },
+  "chip.gap": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-chip-gap",
+    "reference": "{primitive.space.1}"
+  },
+  "chip.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-chip-radius",
+    "reference": "{semantic.radius.chip}"
+  },
+  "chip.dot-size": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-chip-dot-size",
+    "reference": "{primitive.space.2}",
+    "description": "Ponto de estado."
+  },
+  "chip.neutral-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-chip-neutral-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "chip.neutral-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-chip-neutral-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "chip.neutral-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-chip-neutral-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "portrait.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-portrait-border",
+    "reference": "{semantic.color.line.subtle}",
+    "description": "Moldura decorativa do retrato."
+  },
+  "portrait.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-portrait-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "permission-card.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-permission-card-padding",
+    "reference": "{semantic.space.inset.card}"
+  },
+  "permission-card.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-permission-card-radius",
+    "reference": "{semantic.radius.card}"
+  },
+  "permission-card.border-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-permission-card-border-width",
+    "reference": "{semantic.border-width.strong}"
+  },
+  "permission-card.approve-delay": {
+    "layer": "component",
+    "type": "duration",
+    "value": "700ms",
+    "cssVar": "--esc-permission-card-approve-delay",
+    "reference": "{primitive.duration.700}",
+    "description": "O botão de aprovar só habilita depois de 700 ms visível e com a janela em foco (SR-077)."
+  },
+  "permission-card.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-permission-card-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "permission-card.header-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-permission-card-header-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "permission-card.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-permission-card-border",
+    "reference": "{semantic.color.status.needs-you.base}"
+  },
+  "permission-card.border-resolved": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-permission-card-border-resolved",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "permission-card.rule-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#372500",
+    "cssVar": "--esc-permission-card-rule-bg",
+    "reference": "{semantic.color.feedback.warning.soft.bg}"
+  },
+  "permission-card.rule-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f1d19c",
+    "cssVar": "--esc-permission-card-rule-text",
+    "reference": "{semantic.color.feedback.warning.soft.text}"
+  },
+  "permission-card.rule-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ae7c00",
+    "cssVar": "--esc-permission-card-rule-border",
+    "reference": "{semantic.color.feedback.warning.soft.border}"
+  },
+  "command-block.max-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "20rem",
+    "cssVar": "--esc-command-block-max-height",
+    "reference": "{primitive.size.320}",
+    "description": "Altura antes de rolar (o comando nunca é cortado)."
+  },
+  "command-block.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-command-block-padding",
+    "reference": "{primitive.space.3}"
+  },
+  "command-block.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-command-block-radius",
+    "reference": "{semantic.radius.control}"
+  },
+  "command-block.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-command-block-bg",
+    "reference": "{semantic.color.surface.inset}"
+  },
+  "command-block.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-command-block-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "command-block.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-command-block-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "command-block.escape-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#372500",
+    "cssVar": "--esc-command-block-escape-bg",
+    "reference": "{semantic.color.feedback.warning.soft.bg}"
+  },
+  "command-block.escape-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f1d19c",
+    "cssVar": "--esc-command-block-escape-text",
+    "reference": "{semantic.color.feedback.warning.soft.text}"
+  },
+  "command-block.escape-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ae7c00",
+    "cssVar": "--esc-command-block-escape-border",
+    "reference": "{semantic.color.feedback.warning.soft.border}"
+  },
+  "command-block.more-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-command-block-more-text",
+    "reference": "{semantic.color.fg.link}"
+  },
+  "command-block.line-number": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-command-block-line-number",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "untrusted.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-untrusted-padding",
+    "reference": "{primitive.space.3}"
+  },
+  "untrusted.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-untrusted-radius",
+    "reference": "{semantic.radius.card}"
+  },
+  "untrusted.max-bytes": {
+    "layer": "component",
+    "type": "number",
+    "value": "64",
+    "cssVar": "--esc-untrusted-max-bytes",
+    "reference": "{primitive.count.64}",
+    "description": "Teto por campo, em KB, antes de \"mostrar mais\" (SR-109)."
+  },
+  "untrusted.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-untrusted-bg",
+    "reference": "{semantic.color.surface.inset}"
+  },
+  "untrusted.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-untrusted-border",
+    "reference": "{semantic.color.line.component}",
+    "description": "Borda tracejada: conteúdo de fora do app."
+  },
+  "untrusted.label-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-untrusted-label-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "untrusted.label-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-untrusted-label-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "untrusted.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-untrusted-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "untrusted.meta-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-untrusted-meta-text",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "secret-chip.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-secret-chip-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "secret-chip.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-secret-chip-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "secret-chip.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-secret-chip-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "secret-chip.icon": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-secret-chip-icon",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "pause-counter.warn-before": {
+    "layer": "component",
+    "type": "duration",
+    "value": "60000ms",
+    "cssVar": "--esc-pause-counter-warn-before",
+    "reference": "{primitive.duration.60000}",
+    "description": "O contador entra em aviso quando falta isto para a pausa expirar."
+  },
+  "pause-counter.bar-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-pause-counter-bar-height",
+    "reference": "{primitive.space.1}"
+  },
+  "pause-counter.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-pause-counter-text",
+    "reference": "{semantic.color.status.paused.text}"
+  },
+  "pause-counter.warn-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-pause-counter-warn-text",
+    "reference": "{semantic.color.feedback.warning.text}"
+  },
+  "pause-counter.bar-track": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-pause-counter-bar-track",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "pause-counter.bar-fill": {
+    "layer": "component",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-pause-counter-bar-fill",
+    "reference": "{semantic.color.status.paused.base}"
+  },
+  "pause-counter.bar-warn": {
+    "layer": "component",
+    "type": "color",
+    "value": "#d19500",
+    "cssVar": "--esc-pause-counter-bar-warn",
+    "reference": "{semantic.color.feedback.warning.base}"
+  },
+  "message-status.draft": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-message-status-draft",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "message-status.queued": {
+    "layer": "component",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-message-status-queued",
+    "reference": "{semantic.color.feedback.info.text}"
+  },
+  "message-status.delivered": {
+    "layer": "component",
+    "type": "color",
+    "value": "#9ae0a4",
+    "cssVar": "--esc-message-status-delivered",
+    "reference": "{semantic.color.feedback.success.text}"
+  },
+  "message-status.unconfirmed": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e5b560",
+    "cssVar": "--esc-message-status-unconfirmed",
+    "reference": "{semantic.color.feedback.warning.text}"
+  },
+  "message-status.failed": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-message-status-failed",
+    "reference": "{semantic.color.feedback.danger.text}"
+  },
+  "timeline.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.5rem",
+    "cssVar": "--esc-timeline-height",
+    "reference": "{primitive.size.40}"
+  },
+  "timeline.marker-size": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-timeline-marker-size",
+    "reference": "{primitive.space.3}"
+  },
+  "timeline.playhead-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2px",
+    "cssVar": "--esc-timeline-playhead-width",
+    "reference": "{semantic.border-width.strong}"
+  },
+  "timeline.track-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-timeline-track-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "timeline.track-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-timeline-track-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "timeline.progress-fill": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-timeline-progress-fill",
+    "reference": "{semantic.color.accent.fill}",
+    "description": "Linha fina (4 px) na base do trilho: parte já tocada. Os marcadores nunca ficam sobre ela."
+  },
+  "timeline.playhead": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-timeline-playhead",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "timeline.selection": {
+    "layer": "component",
+    "type": "color",
+    "value": "#3d2400",
+    "cssVar": "--esc-timeline-selection",
+    "reference": "{semantic.color.accent.soft.bg}"
+  },
+  "timeline.marker-spawn": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-timeline-marker-spawn",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "timeline.marker-delivered": {
+    "layer": "component",
+    "type": "color",
+    "value": "#d19500",
+    "cssVar": "--esc-timeline-marker-delivered",
+    "reference": "{semantic.color.status.delivered.base}"
+  },
+  "timeline.marker-error": {
+    "layer": "component",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-timeline-marker-error",
+    "reference": "{semantic.color.status.error.base}"
+  },
+  "timeline.marker-permission": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-timeline-marker-permission",
+    "reference": "{semantic.color.status.needs-you.base}"
+  },
+  "timeline.marker-user-action": {
+    "layer": "component",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-timeline-marker-user-action",
+    "reference": "{semantic.color.status.paused.base}"
+  },
+  "timeline.marker-wave": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e3ac26",
+    "cssVar": "--esc-timeline-marker-wave",
+    "reference": "{semantic.color.area.techlead.base}"
+  },
+  "timeline.tick-label": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-timeline-tick-label",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "replay-seal.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#042740",
+    "cssVar": "--esc-replay-seal-bg",
+    "reference": "{semantic.color.feedback.info.soft.bg}"
+  },
+  "replay-seal.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#b0d3f2",
+    "cssVar": "--esc-replay-seal-text",
+    "reference": "{semantic.color.feedback.info.soft.text}"
+  },
+  "replay-seal.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#3a80b7",
+    "cssVar": "--esc-replay-seal-border",
+    "reference": "{semantic.color.feedback.info.soft.border}"
+  },
+  "hud.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.75rem",
+    "cssVar": "--esc-hud-height",
+    "reference": "{primitive.size.44}"
+  },
+  "hud.gap": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-hud-gap",
+    "reference": "{primitive.space.2}"
+  },
+  "hud.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-hud-padding",
+    "reference": "{primitive.space.2}"
+  },
+  "hud.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-hud-radius",
+    "reference": "{semantic.radius.card}"
+  },
+  "hud.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-hud-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "hud.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-hud-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "hud.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-hud-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "hud.meta-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-hud-meta-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "scene-list.row-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.25rem",
+    "cssVar": "--esc-scene-list-row-height",
+    "reference": "{primitive.size.36}"
+  },
+  "scene-list.indicator-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "3px",
+    "cssVar": "--esc-scene-list-indicator-width",
+    "reference": "{semantic.border-width.indicator}"
+  },
+  "scene-list.width.compact": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "20rem",
+    "cssVar": "--esc-scene-list-width-compact",
+    "reference": "{primitive.size.320}"
+  },
+  "scene-list.width.standard": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "22.5rem",
+    "cssVar": "--esc-scene-list-width-standard",
+    "reference": "{primitive.size.360}"
+  },
+  "scene-list.width.wide": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "25rem",
+    "cssVar": "--esc-scene-list-width-wide",
+    "reference": "{primitive.size.400}"
+  },
+  "scene-list.header-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-scene-list-header-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "scene-list.row-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-scene-list-row-hover",
+    "reference": "{semantic.color.surface.hover}"
+  },
+  "scene-list.row-selected": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-scene-list-row-selected",
+    "reference": "{semantic.color.surface.selected}"
+  },
+  "scene-list.row-indicator": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-scene-list-row-indicator",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "scene-list.row-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-scene-list-row-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "scene-list.row-meta": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-scene-list-row-meta",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "nav-rail.width-collapsed": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "3.5rem",
+    "cssVar": "--esc-nav-rail-width-collapsed",
+    "reference": "{primitive.size.56}"
+  },
+  "nav-rail.width-expanded": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "13.75rem",
+    "cssVar": "--esc-nav-rail-width-expanded",
+    "reference": "{primitive.size.220}"
+  },
+  "nav-rail.item-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.5rem",
+    "cssVar": "--esc-nav-rail-item-height",
+    "reference": "{primitive.size.40}"
+  },
+  "nav-rail.indicator-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "3px",
+    "cssVar": "--esc-nav-rail-indicator-width",
+    "reference": "{semantic.border-width.indicator}"
+  },
+  "nav-rail.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-nav-rail-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "nav-rail.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-nav-rail-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "nav-rail.item-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-nav-rail-item-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "nav-rail.item-text-active": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-nav-rail-item-text-active",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "nav-rail.item-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-nav-rail-item-hover",
+    "reference": "{semantic.color.surface.hover}"
+  },
+  "nav-rail.item-active": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-nav-rail-item-active",
+    "reference": "{semantic.color.surface.selected}"
+  },
+  "nav-rail.indicator": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-nav-rail-indicator",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "title-bar.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.5rem",
+    "cssVar": "--esc-title-bar-height",
+    "reference": "{primitive.size.40}"
+  },
+  "title-bar.caption-reserve": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "9rem",
+    "cssVar": "--esc-title-bar-caption-reserve",
+    "reference": "{primitive.size.144}",
+    "description": "Espaço reservado aos botões nativos do Windows (titleBarOverlay)."
+  },
+  "title-bar.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-title-bar-bg",
+    "reference": "{semantic.color.surface.app}"
+  },
+  "title-bar.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-title-bar-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "title-bar.text-strong": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-title-bar-text-strong",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "panel.width.compact": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "22.5rem",
+    "cssVar": "--esc-panel-width-compact",
+    "reference": "{primitive.size.360}"
+  },
+  "panel.width.standard": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "25rem",
+    "cssVar": "--esc-panel-width-standard",
+    "reference": "{primitive.size.400}"
+  },
+  "panel.width.wide": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "27.5rem",
+    "cssVar": "--esc-panel-width-wide",
+    "reference": "{primitive.size.440}"
+  },
+  "panel.header-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "3.5rem",
+    "cssVar": "--esc-panel-header-height",
+    "reference": "{primitive.size.56}"
+  },
+  "panel.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-panel-padding",
+    "reference": "{semantic.space.inset.panel}"
+  },
+  "panel.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-panel-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "panel.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-panel-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "panel.section-title": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-panel-section-title",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "toast.width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "22.5rem",
+    "cssVar": "--esc-toast-width",
+    "reference": "{primitive.size.360}"
+  },
+  "toast.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-toast-radius",
+    "reference": "{semantic.radius.card}"
+  },
+  "toast.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-toast-padding",
+    "reference": "{primitive.space.3}"
+  },
+  "toast.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-toast-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "toast.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-toast-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "toast.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-toast-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "toast.meta-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-toast-meta-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "banner.min-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2.5rem",
+    "cssVar": "--esc-banner-min-height",
+    "reference": "{primitive.size.40}"
+  },
+  "banner.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-banner-padding",
+    "reference": "{primitive.space.3}"
+  },
+  "banner.info-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#042740",
+    "cssVar": "--esc-banner-info-bg",
+    "reference": "{semantic.color.feedback.info.soft.bg}"
+  },
+  "banner.info-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#b0d3f2",
+    "cssVar": "--esc-banner-info-text",
+    "reference": "{semantic.color.feedback.info.soft.text}"
+  },
+  "banner.info-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#3a80b7",
+    "cssVar": "--esc-banner-info-border",
+    "reference": "{semantic.color.feedback.info.soft.border}"
+  },
+  "banner.warning-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#372500",
+    "cssVar": "--esc-banner-warning-bg",
+    "reference": "{semantic.color.feedback.warning.soft.bg}"
+  },
+  "banner.warning-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f1d19c",
+    "cssVar": "--esc-banner-warning-text",
+    "reference": "{semantic.color.feedback.warning.soft.text}"
+  },
+  "banner.warning-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ae7c00",
+    "cssVar": "--esc-banner-warning-border",
+    "reference": "{semantic.color.feedback.warning.soft.border}"
+  },
+  "banner.danger-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#440600",
+    "cssVar": "--esc-banner-danger-bg",
+    "reference": "{semantic.color.feedback.danger.soft.bg}"
+  },
+  "banner.danger-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#fcb3a4",
+    "cssVar": "--esc-banner-danger-text",
+    "reference": "{semantic.color.feedback.danger.soft.text}"
+  },
+  "banner.danger-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#bf3d27",
+    "cssVar": "--esc-banner-danger-border",
+    "reference": "{semantic.color.feedback.danger.soft.border}"
+  },
+  "tooltip.max-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "17.5rem",
+    "cssVar": "--esc-tooltip-max-width",
+    "reference": "{primitive.size.280}"
+  },
+  "tooltip.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-tooltip-padding",
+    "reference": "{primitive.space.2}"
+  },
+  "tooltip.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-tooltip-radius",
+    "reference": "{semantic.radius.sm}"
+  },
+  "tooltip.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-tooltip-bg",
+    "reference": "{semantic.color.surface.inverse}"
+  },
+  "tooltip.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-tooltip-text",
+    "reference": "{semantic.color.fg.on-inverse}"
+  },
+  "dialog.width.sm": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "25rem",
+    "cssVar": "--esc-dialog-width-sm",
+    "reference": "{primitive.size.400}"
+  },
+  "dialog.width.md": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "35rem",
+    "cssVar": "--esc-dialog-width-md",
+    "reference": "{primitive.size.560}"
+  },
+  "dialog.width.lg": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "45rem",
+    "cssVar": "--esc-dialog-width-lg",
+    "reference": "{primitive.size.720}"
+  },
+  "dialog.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.75rem",
+    "cssVar": "--esc-dialog-radius",
+    "reference": "{semantic.radius.dialog}"
+  },
+  "dialog.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1.5rem",
+    "cssVar": "--esc-dialog-padding",
+    "reference": "{primitive.space.6}"
+  },
+  "dialog.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-dialog-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "dialog.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-dialog-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "dialog.scrim": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120eb8",
+    "cssVar": "--esc-dialog-scrim",
+    "reference": "{semantic.color.surface.overlay}"
+  },
+  "menu.item-height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "2rem",
+    "cssVar": "--esc-menu-item-height",
+    "reference": "{primitive.size.32}"
+  },
+  "menu.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.375rem",
+    "cssVar": "--esc-menu-radius",
+    "reference": "{semantic.radius.control}"
+  },
+  "menu.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-menu-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "menu.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-menu-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "menu.item-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-menu-item-hover",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "menu.item-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-menu-item-text",
+    "reference": "{semantic.color.fg.primary}"
+  },
+  "menu.item-meta": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-menu-item-meta",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "menu.item-danger": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-menu-item-danger",
+    "reference": "{semantic.color.feedback.danger.text}"
+  },
+  "menu.item-danger-hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#440600",
+    "cssVar": "--esc-menu-item-danger-hover",
+    "reference": "{semantic.color.feedback.danger.soft.bg}",
+    "description": "Hover de item destrutivo (o texto vermelho não fica sobre surface.pressed)."
+  },
+  "skeleton.base": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-skeleton-base",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "skeleton.highlight": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-skeleton-highlight",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "progress.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.25rem",
+    "cssVar": "--esc-progress-height",
+    "reference": "{primitive.space.1}"
+  },
+  "progress.track": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-progress-track",
+    "reference": "{semantic.color.surface.pressed}"
+  },
+  "progress.fill": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-progress-fill",
+    "reference": "{semantic.color.accent.fill}"
+  },
+  "kbd.height": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1.25rem",
+    "cssVar": "--esc-kbd-height",
+    "reference": "{primitive.size.20}"
+  },
+  "kbd.radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.125rem",
+    "cssVar": "--esc-kbd-radius",
+    "reference": "{semantic.radius.xs}"
+  },
+  "kbd.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-kbd-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "kbd.border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-kbd-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "kbd.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-kbd-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "empty-state.icon-size": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "3rem",
+    "cssVar": "--esc-empty-state-icon-size",
+    "reference": "{primitive.size.48}"
+  },
+  "empty-state.max-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "30rem",
+    "cssVar": "--esc-empty-state-max-width",
+    "reference": "{primitive.size.480}"
+  },
+  "empty-state.icon": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-empty-state-icon",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "empty-state.title": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-empty-state-title",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "empty-state.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-empty-state-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "metric-tile.padding": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "1rem",
+    "cssVar": "--esc-metric-tile-padding",
+    "reference": "{semantic.space.inset.card}"
+  },
+  "metric-tile.value": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8f2ee",
+    "cssVar": "--esc-metric-tile-value",
+    "reference": "{semantic.color.fg.strong}"
+  },
+  "metric-tile.label": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-metric-tile-label",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "metric-tile.unavailable": {
+    "layer": "component",
+    "type": "color",
+    "value": "#a6988e",
+    "cssVar": "--esc-metric-tile-unavailable",
+    "reference": "{semantic.color.fg.tertiary}"
+  },
+  "connection.live": {
+    "layer": "component",
+    "type": "color",
+    "value": "#6bc87b",
+    "cssVar": "--esc-connection-live",
+    "reference": "{semantic.color.feedback.success.base}"
+  },
+  "connection.catching-up": {
+    "layer": "component",
+    "type": "color",
+    "value": "#569cd4",
+    "cssVar": "--esc-connection-catching-up",
+    "reference": "{semantic.color.feedback.info.base}"
+  },
+  "connection.stopped": {
+    "layer": "component",
+    "type": "color",
+    "value": "#de5a43",
+    "cssVar": "--esc-connection-stopped",
+    "reference": "{semantic.color.feedback.danger.base}"
+  },
+  "connection.live-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#9ae0a4",
+    "cssVar": "--esc-connection-live-text",
+    "reference": "{semantic.color.feedback.success.text}"
+  },
+  "connection.catching-up-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#82b7e4",
+    "cssVar": "--esc-connection-catching-up-text",
+    "reference": "{semantic.color.feedback.info.text}"
+  },
+  "connection.stopped-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ed8570",
+    "cssVar": "--esc-connection-stopped-text",
+    "reference": "{semantic.color.feedback.danger.text}"
+  },
+  "mode-indicator.default-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#332b24",
+    "cssVar": "--esc-mode-indicator-default-bg",
+    "reference": "{semantic.color.surface.raised}"
+  },
+  "mode-indicator.default-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-mode-indicator-default-text",
+    "reference": "{semantic.color.fg.secondary}"
+  },
+  "mode-indicator.default-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#86796f",
+    "cssVar": "--esc-mode-indicator-default-border",
+    "reference": "{semantic.color.line.component}"
+  },
+  "mode-indicator.restricted-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#042740",
+    "cssVar": "--esc-mode-indicator-restricted-bg",
+    "reference": "{semantic.color.feedback.info.soft.bg}"
+  },
+  "mode-indicator.restricted-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#b0d3f2",
+    "cssVar": "--esc-mode-indicator-restricted-text",
+    "reference": "{semantic.color.feedback.info.soft.text}"
+  },
+  "mode-indicator.restricted-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#3a80b7",
+    "cssVar": "--esc-mode-indicator-restricted-border",
+    "reference": "{semantic.color.feedback.info.soft.border}"
+  },
+  "mode-indicator.permissive-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#372500",
+    "cssVar": "--esc-mode-indicator-permissive-bg",
+    "reference": "{semantic.color.feedback.warning.soft.bg}"
+  },
+  "mode-indicator.permissive-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f1d19c",
+    "cssVar": "--esc-mode-indicator-permissive-text",
+    "reference": "{semantic.color.feedback.warning.soft.text}"
+  },
+  "mode-indicator.permissive-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ae7c00",
+    "cssVar": "--esc-mode-indicator-permissive-border",
+    "reference": "{semantic.color.feedback.warning.soft.border}"
+  },
+  "chat.max-width": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "45rem",
+    "cssVar": "--esc-chat-max-width",
+    "reference": "{primitive.size.720}"
+  },
+  "chat.bubble-radius": {
+    "layer": "component",
+    "type": "dimension",
+    "value": "0.5rem",
+    "cssVar": "--esc-chat-bubble-radius",
+    "reference": "{semantic.radius.card}"
+  },
+  "chat.user-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#3d2400",
+    "cssVar": "--esc-chat-user-bg",
+    "reference": "{semantic.color.accent.soft.bg}"
+  },
+  "chat.user-text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#fed09b",
+    "cssVar": "--esc-chat-user-text",
+    "reference": "{semantic.color.accent.soft.text}"
+  },
+  "chat.user-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#bf7900",
+    "cssVar": "--esc-chat-user-border",
+    "reference": "{semantic.color.accent.soft.border}"
+  },
+  "chat.agent-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#241c17",
+    "cssVar": "--esc-chat-agent-bg",
+    "reference": "{semantic.color.surface.base}"
+  },
+  "chat.agent-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-chat-agent-border",
+    "reference": "{semantic.color.line.subtle}"
+  },
+  "speech-balloon.max-chars": {
+    "layer": "component",
+    "type": "number",
+    "value": "28",
+    "cssVar": "--esc-speech-balloon-max-chars",
+    "reference": "{primitive.count.28}",
+    "description": "Texto do balão: até 28 caracteres depois do truncamento."
+  },
+  "speech-balloon.min-ms": {
+    "layer": "component",
+    "type": "duration",
+    "value": "1000ms",
+    "cssVar": "--esc-speech-balloon-min-ms",
+    "reference": "{primitive.duration.1000}",
+    "description": "Duração mínima de um balão de ação."
+  },
+  "speech-balloon.max-ms": {
+    "layer": "component",
+    "type": "duration",
+    "value": "6000ms",
+    "cssVar": "--esc-speech-balloon-max-ms",
+    "reference": "{primitive.duration.6000}",
+    "description": "Duração máxima sem nova ação (depois vira balão de estado)."
+  },
+  "speech-balloon.max-visible": {
+    "layer": "component",
+    "type": "number",
+    "value": "6",
+    "cssVar": "--esc-speech-balloon-max-visible",
+    "reference": "{primitive.count.6}",
+    "description": "Máximo de balões de texto visíveis ao mesmo tempo."
+  },
+  "speech-balloon.bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-speech-balloon-bg",
+    "reference": "{semantic.color.scene.balloon.bg}"
+  },
+  "speech-balloon.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ede4df",
+    "cssVar": "--esc-speech-balloon-text",
+    "reference": "{semantic.color.scene.balloon.text}"
+  },
+  "speech-balloon.outline": {
+    "layer": "component",
+    "type": "color",
+    "value": "#4a4039",
+    "cssVar": "--esc-speech-balloon-outline",
+    "reference": "{semantic.color.scene.balloon.outline}"
+  },
+  "name-badge.max-chars": {
+    "layer": "component",
+    "type": "number",
+    "value": "10",
+    "cssVar": "--esc-name-badge-max-chars",
+    "reference": "{primitive.count.10}",
+    "description": "badgeLabel: até 10 caracteres."
+  },
+  "name-badge.text": {
+    "layer": "component",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-name-badge-text",
+    "reference": "{semantic.color.scene.badge.text}"
+  },
+  "name-badge.visitor-bg": {
+    "layer": "component",
+    "type": "color",
+    "value": "#c3b6ad",
+    "cssVar": "--esc-name-badge-visitor-bg",
+    "reference": "{semantic.color.scene.badge.visitor-bg}"
+  },
+  "name-badge.lead-border": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e3ac26",
+    "cssVar": "--esc-name-badge-lead-border",
+    "reference": "{semantic.color.scene.badge.lead-border}"
+  },
+  "floor-ring.ring": {
+    "layer": "component",
+    "type": "color",
+    "value": "#e39200",
+    "cssVar": "--esc-floor-ring-ring",
+    "reference": "{semantic.color.scene.selection}"
+  },
+  "floor-ring.hover": {
+    "layer": "component",
+    "type": "color",
+    "value": "#f8b35f",
+    "cssVar": "--esc-floor-ring-hover",
+    "reference": "{semantic.color.scene.hover}"
+  },
+  "floor-ring.needs-you-halo": {
+    "layer": "component",
+    "type": "color",
+    "value": "#ff9cc5",
+    "cssVar": "--esc-floor-ring-needs-you-halo",
+    "reference": "{semantic.color.scene.needs-you-halo}"
+  }
+}

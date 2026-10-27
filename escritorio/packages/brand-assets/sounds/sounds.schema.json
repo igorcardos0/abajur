@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:escritorio:brand-assets:sounds",
+  "title": "Receitas de som do Escritório",
+  "description": "Cada som é uma receita de síntese procedural mapeável 1:1 a nós da Web Audio API: OscillatorNode (sine|square|sawtooth|triangle), ruído em AudioBufferSourceNode (white|pink|brown), BiquadFilterNode e GainNode com setValueAtTime/linearRampToValueAtTime/exponentialRampToValueAtTime. Tempos em ms, ganhos em dB, frequências em Hz, detune em cents.",
+  "type": "object",
+  "required": ["version", "sampleRate", "master", "buses", "sounds"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "$description": { "type": "string" },
+    "version": { "const": 1 },
+    "sampleRate": {
+      "description": "Taxa usada pelo render offline de referência (o app usa a do AudioContext).",
+      "type": "integer",
+      "enum": [44100, 48000]
+    },
+    "master": {
+      "type": "object",
+      "required": ["gainDb", "userVolumeDefault", "limiter"],
+      "additionalProperties": false,
+      "properties": {
+        "gainDb": { "type": "number", "maximum": 0 },
+        "userVolumeDefault": {
+          "description": "Volume inicial do controle do usuário, de 0 a 1 (ganho linear).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "limiter": {
+          "description": "DynamicsCompressorNode no fim da cadeia, só como proteção contra soma de vozes.",
+          "type": "object",
+          "required": ["thresholdDb", "kneeDb", "ratio", "attackMs", "releaseMs"],
+          "additionalProperties": false,
+          "properties": {
+            "thresholdDb": { "type": "number", "maximum": 0 },
+            "kneeDb": { "type": "number", "minimum": 0, "maximum": 40 },
+            "ratio": { "type": "number", "minimum": 1, "maximum": 20 },
+            "attackMs": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "releaseMs": { "type": "number", "minimum": 0, "maximum": 1000 }
+          }
+        }
+      }
+    },
+    "buses": {
+      "type": "object",
+      "required": ["ui", "cena", "ambiente"],
+      "additionalProperties": false,
+      "properties": {
+        "ui": { "$ref": "#/$defs/bus" },
+        "cena": { "$ref": "#/$defs/bus" },
+        "ambiente": { "$ref": "#/$defs/bus" }
+      }
+    },
+    "sounds": {
+      "description": "Os 8 sons do produto (ids fixos).",
+      "type": "object",
+      "required": [
+        "teclado",
+        "passos",
+        "entrega",
+        "erro",
+        "precisa-de-voce",
+        "onda-concluida",
+        "projeto-entregue",
+        "ambiente"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "teclado": { "$ref": "#/$defs/sound" },
+        "passos": { "$ref": "#/$defs/sound" },
+        "entrega": { "$ref": "#/$defs/sound" },
+        "erro": { "$ref": "#/$defs/sound" },
+        "precisa-de-voce": { "$ref": "#/$defs/sound" },
+        "onda-concluida": { "$ref": "#/$defs/sound" },
+        "projeto-entregue": { "$ref": "#/$defs/sound" },
+        "ambiente": { "$ref": "#/$defs/sound" }
+      }
+    }
+  },
+  "$defs": {
+    "db": { "type": "number", "minimum": -96, "maximum": 0 },
+    "ms": { "type": "number", "minimum": 0, "maximum": 600000 },
+    "hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 24000 },
+    "range": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "curve": { "enum": ["linear", "exponential"] },
+    "bus": {
+      "type": "object",
+      "required": ["description", "gainDb", "mutedByDefault", "muteWhenUnfocused"],
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string" },
+        "gainDb": { "$ref": "#/$defs/db" },
+        "mutedByDefault": { "type": "boolean" },
+        "muteWhenUnfocused": {
+          "description": "Silencia o barramento quando a janela do app não está em foco.",
+          "type": "boolean"
+        },
+        "maxVoices": { "type": "integer", "minimum": 1, "maximum": 64 }
+      }
+    },
+    "ramp": {
+      "description": "Rampa a partir do início da camada: valor final, duração e curva (linearRampToValueAtTime ou exponentialRampToValueAtTime).",
+      "type": "object",
+      "required": ["toHz", "durationMs", "curve"],
+      "additionalProperties": false,
+      "properties": {
+        "toHz": { "$ref": "#/$defs/hz" },
+        "durationMs": { "$ref": "#/$defs/ms" },
+        "curve": { "$ref": "#/$defs/curve" }
+      }
+    },
+    "oscillator": {
+      "type": "object",
+      "required": ["type", "waveform"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "oscillator" },
+        "waveform": { "enum": ["sine", "square", "sawtooth", "triangle"] },
+        "frequencyHz": { "$ref": "#/$defs/hz" },
+        "detuneCents": { "type": "number", "minimum": -2400, "maximum": 2400 },
+        "frequencyRamp": { "$ref": "#/$defs/ramp" }
+      }
+    },
+    "noise": {
+      "description": "AudioBufferSourceNode com buffer de ruído gerado no app (branco: uniforme; rosa: filtro de Paul Kellet; marrom: integração com vazamento). Ver docs/design/sons.md.",
+      "type": "object",
+      "required": ["type", "color"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "noise" },
+        "color": { "enum": ["white", "pink", "brown"] }
+      }
+    },
+    "envelope": {
+      "description": "ADSR no GainNode da camada: 0 → 1 em attack (linear), 1 → sustain em decay, mantém por hold, sustain → 0 em release. Com curve=exponential, alvos 0 viram 0,0001 e o fim faz setValueAtTime(0).",
+      "type": "object",
+      "required": ["attackMs", "decayMs", "sustain", "holdMs", "releaseMs", "curve"],
+      "additionalProperties": false,
+      "properties": {
+        "attackMs": { "$ref": "#/$defs/ms" },
+        "decayMs": { "$ref": "#/$defs/ms" },
+        "sustain": { "type": "number", "minimum": 0, "maximum": 1 },
+        "holdMs": { "$ref": "#/$defs/ms" },
+        "releaseMs": { "$ref": "#/$defs/ms" },
+        "curve": { "$ref": "#/$defs/curve" }
+      }
+    },
+    "filter": {
+      "description": "BiquadFilterNode. q segue a Web Audio API: em lowpass/highpass é ressonância em dB; nos demais, Q linear.",
+      "type": "object",
+      "required": ["type", "frequencyHz", "q"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "lowpass",
+            "highpass",
+            "bandpass",
+            "lowshelf",
+            "highshelf",
+            "peaking",
+            "notch",
+            "allpass"
+          ]
+        },
+        "frequencyHz": { "$ref": "#/$defs/hz" },
+        "q": { "type": "number", "minimum": -40, "maximum": 40 },
+        "gainDb": { "type": "number", "minimum": -40, "maximum": 40 },
+        "frequencyRamp": { "$ref": "#/$defs/ramp" }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["startMs", "frequencyHz"],
+      "additionalProperties": false,
+      "properties": {
+        "startMs": { "$ref": "#/$defs/ms" },
+        "frequencyHz": { "$ref": "#/$defs/hz" },
+        "name": { "type": "string" }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": ["source", "startMs", "envelope", "gainDb"],
+      "additionalProperties": false,
+      "properties": {
+        "comment": { "type": "string" },
+        "source": { "oneOf": [{ "$ref": "#/$defs/oscillator" }, { "$ref": "#/$defs/noise" }] },
+        "notes": {
+          "description": "Só para osciladores: cada nota é um OscillatorNode próprio com o mesmo envelope, iniciado em startMs (somado ao da camada).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/note" }
+        },
+        "startMs": { "$ref": "#/$defs/ms" },
+        "envelope": { "$ref": "#/$defs/envelope" },
+        "filter": { "$ref": "#/$defs/filter" },
+        "gainDb": { "$ref": "#/$defs/db" }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["id", "weight", "layers"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "layers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/layer" } }
+      }
+    },
+    "sound": {
+      "type": "object",
+      "required": [
+        "description",
+        "trigger",
+        "bus",
+        "priority",
+        "maxVoices",
+        "voiceSteal",
+        "cooldownMs",
+        "gainDb",
+        "durationMs",
+        "randomize",
+        "variants",
+        "preview"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string" },
+        "trigger": {
+          "type": "object",
+          "required": ["event", "when"],
+          "additionalProperties": false,
+          "properties": {
+            "event": { "type": "string", "pattern": "^[a-z][a-z0-9.-]*$" },
+            "when": { "type": "string" },
+            "notWhen": { "type": "string" }
+          }
+        },
+        "bus": { "enum": ["ui", "cena", "ambiente"] },
+        "priority": {
+          "description": "0 a 10. Quando o barramento atinge o limite de vozes, a voz de menor prioridade cede.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "maxVoices": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "voiceSteal": { "enum": ["oldest", "quietest", "reject"] },
+        "cooldownMs": { "$ref": "#/$defs/ms" },
+        "gainDb": { "$ref": "#/$defs/db" },
+        "durationMs": { "$ref": "#/$defs/ms" },
+        "randomize": {
+          "type": "object",
+          "required": ["pitchCents", "gainDb", "startJitterMs"],
+          "additionalProperties": false,
+          "properties": {
+            "pitchCents": { "$ref": "#/$defs/range" },
+            "gainDb": { "$ref": "#/$defs/range" },
+            "startJitterMs": { "$ref": "#/$defs/range" }
+          }
+        },
+        "variants": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/variant" } },
+        "crowd": {
+          "description": "Regra para muitas fontes iguais ao mesmo tempo (ex.: vários agentes digitando).",
+          "type": "object",
+          "required": ["maxAudibleSources", "attenuationDbPerDoubling", "selection"],
+          "additionalProperties": false,
+          "properties": {
+            "maxAudibleSources": { "type": "integer", "minimum": 1 },
+            "attenuationDbPerDoubling": { "type": "number", "minimum": 0, "maximum": 12 },
+            "selection": { "type": "string" }
+          }
+        },
+        "repeat": {
+          "type": "object",
+          "required": ["intervalMs", "maxRepeats", "coalesceWindowMs", "stopWhen"],
+          "additionalProperties": false,
+          "properties": {
+            "intervalMs": { "$ref": "#/$defs/ms" },
+            "maxRepeats": { "type": "integer", "minimum": 0, "maximum": 10 },
+            "coalesceWindowMs": { "$ref": "#/$defs/ms" },
+            "stopWhen": { "type": "string" }
+          }
+        },
+        "duck": {
+          "description": "Abaixa outro barramento enquanto o som toca (GainNode do barramento com rampas lineares).",
+          "type": "object",
+          "required": ["bus", "gainDb", "attackMs", "holdMs", "releaseMs"],
+          "additionalProperties": false,
+          "properties": {
+            "bus": { "enum": ["ui", "cena", "ambiente"] },
+            "gainDb": { "type": "number", "minimum": -40, "maximum": 0 },
+            "attackMs": { "$ref": "#/$defs/ms" },
+            "holdMs": { "$ref": "#/$defs/ms" },
+            "releaseMs": { "$ref": "#/$defs/ms" }
+          }
+        },
+        "loop": {
+          "type": "object",
+          "required": ["crossfadeMs"],
+          "additionalProperties": false,
+          "properties": { "crossfadeMs": { "$ref": "#/$defs/ms" } }
+        },
+        "preview": {
+          "description": "Sequência usada só pelo render offline (scripts/render-sounds.ts) para gerar o WAV de escuta.",
+          "type": "object",
+          "required": ["durationMs", "seed", "events"],
+          "additionalProperties": false,
+          "properties": {
+            "durationMs": { "$ref": "#/$defs/ms" },
+            "seed": { "type": "integer", "minimum": 0 },
+            "events": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["atMs", "variant"],
+                "additionalProperties": false,
+                "properties": { "atMs": { "$ref": "#/$defs/ms" }, "variant": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

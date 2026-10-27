@@ -1,0 +1,10 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Scripts run directly with Node's type stripping (`node scripts/x.ts`): relative imports keep the .ts
+    // extension and only erasable TypeScript is used (same pattern as apps/desktop).
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "scripts"]
+}

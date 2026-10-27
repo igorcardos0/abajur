@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "$description": "Crachá (placa na cor da área com o badgeLabel na fonte pixel; lead com borda dourada; TechLead ouro; visitante neutro), anel de seleção/foco no chão e o \"Zzz\" de quem dorme. Âncora do crachá = centro da base; fica gapAboveHead px acima do topo da cabeça.",
+  "badge": {
+    "height": 15,
+    "paddingX": 2,
+    "gapAboveHead": 1,
+    "maxChars": 10,
+    "styles": {
+      "sub": { "plate": "area", "text": "neutral.950", "border": "area", "shadow": "neutral.950" },
+      "lead": {
+        "plate": "area",
+        "text": "neutral.950",
+        "border": "area.techlead.400",
+        "shadow": "neutral.950"
+      },
+      "techlead": {
+        "plate": "area.techlead.400",
+        "text": "neutral.950",
+        "border": "primary.100",
+        "shadow": "neutral.950"
+      },
+      "visitor": {
+        "plate": "neutral.300",
+        "text": "neutral.950",
+        "border": "neutral.300",
+        "shadow": "neutral.950"
+      }
+    }
+  },
+  "selection": { "radius": 13, "color": "primary.300", "outline": "neutral.950", "minContrast": 3 },
+  "zzz": {
+    "fps": 2,
+    "legend": { "z": "neutral.200", "Z": "neutral.400" },
+    "frames": [
+      {
+        "x": 0,
+        "y": 0,
+        "rows": [".......", ".......", ".......", "...zzz.", "....z..", "...zzz."]
+      },
+      { "x": 0, "y": 0, "rows": ["....zzz", ".....z.", "zzz.zzz", ".z.....", "zzz....", "......."] }
+    ]
+  }
+}

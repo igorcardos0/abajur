@@ -1,0 +1,1264 @@
+{
+  "version": 1,
+  "$description": "Piso, tapetes, paredes, porta e janelas. Gerado por scripts/pixel/gen-objects.ts (primitivas isométricas + detalhes desenhados no script); não edite à mão. Sprite: x/y = canto superior esquerdo relativo à origem do objeto (vértice de cima da pegada, no chão). emissive = caracteres que não recebem a tinta ambiente.",
+  "legend": {
+    "a": "@moon",
+    "b": "@sky.bottom",
+    "c": "@sky.top",
+    "d": "@star",
+    "e": "neutral.400",
+    "f": "neutral.500",
+    "g": "neutral.600",
+    "h": "neutral.800",
+    "i": "neutral.900",
+    "j": "neutral.950",
+    "k": "night.400",
+    "l": "night.600",
+    "m": "night.700",
+    "n": "night.800",
+    "o": "night.900",
+    "p": "night.950",
+    "q": "primary.300",
+    "r": "primary.500",
+    "s": "primary.600",
+    "t": "primary.700",
+    "u": "primary.800",
+    "v": "primary.900",
+    "w": "primary.900",
+    "x": "primary.950"
+  },
+  "emissive": "abcdw",
+  "objects": {
+    "floor-wood": {
+      "label": "Piso de madeira",
+      "category": "floor",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "floor",
+      "faces": {
+        "default": {
+          "states": {
+            "a": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": 0,
+                      "rows": [
+                        "..............hi..............",
+                        "............hhhhhi............",
+                        "..........hihhhhhhhi..........",
+                        "........hhhhhihhhiihhi........",
+                        "......xihhhhhhhiihhhhhhi......",
+                        "....xxxxxihhhhhhhihhhhhhhi....",
+                        "..hixxxxxxxihhhhhhhihhhhhhhi..",
+                        "hhhhhixxxxxxxihhhhhiiihhhhhhhi",
+                        "hhhhhiiixxxxxxxihiihhhhihhhhhh",
+                        "..hiihhhhixxxxxxxihhhhhhhihh..",
+                        "....hhhhhhhixxxxxxxihhhhhh....",
+                        "......hhhhhhhixxxxxxxihh......",
+                        "........hhhhhhhixxxiix........",
+                        "..........hhhhhhhiix..........",
+                        "............hhhhhh............",
+                        "..............hh.............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "b": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": 0,
+                      "rows": [
+                        "..............hi..............",
+                        "............hhhhhi............",
+                        "..........xihhhhhhhi..........",
+                        "........xxxxxihhhhhhhi........",
+                        "......hixxxxxxxihhhhhhhi......",
+                        "....hhhhhixxxxxxxihhhhhhhi....",
+                        "..hihhhhhhiixxxxxxxihhhiihhi..",
+                        "hhhhhihhiiixxixxxxxxxiihhhhhhi",
+                        "hhhhhhhiixxxxxxixxxxxxxihhhhhh",
+                        "..hhhhhhhixxxxxxxixxxxxxxihh..",
+                        "....hhhhhhhixxxxxxxixxxxxi....",
+                        "......hhhhiiiixxxxxxxixi......",
+                        "........iiihhhhixxxxxx........",
+                        "..........hhhhhhhixx..........",
+                        "............hhhhhh............",
+                        "..............hh.............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "c": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": 0,
+                      "rows": [
+                        "..............ii..............",
+                        "............iiihhi............",
+                        "..........xiihhhhhhi..........",
+                        "........xxxxxihhhhhhhi........",
+                        "......hixxxxxxxihhhhhhhi......",
+                        "....hhhhhixxxxiiiihhhhhhhi....",
+                        "..hihhhhhhhiiiihhhhihhhhhhhi..",
+                        "hhhhhihhhhhhhihhhhhhhihhhhhhhi",
+                        "hhhhhhhihhhhhhhihhhhhhhihhhhhh",
+                        "..hhhhhhhihhhhhhiihhhhhhhihh..",
+                        "....hhhhhhhihhiiihhihhhhhh....",
+                        "......hhhhhhhiihhhhhhihh......",
+                        "........hhhhhhhihhhhhh........",
+                        "..........hhhhhhhihh..........",
+                        "............hhhhii............",
+                        "..............ii.............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "floor-carpet": {
+      "label": "Carpete da sala do TechLead",
+      "category": "floor",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "floor",
+      "faces": {
+        "default": {
+          "states": {
+            "a": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": 0,
+                      "rows": [
+                        "..............uv..............",
+                        "............vvvvvv............",
+                        "..........vvvvvvvvvv..........",
+                        "........vvvvvvvvvvvvvv........",
+                        "......uvvvuvvvuvvvuvvvuv......",
+                        "....vvvvvvvvvvvvvvvvvvvvvv....",
+                        "..vvvvvvvvvvvvvvvvvvvvvvvvvv..",
+                        "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+                        "vvuvvvuvvvuvvvuvvvuvvvuvvvuvvv",
+                        "..vvvvvvvvvvvvvvvvvvvvvvvvvv..",
+                        "....vvvvvvvvvvvvvvvvvvvvvv....",
+                        "......vvvvvvvvvvvvvvvvvv......",
+                        "........vvuvvvuvvvuvvv........",
+                        "..........vvvvvvvvvv..........",
+                        "............vvvvvv............",
+                        "..............vv.............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "rug-techlead": {
+      "label": "Tapete da sala do TechLead",
+      "category": "floor",
+      "footprint": [4, 3],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "floor",
+      "faces": {
+        "default": {
+          "states": {
+            "a": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -42,
+                      "y": 3,
+                      "rows": [
+                        "........................................xxxx........................................................",
+                        "......................................xxuuuuxx......................................................",
+                        "....................................xxuuuuuuuuxx....................................................",
+                        "..................................xxuuuuxxxxuuuuxx..................................................",
+                        "................................xxuuuuxxvvvvxxuuuuxx................................................",
+                        "..............................xxuuuuxxvvvvvvvvxxuuuuxx..............................................",
+                        "............................xxuuuuxxvvvvvvvvvvvvxxuuuuxx............................................",
+                        "..........................xxuuuuxxvvvvvvvvvvtvvvvvxxuuuuxx..........................................",
+                        "........................xxuuuuxxvvvvvvvvvvvvttvvvvvvxxuuuuxx........................................",
+                        "......................xxuuuuxxvvvvvvvvvvvvvvvtvvvvvvvvxxuuuuxx......................................",
+                        "....................xxuuuuxxvvvvvvvvvvvvvvvvvttvvvvvvvvvxxuuuuxx....................................",
+                        "..................xxuuuuxxvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvxxuuuuxx..................................",
+                        "................xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvtvvvvvvvvvvvvvxxuuuuxx................................",
+                        "..............xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvxxuuuuxx..............................",
+                        "............xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvxxuuuuxx............................",
+                        "..........xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvxxuuuuxx..........................",
+                        "........xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvtvvvvvvvvvvvvvvvvvvvvxxuuuuxx........................",
+                        "......xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvxxuuuuxx......................",
+                        "....xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx....................",
+                        "..xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvtvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx..................",
+                        "xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx................",
+                        "xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx..............",
+                        "..xxuuuuxxvvvvvttttttvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx............",
+                        "....xxuuuuxxvvvvvvvvvvvttttttttttttvvvvvvvvvvvvvvtvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx..........",
+                        "......xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvttttttttttttttvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx........",
+                        "........xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvttttttttttttttvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx......",
+                        "..........xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvtvvvvvvvvvvvvvvttttttttttttvvvvvvvvvvvxxuuuuxx....",
+                        "............xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvttttttvvvvvxxuuuuxx..",
+                        "..............xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx",
+                        "................xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx",
+                        "..................xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvvvtvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx..",
+                        "....................xxuuuuxxvvvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx....",
+                        "......................xxuuuuxxvvvvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx......",
+                        "........................xxuuuuxxvvvvvvvvvvvvvvvvvvvvtvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx........",
+                        "..........................xxuuuuxxvvvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx..........",
+                        "............................xxuuuuxxvvvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx............",
+                        "..............................xxuuuuxxvvvvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx..............",
+                        "................................xxuuuuxxvvvvvvvvvvvvvtvvvvvvvvvvvvvvvvvvvvvvxxuuuuxx................",
+                        "..................................xxuuuuxxvvvvvvvvvvvttvvvvvvvvvvvvvvvvvvvxxuuuuxx..................",
+                        "....................................xxuuuuxxvvvvvvvvvttvvvvvvvvvvvvvvvvvxxuuuuxx....................",
+                        "......................................xxuuuuxxvvvvvvvvtvvvvvvvvvvvvvvvxxuuuuxx......................",
+                        "........................................xxuuuuxxvvvvvvttvvvvvvvvvvvvxxuuuuxx........................",
+                        "..........................................xxuuuuxxvvvvvtvvvvvvvvvvxxuuuuxx..........................",
+                        "............................................xxuuuuxxvvvvvvvvvvvvxxuuuuxx............................",
+                        "..............................................xxuuuuxxvvvvvvvvxxuuuuxx..............................",
+                        "................................................xxuuuuxxvvvvxxuuuuxx................................",
+                        "..................................................xxuuuuxxxxuuuuxx..................................",
+                        "....................................................xxuuuuuuuuxx....................................",
+                        "......................................................xxuuuuxx......................................",
+                        "........................................................xxxx........................................"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "rug-visitors": {
+      "label": "Tapete da área de visitantes",
+      "category": "floor",
+      "footprint": [5, 4],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "floor",
+      "faces": {
+        "default": {
+          "states": {
+            "a": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -58,
+                      "y": 3,
+                      "rows": [
+                        "........................................................pppp........................................................................",
+                        "......................................................ppllllpp......................................................................",
+                        "....................................................ppllllllllpp....................................................................",
+                        "..................................................ppllllppppllllpp..................................................................",
+                        "................................................ppllllppnnnnppllllpp................................................................",
+                        "..............................................ppllllppnnnnnnnnppllllpp..............................................................",
+                        "............................................ppllllppnnnnnnnnnnnnppllllpp............................................................",
+                        "..........................................ppllllppnnnnnnnnnmmnnnnnppllllpp..........................................................",
+                        "........................................ppllllppnnnnnnnnnnnnmnnnnnnnppllllpp........................................................",
+                        "......................................ppllllppnnnnnnnnnnnnnnmmnnnnnnnnppllllpp......................................................",
+                        "....................................ppllllppnnnnnnnnnnnnnnnnmmnnnnnnnnnnppllllpp....................................................",
+                        "..................................ppllllppnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnppllllpp..................................................",
+                        "................................ppllllppnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnppllllpp................................................",
+                        "..............................ppllllppnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnppllllpp..............................................",
+                        "............................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnppllllpp............................................",
+                        "..........................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnppllllpp..........................................",
+                        "........................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnppllllpp........................................",
+                        "......................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnppllllpp......................................",
+                        "....................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnppllllpp....................................",
+                        "..................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..................................",
+                        "................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp................................",
+                        "..............ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..............................",
+                        "............ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp............................",
+                        "..........ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..........................",
+                        "........ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp........................",
+                        "......ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp......................",
+                        "....ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp....................",
+                        "..ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..................",
+                        "ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp................",
+                        "ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..............",
+                        "..ppllllppnnnnnmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp............",
+                        "....ppllllppnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..........",
+                        "......ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp........",
+                        "........ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp......",
+                        "..........ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnppllllpp....",
+                        "............ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmnnnnnppllllpp..",
+                        "..............ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp",
+                        "................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp",
+                        "..................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..",
+                        "....................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp....",
+                        "......................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp......",
+                        "........................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp........",
+                        "..........................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..........",
+                        "............................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp............",
+                        "..............................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..............",
+                        "................................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp................",
+                        "..................................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..................",
+                        "....................................ppllllppnnnnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp....................",
+                        "......................................ppllllppnnnnnnnnnnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp......................",
+                        "........................................ppllllppnnnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp........................",
+                        "..........................................ppllllppnnnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp..........................",
+                        "............................................ppllllppnnnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnnnppllllpp............................",
+                        "..............................................ppllllppnnnnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnnnnnnppllllpp..............................",
+                        "................................................ppllllppnnnnnnnnnnnnnnmnnnnnnnnnnnnnnnnnnnnnppllllpp................................",
+                        "..................................................ppllllppnnnnnnnnnnnnmmnnnnnnnnnnnnnnnnnnppllllpp..................................",
+                        "....................................................ppllllppnnnnnnnnnnmmnnnnnnnnnnnnnnnnppllllpp....................................",
+                        "......................................................ppllllppnnnnnnnnmmnnnnnnnnnnnnnnppllllpp......................................",
+                        "........................................................ppllllppnnnnnnnmnnnnnnnnnnnnppllllpp........................................",
+                        "..........................................................ppllllppnnnnnmmnnnnnnnnnppllllpp..........................................",
+                        "............................................................ppllllppnnnnnnnnnnnnppllllpp............................................",
+                        "..............................................................ppllllppnnnnnnnnppllllpp..............................................",
+                        "................................................................ppllllppnnnnppllllpp................................................",
+                        "..................................................................ppllllppppllllpp..................................................",
+                        "....................................................................ppllllllllpp....................................................",
+                        "......................................................................ppllllpp......................................................",
+                        "........................................................................pppp........................................................"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "wall-left": {
+      "label": "Parede esquerda (face para SE)",
+      "category": "wall",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "wall",
+      "faces": {
+        "default": {
+          "states": {
+            "plain": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -19,
+                      "y": -58,
+                      "rows": [
+                        "..............ss...",
+                        "............ssssss.",
+                        "..........ssssssssu",
+                        "........ssssssssuuu",
+                        "......ssssssssuuuuu",
+                        "....ssssssssuuuuuuv",
+                        "..ssssssssuuuuuuvvv",
+                        "ssssssssuuuuuuvvvvv",
+                        "ssssssuuuuuuvvvvvvv",
+                        "..ssuuuuuuvvvvvvvvv",
+                        "...uuuuuvvvvvvvvvvv",
+                        "...uuuvvvvvvvvvvvvv",
+                        "...uvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvu",
+                        "...vvvvvvvvvvvvvuuu",
+                        "...vvvvvvvvvvvuuuui",
+                        "...vvvvvvvvvuuuuiii",
+                        "...vvvvvvvuuuuiiiii",
+                        "...vvvvvuuuuiiiiiii",
+                        "...vvvuuuuiiiiiiiii",
+                        "...vuuuuiiiiiiiiiii",
+                        "...uuuiiiiiiiiiiiii",
+                        "...uiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiii",
+                        "...iiiiiiiiiiiiiiij",
+                        "...iiiiiiiiiiiiijjj",
+                        "...iiiiiiiiiiijjjjj",
+                        "...iiiiiiiiijjjjjj.",
+                        "...iiiiiiijjjjjj...",
+                        "...iiiiijjjjjj.....",
+                        "...iiijjjjjj.......",
+                        "...ijjjjjj.........",
+                        "...jjjjj...........",
+                        "...jjj.............",
+                        "...j..............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "end": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -20,
+                      "y": -58,
+                      "rows": [
+                        "...............ss...",
+                        ".............ssssss.",
+                        "...........ssssssssu",
+                        ".........ssssssssuuu",
+                        ".......ssssssssuuuuu",
+                        ".....ssssssssuuuuuuv",
+                        "...ssssssssuuuuuuvvv",
+                        ".ssssssssuuuuuuvvvvv",
+                        "sssssssuuuuuuvvvvvvv",
+                        "sssssuuuuuuvvvvvvvvv",
+                        "ssssuuuuuvvvvvvvvvvv",
+                        "vsssuuuvvvvvvvvvvvvv",
+                        "vvvsuvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvv",
+                        "vvvvvvvvvvvvvvvvvvvu",
+                        "vvvvvvvvvvvvvvvvvuuu",
+                        "vvvvvvvvvvvvvvvuuuui",
+                        "vvvvvvvvvvvvvuuuuiii",
+                        "vvvvvvvvvvvuuuuiiiii",
+                        "vvvvvvvvvuuuuiiiiiii",
+                        "vvvvvvvuuuuiiiiiiiii",
+                        "vvvvvuuuuiiiiiiiiiii",
+                        "vvvvuuuiiiiiiiiiiiii",
+                        "vvvvuiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiii",
+                        "vvvviiiiiiiiiiiiiiij",
+                        "vvvviiiiiiiiiiiiijjj",
+                        "vvvviiiiiiiiiiijjjjj",
+                        "vvvviiiiiiiiijjjjjj.",
+                        "vvvviiiiiiijjjjjj...",
+                        "vvvviiiiijjjjjj.....",
+                        "vvvviiijjjjjj.......",
+                        "vvvvijjjjjj.........",
+                        "vvvvjjjjj...........",
+                        ".vvvjjj.............",
+                        "...vj..............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "wall-right": {
+      "label": "Parede direita (face para SW)",
+      "category": "wall",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "wall",
+      "faces": {
+        "default": {
+          "states": {
+            "plain": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -58,
+                      "rows": [
+                        "...kk..............",
+                        ".kkkkkk............",
+                        "mkkkkkkkk..........",
+                        "mmmkkkkkkkk........",
+                        "mmmmmkkkkkkkk......",
+                        "nmmmmmmkkkkkkkk....",
+                        "nnnmmmmmmkkkkkkkk..",
+                        "nnnnnmmmmmmkkkkkkkk",
+                        "nnnnnnnmmmmmmkkkkkk",
+                        "nnnnnnnnnmmmmmmkk..",
+                        "nnnnnnnnnnnmmmmm...",
+                        "nnnnnnnnnnnnnmmm...",
+                        "nnnnnnnnnnnnnnnm...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "nnnnnnnnnnnnnnnn...",
+                        "mnnnnnnnnnnnnnnn...",
+                        "mmmnnnnnnnnnnnnn...",
+                        "ommmmnnnnnnnnnnn...",
+                        "ooommmmnnnnnnnnn...",
+                        "ooooommmmnnnnnnn...",
+                        "ooooooommmmnnnnn...",
+                        "ooooooooommmmnnn...",
+                        "ooooooooooommmmn...",
+                        "ooooooooooooommm...",
+                        "ooooooooooooooom...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "jooooooooooooooo...",
+                        "jjjooooooooooooo...",
+                        "jjjjjooooooooooo...",
+                        ".jjjjjjooooooooo...",
+                        "...jjjjjjooooooo...",
+                        ".....jjjjjjooooo...",
+                        ".......jjjjjjooo...",
+                        ".........jjjjjjo...",
+                        "...........jjjjj...",
+                        ".............jjj...",
+                        "...............j..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "end": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -58,
+                      "rows": [
+                        "...kk...............",
+                        ".kkkkkk.............",
+                        "mkkkkkkkk...........",
+                        "mmmkkkkkkkk.........",
+                        "mmmmmkkkkkkkk.......",
+                        "nmmmmmmkkkkkkkk.....",
+                        "nnnmmmmmmkkkkkkkk...",
+                        "nnnnnmmmmmmkkkkkkkk.",
+                        "nnnnnnnmmmmmmkkkkkkl",
+                        "nnnnnnnnnmmmmmmkklll",
+                        "nnnnnnnnnnnmmmmmllll",
+                        "nnnnnnnnnnnnnmmmlllp",
+                        "nnnnnnnnnnnnnnnmlppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "nnnnnnnnnnnnnnnnpppp",
+                        "mnnnnnnnnnnnnnnnpppp",
+                        "mmmnnnnnnnnnnnnnpppp",
+                        "ommmmnnnnnnnnnnnpppp",
+                        "ooommmmnnnnnnnnnpppp",
+                        "ooooommmmnnnnnnnpppp",
+                        "ooooooommmmnnnnnpppp",
+                        "ooooooooommmmnnnpppp",
+                        "ooooooooooommmmnpppp",
+                        "ooooooooooooommmpppp",
+                        "ooooooooooooooompppp",
+                        "oooooooooooooooopppp",
+                        "oooooooooooooooopppp",
+                        "oooooooooooooooopppp",
+                        "oooooooooooooooopppp",
+                        "oooooooooooooooopppp",
+                        "oooooooooooooooopppp",
+                        "oooooooooooooooopppp",
+                        "jooooooooooooooopppp",
+                        "jjjooooooooooooopppp",
+                        "jjjjjooooooooooopppp",
+                        ".jjjjjjooooooooopppp",
+                        "...jjjjjjooooooopppp",
+                        ".....jjjjjjooooopppp",
+                        ".......jjjjjjooopppp",
+                        ".........jjjjjjopppp",
+                        "...........jjjjjpppp",
+                        ".............jjjppp.",
+                        "...............jp..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "wall-right-window": {
+      "label": "Parede direita com janela (vidro tingido pela luz)",
+      "category": "wall",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "wall",
+      "faces": {
+        "default": {
+          "states": {
+            "stars-left": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -58,
+                      "rows": [
+                        "...kk..............",
+                        ".kkkkkk............",
+                        "mkkkkkkkk..........",
+                        "mmmkkkkkkkk........",
+                        "mmmmmkkkkkkkk......",
+                        "nmmmmmmkkkkkkkk....",
+                        "nnnmmmmmmkkkkkkkk..",
+                        "nnnnnmmmmmmkkkkkkkk",
+                        "nnnnnnnmmmmmmkkkkkk",
+                        "nnnggnnnnmmmmmmkk..",
+                        "nnnggggnnnnmmmmm...",
+                        "nnnggggggnnnnmmm...",
+                        "nnngcggggggnnnnm...",
+                        "nnngcccggggggnnn...",
+                        "nnngcccccggggggn...",
+                        "nnngcccccdcggggg...",
+                        "nnngccdccccccggg...",
+                        "nnngcccccccccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngcdccccdccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngbcccccccdccg...",
+                        "nnngbbbccccccccg...",
+                        "nnngggbbbccccccg...",
+                        "nnngbbggbbbccccg...",
+                        "nnngbbbbggbbbccg...",
+                        "nnngbbbbbbggbbbg...",
+                        "nnngbbbbbbbbggbg...",
+                        "nnngbbbbbbbbbbgg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "mnnffbbbbbbbbbbg...",
+                        "mmmefffbbbbbbbbg...",
+                        "ommeeefffbbbbbbg...",
+                        "ooommeeefffbbbbg...",
+                        "ooooommeeefffbbg...",
+                        "ooooooommeeefffg...",
+                        "ooooooooommeeeff...",
+                        "ooooooooooommeee...",
+                        "ooooooooooooomme...",
+                        "ooooooooooooooom...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "jooooooooooooooo...",
+                        "jjjooooooooooooo...",
+                        "jjjjjooooooooooo...",
+                        ".jjjjjjooooooooo...",
+                        "...jjjjjjooooooo...",
+                        ".....jjjjjjooooo...",
+                        ".......jjjjjjooo...",
+                        ".........jjjjjjo...",
+                        "...........jjjjj...",
+                        ".............jjj...",
+                        "...............j..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "stars-right": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -58,
+                      "rows": [
+                        "...kk..............",
+                        ".kkkkkk............",
+                        "mkkkkkkkk..........",
+                        "mmmkkkkkkkk........",
+                        "mmmmmkkkkkkkk......",
+                        "nmmmmmmkkkkkkkk....",
+                        "nnnmmmmmmkkkkkkkk..",
+                        "gnnnnmmmmmmkkkkkkkk",
+                        "gggnnnnmmmmmmkkkkkk",
+                        "gggggnnnnmmmmmmkk..",
+                        "gggggggnnnnmmmmm...",
+                        "gccggggggnnnnmmm...",
+                        "gccccggggggnnnnm...",
+                        "gccccccggggggnnn...",
+                        "gccccccccggggnnn...",
+                        "gccccccccccggnnn...",
+                        "gcccccccccccgnnn...",
+                        "gcccccccccccgnnn...",
+                        "gdccccccccccgnnn...",
+                        "gcccddcdccccgnnn...",
+                        "gccccccccccdgnnn...",
+                        "gcccccccccccgnnn...",
+                        "gbbcccccccccgnnn...",
+                        "ggbbbcccccccgnnn...",
+                        "gbggbbbcccccgnnn...",
+                        "gbbbggbbbcccgnnn...",
+                        "gbbbbbggbbbcgnnn...",
+                        "gbbbbbbbggbbgnnn...",
+                        "gbbbbbbbbbgggnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "fbbbbbbbbbbbgnnn...",
+                        "fffbbbbbbbbbgnnn...",
+                        "eefffbbbbbbbgnnn...",
+                        "meeefffbbbbbgnnn...",
+                        "ommeeefffbbbgnnn...",
+                        "ooommeeefffbgnnn...",
+                        "ooooommeeefffnnn...",
+                        "ooooooommeeefnnn...",
+                        "ooooooooommeennn...",
+                        "ooooooooooommmmn...",
+                        "ooooooooooooommm...",
+                        "ooooooooooooooom...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "jooooooooooooooo...",
+                        "jjjooooooooooooo...",
+                        "jjjjjooooooooooo...",
+                        ".jjjjjjooooooooo...",
+                        "...jjjjjjooooooo...",
+                        ".....jjjjjjooooo...",
+                        ".......jjjjjjooo...",
+                        ".........jjjjjjo...",
+                        "...........jjjjj...",
+                        ".............jjj...",
+                        "...............j..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "moon-left": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -58,
+                      "rows": [
+                        "...kk..............",
+                        ".kkkkkk............",
+                        "mkkkkkkkk..........",
+                        "mmmkkkkkkkk........",
+                        "mmmmmkkkkkkkk......",
+                        "nmmmmmmkkkkkkkk....",
+                        "nnnmmmmmmkkkkkkkk..",
+                        "nnnnnmmmmmmkkkkkkkk",
+                        "nnnnnnnmmmmmmkkkkkk",
+                        "nnnggnnnnmmmmmmkk..",
+                        "nnnggggnnnnmmmmm...",
+                        "nnnggggggnnnnmmm...",
+                        "nnngcggggggnnnnm...",
+                        "nnngcdcggggggnnn...",
+                        "nnngcccccggggggn...",
+                        "nnngcccccccggggg...",
+                        "nnngccdccccccggg...",
+                        "nnngcccccccccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngccccdccccccg...",
+                        "nnngcccccdcccccg...",
+                        "nnngcccccccccccg...",
+                        "nnngbccccddccccg...",
+                        "nnngbbbccccccccg...",
+                        "nnngggbbbccccccg...",
+                        "nnngbbggbbbccccg...",
+                        "nnngbbbbggbbbccg...",
+                        "nnngbbbbbbggbbbg...",
+                        "nnngbbbbbbbbggbg...",
+                        "nnngbbbbbbbbbbgg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "nnngbbbbbbbbbbbg...",
+                        "mnnffbbbbbbbbbbg...",
+                        "mmmefffbbbbbbbbg...",
+                        "ommeeefffbbbbbbg...",
+                        "ooommeeefffbbbbg...",
+                        "ooooommeeefffbbg...",
+                        "ooooooommeeefffg...",
+                        "ooooooooommeeeff...",
+                        "ooooooooooommeee...",
+                        "ooooooooooooomme...",
+                        "ooooooooooooooom...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "jooooooooooooooo...",
+                        "jjjooooooooooooo...",
+                        "jjjjjooooooooooo...",
+                        ".jjjjjjooooooooo...",
+                        "...jjjjjjooooooo...",
+                        ".....jjjjjjooooo...",
+                        ".......jjjjjjooo...",
+                        ".........jjjjjjo...",
+                        "...........jjjjj...",
+                        ".............jjj...",
+                        "...............j..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "moon-right": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -58,
+                      "rows": [
+                        "...kk..............",
+                        ".kkkkkk............",
+                        "mkkkkkkkk..........",
+                        "mmmkkkkkkkk........",
+                        "mmmmmkkkkkkkk......",
+                        "nmmmmmmkkkkkkkk....",
+                        "nnnmmmmmmkkkkkkkk..",
+                        "gnnnnmmmmmmkkkkkkkk",
+                        "gggnnnnmmmmmmkkkkkk",
+                        "gggggnnnnmmmmmmkk..",
+                        "gggggggnnnnmmmmm...",
+                        "gccggggggnnnnmmm...",
+                        "gccccggggggnnnnm...",
+                        "gccccccggggggnnn...",
+                        "gccccccccggggnnn...",
+                        "gccccccccccggnnn...",
+                        "gdccaaccccccgnnn...",
+                        "gccccaacccccgnnn...",
+                        "gccccaacccccgnnn...",
+                        "gcccaaaccccdgnnn...",
+                        "gcccaaacccccgnnn...",
+                        "gcccccaccdccgnnn...",
+                        "gbbcccccccccgnnn...",
+                        "ggbbbcccccccgnnn...",
+                        "gbggbbbcccccgnnn...",
+                        "gbbbggbbbcccgnnn...",
+                        "gbbbbbggbbbcgnnn...",
+                        "gbbbbbbbggbbgnnn...",
+                        "gbbbbbbbbbgggnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "gbbbbbbbbbbbgnnn...",
+                        "fbbbbbbbbbbbgnnn...",
+                        "fffbbbbbbbbbgnnn...",
+                        "eefffbbbbbbbgnnn...",
+                        "meeefffbbbbbgnnn...",
+                        "ommeeefffbbbgnnn...",
+                        "ooommeeefffbgnnn...",
+                        "ooooommeeefffnnn...",
+                        "ooooooommeeefnnn...",
+                        "ooooooooommeennn...",
+                        "ooooooooooommmmn...",
+                        "ooooooooooooommm...",
+                        "ooooooooooooooom...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "oooooooooooooooo...",
+                        "jooooooooooooooo...",
+                        "jjjooooooooooooo...",
+                        "jjjjjooooooooooo...",
+                        ".jjjjjjooooooooo...",
+                        "...jjjjjjooooooo...",
+                        ".....jjjjjjooooo...",
+                        ".......jjjjjjooo...",
+                        ".........jjjjjjo...",
+                        "...........jjjjj...",
+                        ".............jjj...",
+                        "...............j..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "lights": [
+        {
+          "id": "moonlight",
+          "layer": "pool",
+          "kind": "window",
+          "offset": [0.6, 1.3],
+          "radius": 30,
+          "color": "night.400",
+          "rings": [
+            { "r": 1, "intensity": 0.1 },
+            { "r": 0.6, "intensity": 0.16 }
+          ]
+        }
+      ]
+    },
+    "door": {
+      "label": "Porta (parede esquerda)",
+      "category": "wall",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "wall",
+      "faces": {
+        "default": {
+          "states": {
+            "closed": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -19,
+                      "y": -58,
+                      "rows": [
+                        "..............ss...",
+                        "............ssssss.",
+                        "..........ssssssssu",
+                        "........ssssssssuuu",
+                        "......ssssssssuuuuu",
+                        "....ssssssssuuuuuuv",
+                        "..ssssssssuuuuuuvvv",
+                        "ssssssssuuuuuuvvvvv",
+                        "ssssssuuuuuuvvvvvvv",
+                        "..ssuuuuuuvvvvvvvvv",
+                        "...uuuuuvvvvvvvvvvv",
+                        "...uuuvvvvvvvvvvvvv",
+                        "...uvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvssvvv",
+                        "...vvvvvvvvvssssvvv",
+                        "...vvvvvvvssssssvvv",
+                        "...vvvvvsssssstsvvv",
+                        "...vvvsssssstttsvvv",
+                        "...vvvsssstttttsvvv",
+                        "...vvvsstttttttsvvv",
+                        "...vvvsttttttttsvvv",
+                        "...vvvstttttuutsvvv",
+                        "...vvvstttuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuuuutsvvv",
+                        "...vvvstuuuutttsvvu",
+                        "...vvvstuutttttsuuu",
+                        "...vvvsttttttttsuui",
+                        "...vvvsqqtttuutsiii",
+                        "...vvvsqqtuuuutsiii",
+                        "...vvvsqquuuuutsiii",
+                        "...vvvstuuuuuutsiii",
+                        "...vuustuuuuuutsiii",
+                        "...uuustuuuuuutsiii",
+                        "...uiistuuuuuutsiii",
+                        "...iiistuuuuuutsiii",
+                        "...iiistuuuuuutsiii",
+                        "...iiistuuuuuutsiii",
+                        "...iiistuuuuuutsiii",
+                        "...iiistuuuuuutsiii",
+                        "...iiistuuuuuutsiii",
+                        "...iiistuuuutttsiii",
+                        "...iiistuutttttsiij",
+                        "...iiisttttttttsjjj",
+                        "...iiisttttttttsjjj",
+                        "...iiisttttttttsjj.",
+                        "...iiistttttttts...",
+                        "...iiisttttttt.....",
+                        "...iiisttttt.......",
+                        "...ijjsttt.........",
+                        "...jjjst...........",
+                        "...jjj.............",
+                        "...j..............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "open": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -19,
+                      "y": -58,
+                      "rows": [
+                        "..............ss...",
+                        "............ssssss.",
+                        "..........ssssssssu",
+                        "........ssssssssuuu",
+                        "......ssssssssuuuuu",
+                        "....ssssssssuuuuuuv",
+                        "..ssssssssuuuuuuvvv",
+                        "ssssssssuuuuuuvvvvv",
+                        "ssssssuuuuuuvvvvvvv",
+                        "..ssuuuuuuvvvvvvvvv",
+                        "...uuuuuvvvvvvvvvvv",
+                        "...uuuvvvvvvvvvvvvv",
+                        "...uvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvvvvvv",
+                        "...vvvvvvvvvvvssvvv",
+                        "...vvvvvvvvvssssvvv",
+                        "...vvvvvvvssssssvvv",
+                        "...vvvvvssssssjsvvv",
+                        "...vvvssssssjjjsvvv",
+                        "...vvvssssjjjjjsvvv",
+                        "...vvvssjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvv",
+                        "...vvvsjjjjjjjjsvvu",
+                        "...vvvsjjjjjjjjsuuu",
+                        "...vvvsjjjjjjjjsuui",
+                        "...vvvsjjjjjjjjsiii",
+                        "...vvvsjjjjjjjjsiii",
+                        "...vvvsjjjjjjjjsiii",
+                        "...vvvsjjjjjjjjsiii",
+                        "...vuusjjjjjjjjsiii",
+                        "...uuusjjjjjjjjsiii",
+                        "...uiisjjjjjjjjsiii",
+                        "...iiisjjjjjjjjsiii",
+                        "...iiisjjjjjjjjsiii",
+                        "...iiisjjjjjjjjsiii",
+                        "...iiisjjjjjjjjsiii",
+                        "...iiisjjjjjjjjsiii",
+                        "...iiisjjjjjjjxsiii",
+                        "...iiisjjjjjxxxsiii",
+                        "...iiisjjjxxxxxsiij",
+                        "...iiisjxxxxxxwsjjj",
+                        "...iiisxxxxxwwwsjjj",
+                        "...iiisxxxwwwwwsjj.",
+                        "...iiisxwwwwwwws...",
+                        "...iiiswwwwwww.....",
+                        "...iiiswwwww.......",
+                        "...ijjswww.........",
+                        "...jjjsw...........",
+                        "...jjj.............",
+                        "...j..............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "interactions": [{ "kind": "use", "at": [0, 0], "dir": "SE" }]
+    },
+    "wall-corner": {
+      "label": "Canto das paredes",
+      "category": "wall",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": false,
+      "layer": "wall",
+      "faces": {
+        "default": {
+          "states": {
+            "plain": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    { "x": -3, "y": -60, "rows": ["..rr..", "rrrrrr", "rrrrrr", "..rr.."] }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,2597 @@
+{
+  "version": 1,
+  "$description": "Móveis e equipamentos. Gerado por scripts/pixel/gen-objects.ts (primitivas isométricas + detalhes desenhados no script); não edite à mão. Sprite: x/y = canto superior esquerdo relativo à origem do objeto (vértice de cima da pegada, no chão). emissive = caracteres que não recebem a tinta ambiente.",
+  "legend": {
+    "a": "neutral.200",
+    "b": "neutral.300",
+    "c": "neutral.400",
+    "d": "neutral.500",
+    "e": "neutral.600",
+    "f": "neutral.700",
+    "g": "neutral.800",
+    "h": "neutral.900",
+    "i": "neutral.950",
+    "j": "night.300",
+    "k": "night.500",
+    "l": "night.600",
+    "m": "night.700",
+    "n": "night.800",
+    "o": "night.900",
+    "p": "night.950",
+    "q": "phosphor.300",
+    "r": "phosphor.400",
+    "s": "phosphor.500",
+    "t": "phosphor.800",
+    "u": "phosphor.900",
+    "v": "phosphor.950",
+    "w": "primary.100",
+    "x": "primary.200",
+    "y": "primary.300",
+    "z": "primary.300",
+    "A": "primary.400",
+    "B": "primary.500",
+    "C": "primary.500",
+    "D": "primary.600",
+    "E": "primary.700",
+    "F": "primary.800",
+    "G": "primary.900",
+    "H": "primary.950",
+    "I": "status.error.400",
+    "J": "status.error.900"
+  },
+  "emissive": "qrsuwxzACIJ",
+  "objects": {
+    "desk": {
+      "label": "Mesa 2 × 1",
+      "category": "desk",
+      "footprint": [2, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -9,
+                      "rows": [
+                        "............iEEi..............................",
+                        "..........iEEEEEEi............................",
+                        "........iEEEEEEEEEEi..........................",
+                        "......iEEEEEEEEEEEEEEi........................",
+                        "....iEEEEEEEEEEEEEEEEEEi......................",
+                        "..iEEEEEEEEEEEEEEEEEEEEEEi....................",
+                        "iDDEEEEEEEEEEEEEEEEEEEEEEEEi..................",
+                        "iFFDDEEEEEEEFEEEEEEEEEEEEEEEEi................",
+                        "iFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi..............",
+                        ".iiFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi............",
+                        "..iFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi..........",
+                        "..iFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi........",
+                        "..iFFFFFFFFFFDDEEEEEEEEEEEEEEEEEEEEEEEEi......",
+                        "..iFFFFFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi....",
+                        "..iFFFFFFFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi..",
+                        "..ihFFFFFFFFFFFFFFFDDEEEEEEEEEEEEEEEEEEEEEEDDi",
+                        "..ihhhFFFFFFFFFFFFFFFDDEEEEEEEEEEEEEEEEEEDDGGi",
+                        "...iihhhFFFFFFFFFFFFFFFDDEEEEEEEFEEEEEEDDGGGGi",
+                        ".....iihhhFFFFFFFFFFFFFFFDDEEEEEEEFEEDDGGGGii.",
+                        ".......iihhhFFFFFFFFFFFFFFFDDEEEEEEDDGGGGGGi..",
+                        ".........iihhhFFFFFFFFFFFFFFFDDEEDDGGGGGGGGi..",
+                        "...........iihhhFFFFFFHHFFFFFFFDDGGGGGGGGGGi..",
+                        ".............iihhhFFFFFFHHFFFFFFGGGGGGGGGGGi..",
+                        "...............iihhhFFFFFFHHFFFFGGGGGGGGGGGi..",
+                        ".................iihhhFFFFFFHHFFGGGGGGGGGGhi..",
+                        "...................iihhhFFFFFFHHGGGGGGGGhhhi..",
+                        ".....................iihhhFFFFFFGGGGGGhhhii...",
+                        ".......................iihhhFFFFGGGGhhhii.....",
+                        ".........................iihhhFFGGhhhii.......",
+                        "...........................iihhhhhhii.........",
+                        ".............................iihhii...........",
+                        "...............................ii............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "NE": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -9,
+                      "rows": [
+                        "............iEEi..............................",
+                        "..........iEEEEEEi............................",
+                        "........iEEEEEEEEEEi..........................",
+                        "......iEEEEEEEEEEEEEEi........................",
+                        "....iEEEEEEEEEEEEEEEEEEi......................",
+                        "..iEEEEEEEEEEEEEEEEEEEEEEi....................",
+                        "iDDEEEEEEEEEEEEEEEEEEEEEEEEi..................",
+                        "iFFDDEEEEEEEFEEEEEEEEEEEEEEEEi................",
+                        "iFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi..............",
+                        ".iiFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi............",
+                        "..iFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi..........",
+                        "..iFFGGFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi........",
+                        "..iFFGGiiFFFFDDEEEEEEEEEEEEEEEEEEEEEEEEi......",
+                        "..iFFGGi.iiFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi....",
+                        "..iFFGGi...iiFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEi..",
+                        "..iFFGGi.....iiFFFFDDEEEEEEEEEEEEEEEEEEEEEEDDi",
+                        "..iFFGGi.......iiFFFFDDEEEEEEEEEEEEEEEEEEDDGGi",
+                        "...iiii..........iiFFFFDDEEEEEEEFEEEEEEDDGGGGi",
+                        "...................iiFFFFDDEEEEEEEFEEDDGGGGii.",
+                        ".....................iFFFFFDDEEEEEEDDGGGGGGi..",
+                        ".....................iFFFFFFFDDEEDDGGGGGGGGi..",
+                        ".....................iHHFFFFFFFDDGGGGGGGGGGi..",
+                        ".....................iFFHHFFFFFFGGGGGGGGGGGi..",
+                        ".....................iFFFFHHFFFFGGGGGGGGGGGi..",
+                        ".....................iFFFFFFHHFFGGGGGGGGGGhi..",
+                        ".....................ihhFFFFFFHHGGGGGGGGhhhi..",
+                        "......................ihhhFFFFFFGGGGGGhhhii...",
+                        ".......................iihhhFFFFGGGGhhhii.....",
+                        ".........................iihhhFFGGhhhii.......",
+                        "...........................iihhhhhhii.........",
+                        ".............................iihhii...........",
+                        "...............................ii............."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "lights": []
+    },
+    "desk-techlead": {
+      "label": "Mesa do TechLead 2 × 2 (maior; pegadas alongadas ≥ 3 são proibidas pela regra de ordenação)",
+      "category": "desk",
+      "footprint": [2, 2],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -31,
+                      "y": -9,
+                      "rows": [
+                        "............................iEEi..............................",
+                        "..........................iEEEEEEi............................",
+                        "........................iEEEEEEEEEEi..........................",
+                        "......................iEEEEEEEEEEEEEEi........................",
+                        "....................iEEEEEEEEEEEEEEEEEEi......................",
+                        "..................iEEEEEEEEEEEEEEEEEEEEEEi....................",
+                        "................iEEEEEEEEEEEEEEEEEEEEEEEEEEi..................",
+                        "..............iEEEEEEEEEEEEEFEEEEEEEEEEEEEEEEi................",
+                        "............iEEEEEEEEEEEEEEEEEFEEEEEEEEEEEEEEEEi..............",
+                        "..........iEEEEEEEEEEFEEEEEEEEEEFEEEEEEEEEEEEEEEEi............",
+                        "........iEEEEEEEEEEEEEEFEEEEEEEEEEFEEEEEEEEEEEEEEEEi..........",
+                        "......iEEEEEEEEEEEEEEEEEEEEEEEEEEEEEFEEEEEEEEEEEEEEEEi........",
+                        "....iEFEEEEEEEEEEEEEEEEEEEEFEEEEEEEEEEEEEEEEEEEEEEEEEEEi......",
+                        "..iEEEEEEEEEEEEEEEEEEEEEEEEEEFEEEEEEEEEEFEEEEEEEEEEEEEEEEi....",
+                        "iDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEFEEEEEEEEEEFEEEEEEEEEEEEEEEEi..",
+                        "iFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEDDi",
+                        "iFFFFDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEFEEEEEEEEEEEEEEEEEEEEEDDGGi",
+                        ".iiFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEFEEEEEEDDGGGGi",
+                        "..iFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEFEEDDGGGGii.",
+                        "..iFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEDDGGGGGGi..",
+                        "..iFFFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEEEFEEEEEDDGGGGGGGGi..",
+                        "..iFFFFFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEEEFEDDGGGGGGGGGGi..",
+                        "..iFFFFFFFFFFFFFFDDEEEEEEEFEEEEEEEEEEEEEEEEEEDDGGGGGGGGGGGGi..",
+                        "..ihFFFFFFFFFFFFFFFDDEEEEEEEEEEEEEEEEEEEEEEDDGGGGGGGGGGGGGGi..",
+                        "..ihhhFFFFFFFFFFFFFFFDDEEEEEEEEEEEEEEEEEEDDGGGGGGGGGGGGGGGhi..",
+                        "...iihhhFFFFFFFFFFFFFFFDDEEEEEEEFEEEEEEDDGGGGGGGGGGGGGGGhhhi..",
+                        ".....iihhhFFFFFFFFFFFFFFFDDEEEEEEEFEEDDGGGGGGGGGGGGGGGhhhii...",
+                        ".......iihhhFFFFFFFFFFFFFFFDDEEEEEEDDGGGGGGGGGGGGGGGhhhii.....",
+                        ".........iihhhFFFFFFFFFFFFFFFDDEEDDGGGGGGGGGGGGGGGhhhii.......",
+                        "...........iihhhFFFFFFHHFFFFFFFDDGGGGGGGGGGGGGGGhhhii.........",
+                        ".............iihhhFFFFFFHHFFFFFFGGGGGGGGGGGGGGhhhii...........",
+                        "...............iihhhFFFFFFHHFFFFGGGGGGGGGGGGhhhii.............",
+                        ".................iihhhFFFFFFHHFFGGGGGGGGGGhhhii...............",
+                        "...................iihhhFFFFFFHHGGGGGGGGhhhii.................",
+                        ".....................iihhhFFFFFFGGGGGGhhhii...................",
+                        ".......................iihhhFFFFGGGGhhhii.....................",
+                        ".........................iihhhFFGGhhhii.......................",
+                        "...........................iihhhhhhii.........................",
+                        ".............................iihhii...........................",
+                        "...............................ii............................."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chair": {
+      "label": "Cadeira (face = para onde a pessoa sentada olha)",
+      "category": "seat",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "default": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -2,
+                      "rows": [
+                        ".......illi.......",
+                        ".....illlllli.....",
+                        "...illlllllllli...",
+                        ".illlllllllllllli.",
+                        "imllllllllllllllni",
+                        "immmllllllllllnnni",
+                        ".immmmllllllnnnni.",
+                        "..iimmmmllnnnnii..",
+                        "....ihmmmnnnhi....",
+                        ".....iigmnhii.....",
+                        "....ihghhhhghi....",
+                        ".....ihiiiihi.....",
+                        "......i....i......"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": -0.4,
+                  "frames": [
+                    {
+                      "x": -2,
+                      "y": -14,
+                      "rows": [
+                        ".iiii.......",
+                        "ikkkkii.....",
+                        "illkkkkii...",
+                        "illllkkkkii.",
+                        "immllllkkkki",
+                        "immmmlllllli",
+                        "immmmmmlllli",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        ".iimmmmmmnni",
+                        "...iimmmmnni",
+                        ".....iimmnni",
+                        ".......iiii."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "NE": {
+          "states": {
+            "default": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -2,
+                      "rows": [
+                        ".......illi.......",
+                        ".....illlllli.....",
+                        "...illlllllllli...",
+                        ".illlllllllllllli.",
+                        "imllllllllllllllni",
+                        "immmllllllllllnnni",
+                        ".immmmllllllnnnni.",
+                        "..iimmmmllnnnnii..",
+                        "....ihmmmnnnhi....",
+                        ".....iigmnhii.....",
+                        "....ihghhhhghi....",
+                        ".....ihiiiihi.....",
+                        "......i....i......"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": 0.4,
+                  "frames": [
+                    {
+                      "x": -10,
+                      "y": -10,
+                      "rows": [
+                        ".iiii.......",
+                        "ikkkkii.....",
+                        "illkkkkii...",
+                        "illllkkkkii.",
+                        "immllllkkkki",
+                        "immmmlllllli",
+                        "immmmmmlllli",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        "immmmmmmmnni",
+                        ".iimmmmmmnni",
+                        "...iimmmmnni",
+                        ".....iimmnni",
+                        ".......iiii."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "SE": {
+          "states": {
+            "default": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -2,
+                      "rows": [
+                        ".......illi.......",
+                        ".....illlllli.....",
+                        "...illlllllllli...",
+                        ".illlllllllllllli.",
+                        "imllllllllllllllni",
+                        "immmllllllllllnnni",
+                        ".immmmllllllnnnni.",
+                        "..iimmmmllnnnnii..",
+                        "....ihmmmnnnhi....",
+                        ".....iigmnhii.....",
+                        "....ihghhhhghi....",
+                        ".....ihiiiihi.....",
+                        "......i....i......"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": -0.4,
+                  "frames": [
+                    {
+                      "x": -10,
+                      "y": -14,
+                      "rows": [
+                        ".......iiii.",
+                        ".....iikkkki",
+                        "...iikkkklli",
+                        ".iikkkklllli",
+                        "ikkkkllllnni",
+                        "illllllnnnni",
+                        "illllnnnnnni",
+                        "immnnnnnnnni",
+                        "immnnnnnnnni",
+                        "immnnnnnnnni",
+                        "immnnnnnnnni",
+                        "immnnnnnnnni",
+                        "immnnnnnnnni",
+                        "immnnnnnnii.",
+                        "immnnnnii...",
+                        "immnnii.....",
+                        ".iiii......."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "interactions": [{ "kind": "seat", "at": [0, 0], "dir": "SW" }]
+    },
+    "crt": {
+      "label": "Monitor CRT (face = lado da tela)",
+      "category": "device",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "off": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icvvccccbbbbbbbdbdi",
+                        "icvvvvccccbbbdddddi",
+                        "icvvvvvvccccddddddi",
+                        "icvvvvvvttccddddddi",
+                        "icvvvvvvttccddddddi",
+                        "icvvvvvvvvccddddddi",
+                        "icvvvvvvvvccddddddi",
+                        "icvvvvvvvvccddddddi",
+                        "icvvvvvvvvccddddddi",
+                        "icvvvvvvvvccddddddi",
+                        "icccvvvvvvccdddddi.",
+                        "icccccvvvvccddddi..",
+                        ".iccccccvvccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iiccceccddddi..",
+                        "......iiceccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "on": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icuuccccbbbbbbbdbdi",
+                        "icuuuuccccbbbdddddi",
+                        "icrruuuuccccddddddi",
+                        "icuuruuuuuccddddddi",
+                        "icuuuuuuuuccddddddi",
+                        "icuuuuuuuuccddddddi",
+                        "icuuuuuuuuccddddddi",
+                        "icuuuuuuuuccddddddi",
+                        "icuuuuuuuuccddddddi",
+                        "icuuuuuuuuccddddddi",
+                        "icccuuuuuuccdddddi.",
+                        "icccccuuuuccddddi..",
+                        ".iccccccuuccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iicccqccddddi..",
+                        "......iicqccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "code": {
+              "fps": 4,
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icuuccccbbbbbbbdbdi",
+                        "icuuqqccccbbbdddddi",
+                        "icuuuuqqccccddddddi",
+                        "icuuuquuqqccddddddi",
+                        "icuuuuquuuccddddddi",
+                        "icuuuquuuuccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuussuuqqccddddddi",
+                        "icusuussuuccddddddi",
+                        "icuusuuuuuccddddddi",
+                        "icccuuuuuuccdddddi.",
+                        "icccccuuuuccddddi..",
+                        ".iccccccuuccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iicccqccddddi..",
+                        "......iicqccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    },
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icuuccccbbbbbbbdbdi",
+                        "icuuqqccccbbbdddddi",
+                        "icuuuuqqccccddddddi",
+                        "icuuqquuqqccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuuuquuqqccddddddi",
+                        "icuuuuquuuccddddddi",
+                        "icuuuquuuuccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuussuuqqccddddddi",
+                        "icccuussuuccdddddi.",
+                        "icccccuuuuccddddi..",
+                        ".iccccccuuccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iicccqccddddi..",
+                        "......iicqccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    },
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icuuccccbbbbbbbdbdi",
+                        "icuussccccbbbdddddi",
+                        "icuuuussccccddddddi",
+                        "icuuqquuuuccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuuqquuqqccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuuuquuqqccddddddi",
+                        "icuuuuquuuccddddddi",
+                        "icuuuquuuuccddddddi",
+                        "icccuuqquuccdddddi.",
+                        "icccccuuqqccddddi..",
+                        ".iccccccuuccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iicccqccddddi..",
+                        "......iicqccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    },
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icuuccccbbbbbbbdbdi",
+                        "icuussccccbbbdddddi",
+                        "icuuuussccccddddddi",
+                        "icuussuusuccddddddi",
+                        "icuuuussuuccddddddi",
+                        "icuuqquuuuccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuuqquuqqccddddddi",
+                        "icuuuuqquuccddddddi",
+                        "icuuuquuqqccddddddi",
+                        "icccuuquuuccdddddi.",
+                        "icccccuuuuccddddi..",
+                        ".iccccccuuccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iicccqccddddi..",
+                        "......iicqccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "error": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -10,
+                      "y": -21,
+                      "rows": [
+                        ".....ii............",
+                        "...iibbii..........",
+                        ".iibbbbbbiiii......",
+                        "icbbbbbbbbbbbii....",
+                        "icccbbbbbbbbbbbii..",
+                        "icccccbbbbbbbbbbbi.",
+                        "icIIccccbbbbbbbdbdi",
+                        "icJJIIccccbbbdddddi",
+                        "icJJJJIIccccddddddi",
+                        "icJJJJJJIIccddddddi",
+                        "icIIJJJJJJccddddddi",
+                        "icJJIIJJJJccddddddi",
+                        "icJJJJIIJJccddddddi",
+                        "icJJJJJJIIccddddddi",
+                        "icIIJJJJJJccddddddi",
+                        "icJJIIJJJJccddddddi",
+                        "icccJJIIJJccdddddi.",
+                        "icccccJJJJccddddi..",
+                        ".iccccccJJccddddi..",
+                        "..iiccccccccddddi..",
+                        "....iicccqccddddi..",
+                        "......iicqccdddi...",
+                        "........iiccdii....",
+                        "..........iii......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "NE": {
+          "states": {
+            "off": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "on": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "code": {
+              "fps": 4,
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    },
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    },
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    },
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "error": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "......ii..........",
+                        "....iibbii........",
+                        "...ibbbbbbii......",
+                        "..icbbbbbbbbii....",
+                        "..icccbbbbbbbbii..",
+                        "..icccccbbbbbbbbi.",
+                        "..icccccccbbbbbbdi",
+                        "..icbbccccccbbdddi",
+                        ".ibbbbbbcccccddddi",
+                        "icbbbbbbbbcccddddi",
+                        "icccbbbbbbdccddddi",
+                        "icccccbbdddccddddi",
+                        "iccccccddddccddddi",
+                        "iceccccddddccddddi",
+                        "icceeccddddccddddi",
+                        "iccccecddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        "iccccccddddccddddi",
+                        ".icccccddddccddddi",
+                        "..iicccdddcccddddi",
+                        "....iicdiicccdddi.",
+                        "......ii..iicdii..",
+                        "............ii...."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "SE": {
+          "states": {
+            "off": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "on": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "code": {
+              "fps": 4,
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    },
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    },
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    },
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "error": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.05,
+                  "frames": [
+                    {
+                      "x": -9,
+                      "y": -22,
+                      "rows": [
+                        "..........ii......",
+                        "........iibbii....",
+                        "......iibbbbbbi...",
+                        "....iibbbbbbbbdi..",
+                        "..iibbbbbbbbdddi..",
+                        ".ibbbbbbbbdddddi..",
+                        "icbbbbbbdddddddi..",
+                        "icccbbddddddbbdi..",
+                        "iccccdddddbbbbbbi.",
+                        "iccccdddbbbbbbbbdi",
+                        "iccccddcbbbbbbdddi",
+                        "iccccddcccbbdddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddedi",
+                        "iccccddccccddeeddi",
+                        "iccccddccccdeddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccddddddi",
+                        "iccccddccccdddddi.",
+                        "iccccdddcccdddii..",
+                        ".icccdddiicdii....",
+                        "..iicdii..ii......",
+                        "....ii............"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "lights": [
+        {
+          "id": "screen",
+          "layer": "glow",
+          "kind": "crt",
+          "offset": [0.5, 0.9],
+          "radius": 14,
+          "color": "phosphor.500",
+          "rings": [
+            { "r": 1, "intensity": 0.06 },
+            { "r": 0.5, "intensity": 0.12 }
+          ]
+        }
+      ]
+    },
+    "keyboard": {
+      "label": "Teclado (face = lado de quem digita)",
+      "category": "device",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.04,
+                  "frames": [
+                    {
+                      "x": -13,
+                      "y": -3,
+                      "rows": [
+                        "..gcg.........",
+                        "gcccccg.......",
+                        "gffcccccg.....",
+                        ".ggffcccccg...",
+                        "...ggffcccccg.",
+                        ".....ggffccggg",
+                        ".......ggfggg.",
+                        ".........gg..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "NE": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.06,
+                  "frames": [
+                    {
+                      "x": 0,
+                      "y": -9,
+                      "rows": [
+                        ".gcccg.......",
+                        "gccccccg.....",
+                        "gffccccccg...",
+                        ".ggffccccccg.",
+                        "...ggffcccccg",
+                        ".....ggffcggg",
+                        ".......ggfgg.",
+                        ".........g..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "SE": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.06,
+                  "frames": [
+                    {
+                      "x": -13,
+                      "y": -9,
+                      "rows": [
+                        ".......gcccg.",
+                        ".....gccccccg",
+                        "...gccccccggg",
+                        ".gccccccgggg.",
+                        "gcccccgggg...",
+                        "gffcgggg.....",
+                        ".ggggg.......",
+                        "...g........."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "desk-lamp": {
+      "label": "Abajur de mesa",
+      "category": "lamp",
+      "footprint": [1, 1],
+      "elevation": 10,
+      "blocking": false,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "on": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.07,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -12,
+                      "rows": [
+                        "..iiii..",
+                        ".ixxxxi.",
+                        "izzzzzxi",
+                        "iCCAAACi",
+                        ".i.ww.i.",
+                        "...gi...",
+                        "...gi...",
+                        "...gi...",
+                        "..ighi..",
+                        ".iggghi.",
+                        ".iiiii.."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "off": {
+              "parts": {
+                "main": {
+                  "depthBias": 0.07,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -12,
+                      "rows": [
+                        "..iiii..",
+                        ".iDDDDi.",
+                        "iDDDDDDi",
+                        "iFFFFFFi",
+                        ".i.FF.i.",
+                        "...gi...",
+                        "...gi...",
+                        "...gi...",
+                        "..ighi..",
+                        ".iggghi.",
+                        ".iiiii.."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "lights": [
+        {
+          "id": "pool",
+          "layer": "pool",
+          "kind": "lamp",
+          "offset": [0.5, 0.5],
+          "radius": 58,
+          "color": "primary.500",
+          "rings": [
+            { "r": 1, "intensity": 0.14 },
+            { "r": 0.68, "intensity": 0.24 },
+            { "r": 0.36, "intensity": 0.36 }
+          ]
+        },
+        {
+          "id": "glow",
+          "layer": "glow",
+          "kind": "lamp",
+          "offset": [0.5, 0.5],
+          "radius": 32,
+          "color": "primary.400",
+          "rings": [
+            { "r": 1, "intensity": 0.07 },
+            { "r": 0.5, "intensity": 0.12 }
+          ]
+        }
+      ]
+    },
+    "floor-lamp": {
+      "label": "Abajur de chão (só na sala do TechLead)",
+      "category": "lamp",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "on": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -23,
+                      "rows": [
+                        "..iiiiii..",
+                        ".ixxxxxxi.",
+                        "izzzzzzzxi",
+                        "izzzzzzzzi",
+                        "iCCAAAAACi",
+                        ".i..ww..i.",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "...ighi...",
+                        "..iggghi..",
+                        "..iiiiii.."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "off": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -23,
+                      "rows": [
+                        "..iiiiii..",
+                        ".iDDDDDDi.",
+                        "iDDDDDDDDi",
+                        "iDDDDDDDDi",
+                        "iFFFFFFFFi",
+                        ".i..FF..i.",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "....gi....",
+                        "...ighi...",
+                        "..iggghi..",
+                        "..iiiiii.."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "lights": [
+        {
+          "id": "pool",
+          "layer": "pool",
+          "kind": "lamp",
+          "offset": [0.5, 0.5],
+          "radius": 72,
+          "color": "primary.500",
+          "rings": [
+            { "r": 1, "intensity": 0.14 },
+            { "r": 0.68, "intensity": 0.24 },
+            { "r": 0.36, "intensity": 0.36 }
+          ]
+        },
+        {
+          "id": "glow",
+          "layer": "glow",
+          "kind": "lamp",
+          "offset": [0.5, 0.5],
+          "radius": 40,
+          "color": "primary.400",
+          "rings": [
+            { "r": 1, "intensity": 0.07 },
+            { "r": 0.5, "intensity": 0.12 }
+          ]
+        }
+      ]
+    },
+    "bookshelf": {
+      "label": "Estante com livros (2 tiles; face = para onde abre)",
+      "category": "shelf",
+      "footprint": [1, 2],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SE": {
+          "states": {
+            "a": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -33,
+                      "y": -43,
+                      "rows": [
+                        "................................ii.......",
+                        "..............................iieeii.....",
+                        "............................iieeeeeeii...",
+                        "..........................iieeeeeeeeeeii.",
+                        "........................iieeeeeeeeeeeeegi",
+                        "......................iieeeeeeeeeeeeegggi",
+                        "....................iieeeeeeeeeeeeegggggi",
+                        "..................iieeeeeeeeeeeeeggggdggi",
+                        "................iieeeeeeeeeeeeeggggkBdggi",
+                        "..............iieeeeeeeeeeeeeggggbikBdggi",
+                        "............iieeeeeeeeeeeeeggggiBbikBdggi",
+                        "..........iieeeeeeeeeeeeeggggiiiBbikBfggi",
+                        "........iieeeeeeeeeeeeeggggkyiiiBbifffggi",
+                        "......iieeeeeeeeeeeeeggggikkyiiiBffffiggi",
+                        "....iieeeeeeeeeeeeeggggdbikkyiiffffiiiggi",
+                        "..iieeeeeeeeeeeeeggggiidbikkyffffiijiiggi",
+                        ".ieeeeeeeeeeeeeggggyjiidbikffffiiiijiiggi",
+                        "ifeeeeeeeeeeeggggmkyjiidbffffiidiiBjimggi",
+                        "ifffeeeeeeeggggEimkyjiiffffiiiidiiBjjmggi",
+                        "ifffffeeeggggdiEimkyjffffiiiikidiBBjjmggi",
+                        "ifffffffgggbmdiEimkffffiiijiikidiBBjjmggi",
+                        "ifffffffgdybmdiEiffffiiiiBjiikidiBBjjmggi",
+                        "ifffffffgdybmdiffffkiyiiiBjikkidiBBjjfggi",
+                        "ifffffffgdybmffffiikiyiiiBjikkidiBBfffggi",
+                        "ifffffffgdyffffBiiikByiiBBjikkidiffffiggi",
+                        "ifffffffgffffiiBiiikByiiBBjikkiffffiiiggi",
+                        "ifffffffgffiiiiBmEikByiiBBjikffffiiiiiggi",
+                        "ifffffffgiiiiiiBmEikByiiBBjffffiiiijykggi",
+                        "ifffffffgiidiiiBmEikByiiBffffiiijBBjykggi",
+                        "ifffffffgiidbiiBmEikByiffffiimiijBBjykggi",
+                        "ifffffffgiidbiiBmEikBffffiiiimibjBBjykggi",
+                        "ifffffffgiidbiiBmEiffffiiiiyBmibjBBjykggi",
+                        "ifffffffgiidbiiBmffffiijiBjyBmibjBBjykggi",
+                        "ifffffffgiidbiiffffiiiijiBjyBmibjBBjyfggi",
+                        "ifffffffgiidbffffiiiiiijmBjyBmibjBBfffggi",
+                        "ifffffffgiiffffiiiiBdyijmBjyBmibjffffjggi",
+                        "ifffffffgffffiiiijjBdyijmBjyBmiffffiijggi",
+                        "ifffffffgffiibiiBjjBdyijmBjyBffffyiiijggi",
+                        "ifffffffgiiiibimBjjBdyijmBjffffiiyiiijggi",
+                        "ifffffffgiidibimBjjBdyijmffffiiiiyyimjggi",
+                        "ifffffffgjBdbbimBjjBdyiffffijiiiiyyimjggi",
+                        "ifffffffgjBdbbimBjjBdffffiiijiiikyyimjggi",
+                        "ifffffffgjBdbbimBjjffffiyimijiiikyyimjggi",
+                        "ifffffffgjBdbbimBffffiiiyimmjbiikyyimjggi",
+                        "ifffffffgjBdbbiffffbiiiiyimmjbiikyyimfggi",
+                        "ifffffffgjBdbffffiibiBiByymmjbiikyyfffggi",
+                        "ifffffffgjBffffEimibiBiByymmjbiikffffigi.",
+                        "ifffffffgffffiiEimibiBiByymmjbiffffiiii..",
+                        "ifffffffgffiiiiEimmbbBiByymmjffffiiii....",
+                        "ifffffffgiiiBiiEimmbbBiByymffffiiii......",
+                        "ifffffffgiiiBBiEEmmbbBiByffffiiii........",
+                        "ifffffffgibiBBiEEmmbbBiffffiiii..........",
+                        "ifffffffgmbbBBiEEmmbbffffiiii............",
+                        "ifffffffgmbbBBiEEmmffffiiii..............",
+                        "ifffffffgmbbBBiEEffffiiii................",
+                        "ifffffffgmbbBBiffffiiii..................",
+                        "ifffffffgmbbBffffiiii....................",
+                        "ifffffffgmbffffiiii......................",
+                        "ifffffffgffffiiii........................",
+                        ".iffffffgffiiii..........................",
+                        "..iiffffgiiii............................",
+                        "....iiffgii..............................",
+                        "......iii................................"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "b": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -33,
+                      "y": -43,
+                      "rows": [
+                        "................................ii.......",
+                        "..............................iieeii.....",
+                        "............................iieeeeeeii...",
+                        "..........................iieeeeeeeeeeii.",
+                        "........................iieeeeeeeeeeeeegi",
+                        "......................iieeeeeeeeeeeeegggi",
+                        "....................iieeeeeeeeeeeeegggggi",
+                        "..................iieeeeeeeeeeeeeggggyggi",
+                        "................iieeeeeeeeeeeeeggggyByggi",
+                        "..............iieeeeeeeeeeeeeggggEkyByggi",
+                        "............iieeeeeeeeeeeeeggggEkEkyByggi",
+                        "..........iieeeeeeeeeeeeeggggBiEkEkyBfggi",
+                        "........iieeeeeeeeeeeeeggggEyBiEkEkfffggi",
+                        "......iieeeeeeeeeeeeeggggkyEyBiEkffffiggi",
+                        "....iieeeeeeeeeeeeeggggmEkyEyBiffffiiiggi",
+                        "..iieeeeeeeeeeeeeggggEimEkyEyffffiiiiiggi",
+                        ".ieeeeeeeeeeeeeggggEiEimEkyffffiiimiiiggi",
+                        "ifeeeeeeeeeeeggggiEEiEimEffffiidiimyiiggi",
+                        "ifffeeeeeeeggggEBiEEiEiffffiiiidiimyBiggi",
+                        "ifffffeeeggggmiEBiEEiffffiiiiyidiimyBiggi",
+                        "ifffffffgggkjmiEBiEffffiiiiiiyidmimyBiggi",
+                        "ifffffffgEEkjmiEBffffiiiimyiiyidmimyBiggi",
+                        "ifffffffgEEkjmiffffiiiiiimyiyyidmimyBfggi",
+                        "ifffffffgEEkjffffiiiiiiiimyiyyidmimfffggi",
+                        "ifffffffgEEffffiiiiiBdiiimyiyyidmffffiggi",
+                        "ifffffffgffffiiiiiiiBdiiimyiyyiffffiiiggi",
+                        "ifffffffgffiiiiidyijBdiiimyiyffffiiiBbggi",
+                        "ifffffffgiiiiiiidydjBdiiimyffffiiiibBbggi",
+                        "ifffffffgiiiiiiddydjBdiiiffffiiiiikbBbggi",
+                        "ifffffffgiidjmiddydjBdiffffiiiiiEjkbBbggi",
+                        "ifffffffgiidjmiddydjBffffiiBiEiEEjkbBbggi",
+                        "ifffffffgyjdjmiddydffffiiiiBiEiEEjkbBbggi",
+                        "ifffffffgyjdjmiddffffiiiikbBEEiEEjkbBbggi",
+                        "ifffffffgyjdjmiffffiiiimikbBEEiEEjkbBfggi",
+                        "ifffffffgyjdjffffiiiiiimjkbBEEiEEjkfffggi",
+                        "ifffffffgyjffffiiiBiEEimjkbBEEiEEffffyggi",
+                        "ifffffffgffffiiiBbBiEEimjkbBEEiffffyiyggi",
+                        "ifffffffgffiiiiiBbBEEEimjkbBEffffdiyiyggi",
+                        "ifffffffgiiiikijBbBEEEimjkbffffjidiyiyggi",
+                        "ifffffffgBimikijBbBEEEimjffffiijidiyiyggi",
+                        "ifffffffgBimEkijBbBEEEiffffiiiijidmydyggi",
+                        "ifffffffgBEmEkijBbBEEffffiyiiiijidmydyggi",
+                        "ifffffffgBEmEkijBbBffffidiyiiBijBdmydyggi",
+                        "ifffffffgBEmEkijBffffjiidiydiBijBdmydyggi",
+                        "ifffffffgBEmEkiffffiijiidmydiBijBdmydfggi",
+                        "ifffffffgBEmEffffyiiijiBdmydiBijBdmfffggi",
+                        "ifffffffgBEffffiiyijijiBdmydiBijBffffigi.",
+                        "ifffffffgffffiiiiyijBjiBdmydiBiffffiiii..",
+                        "ifffffffgffijiidiydjBjiBdmydiffffiiii....",
+                        "ifffffffgiiijiidmydjBjiBdmyffffiiii......",
+                        "ifffffffgiiijmidmydjBjiBdffffiiii........",
+                        "ifffffffgijBjmidmydjBjiffffiiii..........",
+                        "ifffffffgdjBjmidmydjBffffiiii............",
+                        "ifffffffgdjBjmidmydffffiiii..............",
+                        "ifffffffgdjBjmidmffffiiii................",
+                        "ifffffffgdjBjmiffffiiii..................",
+                        "ifffffffgdjBjffffiiii....................",
+                        "ifffffffgdjffffiiii......................",
+                        "ifffffffgffffiiii........................",
+                        ".iffffffgffiiii..........................",
+                        "..iiffffgiiii............................",
+                        "....iiffgii..............................",
+                        "......iii................................"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bookshelf-wide": {
+      "label": "Estante com livros contra a parede direita",
+      "category": "shelf",
+      "footprint": [2, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "a": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -8,
+                      "y": -43,
+                      "rows": [
+                        ".......ii................................",
+                        ".....iieeii..............................",
+                        "...iieeeeeeii............................",
+                        ".iieeeeeeeeeeii..........................",
+                        "ifeeeeeeeeeeeeeii........................",
+                        "ifffeeeeeeeeeeeeeii......................",
+                        "ifffffeeeeeeeeeeeeeii....................",
+                        "iffbffffeeeeeeeeeeeeeii..................",
+                        "iffbEbffffeeeeeeeeeeeeeii................",
+                        "iffbEbbBffffeeeeeeeeeeeeeii..............",
+                        "iffbEbbBbiffffeeeeeeeeeeeeeii............",
+                        "iffeEbbBbiiiffffeeeeeeeeeeeeeii..........",
+                        "iffeeebBbiiibjffffeeeeeeeeeeeeeii........",
+                        "iffieeeebiiibjbiffffeeeeeeeeeeeeeii......",
+                        "iffiiieeeeiibjbiBkffffeeeeeeeeeeeeeii....",
+                        "iffiiiiieeeebjbiBkiBffffeeeeeeeeeeeeeii..",
+                        "iffiiiyiiieeeebiBkiBibffffeeeeeeeeeeeeei.",
+                        "iffiimyiiiiieeeeBkiBibjiffffeeeeeeeeeeegi",
+                        "iffidmyiiiidiieeeeiBibjiiBffffeeeeeeegggi",
+                        "iffidmyiididiiiieeeeibjiiBikffffeeegggggi",
+                        "iffidmyiBdidiiiyiieeeejiiBikEkfffgggggggi",
+                        "iffidmyiBdidiidyiiiieeeeiBikEkbkfgggggggi",
+                        "iffedmyiBdidmidyiiiiiieeeeikEkbkfgggggggi",
+                        "iffeeeyiBdidmidyiiiBiiiieeeeEkbkfgggggggi",
+                        "iffieeeeBdidmidyyiiBdiiiiieeeebkfgggggggi",
+                        "iffiiieeeeidmidyyiiBdiiiiiiieeeefgggggggi",
+                        "iffbEiiieeeemidyyiiBddijyiiiiieefgggggggi",
+                        "iffbEEbiiieeeedyyiiBddmjyiiiiiiifgggggggi",
+                        "iffbEEbiiiiieeeeyiiBddmjyyiiiiiifgggggggi",
+                        "iffbEEbEkbiiiieeeeiBddmjyyiydjiifgggggggi",
+                        "iffbEEbEkbikiEiieeeeddmjyyiydjiifgggggggi",
+                        "iffbEEbEkbikbEiiiieeeemjyyiydjddfgggggggi",
+                        "iffbEEbEkbikbEkbiiiieeeeyyiydjddfgggggggi",
+                        "iffeEEbEkbikbEkbikiiiieeeeiydjddfgggggggi",
+                        "iffeeebEkbikbEkbEkiiiiEieeeedjddfgggggggi",
+                        "iffieeeekbikbEkbEkibkBEiiieeeeddfgggggggi",
+                        "iffiimeeeeikbEkbEkibkBEkEiiieeeefgggggggi",
+                        "iffiimiieeeebEkbEkibkBEkEiikiieefgggggggi",
+                        "iffiimiiideeeekbEkibkBEkEEikiiiifgggggggi",
+                        "iffiimiiidiieeeeEkibkBEkEEikikiifgggggggi",
+                        "iffimmiiddiiiieeeeibkBEkEEikBkiEfgggggggi",
+                        "iffimmBiddiiiiiieeeekBEkEEikBkbEfgggggggi",
+                        "iffimmBiddiddiiiiieeeeEkEEikBkbEfgggggggi",
+                        "iffimmBiddiddiiiiiideeeeEEikBkbEfgggggggi",
+                        "iffemmBiddiddjimBiidiieeeeikBkbEfgggggggi",
+                        "iffeeeBiddiddjimBiidiiiieeeeBkbEfgggggggi",
+                        ".ifieeeeddiddjimBdididiiiieeeebEfgggggggi",
+                        "..iiiieeeeiddjimBdidddiiiiiieeeefgggggggi",
+                        "....iiiieeeedjimBdidddiiiyiiiieefgggggggi",
+                        "......iiiieeeeimBdidddjiyyiiiiiifgggggggi",
+                        "........iiiieeeeBdidddjiyyiiiidifgggggggi",
+                        "..........iiiieeeeidddjiyyididdifgggggggi",
+                        "............iiiieeeeddjiyyididdjfgggggggi",
+                        "..............iiiieeeejiyyididdjfgggggggi",
+                        "................iiiieeeeyyididdjfgggggggi",
+                        "..................iiiieeeeididdjfgggggggi",
+                        "....................iiiieeeeiddjfgggggggi",
+                        "......................iiiieeeedjfgggggggi",
+                        "........................iiiieeeefgggggggi",
+                        "..........................iiiieefggggggi.",
+                        "............................iiiifggggii..",
+                        "..............................iifggii....",
+                        "................................iii......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "b": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -8,
+                      "y": -43,
+                      "rows": [
+                        ".......ii................................",
+                        ".....iieeii..............................",
+                        "...iieeeeeeii............................",
+                        ".iieeeeeeeeeeii..........................",
+                        "ifeeeeeeeeeeeeeii........................",
+                        "ifffeeeeeeeeeeeeeii......................",
+                        "ifffffeeeeeeeeeeeeeii....................",
+                        "iffbffffeeeeeeeeeeeeeii..................",
+                        "iffbkdffffeeeeeeeeeeeeeii................",
+                        "iffbkdBkffffeeeeeeeeeeeeeii..............",
+                        "iffbkdBkbyffffeeeeeeeeeeeeeii............",
+                        "iffekdBkbyidffffeeeeeeeeeeeeeii..........",
+                        "iffeeeBkbyidbbffffeeeeeeeeeeeeeii........",
+                        "iffEeeeebyidbbdBffffeeeeeeeeeeeeeii......",
+                        "iffEiieeeeidbbdBkkffffeeeeeeeeeeeeeii....",
+                        "iffEiiiieeeebbdBkkijffffeeeeeeeeeeeeeii..",
+                        "iffEimyiiieeeedBkkijdEffffeeeeeeeeeeeeei.",
+                        "iffEimyiiiiieeeekkijdEEjffffeeeeeeeeeeegi",
+                        "iffEEmyiimiiiieeeeijdEEjBkffffeeeeeeegggi",
+                        "iffEEmyiEmiiiBiieeeedEEjBkikffffeeegggggi",
+                        "iffEEmyiEmiyiBiyiieeeeEjBkikiifffgggggggi",
+                        "iffEEmyiEmiyiBmyiiiieeeeBkikiiEEfgggggggi",
+                        "iffeEmyiEmiyiBmyiiiiiieeeeikiiEEfgggggggi",
+                        "iffeeeyiEmiyiBmyiiimiiiieeeeiiEEfgggggggi",
+                        "iffieeeeEmiyiBmyiBimiiBiiieeeeEEfgggggggi",
+                        "iffiiieeeeiyiBmyiBimjiBijiiieeeefgggggggi",
+                        "iffikiiieeeeiBmyiBimjiByjiiiiieefgggggggi",
+                        "iffdkibiiieeeemyiBimjiByjiiiiiiBfgggggggi",
+                        "iffdkkbikiiieeeeiBimjiByjiiijiiBfgggggggi",
+                        "iffdkkbdkEiiiieeeeimjiByjiiBjyiBfgggggggi",
+                        "iffdkkbdkEibidiieeeejiByjiiBjyiBfgggggggi",
+                        "iffdkkbdkEibidibiieeeeByjiiBjyiBfgggggggi",
+                        "iffdkkbdkEibydkbiiiieeeejiiBjyiBfgggggggi",
+                        "iffekkbdkEibydkbddiiiieeeeiBjyiBfgggggggi",
+                        "iffeeebdkEibydkbddiiEiiieeeejyiBfgggggggi",
+                        "iffieeeekEibydkbddiiEidiiieeeeiBfgggggggi",
+                        "iffiiieeeeibydkbddikEbdkbiiieeeefgggggggi",
+                        "iffmiyiieeeeydkbddikEbdkbiiiiieefgggggggi",
+                        "iffmiyiiiieeeekbddikEbdkbbidiiiifgggggggi",
+                        "iffmiyiiiyiieeeeddikEbdkbbidiEidfgggggggi",
+                        "iffmdyEidyiiiieeeeikEbdkbbidiEidfgggggggi",
+                        "iffmdyEidyiidiiieeeeEbdkbbidkEydfgggggggi",
+                        "iffmdyEidyimdiEiiieeeedkbbidkEydfgggggggi",
+                        "iffmdyEidyimdiEidiiieeeebbidkEydfgggggggi",
+                        "iffedyEidyimddEEdyiEiieeeeidkEydfgggggggi",
+                        "iffeeeEidyimddEEdyiEidiieeeekEydfgggggggi",
+                        ".ifieeeedyimddEEdyiEidiEiieeeeydfgggggggi",
+                        "..iiiieeeeimddEEdyiEidiEidiieeeefgggggggi",
+                        "....iiiieeeeddEEdyiEmdiEidiiiieefgggggggi",
+                        "......iiiieeeeEEdyiEmdyEmdiiEiiifgggggggi",
+                        "........iiiieeeedyiEmdyEmdiiEidifgggggggi",
+                        "..........iiiieeeeiEmdyEmdiyEidifgggggggi",
+                        "............iiiieeeemdyEmdiyEmdifgggggggi",
+                        "..............iiiieeeeyEmdiyEmdyfgggggggi",
+                        "................iiiieeeemdiyEmdyfgggggggi",
+                        "..................iiiieeeeiyEmdyfgggggggi",
+                        "....................iiiieeeeEmdyfgggggggi",
+                        "......................iiiieeeedyfgggggggi",
+                        "........................iiiieeeefgggggggi",
+                        "..........................iiiieefggggggi.",
+                        "............................iiiifggggii..",
+                        "..............................iifggii....",
+                        "................................iii......"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sofa": {
+      "label": "Sofá modular (estado = peça; face = para onde se olha sentado)",
+      "category": "seat",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "left": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -9,
+                      "rows": [
+                        "...........iBi................",
+                        ".........iBBBBFi..............",
+                        ".......iBBBBFFFi..............",
+                        ".....iBBBBFFFFFi..............",
+                        "...iBBBBFFFFFFFi..............",
+                        ".iBBBBFFFFFFFFFi..............",
+                        "iEEBFFFFFFFFFFFDDi............",
+                        "iEEEFFFFFFFFFFFDDDDi..........",
+                        "iEEEFFFFFFFFFFFDDDDDDi........",
+                        "iEEEFFFFFFFFFFDDDDDDDDDi......",
+                        "iEEEFFFFFFFFDDDDDDDDDDDDDi....",
+                        "iEEEFFFFFFDDDDDDDDDDDDDDDDDi..",
+                        "iEEEFFFFDDDDDDDDDDDDDDDDDDDFi.",
+                        "iEEEFFEEEDDDDDDDDDDDDDDDDFFFi.",
+                        "iHHEEEEEEEEDDDDDDDDDDDDFFFFFi.",
+                        "iHHHHEEEEEEEEDDDDDDDDFFFFFFFi.",
+                        ".iiHHHHEEEEEEEEDDDDFFFFFFFFGHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFGHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFGHHHHi.",
+                        ".......iiHHHHEEEEFFFFGHHHHii..",
+                        ".........iiHHHHEEFFGHHHHii....",
+                        "...........iiHHHHGHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": -0.4,
+                  "frames": [
+                    {
+                      "x": -6,
+                      "y": -16,
+                      "rows": [
+                        "...iii................",
+                        ".iiBBBii..............",
+                        "iBBBBBBBii............",
+                        "iEEBBBBBBBii..........",
+                        "iEEEEBBBBBBBii........",
+                        "iEEEEEEBBBBBBBii......",
+                        "iEEEEEEEEBBBBBBBii....",
+                        "iEEEEEEEEEEBBBBBBBii..",
+                        "iEEEEEEEEEEEEBBBBBBBi.",
+                        "iEEEEEEEEEEEEEEBBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iiEEEEEEEEEEEEEEFFFFi",
+                        "...iiEEEEEEEEEEEEFFFFi",
+                        ".....iiEEEEEEEEEEFFFFi",
+                        ".......iiEEEEEEEEFFFFi",
+                        ".........iiEEEEEEFFFFi",
+                        "...........iiEEEEFFFFi",
+                        ".............iiEEFFii.",
+                        "...............iiii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "mid": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -4,
+                      "rows": [
+                        "..........iDDDDi..............",
+                        "........iDDDDDDDDi............",
+                        "......iDDDDDDDDDDDDi..........",
+                        "....iDDDDDDDDDDDDDDDDi........",
+                        "..iDDDDDDDDDDDDDDDDDDDDi......",
+                        ".iEDDDDDDDDDDDDDDDDDDDDDDi....",
+                        ".iEEEDDDDDDDDDDDDDDDDDDDDDDi..",
+                        ".iEEEEEDDDDDDDDDDDDDDDDDDDDFi.",
+                        ".iEEEEEEEDDDDDDDDDDDDDDDDFFFi.",
+                        "iHHEEEEEEEEDDDDDDDDDDDDFFFFFi.",
+                        "iHHHHEEEEEEEEDDDDDDDDFFFFFFFi.",
+                        ".iiHHHHEEEEEEEEDDDDFFFFFFFFGHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFGHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFGHHHHi.",
+                        ".......iiHHHHEEEEFFFFGHHHHii..",
+                        ".........iiHHHHEEFFGHHHHii....",
+                        "...........iiHHHHGHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": -0.4,
+                  "frames": [
+                    {
+                      "x": -6,
+                      "y": -16,
+                      "rows": [
+                        "...iii................",
+                        ".iiBBBii..............",
+                        "iBBBBBBBii............",
+                        "iEEBBBBBBBii..........",
+                        "iEEEEBBBBBBBii........",
+                        "iEEEEEEBBBBBBBii......",
+                        "iEEEEEEEEBBBBBBBii....",
+                        "iEEEEEEEEEEBBBBBBBii..",
+                        "iEEEEEEEEEEEEBBBBBBBi.",
+                        "iEEEEEEEEEEEEEEBBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iiEEEEEEEEEEEEEEFFFFi",
+                        "...iiEEEEEEEEEEEEFFFFi",
+                        ".....iiEEEEEEEEEEFFFFi",
+                        ".......iiEEEEEEEEFFFFi",
+                        ".........iiEEEEEEFFFFi",
+                        "...........iiEEEEFFFFi",
+                        ".............iiEEFFii.",
+                        "...............iiii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "right": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -4,
+                      "rows": [
+                        "..........iDDDDi..............",
+                        "........iDDDDDDDDi............",
+                        "......iDDDDDDDDDDDDi.....iBi..",
+                        "....iDDDDDDDDDDDDDDDDi.iBBBBFi",
+                        "..iDDDDDDDDDDDDDDDDDDDBBBBFFFi",
+                        ".iEDDDDDDDDDDDDDDDDDBBBBFFFFFi",
+                        ".iEEEDDDDDDDDDDDDDBBBBFFFFFFFi",
+                        ".iEEEEEDDDDDDDDDBBBBFFFFFFFFFi",
+                        ".iEEEEEEEDDDDDDEEBFFFFFFFFFFFi",
+                        "iHHEEEEEEEEDDDDEEFFFFFFFFFFFFi",
+                        "iHHHHEEEEEEEEDDEEFFFFFFFFFFFFi",
+                        ".iiHHHHEEEEEEEEEEFFFFFFFFFFFHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFFHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFFHHHHi.",
+                        ".......iiHHHHEEEEFFFFFHHHHii..",
+                        ".........iiHHHHEEFFFHHHHii....",
+                        "...........iiHHHHFHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": -0.4,
+                  "frames": [
+                    {
+                      "x": -6,
+                      "y": -16,
+                      "rows": [
+                        "...iii................",
+                        ".iiBBBii..............",
+                        "iBBBBBBBii............",
+                        "iEEBBBBBBBii..........",
+                        "iEEEEBBBBBBBii........",
+                        "iEEEEEEBBBBBBBii......",
+                        "iEEEEEEEEBBBBBBBii....",
+                        "iEEEEEEEEEEBBBBBBBii..",
+                        "iEEEEEEEEEEEEBBBBBBBi.",
+                        "iEEEEEEEEEEEEEEBBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iiEEEEEEEEEEEEEEFFFFi",
+                        "...iiEEEEEEEEEEEEFFFFi",
+                        ".....iiEEEEEEEEEEFFFFi",
+                        ".......iiEEEEEEEEFFFFi",
+                        ".........iiEEEEEEFFFFi",
+                        "...........iiEEEEFFFFi",
+                        ".............iiEEFFii.",
+                        "...............iiii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "NE": {
+          "states": {
+            "left": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -9,
+                      "rows": [
+                        "...........iBi................",
+                        ".........iBBBBFi..............",
+                        ".......iBBBBFFFi..............",
+                        ".....iBBBBFFFFFi..............",
+                        "...iBBBBFFFFFFFi..............",
+                        ".iBBBBFFFFFFFFFi..............",
+                        "iEEBFFFFFFFFFFFDDi............",
+                        "iEEEFFFFFFFFFFFDDDDi..........",
+                        "iEEEFFFFFFFFFFFDDDDDDi........",
+                        "iEEEFFFFFFFFFFDDDDDDDDDi......",
+                        "iEEEFFFFFFFFDDDDDDDDDDDDDi....",
+                        "iEEEFFFFFFDDDDDDDDDDDDDDDDDi..",
+                        "iEEEFFFFDDDDDDDDDDDDDDDDDDDFi.",
+                        "iEEEFFEEEDDDDDDDDDDDDDDDDFFFi.",
+                        "iHHEEEEEEEEDDDDDDDDDDDDFFFFFi.",
+                        "iHHHHEEEEEEEEDDDDDDDDFFFFFFFi.",
+                        ".iiHHHHEEEEEEEEDDDDFFFFFFFFGHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFGHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFGHHHHi.",
+                        ".......iiHHHHEEEEFFFFGHHHHii..",
+                        ".........iiHHHHEEFFGHHHHii....",
+                        "...........iiHHHHGHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": 0.4,
+                  "frames": [
+                    {
+                      "x": -16,
+                      "y": -11,
+                      "rows": [
+                        "...iiii...............",
+                        ".iiBBBBii.............",
+                        "iEBBBBBBBii...........",
+                        "iEEEBBBBBBBii.........",
+                        "iEEEEEBBBBBBBii.......",
+                        "iEEEEEEEBBBBBBBii.....",
+                        "iEEEEEEEEEBBBBBBBii...",
+                        "iEEEEEEEEEEEBBBBBBBii.",
+                        "iEEEEEEEEEEEEEBBBBBBBi",
+                        "iEEEEEEEEEEEEEEEBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iEEEEEEEEEEEEEEEFFFFi",
+                        "..iiEEEEEEEEEEEEEFFFFi",
+                        "....iiEEEEEEEEEEEFFFFi",
+                        "......iiEEEEEEEEEFFFFi",
+                        "........iiEEEEEEEFFFFi",
+                        "..........iiEEEEEFFFFi",
+                        "............iiEEEFFFFi",
+                        "..............iiEFFii.",
+                        "................iii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "mid": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -4,
+                      "rows": [
+                        "..........iDDDDi..............",
+                        "........iDDDDDDDDi............",
+                        "......iDDDDDDDDDDDDi..........",
+                        "....iDDDDDDDDDDDDDDDDi........",
+                        "..iDDDDDDDDDDDDDDDDDDDDi......",
+                        ".iEDDDDDDDDDDDDDDDDDDDDDDi....",
+                        ".iEEEDDDDDDDDDDDDDDDDDDDDDDi..",
+                        ".iEEEEEDDDDDDDDDDDDDDDDDDDDFi.",
+                        ".iEEEEEEEDDDDDDDDDDDDDDDDFFFi.",
+                        "iHHEEEEEEEEDDDDDDDDDDDDFFFFFi.",
+                        "iHHHHEEEEEEEEDDDDDDDDFFFFFFFi.",
+                        ".iiHHHHEEEEEEEEDDDDFFFFFFFFGHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFGHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFGHHHHi.",
+                        ".......iiHHHHEEEEFFFFGHHHHii..",
+                        ".........iiHHHHEEFFGHHHHii....",
+                        "...........iiHHHHGHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": 0.4,
+                  "frames": [
+                    {
+                      "x": -16,
+                      "y": -11,
+                      "rows": [
+                        "...iiii...............",
+                        ".iiBBBBii.............",
+                        "iEBBBBBBBii...........",
+                        "iEEEBBBBBBBii.........",
+                        "iEEEEEBBBBBBBii.......",
+                        "iEEEEEEEBBBBBBBii.....",
+                        "iEEEEEEEEEBBBBBBBii...",
+                        "iEEEEEEEEEEEBBBBBBBii.",
+                        "iEEEEEEEEEEEEEBBBBBBBi",
+                        "iEEEEEEEEEEEEEEEBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iEEEEEEEEEEEEEEEFFFFi",
+                        "..iiEEEEEEEEEEEEEFFFFi",
+                        "....iiEEEEEEEEEEEFFFFi",
+                        "......iiEEEEEEEEEFFFFi",
+                        "........iiEEEEEEEFFFFi",
+                        "..........iiEEEEEFFFFi",
+                        "............iiEEEFFFFi",
+                        "..............iiEFFii.",
+                        "................iii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "right": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -4,
+                      "rows": [
+                        "..........iDDDDi..............",
+                        "........iDDDDDDDDi............",
+                        "......iDDDDDDDDDDDDi.....iBi..",
+                        "....iDDDDDDDDDDDDDDDDi.iBBBBFi",
+                        "..iDDDDDDDDDDDDDDDDDDDBBBBFFFi",
+                        ".iEDDDDDDDDDDDDDDDDDBBBBFFFFFi",
+                        ".iEEEDDDDDDDDDDDDDBBBBFFFFFFFi",
+                        ".iEEEEEDDDDDDDDDBBBBFFFFFFFFFi",
+                        ".iEEEEEEEDDDDDDEEBFFFFFFFFFFFi",
+                        "iHHEEEEEEEEDDDDEEFFFFFFFFFFFFi",
+                        "iHHHHEEEEEEEEDDEEFFFFFFFFFFFFi",
+                        ".iiHHHHEEEEEEEEEEFFFFFFFFFFFHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFFHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFFHHHHi.",
+                        ".......iiHHHHEEEEFFFFFHHHHii..",
+                        ".........iiHHHHEEFFFHHHHii....",
+                        "...........iiHHHHFHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": 0.4,
+                  "frames": [
+                    {
+                      "x": -16,
+                      "y": -11,
+                      "rows": [
+                        "...iiii...............",
+                        ".iiBBBBii.............",
+                        "iEBBBBBBBii...........",
+                        "iEEEBBBBBBBii.........",
+                        "iEEEEEBBBBBBBii.......",
+                        "iEEEEEEEBBBBBBBii.....",
+                        "iEEEEEEEEEBBBBBBBii...",
+                        "iEEEEEEEEEEEBBBBBBBii.",
+                        "iEEEEEEEEEEEEEBBBBBBBi",
+                        "iEEEEEEEEEEEEEEEBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iEEEEEEEEEEEEEEEFFFFi",
+                        "..iiEEEEEEEEEEEEEFFFFi",
+                        "....iiEEEEEEEEEEEFFFFi",
+                        "......iiEEEEEEEEEFFFFi",
+                        "........iiEEEEEEEFFFFi",
+                        "..........iiEEEEEFFFFi",
+                        "............iiEEEFFFFi",
+                        "..............iiEFFii.",
+                        "................iii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "interactions": [{ "kind": "seat", "at": [0, 0], "dir": "SW" }]
+    },
+    "armchair": {
+      "label": "Poltrona da sala do TechLead",
+      "category": "seat",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "default": {
+              "parts": {
+                "seat": {
+                  "depthBias": -0.3,
+                  "frames": [
+                    {
+                      "x": -15,
+                      "y": -9,
+                      "rows": [
+                        "...........iBi................",
+                        ".........iBBBBFi..............",
+                        ".......iBBBBFFFi..............",
+                        ".....iBBBBFFFFFi..............",
+                        "...iBBBBFFFFFFFi..............",
+                        ".iBBBBFFFFFFFFFi..............",
+                        "iEEBFFFFFFFFFFFDDi............",
+                        "iEEEFFFFFFFFFFFDDDDi.....iBi..",
+                        "iEEEFFFFFFFFFFFDDDDDDi.iBBBBFi",
+                        "iEEEFFFFFFFFFFDDDDDDDDBBBBFFFi",
+                        "iEEEFFFFFFFFDDDDDDDDBBBBFFFFFi",
+                        "iEEEFFFFFFDDDDDDDDBBBBFFFFFFFi",
+                        "iEEEFFFFDDDDDDDDBBBBFFFFFFFFFi",
+                        "iEEEFFEEEDDDDDDEEBFFFFFFFFFFFi",
+                        "iHHEEEEEEEEDDDDEEFFFFFFFFFFFFi",
+                        "iHHHHEEEEEEEEDDEEFFFFFFFFFFFFi",
+                        ".iiHHHHEEEEEEEEEEFFFFFFFFFFFHi",
+                        "...iiHHHHEEEEEEEEFFFFFFFFFHHHi",
+                        ".....iiHHHHEEEEEEFFFFFFFHHHHi.",
+                        ".......iiHHHHEEEEFFFFFHHHHii..",
+                        ".........iiHHHHEEFFFHHHHii....",
+                        "...........iiHHHHFHHHHii......",
+                        ".............iiHHHHHii........",
+                        "...............iiHii..........",
+                        ".................i............"
+                      ]
+                    }
+                  ]
+                },
+                "back": {
+                  "depthBias": -0.4,
+                  "frames": [
+                    {
+                      "x": -6,
+                      "y": -16,
+                      "rows": [
+                        "...iii................",
+                        ".iiBBBii..............",
+                        "iBBBBBBBii............",
+                        "iEEBBBBBBBii..........",
+                        "iEEEEBBBBBBBii........",
+                        "iEEEEEEBBBBBBBii......",
+                        "iEEEEEEEEBBBBBBBii....",
+                        "iEEEEEEEEEEBBBBBBBii..",
+                        "iEEEEEEEEEEEEBBBBBBBi.",
+                        "iEEEEEEEEEEEEEEBBBBFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        "iEEEEEEEEEEEEEEEEFFFFi",
+                        ".iiEEEEEEEEEEEEEEFFFFi",
+                        "...iiEEEEEEEEEEEEFFFFi",
+                        ".....iiEEEEEEEEEEFFFFi",
+                        ".......iiEEEEEEEEFFFFi",
+                        ".........iiEEEEEEFFFFi",
+                        "...........iiEEEEFFFFi",
+                        ".............iiEEFFii.",
+                        "...............iiii..."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "interactions": [{ "kind": "seat", "at": [0, 0], "dir": "SW" }]
+    },
+    "coffee-table": {
+      "label": "Mesa de centro (visitantes)",
+      "category": "table",
+      "footprint": [2, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -12,
+                      "y": -4,
+                      "rows": [
+                        "........ieeeei..........................",
+                        "......ieeeeeeeei........................",
+                        "....ieeeeeeeeeeeei......................",
+                        "..ieeeeeeeeeeeeeeeei....................",
+                        "ieeeeeeeeeeeeeeeeeeeei..................",
+                        "iffeeeeeeeeeeeeeeeeeeeei................",
+                        "iffffeeeeeeeeeeeeeeeeeeeei..............",
+                        ".iiffffeeeeeeeeeeeeeeeeeeeei............",
+                        "..iggffffeeeeeeeeeeeeeeeeeeeei..........",
+                        "..igghiffffeeeeeeeeeeeeeeeeeeeei........",
+                        "..igghiiiffffeeeeeeeeeeeeeeeeeeeei......",
+                        "..igghi..iiffffeeeeeeeeeeeeeeeeeeeei....",
+                        "...iii.....iiffffeeeeeeeeeeeeeeeeeeeei..",
+                        ".............iiffffeeeeeeeeeeeeeeeeeeeei",
+                        "...............iiffffeeeeeeeeeeeeeeeeggi",
+                        ".................iiffffeeeeeeeeeeeeggggi",
+                        "...................iiffffeeeeeeeeggggii.",
+                        ".....................iiffffeeeegggghhi..",
+                        ".......................iiffffggggighhi..",
+                        ".........................iiffggiiighhi..",
+                        "..........................igghi..ighhi..",
+                        "..........................igghi...iii...",
+                        "..........................igghi.........",
+                        "..........................igghi.........",
+                        "...........................iii.........."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "side-table": {
+      "label": "Mesinha lateral",
+      "category": "table",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -11,
+                      "y": -7,
+                      "rows": [
+                        ".........iEEi.........",
+                        ".......iEEEEEEi.......",
+                        ".....iEEEEEEEEEEi.....",
+                        "...iEEEEEEEEEEEEEEi...",
+                        ".iEEEEEEEEEEEEEEEEEEi.",
+                        "iFEEEEEEEEEEEEEEEEEEGi",
+                        "iFFFEEEEEEEEEEEEEEGGGi",
+                        ".iFFFFEEEEEEEEEEGGGGi.",
+                        "..iiFFFFEEEEEEGGGGii..",
+                        "....iiFFFFEEGGGGii....",
+                        "......iiFFFGGGii......",
+                        "........igFGhi........",
+                        "........igghhi........",
+                        "........igghhi........",
+                        "........igghhi........",
+                        ".........ighi.........",
+                        "..........ii.........."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "board": {
+      "label": "Quadro da onda e das tarefas (RF-11), de pé contra a parede",
+      "category": "board",
+      "footprint": [2, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "SW": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -29,
+                      "y": -46,
+                      "rows": [
+                        "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+                        "iDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDi",
+                        "iDFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFi",
+                        "iDFppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFpoooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooFFi",
+                        "iDFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFi",
+                        "iDFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFi",
+                        "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+                        "....FFFFFFFFaFFFFFFFFaFFFFFFFFaFFFFFFFFaFFFFFFFFaFFFFFFFFaFFFFFFFFaFFF....",
+                        "....iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi.....",
+                        ".....iFGi........................................................iFGi....."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "content": {
+        "x": -23,
+        "y": -40,
+        "width": 62,
+        "height": 33,
+        "lines": 3,
+        "maxChars": 12,
+        "color": "neutral.200"
+      }
+    }
+  }
+}

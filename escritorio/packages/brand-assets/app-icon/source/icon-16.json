@@ -1,0 +1,39 @@
+{
+  "$description": "Ícone do app desenhado no próprio grid de 16 px (pixel-hinted): mesma composição do símbolo, simplificada. '.' é transparente.",
+  "width": 16,
+  "height": 16,
+  "legend": {
+    "o": "neutral.950",
+    "c": "primary.200",
+    "d": "night.300",
+    "l": "primary.700",
+    "r": "night.700",
+    "s": "primary.950",
+    "k": "neutral.950",
+    "f": "primary.800",
+    "g": "primary.600",
+    "h": "primary.500",
+    "y": "primary.300",
+    "Y": "primary.100",
+    "w": "night.900",
+    "m": "primary.100"
+  },
+  "rows": [
+    "................",
+    ".......cd.......",
+    ".....cclrdd.....",
+    "...cclllrrrdd...",
+    ".cclllllrrwrrdd.",
+    "cllYYYllrrwwmrrd",
+    "olyyyyylrrrwwrro",
+    "olllkllssrrrrrro",
+    "olllkhgffssrrrro",
+    "ollkkkhgfffssrro",
+    "osghyhgffffffsso",
+    ".oogggfffffffoo.",
+    "...ooffffffoo...",
+    ".....ooffoo.....",
+    ".......oo.......",
+    "................"
+  ]
+}
