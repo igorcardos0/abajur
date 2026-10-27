@@ -1,0 +1,34 @@
+{
+  "name": "@escritorio/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "productName": "Escritorio",
+  "description": "Escritório desktop shell (Electron main + preload).",
+  "main": "dist/main/index.mjs",
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "tsdown && node scripts/csp-manifest.ts",
+    "start": "node scripts/start.ts",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.ts",
+    "smoke:dev": "node scripts/smoke.ts --dev",
+    "rebuild:native": "node scripts/rebuild-native.ts",
+    "check:native": "node scripts/rebuild-native.ts --check"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "catalog:",
+    "@escritorio/config": "workspace:*",
+    "@escritorio/web": "workspace:*",
+    "@types/node": "catalog:",
+    "electron": "catalog:",
+    "eslint": "catalog:",
+    "playwright-core": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

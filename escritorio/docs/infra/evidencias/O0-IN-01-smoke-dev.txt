@@ -1,0 +1,11 @@
+PASS  URL loaded -> http://127.0.0.1:3417/
+PASS  document.title === "Escritório" -> Escritório
+PASS  <h1> contains "Escritório" -> Escritório
+PASS  lang="pt-BR" -> pt-BR
+PASS  no Node globals in the renderer (require/process/module) -> {"require":"undefined","process":"undefined","module":"undefined"}
+PASS  React hydrated (fiber attached to <h1>) -> hydrated
+PASS  no enforced CSP violation in dev (HMR, React Refresh, dev styles); Trusted Types reports listed -> {"violations":[],"trustedTypesReportOnly":["require-trusted-types-for: eval|null","require-trusted-types-for: HTMLScriptElement src|/_next/static/chunks/%5Bturbopack%5D_bro","require-trusted-types-for: eval|Object.defineProperty(()=>{ctx.component","require-trusted-types-for: eval|({\"Promise.all\":_=>_()})\n/* This module ","require-trusted-types-for: eval|Object.defineProperty(()=>__turbopack_co","require-trusted-types-for: eval|Object.defineProperty(function(type,conf","require-trusted-types-for: eval|/* This module was rendered by a Server ","require-trusted-types-for: eval|/* This module was rendered by a Server ","require-trusted-types-for: eval|/* This module was rendered by a Server ","require-trusted-types-for: eval|/* This module was rendered by a Server ","require-trusted-types-for: eval|/* This module was rendered by a Server "]}
+PASS  dev CSP applied to next dev responses -> default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:3417; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'; script-src-attr 'none'
+PASS  screenshot saved -> docs\infra\evidencias\O0-IN-01-desktop-dev.png
+
+DEV smoke: 9/9 checks passed.

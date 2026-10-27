@@ -1,0 +1,4 @@
+{
+  "extends": "@escritorio/config/tsconfig/dom.json",
+  "include": ["src"]
+}
