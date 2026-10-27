@@ -1,0 +1,26 @@
+{
+  "session_id": "2420a440-4efe-4f52-ba7b-770525fb8b92",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "066a620a-81c8-4b74-adde-9acd7947ca8f",
+  "permission_mode": "default",
+  "agent_id": "a5759d5ef3dbec82f",
+  "agent_type": "spike-a",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92\\subagents\\agent-a5759d5ef3dbec82f.jsonl",
+  "last_assistant_message": "A-DONE: spike-b-ok",
+  "background_tasks": [
+    {
+      "id": "a5759d5ef3dbec82f",
+      "type": "subagent",
+      "status": "running",
+      "description": "Spike-a delegation test",
+      "agent_type": "spike-a"
+    }
+  ],
+  "session_crons": []
+}

@@ -1,0 +1,69 @@
+{
+  "received": {
+    "toolName": "AskUserQuestion",
+    "input": {
+      "questions": [
+        {
+          "question": "Prefere A ou B?",
+          "header": "Escolha",
+          "options": [
+            {
+              "label": "A",
+              "description": "Escolher a opção A"
+            },
+            {
+              "label": "B",
+              "description": "Escolher a opção B"
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    },
+    "toolUseID": "toolu_01K9BEe3oitTjayu84YHKaXd",
+    "signalIsAbortSignal": true,
+    "signalAborted": false,
+    "suggestions": null,
+    "optionKeys": [
+      "signal",
+      "suggestions",
+      "blockedPath",
+      "decisionReason",
+      "title",
+      "displayName",
+      "description",
+      "defaultToNo",
+      "suppressAlwaysAllowRule",
+      "toolUseID",
+      "agentID",
+      "requestId",
+      "requiresUserInteraction"
+    ],
+    "inputSha256": "656a00d81460232c4de1100b3307c7bbab0f3b2a7bc431617fd407218ae45ebf"
+  },
+  "response": {
+    "behavior": "allow",
+    "updatedInput": {
+      "questions": [
+        {
+          "question": "Prefere A ou B?",
+          "header": "Escolha",
+          "options": [
+            {
+              "label": "A",
+              "description": "Escolher a opção A"
+            },
+            {
+              "label": "B",
+              "description": "Escolher a opção B"
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "Prefere A ou B?": "B"
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "session_id": "2420a440-4efe-4f52-ba7b-770525fb8b92",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "066a620a-81c8-4b74-adde-9acd7947ca8f",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Steps 1–3 done (echo printed `main-ok`, `missing.txt` not found as expected, `marker-a.txt` contains `marker-a-content`). The spike-a agent is still running in the background, so its result is pending.",
+  "background_tasks": [
+    {
+      "id": "a5759d5ef3dbec82f",
+      "type": "subagent",
+      "status": "running",
+      "description": "Spike-a delegation test",
+      "agent_type": "spike-a"
+    }
+  ],
+  "session_crons": []
+}

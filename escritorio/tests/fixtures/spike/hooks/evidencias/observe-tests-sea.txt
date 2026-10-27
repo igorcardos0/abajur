@@ -1,0 +1,8 @@
+exe=C:\Users\usuario\AppData\Local\Escritorio-spike\bin\observe-sea.exe
+single: exit=0 stdout_bytes=0; invalid: exit=0 stdout_bytes=0; empty: exit=0 stdout_bytes=0; evil-session: exit=0
+spool files: 2026-10-27\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl, 2026-10-27\3fce4e59ee5ec07018c2581f40fb50ff791b57cdffd6b317881b70670d3adde4.jsonl, 2026-10-27\concurrency-session.jsonl, 2026-10-27\unknown.jsonl
+concurrency: 10 workers x 20 events in 6298 ms -> 200 lines in concurrency-session.jsonl
+all lines: 204, unparseable: 0, distinct event_id: 204
+envelope keys: schema_version,event_id,spool_ts,source,redact_version,project_dir,payload; payload equals stdin: true
+sample envelope: {"schema_version":1,"event_id":"01a17f40-e09e-7f7d-b658-d857f53f4f37","spool_ts":"2026-10-27T21:25:20.670Z","source":"hook","redact_version":"none","project_dir":"C:\\proj\\x","payload":"<stdin exato>"}
+RESULT: PASS

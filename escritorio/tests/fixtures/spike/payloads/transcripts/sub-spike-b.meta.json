@@ -1,0 +1,10 @@
+{
+  "agentType": "spike-b",
+  "description": "Run spike-b task",
+  "toolUseId": "toolu_01XWMH4XA6BBUHYNTEdcGUXq",
+  "parentAgentId": "a5759d5ef3dbec82f",
+  "spawnDepth": 2,
+  "requestShape": "foreground",
+  "requestNonInteractive": true,
+  "finished": true
+}

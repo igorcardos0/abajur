@@ -1,0 +1,48 @@
+{
+  "type": "user",
+  "message": {
+    "role": "user",
+    "content": [
+      {
+        "type": "tool_result",
+        "content": "Your questions have been answered: \"Prefere A ou B?\"=\"B\". You can now continue with these answers in mind.",
+        "tool_use_id": "toolu_01K9BEe3oitTjayu84YHKaXd"
+      }
+    ]
+  },
+  "parent_tool_use_id": null,
+  "session_id": "32973f5c-be3d-45b8-81bb-b1fe3ee874ae",
+  "uuid": "efccb63a-11bd-40c7-a6aa-608c9a4e969d",
+  "timestamp": "2026-10-27T23:02:01.183Z",
+  "tool_use_result": {
+    "questions": [
+      {
+        "question": "Prefere A ou B?",
+        "header": "Escolha",
+        "options": [
+          {
+            "label": "A",
+            "description": "Escolher a opção A"
+          },
+          {
+            "label": "B",
+            "description": "Escolher a opção B"
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "Prefere A ou B?": "B"
+    }
+  },
+  "tool_result_meta": [
+    {
+      "id": "toolu_01K9BEe3oitTjayu84YHKaXd",
+      "permission_decision": {
+        "decision": "accept",
+        "source": "user_temporary"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "session_id": "e6b1430b-7287-4305-bec3-8d1d7e063da7",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\e6b1430b-7287-4305-bec3-8d1d7e063da7.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "0315e7b1-4fe2-46ae-bb50-db59c5d92694",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Spike-a delegation run",
+    "prompt": "Bash: mkdir perm-sub-dir ; then Read missing-b.txt",
+    "subagent_type": "spike-a",
+    "run_in_background": false
+  },
+  "tool_use_id": "toolu_01CDGqZG1CeSX8PmveoWJUoA"
+}

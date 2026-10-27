@@ -1,0 +1,69 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{CTL}}",
+            "args": [
+              "ctl",
+              "--pipe",
+              "{{PIPE}}",
+              "--allow",
+              "{{NODEOK}}",
+              "--max-wait-ms",
+              "{{MAXWAIT}}"
+            ],
+            "timeout": "{{#TIMEOUT}}",
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "command": "{{CTL}}",
+            "args": ["observe"],
+            "async": true,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }]
+      }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }] }
+    ],
+    "SubagentStart": [
+      { "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }] }
+    ],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "{{CTL}}", "args": ["observe"], "async": true }] }
+    ]
+  }
+}

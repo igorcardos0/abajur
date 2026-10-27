@@ -1,0 +1,27 @@
+{
+  "session_id": "2420a440-4efe-4f52-ba7b-770525fb8b92",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "066a620a-81c8-4b74-adde-9acd7947ca8f",
+  "permission_mode": "default",
+  "agent_id": "acf6f1dfcffb269d2",
+  "agent_type": "spike-b",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "echo spike-b-ok",
+    "description": "Echo spike marker text"
+  },
+  "tool_response": {
+    "stdout": "spike-b-ok",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_013Qnu47KAfHUYemaWETS5TZ",
+  "duration_ms": 103
+}

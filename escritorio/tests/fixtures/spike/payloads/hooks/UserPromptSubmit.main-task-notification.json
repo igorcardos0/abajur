@@ -1,0 +1,9 @@
+{
+  "session_id": "2420a440-4efe-4f52-ba7b-770525fb8b92",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "6f9182cf-0a87-4c5f-be3a-7a3628583fd3",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "<task-notification>\n<task-id>a5759d5ef3dbec82f</task-id>\n<tool-use-id>toolu_01MxVurWNXEeRyH3fCfdcKHn</tool-use-id>\n<output-file>C:\\Users\\usuario\\AppData\\Local\\Temp\\claude\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92\\tasks\\a5759d5ef3dbec82f.output</output-file>\n<status>completed</status>\n<summary>Agent \"Spike-a delegation test\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>A-DONE: spike-b-ok</result>\n<usage><subagent_tokens>8792</subagent_tokens><tool_uses>2</tool_uses><duration_ms>9111</duration_ms></usage>\n</task-notification>"
+}

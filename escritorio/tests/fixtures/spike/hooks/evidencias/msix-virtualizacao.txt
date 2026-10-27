@@ -1,0 +1,50 @@
+# Evidência: virtualização de AppData do pacote MSIX do Claude Desktop (2026-10-27)
+# Saídas reais, anonimizadas (usuário -> usuario). Comandos executados por este sub em dois contextos:
+#   [dentro]  ferramenta Bash desta sessão (árvore de processos do Claude Desktop, pacote Claude_pzs8sxrjxfjjc, v3.6556.2.0)
+#   [fora]    ferramenta PowerShell desta sessão (processo fora do contexto do pacote)
+
+## 1. cargo build dentro do pacote: o caminho real do projeto criado em %LOCALAPPDATA% é o LocalCache do pacote
+[dentro] $ cd "$LOCALAPPDATA/Escritorio-spike" && cargo new hello && cargo build --release
+   Compiling hello v0.1.0 (C:\Users\usuario\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Escritorio-spike\hello)
+[dentro] $ cmd //c "echo %LOCALAPPDATA%"
+C:\Users\usuario\AppData\Local
+[dentro] $ ls /c/Users/usuario/AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Local
+Claude  Escritorio-spike  GitHub CLI  Microsoft  checkpoint-nodejs  claude-cli-nodejs  docker-secrets-engine  electron  fnm_multishells  fontconfig  npm-cache  pip  pnpm-verify-deps-install-locks  vitest
+
+## 2. O mesmo arquivo visto de fora do pacote
+[fora] PS> Test-Path "$env:LOCALAPPDATA\Escritorio-spike\bin\escritorio-hook-ctl.exe"
+False
+[fora] PS> Test-Path "$env:LOCALAPPDATA\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Escritorio-spike\bin\escritorio-hook-ctl.exe"
+True
+[fora] node ctl-tests.mjs  ->  Error: spawn C:\Users\usuario\AppData\Local\Escritorio-spike\bin\escritorio-hook-ctl.exe ENOENT
+
+## 3. Pasta pré-criada fora do pacote x pasta nova criada dentro
+[fora]   PS> New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Escritorio-xctx\spool"
+[dentro] $ echo inside-write > "$LOCALAPPDATA/Escritorio-xctx/spool/from-inside.txt"
+[dentro] $ mkdir -p "$LOCALAPPDATA/Escritorio-xctx-new/spool" && echo inside-write > "$LOCALAPPDATA/Escritorio-xctx-new/spool/from-inside.txt"
+[dentro] $ ls .../Packages/Claude_pzs8sxrjxfjjc/LocalCache/Local/ | grep -i xctx
+Escritorio-xctx-new
+[fora] pre-created folder, file written from inside the package visible outside: True
+[fora] new folder created from inside visible outside: False
+[fora] new folder physically in package LocalCache: True
+
+## 4. Subpasta nova dentro de uma pasta real existente (Temp) é gravada no lugar
+[dentro] $ mkdir -p "$LOCALAPPDATA/Temp/escritorio-msix-probe" && echo x > ".../p.txt"; ls .../LocalCache/Local/Temp
+ls: cannot access '.../LocalCache/Local/Temp': No such file or directory
+
+## 5. Um shell de outro pacote (pwsh da Microsoft Store) muda o contexto dos filhos
+Hook SessionStart com "shell": "powershell" (pwsh 7.6.9 em C:\Program Files\WindowsApps\Microsoft.PowerShell_7.6.9.0_x64__8wekyb3d8bbwe\pwsh.exe)
+rodando `node mark.mjs`: a linha do canário foi gravada no %LOCALAPPDATA% REAL (lida de fora), não no LocalCache do Claude:
+[fora] real node ran H6-shell-powershell-node; cwd=<sandbox>; execPath=X:\tools\fnm\aliases\default\node.exe; ...
+
+## 6. Named pipes não são virtualizados
+O impostor iniciado [dentro] (\\.\pipe\escritorio-spike-ctl) foi encontrado pelo cliente executado [fora]:
+{"label":"OUTSIDE-PKG-C-impostor-other-exe", ... "reasons":"server-image-not-allowed" ...}  (bench-results.jsonl)
+
+## Conclusão
+- Hooks de sessões do Claude Code iniciadas pelo Claude Desktop rodam dentro do contexto do pacote MSIX dele. Gravações em
+  %LOCALAPPDATA%\<pasta que não existe de verdade> vão para Packages\Claude_<id>\LocalCache\Local\..., invisíveis para o
+  Escritório (app não empacotado).
+- Se a pasta já existe no %LOCALAPPDATA% real (criada pelo Escritório/instalador fora do pacote), as gravações vão para o lugar
+  real, inclusive subpastas novas (itens 3 e 4).
+- Leituras de dentro veem a união (real + privado); o arquivo privado tem precedência.

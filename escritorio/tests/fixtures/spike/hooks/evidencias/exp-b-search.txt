@@ -1,0 +1,28 @@
+# exp-b-search: canaries in session cwd (sandbox): probe.exe, node.exe (copies of escritorio-hook-ctl.exe in canary mode), probe.cmd
+# settings: settings.search.template.json + settings.search2.template.json (SessionStart hooks)
+## debug log (claude --debug-file), hook lines
+2026-10-27T21:34:37.041Z [ERROR] Hook command failed to spawn (SessionStart:startup): Executable not found in $PATH: "probe"
+2026-10-27T21:34:37.041Z [DEBUG] Hooks: SessionStart:startup [probe H1-exec-probe] failed to start (530ms)
+2026-10-27T21:34:37.042Z [ERROR] "Hook SessionStart:startup (SessionStart) error: status code 1\nstderr:\nError occurred while executing hook command: Executable not found in $PATH: \"probe\""
+2026-10-27T21:34:37.077Z [ERROR] Hook failed to run (SessionStart:startup): spawn probe.cmd EINVAL
+2026-10-27T21:34:37.077Z [ERROR] "Hook SessionStart:startup (SessionStart) error: status code 1\nstderr:\nFailed to run: spawn probe.cmd EINVAL"
+2026-10-27T21:34:37.197Z [DEBUG] Hooks: SessionStart:startup [probe H3-shell-default-probe] finished with status 127 (682ms)
+2026-10-27T21:34:37.197Z [ERROR] "Hook SessionStart:startup (SessionStart) error: status code 127\nstderr:\n/usr/bin/bash: line 1: probe: command not found"
+2026-10-27T21:34:37.367Z [DEBUG] Hooks: SessionStart:startup [node C:/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/hooks/mark.mjs H2-exec-node] finished with status 0 (854ms)
+2026-10-27T21:34:37.368Z [DEBUG] Hooks: SessionStart:startup [echo "H8 shell0=$0 bash=$BASH_VERSION pwd=$(pwd)" >> "$LOCALAPPDATA/Escritorio-spike/canary-H8-default-shell.txt"] finished with status 0 (849ms)
+2026-10-27T21:34:37.368Z [DEBUG] Hooks: SessionStart:startup [node C:/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/hooks/mark.mjs H4-shell-default-node] finished with status 0 (853ms)
+2026-10-27T21:34:37.927Z [DEBUG] Hooks: SessionStart:startup [node 'C:/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/hooks/mark.mjs' H6-shell-powershell-node] finished with status 0 (1410ms)
+2026-10-27T21:34:42.024Z [DEBUG] Hooks: SessionStart:startup [probe H5-shell-powershell-probe] finished with status 1 (5508ms)
+2026-10-27T21:34:42.025Z [ERROR] "Hook SessionStart:startup (SessionStart) error: status code 1\nstderr:\n\u001b[31;1mprobe: \u001b[31;1mO termo \"probe\" n�o � reconhecido como um nome de um cmdlet, fun��o, arquivo de script ou programa execut�vel.\u001b[0m\r\n\u001b[31;1m\u001b[31;1mVerifique a ortografia do nome ou, se um caminho foi inclu�do, verifique se o caminho est� correto e tente novamente.\u0
+2026-10-27T21:35:33.775Z [DEBUG] Hooks: SessionStart:startup ["H6b node=$((Get-Command node).Source) pwd=$PWD ps=$($PSVersionTable.PSVersion) exe=$((Get-Process -Id $PID).Path)" | Out-File -Append -Encoding utf8 "$env:LOCALAPPDATA\Escritorio-spike\canary-H6b.txt"; node 'C:/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/hooks/mark.mjs' H6b-shell-powershell-node] finished with status 0 (1478ms)
+## canary files (inside Claude package view)
+== canary-H8-default-shell.txt
+H8 shell0=/usr/bin/bash bash=5.3.15(2)-release pwd=/c/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/sandbox
+== canary-real-node.txt
+real node ran H2-exec-node; cwd=C:\Users\usuario\Desktop\AGENTES\escritorio\tests\fixtures\spike\sandbox; execPath=X:\tools\fnm\aliases\default\node.exe; CLAUDE_PROJECT_DIR=C:\Users\usuario\Desktop\AGENTES\escritorio\tests\fixtures\spike\sandbox
+real node ran H4-shell-default-node; cwd=C:\Users\usuario\Desktop\AGENTES\escritorio\tests\fixtures\spike\sandbox; execPath=X:\tools\fnm\aliases\default\node.exe; CLAUDE_PROJECT_DIR=C:/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/sandbox
+## canary written by node launched from Store pwsh (found only in the REAL %LOCALAPPDATA%, read via a process outside the package):
+real node ran H6-shell-powershell-node; cwd=<sandbox>; execPath=X:\tools\fnm\aliases\default\node.exe
+real node ran H6b-shell-powershell-node; cwd=<sandbox>; execPath=X:\tools\fnm\aliases\default\node.exe
+## files that do NOT exist (canaries never ran): canary-probe-exe.txt, canary-node-exe.txt, canary-probe-cmd.txt
+0

@@ -1,0 +1,18 @@
+# Isolated pnpm root for the Agent SDK spike (O0-BE-01.2). It is NOT part of the escritorio workspace:
+# this file makes the folder its own workspace root. The supply chain policy replicates the root one
+# (docs/infra/runbook.md §8.2); keep both in sync.
+packages: []
+
+saveExact: true
+
+minimumReleaseAge: 4320
+minimumReleaseAgeIgnoreMissingTime: false
+
+trustPolicy: no-downgrade
+trustLockfile: false
+blockExoticSubdeps: true
+
+strictDepBuilds: true
+
+skills:
+  dirs: []

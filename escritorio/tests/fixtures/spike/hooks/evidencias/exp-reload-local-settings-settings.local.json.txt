@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "X:/tools/fnm/node-versions/v24.22.0/installation/node.exe",
+            "args": [
+              "C:/Users/usuario/Desktop/AGENTES/escritorio/tests/fixtures/spike/hooks/capture.mjs"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,734 @@
+{
+  "format_version": 1,
+  "catalog_version": "0.1.0",
+  "marker": {
+    "prefix": "[REDACTED:",
+    "suffix": "]",
+    "type_pattern": "^[a-z0-9_]{1,40}$"
+  },
+  "marker_types": [
+    "github_pat",
+    "aws_access_key",
+    "anthropic_key",
+    "openai_key",
+    "slack_token",
+    "jwt",
+    "chave_privada",
+    "senha",
+    "bearer",
+    "api_key",
+    "segredo",
+    "token_opaco",
+    "conhecido",
+    "nao_localizado",
+    "falha_redact"
+  ],
+  "fail_closed": {
+    "marker_type": "falha_redact",
+    "max_input_bytes": 8388608,
+    "reasons": ["exception", "budget_exceeded", "too_large", "invalid_spool_line"]
+  },
+  "not_located_marker_type": "nao_localizado",
+  "views": [
+    {
+      "id": "raw"
+    },
+    {
+      "id": "json_unescape",
+      "depth": 2
+    },
+    {
+      "id": "clean",
+      "strip": ["ansi_csi", "ansi_osc", "zero_width", "soft_hyphen"],
+      "to_space": ["U+00A0", "U+202F"],
+      "nfkc": true,
+      "crlf_to_lf": true
+    },
+    {
+      "id": "percent_decode",
+      "contexts": ["url", "userinfo", "form"]
+    },
+    {
+      "id": "base64",
+      "min_length": 24,
+      "min_printable_permille": 900,
+      "max_sequences": 64,
+      "max_decoded_bytes": 16384,
+      "levels": 1
+    }
+  ],
+  "keywords": {
+    "assignment_suffixes": [
+      "secret",
+      "token",
+      "password",
+      "passwd",
+      "pwd",
+      "pass",
+      "senha",
+      "api_key",
+      "apikey",
+      "access_key",
+      "private_key",
+      "client_secret",
+      "credentials",
+      "credential",
+      "auth",
+      "connection_string"
+    ],
+    "headers": ["authorization", "proxy-authorization", "x-api-key", "x-auth-token", "cookie"]
+  },
+  "entropy": {
+    "min_length": 20,
+    "min_millibits_per_char": 4000,
+    "after_keyword_max_chars": 32,
+    "continuation_line": true
+  },
+  "identifier_exclusions": [
+    {
+      "id": "hex",
+      "description": "Hex de 7 a 64 (commit, hash de arquivo, digest sem prefixo).",
+      "pattern": "^[0-9A-Fa-f]{7,64}$",
+      "tests": {
+        "match": ["0123456789abcdef0123456789abcdef", "deadbee"],
+        "no_match": ["0123456789abcdefg", "abc12"],
+        "corpus_refs": ["N-001", "N-002", "N-003", "N-007", "N-034"]
+      }
+    },
+    {
+      "id": "uuid",
+      "description": "UUID (qualquer versão).",
+      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+      "tests": {
+        "match": ["00000000-0000-4000-8000-000000000000"],
+        "no_match": ["00000000-0000-4000-8000-00000000000"],
+        "corpus_refs": ["N-004", "N-005", "N-036"]
+      }
+    },
+    {
+      "id": "ulid",
+      "description": "ULID (Crockford base32, 26).",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "tests": {
+        "match": ["01ARZ3NDEKTSV4RRFFQ69G5FAV"],
+        "no_match": ["01ARZ3NDEKTSV4RRFFQ69G5FAI"],
+        "corpus_refs": ["N-006"]
+      }
+    },
+    {
+      "id": "integrity_sha512",
+      "description": "Subresource integrity sha512-.",
+      "pattern": "^sha512-[A-Za-z0-9+/]{86}={0,2}$",
+      "tests": {
+        "match": [
+          "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+        ],
+        "no_match": ["sha512-curto"],
+        "corpus_refs": ["N-008"]
+      }
+    },
+    {
+      "id": "digest_sha256",
+      "description": "Digest sha256: (imagens de contêiner).",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "tests": {
+        "match": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "no_match": ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "corpus_refs": ["N-029"]
+      }
+    },
+    {
+      "id": "tool_use_id",
+      "description": "Id de chamada de ferramenta (toolu_).",
+      "pattern": "^toolu_[A-Za-z0-9]{1,64}$",
+      "tests": {
+        "match": ["toolu_01EXEMPLOFALSO0000000000"],
+        "no_match": ["toolu-01EXEMPLO"],
+        "corpus_refs": ["N-028"]
+      }
+    },
+    {
+      "id": "message_id",
+      "description": "Id de mensagem do modelo (msg_).",
+      "pattern": "^msg_[A-Za-z0-9]{1,64}$",
+      "tests": {
+        "match": ["msg_011CEXEMPLOFALSO000000"],
+        "no_match": ["msg-011C"],
+        "corpus_refs": []
+      }
+    },
+    {
+      "id": "request_id",
+      "description": "Id de requisição (req_).",
+      "pattern": "^req_[A-Za-z0-9]{1,64}$",
+      "tests": {
+        "match": ["req_011CEXEMPLOFALSO000000"],
+        "no_match": ["req-011C"],
+        "corpus_refs": []
+      }
+    }
+  ],
+  "reference_exclusions": [
+    {
+      "id": "shell_var",
+      "description": "Referência $X.",
+      "pattern": "^\\$[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "tests": {
+        "match": ["$DB_PASSWORD"],
+        "no_match": ["$"],
+        "corpus_refs": ["N-015"]
+      }
+    },
+    {
+      "id": "shell_braces",
+      "description": "Referência ${X}.",
+      "pattern": "^\\$\\{[^}\\r\\n]{1,128}\\}$",
+      "tests": {
+        "match": ["${DB_PASSWORD}"],
+        "no_match": ["${}"],
+        "corpus_refs": ["N-011"]
+      }
+    },
+    {
+      "id": "gha_expression",
+      "description": "Expressão ${{ ... }} do GitHub Actions.",
+      "pattern": "^\\$\\{\\{[^}\\r\\n]{1,128}\\}\\}$",
+      "tests": {
+        "match": ["${{ secrets.DEPLOY_TOKEN }}"],
+        "no_match": ["${{}}"],
+        "corpus_refs": ["N-013"]
+      }
+    },
+    {
+      "id": "cmd_var",
+      "description": "Referência %X% do cmd.",
+      "pattern": "^%[A-Za-z_][A-Za-z0-9_]{0,63}%$",
+      "tests": {
+        "match": ["%API_KEY%"],
+        "no_match": ["%%"],
+        "corpus_refs": ["N-017"]
+      }
+    },
+    {
+      "id": "powershell_env",
+      "description": "Referência $env:X.",
+      "pattern": "^\\$env:[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "tests": {
+        "match": ["$env:API_KEY"],
+        "no_match": ["$env:"],
+        "corpus_refs": ["N-012"]
+      }
+    },
+    {
+      "id": "process_env",
+      "description": "Referência process.env.X.",
+      "pattern": "^process\\.env\\.[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "tests": {
+        "match": ["process.env.SECRET"],
+        "no_match": ["process.env."],
+        "corpus_refs": ["N-014"]
+      }
+    },
+    {
+      "id": "os_environ",
+      "description": "Referência os.environ[...].",
+      "pattern": "^os\\.environ\\[[^\\]\\r\\n]{1,128}\\]$",
+      "tests": {
+        "match": ["os.environ[\"TOKEN\"]"],
+        "no_match": ["os.environ[]"],
+        "corpus_refs": ["N-016"]
+      }
+    },
+    {
+      "id": "placeholder",
+      "description": "Placeholder <...>.",
+      "pattern": "^<[^>\\r\\n]{1,64}>$",
+      "tests": {
+        "match": ["<sua-senha>"],
+        "no_match": ["<>"],
+        "corpus_refs": ["N-027"]
+      }
+    },
+    {
+      "id": "marker",
+      "description": "O próprio marcador (idempotência, SR-056).",
+      "pattern": "^\\[REDACTED:[a-z0-9_]{1,40}\\]$",
+      "tests": {
+        "match": ["[REDACTED:github_pat]"],
+        "no_match": ["[REDACTED:]"],
+        "corpus_refs": ["N-032"]
+      }
+    }
+  ],
+  "rules": [
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "private_key_pem",
+      "kind": "pem_block",
+      "priority": 100,
+      "marker_type": "chave_privada",
+      "case_insensitive": false,
+      "description": "Bloco PEM de chave privada inteiro (BEGIN..END), com LF, CRLF ou \\n literal (JSON escapado).",
+      "pattern": "(?<secret>-----BEGIN (?:[A-Z]{2,10} )?PRIVATE KEY-----[A-Za-z0-9+/=\\r\\n\\\\ ]{16,16384}-----END (?:[A-Z]{2,10} )?PRIVATE KEY-----)",
+      "mask_group": "secret",
+      "preserve_groups": [],
+      "literals": ["-----BEGIN "],
+      "tests": {
+        "positive": [
+          {
+            "input": "-----BEGIN PRIVATE KEY-----\nRVhFTVBMT0ZBTFNPLUNIQVZFLVBSSVZBREEtTkFPLVVTQVI=\n-----END PRIVATE KEY-----",
+            "masked": [
+              "-----BEGIN PRIVATE KEY-----\nRVhFTVBMT0ZBTFNPLUNIQVZFLVBSSVZBREEtTkFPLVVTQVI=\n-----END PRIVATE KEY-----"
+            ],
+            "preserved": []
+          },
+          {
+            "input": "chave:\r\n-----BEGIN RSA PRIVATE KEY-----\r\nRVhFTVBMT0ZBTFNPLVJTQQ==\r\n-----END RSA PRIVATE KEY-----\r\nfim",
+            "masked": [
+              "-----BEGIN RSA PRIVATE KEY-----\r\nRVhFTVBMT0ZBTFNPLVJTQQ==\r\n-----END RSA PRIVATE KEY-----"
+            ],
+            "preserved": ["chave:", "fim"]
+          },
+          {
+            "input": "{\"key\":\"-----BEGIN PRIVATE KEY-----\\nRVhFTVBMT0ZBTFNPLUpTT04tRVNDQVBBRE8=\\n-----END PRIVATE KEY-----\"}",
+            "masked": [
+              "-----BEGIN PRIVATE KEY-----\\nRVhFTVBMT0ZBTFNPLUpTT04tRVNDQVBBRE8=\\n-----END PRIVATE KEY-----"
+            ],
+            "preserved": ["{\"key\":\"", "\"}"]
+          }
+        ],
+        "negative": [
+          "-----BEGIN PUBLIC KEY-----\nRVhFTVBMT0ZBTFNPLVBVQkxJQ0E=\n-----END PUBLIC KEY-----",
+          "-----BEGIN PRIVATE KEY----- sem o fim do bloco"
+        ],
+        "corpus_refs": [
+          "P-035",
+          "P-036",
+          "P-037",
+          "P-038",
+          "P-039",
+          "P-040",
+          "P-041",
+          "P-042",
+          "P-097",
+          "N-030",
+          "N-031"
+        ]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "jwt",
+      "kind": "jwt",
+      "priority": 90,
+      "marker_type": "jwt",
+      "case_insensitive": false,
+      "description": "JWT em 3 partes (header e payload começam com eyJ); o token inteiro vira o marcador.",
+      "pattern": "(?<lead>^|[^A-Za-z0-9_-])(?<secret>eyJ[A-Za-z0-9_-]{8,1024}\\.eyJ[A-Za-z0-9_-]{2,8192}\\.[A-Za-z0-9_-]{8,1024})",
+      "mask_group": "secret",
+      "preserve_groups": ["lead"],
+      "literals": ["eyJ"],
+      "tests": {
+        "positive": [
+          {
+            "input": "token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJFWEVNUExPRkFMU08iLCJpYXQiOjB9.RVhFTVBMT0ZBTFNPLUFTU0lOQVRVUkEtRkFMU0E&next=1",
+            "masked": [
+              "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJFWEVNUExPRkFMU08iLCJpYXQiOjB9.RVhFTVBMT0ZBTFNPLUFTU0lOQVRVUkEtRkFMU0E"
+            ],
+            "preserved": ["token=", "&next=1"]
+          }
+        ],
+        "negative": ["eyJhbGciOiJIUzI1NiJ9", "eyJ.eyJ.assinatura"],
+        "corpus_refs": ["P-032", "P-033", "P-034"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "url_userinfo",
+      "kind": "url_userinfo",
+      "priority": 85,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "Senha no userinfo de uma URL (esquema://usuario:senha@host); esquema, usuário e host ficam.",
+      "pattern": "(?<scheme>[A-Za-z][A-Za-z0-9+.-]{1,20}://)(?<user>[^:@/ \\t\\r\\n\"'<>]{1,128}):(?<secret>[^@/ \\t\\r\\n\"'<>]{1,256})(?<at>@)",
+      "mask_group": "secret",
+      "preserve_groups": ["scheme", "user", "at"],
+      "literals": ["://"],
+      "tests": {
+        "positive": [
+          {
+            "input": "DATABASE_URL=postgresql://app:SenhaFalsa123@db.example.test:5432/loja",
+            "masked": ["SenhaFalsa123"],
+            "preserved": ["DATABASE_URL=", "postgresql://app:", "@db.example.test:5432/loja"]
+          },
+          {
+            "input": "redis://default:EXEMPLO%40FALSO@cache.example.test:6379",
+            "masked": ["EXEMPLO%40FALSO"],
+            "preserved": ["redis://default:", "@cache.example.test:6379"]
+          }
+        ],
+        "negative": [
+          "https://example.test/caminho?x=1",
+          "https://usuario@example.test/",
+          "veja http://example.test:8080/a"
+        ],
+        "corpus_refs": ["P-043", "P-044", "P-045", "P-069", "P-070", "P-075", "P-076", "N-033"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "anthropic_api_key",
+      "kind": "prefix",
+      "priority": 85,
+      "marker_type": "anthropic_key",
+      "case_insensitive": false,
+      "description": "Chave da Anthropic (sk-ant-...). Prioridade acima da regra genérica sk- da OpenAI.",
+      "pattern": "(?<lead>^|[^A-Za-z0-9_-])(?<secret>sk-ant-[A-Za-z0-9_-]{20,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["lead"],
+      "literals": ["sk-ant-"],
+      "tests": {
+        "positive": [
+          {
+            "input": "ANTHROPIC_API_KEY=sk-ant-api03-EXEMPLOFALSO-00000000000000000000",
+            "masked": ["sk-ant-api03-EXEMPLOFALSO-00000000000000000000"],
+            "preserved": ["ANTHROPIC_API_KEY="]
+          }
+        ],
+        "negative": ["sk-ant-curto", "task-ant-EXEMPLOFALSO-00000000000000000000"],
+        "corpus_refs": ["P-013", "P-014", "P-015", "P-016", "P-017"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "github_token",
+      "kind": "prefix",
+      "priority": 80,
+      "marker_type": "github_pat",
+      "case_insensitive": false,
+      "description": "Tokens do GitHub (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), sem validar checksum (SR-057).",
+      "pattern": "(?<lead>^|[^A-Za-z0-9_])(?<secret>(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{60,255}))",
+      "mask_group": "secret",
+      "preserve_groups": ["lead"],
+      "literals": ["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"],
+      "tests": {
+        "positive": [
+          {
+            "input": "export GITHUB_TOKEN=ghp_EXEMPLOFALSO000000000000000000000000",
+            "masked": ["ghp_EXEMPLOFALSO000000000000000000000000"],
+            "preserved": ["export GITHUB_TOKEN="]
+          },
+          {
+            "input": "git clone https://x-access-token:ghs_EXEMPLOFALSO111111111111111111111111@github.example.test/org/repo.git",
+            "masked": ["ghs_EXEMPLOFALSO111111111111111111111111"],
+            "preserved": ["https://x-access-token:", "@github.example.test/org/repo.git"]
+          },
+          {
+            "input": "GH_PAT=github_pat_EXEMPLOFALSO_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "masked": ["github_pat_EXEMPLOFALSO_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],
+            "preserved": ["GH_PAT="]
+          }
+        ],
+        "negative": [
+          "ghp_curto123",
+          "veja docs/ghp_EXEMPLO.md",
+          "xghp_EXEMPLOFALSO000000000000000000000000"
+        ],
+        "corpus_refs": ["P-006", "P-007", "P-008", "P-009", "P-010", "P-011"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "aws_access_key_id",
+      "kind": "format",
+      "priority": 80,
+      "marker_type": "aws_access_key",
+      "case_insensitive": false,
+      "description": "Access key id da AWS: AKIA/ASIA/ABIA/ACCA + 16 de [A-Z2-7].",
+      "pattern": "(?<lead>^|[^A-Za-z0-9])(?<secret>(?:AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})",
+      "mask_group": "secret",
+      "preserve_groups": ["lead"],
+      "literals": ["AKIA", "ASIA", "ABIA", "ACCA"],
+      "tests": {
+        "positive": [
+          {
+            "input": "aws_access_key_id = AKIAEXEMPLOFALSO2345",
+            "masked": ["AKIAEXEMPLOFALSO2345"],
+            "preserved": ["aws_access_key_id = "]
+          },
+          {
+            "input": "{\"AccessKeyId\":\"ASIAEXEMPLOFALSO7777\"}",
+            "masked": ["ASIAEXEMPLOFALSO7777"],
+            "preserved": ["{\"AccessKeyId\":\"", "\"}"]
+          }
+        ],
+        "negative": ["AKIA1234EXEMPLO", "minhaAKIAEXEMPLOFALSO2345", "akiaexemplofalso2345"],
+        "corpus_refs": ["P-001", "P-002"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "slack_token",
+      "kind": "prefix",
+      "priority": 80,
+      "marker_type": "slack_token",
+      "case_insensitive": false,
+      "description": "Tokens do Slack (xoxa-, xoxb-, xoxp-, xoxo-, xoxs-, xoxr-).",
+      "pattern": "(?<lead>^|[^A-Za-z0-9-])(?<secret>xox[abposr]-[A-Za-z0-9-]{10,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["lead"],
+      "literals": ["xoxa-", "xoxb-", "xoxp-", "xoxo-", "xoxs-", "xoxr-"],
+      "tests": {
+        "positive": [
+          {
+            "input": "SLACK_BOT_TOKEN=\"xoxb-EXEMPLOFALSO-0000000000\"",
+            "masked": ["xoxb-EXEMPLOFALSO-0000000000"],
+            "preserved": ["SLACK_BOT_TOKEN=\"", "\""]
+          }
+        ],
+        "negative": ["xoxb-curto", "xoxz-EXEMPLOFALSO-0000000000"],
+        "corpus_refs": ["P-027", "P-028"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "openai_api_key",
+      "kind": "prefix",
+      "priority": 75,
+      "marker_type": "openai_key",
+      "case_insensitive": false,
+      "description": "Chaves da OpenAI (sk-, sk-proj-, sk-svcacct-, sk-admin-).",
+      "pattern": "(?<lead>^|[^A-Za-z0-9_-])(?<secret>sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["lead"],
+      "literals": ["sk-"],
+      "tests": {
+        "positive": [
+          {
+            "input": "OPENAI_API_KEY=sk-proj-EXEMPLOFALSO0000000000000000",
+            "masked": ["sk-proj-EXEMPLOFALSO0000000000000000"],
+            "preserved": ["OPENAI_API_KEY="]
+          }
+        ],
+        "negative": ["sk-curto", "desk-EXEMPLOFALSO0000000000000000"],
+        "corpus_refs": ["P-018", "P-019", "P-020"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "authorization_header",
+      "kind": "header",
+      "priority": 70,
+      "marker_type": "bearer",
+      "case_insensitive": true,
+      "description": "Header Authorization/Proxy-Authorization: o esquema (Bearer, Basic, Token) fica, o valor sai.",
+      "pattern": "(?<name>(?:proxy-)?authorization)(?<sep>[\"']?[ \\t]{0,4}[:=][ \\t]{0,4}[\"']?)(?<scheme>(?:bearer|basic|token)[ \\t]{1,4})(?<secret>[A-Za-z0-9._~+/=-]{8,1024})",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "sep", "scheme"],
+      "literals": ["authorization"],
+      "tests": {
+        "positive": [
+          {
+            "input": "curl -H \"Authorization: Bearer EXEMPLOFALSO.token-0000\"",
+            "masked": ["EXEMPLOFALSO.token-0000"],
+            "preserved": ["curl -H \"Authorization: Bearer ", "\""]
+          },
+          {
+            "input": "{\"authorization\": \"Basic RVhFTVBMTzpGQUxTTw==\"}",
+            "masked": ["RVhFTVBMTzpGQUxTTw=="],
+            "preserved": ["{\"authorization\": \"Basic ", "\"}"]
+          }
+        ],
+        "negative": [
+          "Authorization: Bearer $TOKEN",
+          "Authorization: Bearer",
+          "authorization: Bearer <seu-token>"
+        ],
+        "corpus_refs": [
+          "P-046",
+          "P-047",
+          "P-048",
+          "P-049",
+          "P-050",
+          "P-051",
+          "P-052",
+          "P-053",
+          "N-025",
+          "N-026"
+        ]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": false,
+      "id": "api_key_header",
+      "kind": "header",
+      "priority": 70,
+      "marker_type": "api_key",
+      "case_insensitive": true,
+      "description": "Headers X-Api-Key e X-Auth-Token.",
+      "pattern": "(?<name>x-api-key|x-auth-token)(?<sep>[\"']?[ \\t]{0,4}[:=][ \\t]{0,4}[\"']?)(?<secret>[A-Za-z0-9._~+/=-]{8,1024})",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "sep"],
+      "literals": ["x-api-key", "x-auth-token"],
+      "tests": {
+        "positive": [
+          {
+            "input": "X-Api-Key: EXEMPLOFALSO00001111",
+            "masked": ["EXEMPLOFALSO00001111"],
+            "preserved": ["X-Api-Key: "]
+          }
+        ],
+        "negative": ["X-Api-Key: ${API_KEY}", "x-api-key-name: curto"],
+        "corpus_refs": ["P-054"]
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "assignment_keyword",
+      "kind": "assignment",
+      "priority": 50,
+      "marker_type": "segredo",
+      "case_insensitive": true,
+      "description": "Atribuição a um nome cujo último segmento é uma palavra-chave (SR-058): N=v, N: v, \"N\": \"v\", $env:N = \"v\", Password=v;.",
+      "pattern": "(?<lead>^|[^A-Za-z0-9_-])(?<name>[A-Za-z0-9_-]{0,64}?(?:connection_string|client_secret|credentials|private_key|access_key|credential|password|api_key|apikey|passwd|secret|senha|token|auth|pass|pwd))(?<op>[\"']?[ \\t]{0,8}[:=][ \\t]{0,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'<>$%{};&]{1,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["lead", "name", "op"],
+      "literals": [
+        "secret",
+        "token",
+        "password",
+        "passwd",
+        "pwd",
+        "pass",
+        "senha",
+        "api_key",
+        "apikey",
+        "access_key",
+        "private_key",
+        "client_secret",
+        "credentials",
+        "credential",
+        "auth",
+        "connection_string"
+      ],
+      "tests": {
+        "positive": [
+          {
+            "input": "export DB_PASSWORD=SenhaFalsa-EXEMPLO-01",
+            "masked": ["SenhaFalsa-EXEMPLO-01"],
+            "preserved": ["export DB_PASSWORD="]
+          },
+          {
+            "input": "{\"client_secret\": \"EXEMPLOFALSO0000\"}",
+            "masked": ["EXEMPLOFALSO0000"],
+            "preserved": ["{\"client_secret\": \"", "\"}"]
+          },
+          {
+            "input": "$env:MY_API_KEY = \"EXEMPLOFALSO1234\"",
+            "masked": ["EXEMPLOFALSO1234"],
+            "preserved": ["$env:MY_API_KEY = \"", "\""]
+          },
+          {
+            "input": "Server=db.example.test;Password=SenhaFalsa99;Database=loja",
+            "masked": ["SenhaFalsa99"],
+            "preserved": ["Server=db.example.test;Password=", ";Database=loja"]
+          }
+        ],
+        "negative": [
+          "PASSWORD=$DB_PASSWORD",
+          "TOKEN_URL=https://example.test/token",
+          "senha=<sua-senha>",
+          "API_KEY=",
+          "GITHUB_TOKEN=[REDACTED:github_pat]",
+          "SECRET=process.env.SECRET"
+        ],
+        "corpus_refs": [
+          "P-003",
+          "P-004",
+          "P-005",
+          "P-055",
+          "P-056",
+          "P-057",
+          "P-058",
+          "P-059",
+          "P-061",
+          "P-062",
+          "P-066",
+          "P-067",
+          "P-068",
+          "P-072",
+          "P-077",
+          "N-010",
+          "N-011",
+          "N-012",
+          "N-027",
+          "N-032",
+          "N-037"
+        ]
+      }
+    },
+    {
+      "entropy_filter": true,
+      "identifier_exclusions": true,
+      "reference_exclusions": false,
+      "id": "entropy_near_keyword",
+      "kind": "entropy",
+      "priority": 10,
+      "marker_type": "token_opaco",
+      "case_insensitive": true,
+      "description": "Complemento (SR-059): token opaco de alta entropia até 32 caracteres depois de uma palavra-chave sem atribuição reconhecida.",
+      "pattern": "(?<context>(?:secret|token|senha|password|bearer|api_key|apikey|chave)[^\\r\\n]{1,32}?)(?<secret>[A-Za-z0-9+/=_-]{20,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["context"],
+      "literals": ["secret", "token", "senha", "password", "bearer", "api_key", "apikey", "chave"],
+      "tests": {
+        "positive": [
+          {
+            "input": "a secret do webhook é Xk9Qm2Zr7LpV4tB8nW3sYf6H",
+            "masked": ["Xk9Qm2Zr7LpV4tB8nW3sYf6H"],
+            "preserved": ["a secret do webhook é "]
+          }
+        ],
+        "negative": [
+          "the token is aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "token: 0123456789abcdef0123456789abcdef",
+          "senha do usuario: toolu_01EXEMPLOFALSO0000000000",
+          "secret"
+        ],
+        "corpus_refs": [
+          "P-065",
+          "N-001",
+          "N-002",
+          "N-004",
+          "N-006",
+          "N-008",
+          "N-028",
+          "N-029",
+          "N-034"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "n": 1,
+  "toolName": "Bash",
+  "input": {
+    "command": "node -e \"console.log('g6-1')\"",
+    "description": "Print g6-1 via node"
+  },
+  "toolUseID": "toolu_01AMXNb5iWHyQeBAByaBNus9",
+  "requestId": "58e8f1b6-5b07-4fe5-ad8b-4256ca81d06b",
+  "agentID": null,
+  "decisionReason": "This command requires approval",
+  "title": null,
+  "suggestions": [
+    {
+      "type": "addRules",
+      "rules": [
+        {
+          "toolName": "Bash",
+          "ruleContent": "node -e \"console.log('g6-1')\""
+        }
+      ],
+      "behavior": "allow",
+      "destination": "localSettings"
+    }
+  ],
+  "response": {
+    "behavior": "allow",
+    "updatedInput": {
+      "command": "node -e \"console.log('g6-1')\"",
+      "description": "Print g6-1 via node"
+    }
+  }
+}

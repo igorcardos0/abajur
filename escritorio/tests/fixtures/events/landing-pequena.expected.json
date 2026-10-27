@@ -1,0 +1,407 @@
+{
+  "fixture": "landing-pequena",
+  "seed": 101,
+  "scale": 1,
+  "sessions": ["171300dd-374b-44b2-841c-2b1951f20769"],
+  "events": 1182,
+  "first_ts": "2026-10-19T12:00:00.000Z",
+  "last_ts": "2026-10-19T13:11:45.404Z",
+  "kinds": {
+    "session_start": 1,
+    "prompt": 2,
+    "tool_start": 377,
+    "tool_end": 379,
+    "tool_error": 1,
+    "agent_start": 10,
+    "agent_end": 10,
+    "notification": 0,
+    "permission_request": 0,
+    "question": 3,
+    "stop": 2,
+    "compact": 0,
+    "session_end": 1,
+    "user_action": 0,
+    "usage": 396
+  },
+  "sources": {
+    "hook": 786,
+    "sdk": 0,
+    "transcript": 396,
+    "app": 0
+  },
+  "agents": {
+    "main": {
+      "agent_id": null,
+      "agent_type": null,
+      "name": "techlead",
+      "role": "techlead",
+      "parent": null,
+      "start": "2026-10-19T12:00:00.000Z",
+      "end": "2026-10-19T13:11:45.404Z",
+      "duration_ms": 4305404,
+      "tool_calls": 29,
+      "tool_errors": 0,
+      "messages": 28,
+      "tokens": {
+        "input": 96,
+        "output": 25065,
+        "cache_creation": 44749,
+        "cache_read": 1150986
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\PLANO.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\adr\\ADR-001-stack.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\questionario.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorio-final.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\status.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O1-DS-01-lead-design.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O2-FE-01-lead-frontend.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O3-QA-01-lead-qa.md"
+      ],
+      "files_read": 3
+    },
+    "aaee43fc6826a4421": {
+      "agent_id": "aaee43fc6826a4421",
+      "agent_type": "general-purpose",
+      "name": "general-purpose",
+      "role": "visitor",
+      "parent": "main",
+      "start": "2026-10-19T12:00:38.647Z",
+      "end": "2026-10-19T12:01:08.038Z",
+      "duration_ms": 29391,
+      "tool_calls": 4,
+      "tool_errors": 0,
+      "messages": 4,
+      "tokens": {
+        "input": 14,
+        "output": 1761,
+        "cache_creation": 5598,
+        "cache_read": 77902
+      },
+      "files_written": [],
+      "files_read": 2
+    },
+    "ac1b8d1b4de05b026": {
+      "agent_id": "ac1b8d1b4de05b026",
+      "agent_type": "lead-design",
+      "name": "lead-design",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-19T12:12:02.829Z",
+      "end": "2026-10-19T12:32:18.405Z",
+      "duration_ms": 1215576,
+      "tool_calls": 25,
+      "tool_errors": 0,
+      "messages": 18,
+      "tokens": {
+        "input": 61,
+        "output": 8507,
+        "cache_creation": 38307,
+        "cache_read": 668027
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O1-DS-01-lead-design.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O1-DS-01.1-design-ux-ui.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O1-DS-01.2-design-marca-artes.md"
+      ],
+      "files_read": 15
+    },
+    "a8f39402e30950b90": {
+      "agent_id": "a8f39402e30950b90",
+      "agent_type": "design-marca-artes",
+      "name": "design-marca-artes",
+      "role": "sub",
+      "parent": "ac1b8d1b4de05b026",
+      "start": "2026-10-19T12:12:54.253Z",
+      "end": "2026-10-19T12:22:59.192Z",
+      "duration_ms": 604939,
+      "tool_calls": 49,
+      "tool_errors": 0,
+      "messages": 47,
+      "tokens": {
+        "input": 152,
+        "output": 32044,
+        "cache_creation": 78035,
+        "cache_read": 2607641
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\marca.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O1-DS-01.2-design-marca-artes.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\brand-assets\\favicon.svg",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\brand-assets\\logo-mono.svg",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\brand-assets\\logo.svg",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\brand-assets\\og-image.svg",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\README.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\package.json",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\src\\contrast.test.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\src\\index.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\src\\tokens.css",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\src\\tokens.json",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\packages\\design-tokens\\src\\typography.ts"
+      ],
+      "files_read": 8
+    },
+    "abf2983c576bed936": {
+      "agent_id": "abf2983c576bed936",
+      "agent_type": "design-ux-ui",
+      "name": "design-ux-ui",
+      "role": "sub",
+      "parent": "ac1b8d1b4de05b026",
+      "start": "2026-10-19T12:23:44.433Z",
+      "end": "2026-10-19T12:30:46.475Z",
+      "duration_ms": 422042,
+      "tool_calls": 43,
+      "tool_errors": 0,
+      "messages": 41,
+      "tokens": {
+        "input": 128,
+        "output": 22793,
+        "cache_creation": 51157,
+        "cache_read": 1948641
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\README.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\glossario.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\referencias.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\acessibilidade.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\componentes.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\estados.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\fluxo-reserva.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\formulario.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\jornada.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\microcopy.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\responsivo.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\design\\ux\\wireframes.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O1-DS-01.1-design-ux-ui.md"
+      ],
+      "files_read": 8
+    },
+    "a21331736bc784ee6": {
+      "agent_id": "a21331736bc784ee6",
+      "agent_type": "lead-frontend",
+      "name": "lead-frontend",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-19T12:33:00.411Z",
+      "end": "2026-10-19T12:55:53.371Z",
+      "duration_ms": 1372960,
+      "tool_calls": 29,
+      "tool_errors": 0,
+      "messages": 20,
+      "tokens": {
+        "input": 59,
+        "output": 5878,
+        "cache_creation": 48915,
+        "cache_read": 829538
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O2-FE-01-lead-frontend.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O2-FE-01.1-frontend-ui.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O2-FE-01.2-frontend-performance-seo.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O2-FE-01.3-frontend-cro-analytics.md"
+      ],
+      "files_read": 16
+    },
+    "a1c5e6a5b4464be05": {
+      "agent_id": "a1c5e6a5b4464be05",
+      "agent_type": "frontend-ui",
+      "name": "frontend-ui",
+      "role": "sub",
+      "parent": "a21331736bc784ee6",
+      "start": "2026-10-19T12:34:19.309Z",
+      "end": "2026-10-19T12:44:14.845Z",
+      "duration_ms": 595536,
+      "tool_calls": 53,
+      "tool_errors": 1,
+      "messages": 50,
+      "tokens": {
+        "input": 184,
+        "output": 36797,
+        "cache_creation": 69822,
+        "cache_read": 2592860
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\globals.css",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\layout.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\page.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\reserva\\actions.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Cardapio.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Depoimentos.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Hero.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\ItemCardapio.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Mapa.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Reserva.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Rodape.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\__tests__\\Hero.test.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\__tests__\\Reserva.test.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\package.json",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O2-FE-01.1-frontend-ui.md"
+      ],
+      "files_read": 10
+    },
+    "abce7808cddb9b431": {
+      "agent_id": "abce7808cddb9b431",
+      "agent_type": "frontend-cro-analytics",
+      "name": "frontend-cro-analytics",
+      "role": "sub",
+      "parent": "a21331736bc784ee6",
+      "start": "2026-10-19T12:44:31.048Z",
+      "end": "2026-10-19T12:51:33.535Z",
+      "duration_ms": 422487,
+      "tool_calls": 39,
+      "tool_errors": 0,
+      "messages": 37,
+      "tokens": {
+        "input": 119,
+        "output": 17738,
+        "cache_creation": 50241,
+        "cache_read": 1716042
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Cardapio.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Depoimentos.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Reserva.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\lib\\__tests__\\analytics.test.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\lib\\analytics.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\lib\\eventos.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\lib\\experimento-hero.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\frontend\\eventos-analytics.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O2-FE-01.3-frontend-cro-analytics.md"
+      ],
+      "files_read": 9
+    },
+    "a2307dc34ea56ffb1": {
+      "agent_id": "a2307dc34ea56ffb1",
+      "agent_type": "frontend-performance-seo",
+      "name": "frontend-performance-seo",
+      "role": "sub",
+      "parent": "a21331736bc784ee6",
+      "start": "2026-10-19T12:44:31.077Z",
+      "end": "2026-10-19T12:53:17.378Z",
+      "duration_ms": 526301,
+      "tool_calls": 44,
+      "tool_errors": 0,
+      "messages": 42,
+      "tokens": {
+        "input": 158,
+        "output": 33463,
+        "cache_creation": 66382,
+        "cache_read": 2292508
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\layout.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\manifest.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\opengraph-image.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\robots.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\app\\sitemap.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Hero.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\components\\Mapa.tsx",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\lighthouserc.json",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\next.config.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\frontend\\performance.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O2-FE-01.2-frontend-performance-seo.md"
+      ],
+      "files_read": 8
+    },
+    "ae9da10f390f73ea0": {
+      "agent_id": "ae9da10f390f73ea0",
+      "agent_type": "lead-qa",
+      "name": "lead-qa",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-19T12:56:30.319Z",
+      "end": "2026-10-19T13:10:28.441Z",
+      "duration_ms": 838122,
+      "tool_calls": 21,
+      "tool_errors": 0,
+      "messages": 14,
+      "tokens": {
+        "input": 55,
+        "output": 5471,
+        "cache_creation": 38047,
+        "cache_read": 535915
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O3-QA-01-lead-qa.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\tarefas\\O3-QA-01.1-qa-e2e-visual-a11y.md"
+      ],
+      "files_read": 14
+    },
+    "a0b53cfdb10a2e6ae": {
+      "agent_id": "a0b53cfdb10a2e6ae",
+      "agent_type": "qa-e2e-visual-a11y",
+      "name": "qa-e2e-visual-a11y",
+      "role": "sub",
+      "parent": "ae9da10f390f73ea0",
+      "start": "2026-10-19T12:57:07.547Z",
+      "end": "2026-10-19T13:07:54.753Z",
+      "duration_ms": 647206,
+      "tool_calls": 44,
+      "tool_errors": 0,
+      "messages": 41,
+      "tokens": {
+        "input": 134,
+        "output": 23378,
+        "cache_creation": 57686,
+        "cache_read": 1932383
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\package.json",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\apps\\web\\playwright.config.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\qa\\relatorio-landing.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\docs\\techlead\\relatorios\\O3-QA-01.1-qa-e2e-visual-a11y.md",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\tests\\e2e\\a11y.spec.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\tests\\e2e\\fixtures.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\tests\\e2e\\navegacao.spec.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\tests\\e2e\\paginas\\landing.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\tests\\e2e\\reserva.spec.ts",
+        "C:\\Users\\usuario\\projetos\\cafe-aurora\\tests\\e2e\\visual.spec.ts"
+      ],
+      "files_read": 9
+    }
+  },
+  "waves": [
+    {
+      "index": 1,
+      "id": "O1",
+      "leads": ["lead-design"],
+      "start": "2026-10-19T12:12:02.730Z",
+      "end": "2026-10-19T12:32:18.416Z",
+      "duration_ms": 1215686
+    },
+    {
+      "index": 2,
+      "id": "O2",
+      "leads": ["lead-frontend"],
+      "start": "2026-10-19T12:33:00.341Z",
+      "end": "2026-10-19T12:55:53.379Z",
+      "duration_ms": 1373038
+    },
+    {
+      "index": 3,
+      "id": "O3",
+      "leads": ["lead-qa"],
+      "start": "2026-10-19T12:56:30.208Z",
+      "end": "2026-10-19T13:10:28.446Z",
+      "duration_ms": 838238
+    }
+  ],
+  "corrections": [],
+  "reverifications": [],
+  "pending_tool_uses": [],
+  "internal_agents": [],
+  "redacted_events": 4,
+  "totals": {
+    "agents": 11,
+    "team_agents": 10,
+    "visitors": 1,
+    "tool_calls": 380,
+    "tool_errors": 1,
+    "tokens": {
+      "input": 1160,
+      "output": 212895,
+      "cache_creation": 548939,
+      "cache_read": 16352443
+    }
+  }
+}

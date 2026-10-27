@@ -1,0 +1,25 @@
+{
+  "session_id": "cf8dea99-bd7c-4980-b1e1-682ad73c1b61",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sdk-sandbox-projeto\\cf8dea99-bd7c-4980-b1e1-682ad73c1b61.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sdk\\sandbox-projeto",
+  "prompt_id": "ca24249e-42b0-4f3d-8721-f5535818cf0c",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "echo spike-g2",
+    "description": "Echo spike-g2 text"
+  },
+  "tool_response": {
+    "stdout": "spike-g2",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01NEzC8TjzmY65WouqPWHz4Y",
+  "duration_ms": 815
+}

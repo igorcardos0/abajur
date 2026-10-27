@@ -1,0 +1,27 @@
+[package]
+name = "redact-compat"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+description = "O0-BE-01.3: proves that the shared redact rules file behaves the same in the Rust regex crate and in JS RegExp (flag u)."
+
+[[bin]]
+name = "redact-compat"
+path = "src/main.rs"
+
+[dependencies]
+# Exact versions, the same ones vetted in the spike (published more than 72 h before 2026-10-27; dates in
+# tests/fixtures/spike/hooks/evidencias/crates-dates.txt). `unicode` is on so case-insensitive matching uses Unicode
+# simple case folding, like JS `iu` (the hook must match the TS side byte for byte).
+regex = { version = "=1.13.1", default-features = false, features = ["std", "perf", "unicode"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+incremental = false

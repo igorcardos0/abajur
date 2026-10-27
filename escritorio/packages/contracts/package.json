@@ -1,0 +1,26 @@
+{
+  "name": "@escritorio/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ../../tests/fixtures/generator",
+    "test": "vitest run",
+    "fixtures:generate": "node ../../tests/fixtures/generator/generate.ts",
+    "fixtures:validate": "node ../../tests/fixtures/generator/validate.ts"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@escritorio/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

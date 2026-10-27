@@ -1,0 +1,19 @@
+{
+  "session_id": "aa905e4a-33e5-4805-bffd-bbae70a1e602",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sdk-sandbox-projeto\\aa905e4a-33e5-4805-bffd-bbae70a1e602.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sdk\\sandbox-projeto",
+  "prompt_id": "cb2d1436-da2c-41da-b515-cfe7206f4fd5",
+  "permission_mode": "default",
+  "agent_id": "a7ef54b8dcf846b4e",
+  "agent_type": "spike-filho",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "echo filho-bash",
+    "description": "Echo filho-bash to confirm the shell works"
+  },
+  "tool_use_id": "toolu_01SnFMVNHGGybs3CWAzL2w4t"
+}

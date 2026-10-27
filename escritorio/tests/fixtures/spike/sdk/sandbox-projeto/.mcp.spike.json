@@ -1,0 +1,10 @@
+{
+  "$comment": "Spike template (inactive). sandbox.mjs copies it to .mcp.json with absolute paths, runs, then deletes it.",
+  "mcpServers": {
+    "canario": {
+      "type": "stdio",
+      "command": "__NODE__",
+      "args": ["__SANDBOX__/canary-mcp.mjs"]
+    }
+  }
+}

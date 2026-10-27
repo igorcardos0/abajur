@@ -1,0 +1,32 @@
+{
+  "session_id": "e6b1430b-7287-4305-bec3-8d1d7e063da7",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\e6b1430b-7287-4305-bec3-8d1d7e063da7.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "0315e7b1-4fe2-46ae-bb50-db59c5d92694",
+  "permission_mode": "default",
+  "agent_id": "a704d49a5c24a0c57",
+  "agent_type": "spike-b",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "mkdir \"C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox\\perm-sub-dir\"",
+    "description": "Create perm-sub-dir inside the sandbox directory"
+  },
+  "permission_suggestions": [
+    {
+      "type": "addDirectories",
+      "directories": [
+        "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox"
+      ],
+      "destination": "session"
+    },
+    {
+      "type": "setMode",
+      "mode": "acceptEdits",
+      "destination": "session"
+    }
+  ]
+}

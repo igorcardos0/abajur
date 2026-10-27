@@ -1,0 +1,36 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/sleep5.mjs", "pre"],
+            "async": true
+          },
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/capture.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/capture.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

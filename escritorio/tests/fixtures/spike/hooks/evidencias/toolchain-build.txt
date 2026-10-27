@@ -1,0 +1,62 @@
+# toolchain e build reprodutível (2026-10-27)
+$ rustc -Vv
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+binary: rustc
+commit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67
+commit-date: 2026-10-13
+host: x86_64-pc-windows-msvc
+release: 1.99.1
+LLVM version: 23.1.1
+$ cargo -V
+cargo 1.99.1 (5f94df478 2026-08-27)
+$ rustup show active-toolchain
+1.99.1-x86_64-pc-windows-msvc (overridden by 'C:\Users\usuario\Desktop\AGENTES\escritorio\tests\fixtures\spike\native-ctl\rust-toolchain.toml')
+$ vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools
+$ which link   (Git Bash: NÃO é o linker MSVC)
+/usr/bin/link
+$ linker usado pelo rustc (cargo rustc -- --print link-args)
+$ cargo clean && cargo build --release --locked   (CARGO_TARGET_DIR=%LOCALAPPDATA%\Escritorio-spike\target)
+     Removed 145 files, 102.6MiB total
+   Compiling memchr v2.8.3
+   Compiling zmij v1.0.23
+   Compiling serde_core v1.0.229
+   Compiling regex-syntax v0.8.11
+   Compiling serde_json v1.0.154
+   Compiling windows-link v0.2.1
+   Compiling itoa v1.0.18
+   Compiling windows-sys v0.61.2
+   Compiling aho-corasick v1.1.5
+   Compiling regex-automata v0.4.18
+   Compiling regex v1.13.1
+   Compiling escritorio-hook-ctl v0.0.1 (C:\Users\usuario\Desktop\AGENTES\escritorio\tests\fixtures\spike\native-ctl)
+    Finished `release` profile [optimized] target(s) in 41.49s
+real	0m41.653s
+$ tamanho e hash
+1167360 bytes
+\14ec25fb0aa1837da71145a1661f5d6373a31683efd28d14f6aa3161c456ecc7
+$ cargo tree -e normal
+escritorio-hook-ctl v0.0.1 (C:\Users\usuario\Desktop\AGENTES\escritorio\tests\fixtures\spike\native-ctl)
+├── regex v1.13.1
+│   ├── aho-corasick v1.1.5
+│   │   └── memchr v2.8.3
+│   ├── memchr v2.8.3
+│   ├── regex-automata v0.4.18
+│   │   ├── aho-corasick v1.1.5 (*)
+│   │   ├── memchr v2.8.3
+│   │   └── regex-syntax v0.8.11
+│   └── regex-syntax v0.8.11
+├── serde_json v1.0.154
+│   ├── itoa v1.0.18
+│   ├── memchr v2.8.3
+│   ├── serde_core v1.0.229
+│   └── zmij v1.0.23
+└── windows-sys v0.61.2
+    └── windows-link v0.2.1
+
+## reprodutibilidade bit a bit (mesma máquina, cargo clean entre builds)
+sem /Brepro: build1=14ec25fb0aa1837da71145a1661f5d6373a31683efd28d14f6aa3161c456ecc7 build2=0aa60129f08ace4290a98a12700823490fa3b4a512a0afd4102760c785376468 -> DIFFERENT
+com .cargo/config.toml rustflags ["-C","link-arg=/Brepro"]: build1=build2=72ed3a2f68620bd4aa777a3854d05ac73d0319917a405c5799b41611cc8b8843 -> IDENTICAL (1167360 bytes)
+
+## build final (depois de cargo fmt + clippy sem avisos)
+sha256=dea0af905bd1e952accdce0b4a2fa524e2685086edc7e3b9c81f255ee3ee2a2f  1167360 bytes  (cargo clippy --release --locked: 0 avisos; cargo fmt --check: ok)

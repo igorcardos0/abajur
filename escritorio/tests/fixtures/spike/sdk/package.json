@@ -1,0 +1,15 @@
+{
+  "name": "escritorio-spike-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Disposable Agent SDK spike (O0-BE-01.2). Isolated from the escritorio workspace.",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.310",
+    "zod": "4.6.7"
+  }
+}

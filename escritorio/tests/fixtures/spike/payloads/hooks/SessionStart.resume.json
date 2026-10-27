@@ -1,0 +1,11 @@
+{
+  "session_id": "18c30de5-c4d7-4f80-8651-8467ca968b0f",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\18c30de5-c4d7-4f80-8651-8467ca968b0f.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "hook_event_name": "SessionStart",
+  "source": "resume",
+  "seconds_since_last_response": 8,
+  "context_tokens": 37849,
+  "prompt_cache_likely_expired": false,
+  "estimated_cache_write_usd": 0.0076
+}

@@ -1,0 +1,83 @@
+{
+  "session_id": "e6b1430b-7287-4305-bec3-8d1d7e063da7",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\e6b1430b-7287-4305-bec3-8d1d7e063da7.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "0315e7b1-4fe2-46ae-bb50-db59c5d92694",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Spike-a delegation run",
+    "prompt": "Bash: mkdir perm-sub-dir ; then Read missing-b.txt",
+    "subagent_type": "spike-a",
+    "run_in_background": false
+  },
+  "tool_response": {
+    "status": "completed",
+    "prompt": "Bash: mkdir perm-sub-dir ; then Read missing-b.txt",
+    "agentId": "af5600ef4053c47ca",
+    "agentType": "spike-a",
+    "harnessNoteCount": 0,
+    "harnessTailCount": 0,
+    "harnessSectionHash": "fdb8eab91c8d0d6e",
+    "content": [
+      {
+        "type": "text",
+        "text": "A-DONE: B-DONE: the mkdir was blocked pending approval (perm-sub-dir not created), and the Read of missing-b.txt failed with \"File does not exist.\""
+      }
+    ],
+    "resolvedModel": "claude-haiku-5-5",
+    "totalDurationMs": 8333,
+    "totalTokens": 9230,
+    "totalToolUseCount": 2,
+    "usage": {
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 478,
+      "cache_read_input_tokens": 8689,
+      "output_tokens": 61,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 478
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 61,
+          "cache_read_input_tokens": 8689,
+          "cache_creation_input_tokens": 478,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 478,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "toolStats": {
+      "readCount": 1,
+      "searchCount": 0,
+      "bashCount": 0,
+      "editFileCount": 0,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "otherToolCount": 0
+    },
+    "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_01CDGqZG1CeSX8PmveoWJUoA",
+  "duration_ms": 8333
+}

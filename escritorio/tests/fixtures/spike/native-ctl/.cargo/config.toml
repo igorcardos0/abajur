@@ -1,0 +1,3 @@
+# Deterministic PE output (no link timestamp) for hash pinning in the manifest (SR-008).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/Brepro"]

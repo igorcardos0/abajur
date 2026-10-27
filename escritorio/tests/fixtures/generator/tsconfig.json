@@ -1,0 +1,10 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Same convention as packages/contracts: relative imports with the .ts extension and erasable syntax only,
+    // so `node tests/fixtures/generator/generate.ts` runs under Node 24 type stripping with no build step.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["*.ts", "scenarios/*.ts"]
+}

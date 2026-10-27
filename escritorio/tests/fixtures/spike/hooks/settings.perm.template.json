@@ -1,0 +1,56 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/perm-responder.mjs", "{{MODE}}"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/capture.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/capture.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{NODE}}",
+            "args": ["{{HOOKS}}/capture.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

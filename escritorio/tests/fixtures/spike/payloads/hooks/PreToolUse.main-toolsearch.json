@@ -1,0 +1,17 @@
+{
+  "session_id": "33b76fb6-5c81-42b8-978d-e4104da4ed28",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\33b76fb6-5c81-42b8-978d-e4104da4ed28.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "9fddaa75-fa67-41ad-8b27-27a838ad2062",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "ToolSearch",
+  "tool_input": {
+    "query": "select:AskUserQuestion",
+    "max_results": 1
+  },
+  "tool_use_id": "toolu_01W2fWHw8uYhs9TDFRDR2U4C"
+}

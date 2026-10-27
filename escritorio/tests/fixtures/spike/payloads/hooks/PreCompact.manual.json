@@ -1,0 +1,9 @@
+{
+  "session_id": "18c30de5-c4d7-4f80-8651-8467ca968b0f",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\18c30de5-c4d7-4f80-8651-8467ca968b0f.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "fd57426d-7c9a-4122-9532-4ae690ee33a4",
+  "hook_event_name": "PreCompact",
+  "trigger": "manual",
+  "custom_instructions": null
+}

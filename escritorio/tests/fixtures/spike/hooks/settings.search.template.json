@@ -1,0 +1,46 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "probe", "args": ["H1-exec-probe"], "timeout": 10 },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["{{HOOKS}}/mark.mjs", "H2-exec-node"],
+            "timeout": 10
+          },
+          { "type": "command", "command": "probe H3-shell-default-probe", "timeout": 10 },
+          {
+            "type": "command",
+            "command": "node {{HOOKS}}/mark.mjs H4-shell-default-node",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "probe H5-shell-powershell-probe",
+            "shell": "powershell",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node '{{HOOKS}}/mark.mjs' H6-shell-powershell-node",
+            "shell": "powershell",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "probe.cmd",
+            "args": ["H7-exec-probe-cmd"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "echo \"H8 shell0=$0 bash=$BASH_VERSION pwd=$(pwd)\" >> \"$LOCALAPPDATA/Escritorio-spike/canary-H8-default-shell.txt\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

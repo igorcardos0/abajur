@@ -1,0 +1,2 @@
+{"ts":"2026-10-27T21:30:48.300Z","status":"listening","pipe":"\\\\.\\pipe\\esc-c4","mode":"message","target":"main","keyMode":"file","pid":13288,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"}
+{"ts":"2026-10-27T21:30:55.285Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"35850f3b-81ce-416d-8bd6-37d8e34f90ce","agent_id":null,"agent_type":null,"tool_use_id":"toolu_014RdMrxRES6nUJ85yM7H8Y7","status":"message","ms":4}

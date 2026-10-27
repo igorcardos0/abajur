@@ -1,0 +1,13 @@
+{
+  "name": "escritorio-spike-observe-sea",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spike O0-BE-01.1: Node SEA build of the observe hook (isolated from the root workspace).",
+  "type": "commonjs",
+  "scripts": {
+    "build": "node build-sea.mjs"
+  },
+  "devDependencies": {
+    "postject": "1.0.0-alpha.6"
+  }
+}

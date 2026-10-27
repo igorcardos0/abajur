@@ -1,0 +1,57 @@
+# ctl-tests 2026-10-27T23:00:40.361Z  exe=C:\Users\usuario\AppData\Local\Escritorio-spike\bin\escritorio-hook-ctl.exe
+# allowlist: X:\tools\fnm\node-versions\v24.22.0\installation\node.exe
+
+### positive pass: PASS
+client: exit=0 ms=187 stdout="" trace="escritorio-hook-ctl: action-none t=32ms peak_ws_kb=5672"
+server[0] log: {"ts":"2026-10-27T23:00:40.539Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"pass","target":"*","keyMode":"file","pid":14296,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:41.286Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"none","ms":30}
+
+### positive deny (target spike-b): PASS
+client: exit=0 ms=36 stdout="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Parado pelo usuário via Escritório.\"}}" trace="escritorio-hook-ctl: emitted-deny t=4ms peak_ws_kb=5732"
+server[0] log: {"ts":"2026-10-27T23:00:41.402Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"deny","target":"spike-b","keyMode":"file","pid":20652,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:42.051Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"deny","ms":2}
+
+### positive message (target spike-b): PASS
+client: exit=0 ms=54 stdout="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"ZEBRA-42\"}}" trace="escritorio-hook-ctl: emitted-message t=4ms peak_ws_kb=5680"
+server[0] log: {"ts":"2026-10-27T23:00:42.154Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"message","target":"spike-b","keyMode":"file","pid":13968,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:42.833Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"message","ms":3}
+
+### message for another target (main) is not delivered to spike-b: PASS
+client: exit=0 ms=56 stdout="" trace="escritorio-hook-ctl: action-none t=4ms peak_ws_kb=5728"
+server[0] log: {"ts":"2026-10-27T23:00:42.940Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"message","target":"main","keyMode":"file","pid":9012,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:43.615Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"none","ms":3}
+
+### NEG wrong key (allowed exe, random key): PASS
+client: exit=0 ms=39 stdout="" trace="escritorio-hook-ctl: server-hmac-mismatch t=5ms peak_ws_kb=5728"
+server[0] log: {"ts":"2026-10-27T23:00:43.742Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"deny","target":"*","keyMode":"random","pid":28164,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"}
+
+### NEG server exe outside allowlist (right key): PASS
+client: exit=0 ms=38 stdout="" trace="escritorio-hook-ctl: server-image-not-allowed t=1ms peak_ws_kb=5616"
+server[0] log: {"ts":"2026-10-27T23:00:45.335Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"deny","target":"*","keyMode":"file","pid":28060,"exe":"C:\\Users\\usuario\\AppData\\Local\\Escritorio-spike\\other\\node.exe"}
+
+### NEG impostor created the pipe first, then the legit server starts: PASS
+client: exit=0 ms=58 stdout="" trace="escritorio-hook-ctl: server-image-not-allowed t=1ms peak_ws_kb=5560"
+server[0] log: {"ts":"2026-10-27T23:00:46.038Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"evil","target":"*","keyMode":"file","pid":18732,"exe":"C:\\Users\\usuario\\AppData\\Local\\Escritorio-spike\\other\\node.exe"}
+server[1] log: {"ts":"2026-10-27T23:00:46.808Z","status":"listen-error","code":"EADDRINUSE","message":"listen EADDRINUSE: address already in use \\\\.\\pipe\\escritorio-spike-ctl"}
+
+### NEG allowed exe + right key answering forbidden shape (allow+updatedInput): PASS
+client: exit=0 ms=55 stdout="" trace="escritorio-hook-ctl: response-unknown-action t=3ms peak_ws_kb=5668"
+server[0] log: {"ts":"2026-10-27T23:00:47.566Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"evil","target":"*","keyMode":"file","pid":11620,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:48.227Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"allow","ms":2}
+
+### NEG impostor holds the connection without answering (handshake timeout 100 ms): PASS
+client: exit=0 ms=173 stdout="" trace="escritorio-hook-ctl: deadline t=127ms peak_ws_kb=5600"
+server[0] log: {"ts":"2026-10-27T23:00:48.340Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"hold","target":"*","keyMode":"random","pid":14932,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"}
+
+### pause 3 s with --max-wait-ms 1000 -> client gives up silently at ~1 s: PASS
+client: exit=0 ms=1064 stdout="" trace="escritorio-hook-ctl: deadline t=1010ms peak_ws_kb=5728"
+server[0] log: {"ts":"2026-10-27T23:00:49.226Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"pause","target":"*","keyMode":"file","pid":800,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:49.891Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"pausing","pause_s":3}
+
+### pause 2 s within max wait -> released with no output: PASS
+client: exit=0 ms=2044 stdout="" trace="escritorio-hook-ctl: action-none t=2006ms peak_ws_kb=5672"
+server[0] log: {"ts":"2026-10-27T23:00:51.007Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"pause","target":"*","keyMode":"file","pid":24952,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:51.667Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"pausing","pause_s":2} | {"ts":"2026-10-27T23:00:53.668Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"none","ms":2004}
+
+### oversized stdin (2 MiB) -> metadata-only request, tool_use_id from the tail: PASS
+client: exit=0 ms=54 stdout="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Parado pelo usuário via Escritório.\"}}" trace="escritorio-hook-ctl: emitted-deny t=8ms peak_ws_kb=7604"
+server[0] log: {"ts":"2026-10-27T23:00:53.813Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"deny","target":"spike-b","keyMode":"file","pid":22940,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:54.449Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ","status":"deny","ms":5}
+
+### orphan: parent killed while client waits on a 60 s pause: PASS
+client pid=6708 alive_before_kill=true gone_after_parent_kill_ms=31
+server log: {"ts":"2026-10-27T23:00:54.555Z","status":"listening","pipe":"\\\\.\\pipe\\escritorio-spike-ctl","mode":"pause","target":"*","keyMode":"file","pid":10296,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"} | {"ts":"2026-10-27T23:00:55.281Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":null,"agent_type":null,"tool_use_id":"toolu_01Q7Fo6FZqMuHmRxHSWsYxH7","status":"pausing","pause_s":60} | {"ts":"2026-10-27T23:00:56.790Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":null,"agent_type":null,"tool_use_id":"toolu_01Q7Fo6FZqMuHmRxHSWsYxH7","status":"client-closed","ms":1511}
+
+# summary: 13/13 PASS

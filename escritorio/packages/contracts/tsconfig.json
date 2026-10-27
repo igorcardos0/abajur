@@ -1,0 +1,10 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Relative imports carry the .ts extension and only erasable TypeScript is used, so the same modules run
+    // under Vitest, Next (transpilePackages), tsdown and plain Node 24 type stripping (fixture generator, scripts).
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src"]
+}

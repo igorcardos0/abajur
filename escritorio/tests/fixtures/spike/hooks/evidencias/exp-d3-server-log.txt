@@ -1,0 +1,4 @@
+{"ts":"2026-10-27T21:32:22.247Z","status":"listening","pipe":"\\\\.\\pipe\\esc-d3","mode":"pause","target":"main","keyMode":"file","pid":7888,"exe":"X:\\tools\\fnm\\node-versions\\v24.22.0\\installation\\node.exe"}
+{"ts":"2026-10-27T21:32:28.956Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"d9b631da-d0c8-4868-9d52-fcca3eb00fa6","agent_id":null,"agent_type":null,"tool_use_id":"toolu_013eACSMcRnZ74ikwGcDHfwa","status":"pausing","pause_s":660}
+{"ts":"2026-10-27T21:43:28.960Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"d9b631da-d0c8-4868-9d52-fcca3eb00fa6","agent_id":null,"agent_type":null,"tool_use_id":"toolu_013eACSMcRnZ74ikwGcDHfwa","status":"none","ms":660008}
+{"ts":"2026-10-27T21:43:28.965Z","hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"d9b631da-d0c8-4868-9d52-fcca3eb00fa6","agent_id":null,"agent_type":null,"tool_use_id":"toolu_013eACSMcRnZ74ikwGcDHfwa","status":"client-closed","ms":660013}

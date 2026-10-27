@@ -1,0 +1,15 @@
+{
+  "session_id": "2420a440-4efe-4f52-ba7b-770525fb8b92",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "6f9182cf-0a87-4c5f-be3a-7a3628583fd3",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "The spike-a agent finished and reported `A-DONE: spike-b-ok`.",
+  "background_tasks": [],
+  "session_crons": []
+}

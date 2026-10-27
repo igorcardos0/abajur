@@ -1,0 +1,15 @@
+{
+  "session_id": "cf8dea99-bd7c-4980-b1e1-682ad73c1b61",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sdk-sandbox-projeto\\cf8dea99-bd7c-4980-b1e1-682ad73c1b61.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sdk\\sandbox-projeto",
+  "prompt_id": "ca24249e-42b0-4f3d-8721-f5535818cf0c",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "spike-g2",
+  "background_tasks": [],
+  "session_crons": []
+}

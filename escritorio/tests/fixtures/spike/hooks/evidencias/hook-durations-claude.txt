@@ -1,0 +1,3 @@
+# runs: exp-c exp-c2 exp-c3 exp-c4 exp-e1 exp-e2 exp-d1 exp-d2 exp-d3 exp-d4 exp-reload-settings-flag exp-reload-local-settings
+PreToolUse:ctl:hook_success: n=4 p50=36 p95=68 max=68 all=31,36,63,68
+PreToolUse:ctl:hook_cancelled: n=1 p50=10233 p95=10233 max=10233 all=10233

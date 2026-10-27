@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"H6b node=$((Get-Command node).Source) pwd=$PWD ps=$($PSVersionTable.PSVersion) exe=$((Get-Process -Id $PID).Path)\" | Out-File -Append -Encoding utf8 \"$env:LOCALAPPDATA\\Escritorio-spike\\canary-H6b.txt\"; node '{{HOOKS}}/mark.mjs' H6b-shell-powershell-node",
+            "shell": "powershell",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

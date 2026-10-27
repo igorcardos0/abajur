@@ -1,0 +1,56 @@
+{
+  "type": "assistant",
+  "message": {
+    "model": "claude-haiku-5-5",
+    "id": "msg_011CgTRggZ5sZzBUNVzngSEj",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_015EoHsEtiAg1Roxi1axZPb7",
+        "name": "Agent",
+        "input": {
+          "description": "Chamar spike-filho com oi",
+          "subagent_type": "spike-filho",
+          "prompt": "diga oi"
+        },
+        "caller": {
+          "type": "direct"
+        }
+      }
+    ],
+    "container": null,
+    "stop_reason": null,
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 5282,
+      "cache_read_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 5282
+      },
+      "output_tokens": 16,
+      "service_tier": "standard",
+      "inference_geo": "global",
+      "speed": "standard"
+    },
+    "input_transformations": [],
+    "diagnostics": null,
+    "context_management": null
+  },
+  "parent_tool_use_id": null,
+  "session_id": "aa905e4a-33e5-4805-bffd-bbae70a1e602",
+  "uuid": "5fb1e1c1-e2dc-4e5e-8daf-fbfa0130e8de",
+  "timestamp": "2026-10-27T21:09:03.653Z",
+  "request_id": "req_011CgTRggKhNofyHvNDMuzFn",
+  "wire_tool_inputs": {
+    "toolu_015EoHsEtiAg1Roxi1axZPb7": {
+      "description": "Chamar spike-filho com oi",
+      "subagent_type": "spike-filho",
+      "prompt": "diga oi"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "input": {
+    "session_id": "f817261d-30b5-44af-b321-dd660c220ff8",
+    "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sdk-sandbox-projeto\\f817261d-30b5-44af-b321-dd660c220ff8.jsonl",
+    "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sdk\\sandbox-projeto",
+    "prompt_id": "4efac72f-aab2-4444-8d14-c540dbff78ea",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo main-1",
+      "description": "Echo main-1"
+    },
+    "tool_use_id": "toolu_015dzu6mCBMMpDeBWEcQddWS"
+  },
+  "toolUseID": "toolu_015dzu6mCBMMpDeBWEcQddWS"
+}

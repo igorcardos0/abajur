@@ -1,0 +1,908 @@
+{
+  "fixture": "produto-medio",
+  "seed": 202,
+  "scale": 1,
+  "sessions": ["bc02836f-bc15-4a94-844c-19abeea3f77c"],
+  "events": 4445,
+  "first_ts": "2026-10-20T11:30:00.000Z",
+  "last_ts": "2026-10-20T12:56:19.064Z",
+  "kinds": {
+    "session_start": 2,
+    "prompt": 3,
+    "tool_start": 1441,
+    "tool_end": 1444,
+    "tool_error": 1,
+    "agent_start": 26,
+    "agent_end": 27,
+    "notification": 1,
+    "permission_request": 1,
+    "question": 4,
+    "stop": 3,
+    "compact": 2,
+    "session_end": 1,
+    "user_action": 4,
+    "usage": 1485
+  },
+  "sources": {
+    "hook": 2956,
+    "sdk": 0,
+    "transcript": 1485,
+    "app": 4
+  },
+  "agents": {
+    "main": {
+      "agent_id": null,
+      "agent_type": null,
+      "name": "techlead",
+      "role": "techlead",
+      "parent": null,
+      "start": "2026-10-20T11:30:00.000Z",
+      "end": "2026-10-20T12:56:19.064Z",
+      "duration_ms": 5179064,
+      "tool_calls": 47,
+      "tool_errors": 0,
+      "messages": 42,
+      "tokens": {
+        "input": 147,
+        "output": 38830,
+        "cache_creation": 65148,
+        "cache_read": 1605103
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\contratos\\openapi.yaml",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\PLANO.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\adr\\ADR-001-monorepo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\adr\\ADR-002-api-fastify.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\adr\\ADR-003-postgres-prisma.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\adr\\ADR-004-filas-redis.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\questionario.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorio-final.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\status.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DA-01-lead-dados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DS-01-lead-design.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-BE-01-lead-backend.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-FE-01-lead-frontend.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O3-SE-01-lead-seguranca.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O4-QA-01-lead-qa.md"
+      ],
+      "files_read": 6
+    },
+    "a7c9fc3b189191380": {
+      "agent_id": "a7c9fc3b189191380",
+      "agent_type": "Explore",
+      "name": "Explore",
+      "role": "visitor",
+      "parent": "main",
+      "start": "2026-10-20T11:30:25.236Z",
+      "end": "2026-10-20T11:31:06.114Z",
+      "duration_ms": 40878,
+      "tool_calls": 10,
+      "tool_errors": 0,
+      "messages": 7,
+      "tokens": {
+        "input": 29,
+        "output": 2122,
+        "cache_creation": 14619,
+        "cache_read": 130218
+      },
+      "files_written": [],
+      "files_read": 6
+    },
+    "a6f3bf18aacef119e": {
+      "agent_id": "a6f3bf18aacef119e",
+      "agent_type": "Explore",
+      "name": "Explore",
+      "role": "visitor",
+      "parent": "main",
+      "start": "2026-10-20T11:31:13.153Z",
+      "end": "2026-10-20T11:31:41.197Z",
+      "duration_ms": 28044,
+      "tool_calls": 5,
+      "tool_errors": 0,
+      "messages": 5,
+      "tokens": {
+        "input": 15,
+        "output": 2049,
+        "cache_creation": 7978,
+        "cache_read": 88381
+      },
+      "files_written": [],
+      "files_read": 2
+    },
+    "a97de257fdbc160ec": {
+      "agent_id": "a97de257fdbc160ec",
+      "agent_type": "lead-dados",
+      "name": "lead-dados",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-20T11:42:49.003Z",
+      "end": "2026-10-20T11:59:59.090Z",
+      "duration_ms": 1030087,
+      "tool_calls": 29,
+      "tool_errors": 0,
+      "messages": 18,
+      "tokens": {
+        "input": 54,
+        "output": 11894,
+        "cache_creation": 52271,
+        "cache_read": 817284
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DA-01-lead-dados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DA-01.1-dados-modelagem.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DA-01.2-dados-pipelines.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DA-01.3-dados-warehouse-qualidade.md"
+      ],
+      "files_read": 16
+    },
+    "a2209a95c24092a86": {
+      "agent_id": "a2209a95c24092a86",
+      "agent_type": "lead-design",
+      "name": "lead-design",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-20T11:42:49.009Z",
+      "end": "2026-10-20T12:00:40.045Z",
+      "duration_ms": 1071036,
+      "tool_calls": 29,
+      "tool_errors": 0,
+      "messages": 18,
+      "tokens": {
+        "input": 68,
+        "output": 7218,
+        "cache_creation": 32876,
+        "cache_read": 613443
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DS-01-lead-design.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DS-01.1-design-marca-artes.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DS-01.2-design-icones-fontes.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O1-DS-01.3-design-ux-ui.md"
+      ],
+      "files_read": 16
+    },
+    "a4214fa63480a2b3f": {
+      "agent_id": "a4214fa63480a2b3f",
+      "agent_type": "dados-pipelines",
+      "name": "dados-pipelines",
+      "role": "sub",
+      "parent": "a97de257fdbc160ec",
+      "start": "2026-10-20T11:44:31.753Z",
+      "end": "2026-10-20T11:56:59.101Z",
+      "duration_ms": 747348,
+      "tool_calls": 66,
+      "tool_errors": 0,
+      "messages": 64,
+      "tokens": {
+        "input": 218,
+        "output": 44450,
+        "cache_creation": 85629,
+        "cache_read": 4303784
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\agregados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\eventos.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\reprocessamento.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DA-01.2-dados-pipelines.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\agregados\\itens-mais-pedidos.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\agregados\\job.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\agregados\\job.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\agregados\\sql.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\agregados\\vendas-por-dia.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\index.ts"
+      ],
+      "files_read": 14
+    },
+    "a8c6914b60d5d44b2": {
+      "agent_id": "a8c6914b60d5d44b2",
+      "agent_type": "dados-modelagem",
+      "name": "dados-modelagem",
+      "role": "sub",
+      "parent": "a97de257fdbc160ec",
+      "start": "2026-10-20T11:44:31.758Z",
+      "end": "2026-10-20T11:57:39.859Z",
+      "duration_ms": 788101,
+      "tool_calls": 75,
+      "tool_errors": 0,
+      "messages": 73,
+      "tokens": {
+        "input": 249,
+        "output": 45419,
+        "cache_creation": 104852,
+        "cache_read": 5234209
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\indices.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\modelo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\retencao.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\volumes.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DA-01.1-dados-modelagem.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\README.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\prisma\\migrations\\0001_init\\migration.sql",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\prisma\\migrations\\0002_indices\\migration.sql",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\prisma\\schema.prisma",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\client.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\factories.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\index.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\seed.ts"
+      ],
+      "files_read": 16
+    },
+    "a58c7460231aa57e5": {
+      "agent_id": "a58c7460231aa57e5",
+      "agent_type": "dados-warehouse-qualidade",
+      "name": "dados-warehouse-qualidade",
+      "role": "sub",
+      "parent": "a97de257fdbc160ec",
+      "start": "2026-10-20T11:44:31.762Z",
+      "end": "2026-10-20T11:56:08.893Z",
+      "duration_ms": 697131,
+      "tool_calls": 64,
+      "tool_errors": 0,
+      "messages": 62,
+      "tokens": {
+        "input": 205,
+        "output": 39523,
+        "cache_creation": 99597,
+        "cache_read": 4297179
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\dicionario.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\metricas.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\modelo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\dados\\qualidade.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DA-01.3-dados-warehouse-qualidade.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\index.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\qualidade\\regras.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\qualidade\\regras.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\db\\src\\qualidade\\relatorio.ts"
+      ],
+      "files_read": 11
+    },
+    "a5f271f8b3e3e000e": {
+      "agent_id": "a5f271f8b3e3e000e",
+      "agent_type": "design-icones-fontes",
+      "name": "design-icones-fontes",
+      "role": "sub",
+      "parent": "a2209a95c24092a86",
+      "start": "2026-10-20T11:44:34.901Z",
+      "end": "2026-10-20T11:57:01.546Z",
+      "duration_ms": 746645,
+      "tool_calls": 73,
+      "tool_errors": 0,
+      "messages": 71,
+      "tokens": {
+        "input": 214,
+        "output": 47378,
+        "cache_creation": 100293,
+        "cache_read": 4747014
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\icones.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DS-01.2-design-icones-fontes.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\README.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\fonts\\LICENSE.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\alerta.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\carrinho.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\cozinha.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\entrega.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\index.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\lixeira.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\mais.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\menos.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\prato.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\icons\\relogio.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\package.json"
+      ],
+      "files_read": 17
+    },
+    "a23fcca73521a3836": {
+      "agent_id": "a23fcca73521a3836",
+      "agent_type": "design-ux-ui",
+      "name": "design-ux-ui",
+      "role": "sub",
+      "parent": "a2209a95c24092a86",
+      "start": "2026-10-20T11:44:34.914Z",
+      "end": "2026-10-20T11:56:18.446Z",
+      "duration_ms": 703532,
+      "tool_calls": 77,
+      "tool_errors": 0,
+      "messages": 75,
+      "tokens": {
+        "input": 242,
+        "output": 53762,
+        "cache_creation": 104775,
+        "cache_read": 5948948
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\README.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\glossario.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\acessibilidade.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\componentes.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\erros-e-vazios.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\estados-pedido.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\jornada-cliente.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\microcopy.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\responsivo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\wireframe-cardapio.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\wireframe-carrinho.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\wireframe-cozinha.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\ux\\wireframe-relatorios.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DS-01.3-design-ux-ui.md"
+      ],
+      "files_read": 17
+    },
+    "ad98b9a3261083cbd": {
+      "agent_id": "ad98b9a3261083cbd",
+      "agent_type": "design-marca-artes",
+      "name": "design-marca-artes",
+      "role": "sub",
+      "parent": "a2209a95c24092a86",
+      "start": "2026-10-20T11:44:34.925Z",
+      "end": "2026-10-20T11:59:03.236Z",
+      "duration_ms": 868311,
+      "tool_calls": 78,
+      "tool_errors": 0,
+      "messages": 76,
+      "tokens": {
+        "input": 227,
+        "output": 45455,
+        "cache_creation": 104072,
+        "cache_read": 5132528
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\design\\marca.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O1-DS-01.1-design-marca-artes.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\favicon.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\ilustracao-vazio.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\logo-mono.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\logo.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\brand-assets\\og-image.svg",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\README.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\contrast.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\cores.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\espacos.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\index.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\tipografia.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\tokens.css",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\packages\\design-tokens\\src\\tokens.json"
+      ],
+      "files_read": 17
+    },
+    "aef0bb7bda2e07cc6": {
+      "agent_id": "aef0bb7bda2e07cc6",
+      "agent_type": "lead-backend",
+      "name": "lead-backend",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-20T12:01:33.138Z",
+      "end": "2026-10-20T12:23:12.994Z",
+      "duration_ms": 1299856,
+      "tool_calls": 34,
+      "tool_errors": 0,
+      "messages": 23,
+      "tokens": {
+        "input": 73,
+        "output": 11839,
+        "cache_creation": 49714,
+        "cache_read": 926260
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\infra\\pedidos.repository.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-BE-01-lead-backend.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-BE-01.1-backend-api.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-BE-01.2-backend-dados-cache.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-BE-01.3-backend-async-integracoes.md"
+      ],
+      "files_read": 18
+    },
+    "aa2aafdae95d9c145": {
+      "agent_id": "aa2aafdae95d9c145",
+      "agent_type": "lead-frontend",
+      "name": "lead-frontend",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-20T12:01:33.196Z",
+      "end": "2026-10-20T12:24:11.272Z",
+      "duration_ms": 1358076,
+      "tool_calls": 30,
+      "tool_errors": 0,
+      "messages": 19,
+      "tokens": {
+        "input": 77,
+        "output": 9009,
+        "cache_creation": 48203,
+        "cache_read": 808102
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-FE-01-lead-frontend.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-FE-01.1-frontend-ui.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-FE-01.2-frontend-performance-seo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O2-FE-01.3-frontend-cro-analytics.md"
+      ],
+      "files_read": 18
+    },
+    "abd39f1ed652d9a3c": {
+      "agent_id": "abd39f1ed652d9a3c",
+      "agent_type": "backend-api",
+      "name": "backend-api",
+      "role": "sub",
+      "parent": "aef0bb7bda2e07cc6",
+      "start": "2026-10-20T12:03:07.964Z",
+      "end": "2026-10-20T12:17:04.982Z",
+      "duration_ms": 837018,
+      "tool_calls": 80,
+      "tool_errors": 0,
+      "messages": 78,
+      "tokens": {
+        "input": 295,
+        "output": 52163,
+        "cache_creation": 112811,
+        "cache_read": 5608397
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\cardapio.routes.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\cardapio.routes.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\cardapio.schemas.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\cardapio.service.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\pedidos.routes.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\pedidos.routes.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\pedidos.schemas.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\pedidos.service.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\plugins\\erros.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\plugins\\rate-limit.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\server.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\contratos\\openapi.yaml",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-BE-01.1-backend-api.md"
+      ],
+      "files_read": 15
+    },
+    "af1c8f05ba5955a05": {
+      "agent_id": "af1c8f05ba5955a05",
+      "agent_type": "backend-dados-cache",
+      "name": "backend-dados-cache",
+      "role": "sub",
+      "parent": "aef0bb7bda2e07cc6",
+      "start": "2026-10-20T12:03:08.015Z",
+      "end": "2026-10-20T12:19:10.463Z",
+      "duration_ms": 962448,
+      "tool_calls": 74,
+      "tool_errors": 0,
+      "messages": 72,
+      "tokens": {
+        "input": 215,
+        "output": 44593,
+        "cache_creation": 97339,
+        "cache_read": 4679784
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\infra\\prisma.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\infra\\redis.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\infra\\cardapio.cache.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\infra\\cardapio.cache.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cardapio\\infra\\cardapio.repository.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\infra\\paginacao.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\infra\\pedidos.repository.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\infra\\pedidos.repository.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\server.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-BE-01.2-backend-dados-cache.md"
+      ],
+      "files_read": 15
+    },
+    "aa691f8cbedf34a87": {
+      "agent_id": "aa691f8cbedf34a87",
+      "agent_type": "backend-async-integracoes",
+      "name": "backend-async-integracoes",
+      "role": "sub",
+      "parent": "aef0bb7bda2e07cc6",
+      "start": "2026-10-20T12:03:08.031Z",
+      "end": "2026-10-20T12:17:12.670Z",
+      "duration_ms": 844639,
+      "tool_calls": 68,
+      "tool_errors": 0,
+      "messages": 66,
+      "tokens": {
+        "input": 231,
+        "output": 39530,
+        "cache_creation": 93165,
+        "cache_read": 3957845
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\avisos\\whatsapp.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\avisos\\whatsapp.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cozinha\\fila.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cozinha\\impressora.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cozinha\\worker.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\cozinha\\worker.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\server.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docker-compose.yml",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\backend\\filas.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-BE-01.3-backend-async-integracoes.md"
+      ],
+      "files_read": 13
+    },
+    "aab0b5436bc40e0a0": {
+      "agent_id": "aab0b5436bc40e0a0",
+      "agent_type": "frontend-ui",
+      "name": "frontend-ui",
+      "role": "sub",
+      "parent": "aa2aafdae95d9c145",
+      "start": "2026-10-20T12:03:35.702Z",
+      "end": "2026-10-20T12:21:34.057Z",
+      "duration_ms": 1078355,
+      "tool_calls": 89,
+      "tool_errors": 0,
+      "messages": 86,
+      "tokens": {
+        "input": 272,
+        "output": 54908,
+        "cache_creation": 128413,
+        "cache_read": 7389238
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\cardapio\\page.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\carrinho\\page.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\cozinha\\page.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\globals.css",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\layout.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\pedido\\[id]\\page.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\Carrinho.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\FilaCozinha.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\ItemCardapio.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\ResumoPedido.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\StatusPedido.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\__tests__\\Carrinho.test.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\components\\__tests__\\FilaCozinha.test.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\lib\\api.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-FE-01.1-frontend-ui.md"
+      ],
+      "files_read": 20
+    },
+    "a6034940f32588054": {
+      "agent_id": "a6034940f32588054",
+      "agent_type": "frontend-performance-seo",
+      "name": "frontend-performance-seo",
+      "role": "sub",
+      "parent": "aa2aafdae95d9c145",
+      "start": "2026-10-20T12:03:35.710Z",
+      "end": "2026-10-20T12:17:30.194Z",
+      "duration_ms": 834484,
+      "tool_calls": 67,
+      "tool_errors": 0,
+      "messages": 65,
+      "tokens": {
+        "input": 219,
+        "output": 40207,
+        "cache_creation": 100818,
+        "cache_read": 4668872
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\manifest.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\opengraph-image.tsx",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\robots.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\app\\sitemap.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\lighthouserc.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\next.config.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\frontend\\performance.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-FE-01.2-frontend-performance-seo.md"
+      ],
+      "files_read": 11
+    },
+    "a8b2ce13e1e0f1b60": {
+      "agent_id": "a8b2ce13e1e0f1b60",
+      "agent_type": "frontend-cro-analytics",
+      "name": "frontend-cro-analytics",
+      "role": "sub",
+      "parent": "aa2aafdae95d9c145",
+      "start": "2026-10-20T12:03:35.738Z",
+      "end": "2026-10-20T12:13:43.122Z",
+      "duration_ms": 607384,
+      "tool_calls": 58,
+      "tool_errors": 0,
+      "messages": 56,
+      "tokens": {
+        "input": 184,
+        "output": 28432,
+        "cache_creation": 83854,
+        "cache_read": 3084994
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\lib\\eventos.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\lib\\funil.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\lib\\funil.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\package.json",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\frontend\\funil.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O2-FE-01.3-frontend-cro-analytics.md"
+      ],
+      "files_read": 9
+    },
+    "a2797dd2d90167da2": {
+      "agent_id": "a2797dd2d90167da2",
+      "agent_type": "lead-seguranca",
+      "name": "lead-seguranca",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-20T12:25:58.879Z",
+      "end": "2026-10-20T12:36:59.828Z",
+      "duration_ms": 660949,
+      "tool_calls": 26,
+      "tool_errors": 0,
+      "messages": 16,
+      "tokens": {
+        "input": 57,
+        "output": 7967,
+        "cache_creation": 41840,
+        "cache_read": 628997
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O3-SE-01-lead-seguranca.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O3-SE-01.1-seguranca-codigo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O3-SE-01.2-seguranca-auth-dados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O3-SE-01.3-seguranca-infra-supplychain.md"
+      ],
+      "files_read": 16
+    },
+    "a12bd3b58f4bf562a": {
+      "agent_id": "a12bd3b58f4bf562a",
+      "agent_type": "seguranca-codigo",
+      "name": "seguranca-codigo",
+      "role": "sub",
+      "parent": "a2797dd2d90167da2",
+      "start": "2026-10-20T12:27:08.266Z",
+      "end": "2026-10-20T12:36:11.263Z",
+      "duration_ms": 542997,
+      "tool_calls": 57,
+      "tool_errors": 1,
+      "messages": 54,
+      "tokens": {
+        "input": 171,
+        "output": 28253,
+        "cache_creation": 70491,
+        "cache_read": 2924939
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\achados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\revisao-codigo.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\semgrep.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O3-SE-01.1-seguranca-codigo.md"
+      ],
+      "files_read": 9
+    },
+    "af0bcedfa39cb3cff": {
+      "agent_id": "af0bcedfa39cb3cff",
+      "agent_type": "seguranca-auth-dados",
+      "name": "seguranca-auth-dados",
+      "role": "sub",
+      "parent": "a2797dd2d90167da2",
+      "start": "2026-10-20T12:27:08.281Z",
+      "end": "2026-10-20T12:33:34.964Z",
+      "duration_ms": 386683,
+      "tool_calls": 55,
+      "tool_errors": 0,
+      "messages": 53,
+      "tokens": {
+        "input": 180,
+        "output": 30718,
+        "cache_creation": 71617,
+        "cache_read": 2798213
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\achados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\auth-telefone.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\lgpd.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\retencao.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O3-SE-01.2-seguranca-auth-dados.md"
+      ],
+      "files_read": 9
+    },
+    "aae9563116b4df9b1": {
+      "agent_id": "aae9563116b4df9b1",
+      "agent_type": "seguranca-infra-supplychain",
+      "name": "seguranca-infra-supplychain",
+      "role": "sub",
+      "parent": "a2797dd2d90167da2",
+      "start": "2026-10-20T12:27:08.313Z",
+      "end": "2026-10-20T12:36:11.179Z",
+      "duration_ms": 542866,
+      "tool_calls": 55,
+      "tool_errors": 0,
+      "messages": 53,
+      "tokens": {
+        "input": 179,
+        "output": 27504,
+        "cache_creation": 69643,
+        "cache_read": 2875117
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\achados.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\sbom.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\seguranca\\supply-chain.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O3-SE-01.3-seguranca-infra-supplychain.md"
+      ],
+      "files_read": 7
+    },
+    "ac55a9f3cdd9ce359": {
+      "agent_id": "ac55a9f3cdd9ce359",
+      "agent_type": "lead-qa",
+      "name": "lead-qa",
+      "role": "lead",
+      "parent": "main",
+      "start": "2026-10-20T12:37:48.212Z",
+      "end": "2026-10-20T12:54:35.270Z",
+      "duration_ms": 1007058,
+      "tool_calls": 29,
+      "tool_errors": 0,
+      "messages": 18,
+      "tokens": {
+        "input": 68,
+        "output": 8200,
+        "cache_creation": 46446,
+        "cache_read": 709183
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O4-QA-01-lead-qa.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O4-QA-01.1-qa-unit-integracao.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O4-QA-01.2-qa-e2e-visual-a11y.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\tarefas\\O4-QA-01.3-qa-performance-carga.md"
+      ],
+      "files_read": 18
+    },
+    "a5eb85deccf46950b": {
+      "agent_id": "a5eb85deccf46950b",
+      "agent_type": "qa-performance-carga",
+      "name": "qa-performance-carga",
+      "role": "sub",
+      "parent": "ac55a9f3cdd9ce359",
+      "start": "2026-10-20T12:39:21.928Z",
+      "end": "2026-10-20T12:49:23.051Z",
+      "duration_ms": 601123,
+      "tool_calls": 51,
+      "tool_errors": 0,
+      "messages": 50,
+      "tokens": {
+        "input": 157,
+        "output": 24233,
+        "cache_creation": 60438,
+        "cache_read": 2678974
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\qa\\carga.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O4-QA-01.3-qa-performance-carga.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\load\\cardapio.js",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\load\\pico-almoco.js",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\load\\thresholds.json"
+      ],
+      "files_read": 7
+    },
+    "ae9aa9c571b00e341": {
+      "agent_id": "ae9aa9c571b00e341",
+      "agent_type": "qa-unit-integracao",
+      "name": "qa-unit-integracao",
+      "role": "sub",
+      "parent": "ac55a9f3cdd9ce359",
+      "start": "2026-10-20T12:39:21.931Z",
+      "end": "2026-10-20T12:51:31.487Z",
+      "duration_ms": 729556,
+      "tool_calls": 59,
+      "tool_errors": 0,
+      "messages": 57,
+      "tokens": {
+        "input": 207,
+        "output": 36682,
+        "cache_creation": 92563,
+        "cache_read": 4057060
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\test\\integracao\\cardapio-cache.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\test\\integracao\\fila-cozinha.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\test\\integracao\\helpers.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\test\\integracao\\pedido-completo.test.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\vitest.config.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O4-QA-01.1-qa-unit-integracao.md"
+      ],
+      "files_read": 8
+    },
+    "a233f37595ca0d562": {
+      "agent_id": "a233f37595ca0d562",
+      "agent_type": "qa-e2e-visual-a11y",
+      "name": "qa-e2e-visual-a11y",
+      "role": "sub",
+      "parent": "ac55a9f3cdd9ce359",
+      "start": "2026-10-20T12:39:21.939Z",
+      "end": "2026-10-20T12:52:22.645Z",
+      "duration_ms": 780706,
+      "tool_calls": 60,
+      "tool_errors": 0,
+      "messages": 58,
+      "tokens": {
+        "input": 196,
+        "output": 33609,
+        "cache_creation": 86703,
+        "cache_read": 3859550
+      },
+      "files_written": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\web\\playwright.config.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\docs\\techlead\\relatorios\\O4-QA-01.2-qa-e2e-visual-a11y.md",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\e2e\\a11y.spec.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\e2e\\cozinha.spec.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\e2e\\fixtures.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\e2e\\pedido.spec.ts",
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\tests\\e2e\\visual.spec.ts"
+      ],
+      "files_read": 9
+    }
+  },
+  "waves": [
+    {
+      "index": 1,
+      "id": "O1",
+      "leads": ["lead-design", "lead-dados"],
+      "start": "2026-10-20T11:42:48.918Z",
+      "end": "2026-10-20T12:00:40.051Z",
+      "duration_ms": 1071133
+    },
+    {
+      "index": 2,
+      "id": "O2",
+      "leads": ["lead-backend", "lead-frontend"],
+      "start": "2026-10-20T12:01:33.064Z",
+      "end": "2026-10-20T12:24:11.279Z",
+      "duration_ms": 1358215
+    },
+    {
+      "index": 3,
+      "id": "O3",
+      "leads": ["lead-seguranca"],
+      "start": "2026-10-20T12:25:58.772Z",
+      "end": "2026-10-20T12:36:59.844Z",
+      "duration_ms": 661072
+    },
+    {
+      "index": 4,
+      "id": "O4",
+      "leads": ["lead-qa"],
+      "start": "2026-10-20T12:37:48.096Z",
+      "end": "2026-10-20T12:54:35.295Z",
+      "duration_ms": 1007199
+    }
+  ],
+  "corrections": [
+    {
+      "agent": "aef0bb7bda2e07cc6",
+      "agent_type": "lead-backend",
+      "files": [
+        "C:\\Users\\usuario\\projetos\\bistro-pedidos\\apps\\api\\src\\modules\\pedidos\\infra\\pedidos.repository.ts"
+      ]
+    }
+  ],
+  "reverifications": [],
+  "pending_tool_uses": [],
+  "internal_agents": [
+    {
+      "agent_id": "a0fdea00afd3e2f32",
+      "end": "2026-10-20T12:25:45.093Z"
+    }
+  ],
+  "redacted_events": 5,
+  "totals": {
+    "agents": 27,
+    "team_agents": 25,
+    "visitors": 2,
+    "tool_calls": 1445,
+    "tool_errors": 1,
+    "tokens": {
+      "input": 4449,
+      "output": 815947,
+      "cache_creation": 2026168,
+      "cache_read": 84573616
+    }
+  }
+}

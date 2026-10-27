@@ -1,0 +1,30 @@
+{
+  "session_id": "2420a440-4efe-4f52-ba7b-770525fb8b92",
+  "transcript_path": "C:\\Users\\usuario\\.claude\\projects\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92.jsonl",
+  "cwd": "C:\\Users\\usuario\\Desktop\\AGENTES\\escritorio\\tests\\fixtures\\spike\\sandbox",
+  "prompt_id": "066a620a-81c8-4b74-adde-9acd7947ca8f",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Spike-a delegation test",
+    "prompt": "go",
+    "subagent_type": "spike-a"
+  },
+  "tool_response": {
+    "isAsync": true,
+    "status": "async_launched",
+    "agentId": "a5759d5ef3dbec82f",
+    "description": "Spike-a delegation test",
+    "resolvedModel": "claude-haiku-5-5",
+    "prompt": "go",
+    "outputFile": "C:\\Users\\usuario\\AppData\\Local\\Temp\\claude\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sandbox\\2420a440-4efe-4f52-ba7b-770525fb8b92\\tasks\\a5759d5ef3dbec82f.output",
+    "canReadOutputFile": true,
+    "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_01MxVurWNXEeRyH3fCfdcKHn",
+  "duration_ms": 28
+}

@@ -1,0 +1,11 @@
+# Isolated workspace for the SEA spike. Replicates the supply-chain policy of the root pnpm-workspace.yaml.
+packages: []
+saveExact: true
+minimumReleaseAge: 4320
+minimumReleaseAgeIgnoreMissingTime: false
+trustPolicy: no-downgrade
+trustLockfile: false
+blockExoticSubdeps: true
+strictDepBuilds: true
+skills:
+  dirs: []

@@ -1,0 +1,17 @@
+{
+  "type": "system",
+  "subtype": "task_notification",
+  "task_id": "a7ef54b8dcf846b4e",
+  "run_id": "0mvr6hiaf-8066c270",
+  "tool_use_id": "toolu_015EoHsEtiAg1Roxi1axZPb7",
+  "status": "completed",
+  "output_file": "C:\\Users\\usuario\\AppData\\Local\\Temp\\claude\\C--Users-usuario-Desktop-AGENTES-escritorio-tests-fixtures-spike-sdk-sandbox-projeto\\aa905e4a-33e5-4805-bffd-bbae70a1e602\\tasks\\a7ef54b8dcf846b4e.output",
+  "summary": "filho-ok",
+  "usage": {
+    "total_tokens": 4174,
+    "tool_uses": 1,
+    "duration_ms": 5483
+  },
+  "uuid": "362d3ea8-4ae0-427a-9d84-0efe2cb24a14",
+  "session_id": "aa905e4a-33e5-4805-bffd-bbae70a1e602"
+}

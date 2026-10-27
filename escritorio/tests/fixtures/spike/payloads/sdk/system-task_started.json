@@ -1,0 +1,15 @@
+{
+  "type": "system",
+  "subtype": "task_started",
+  "task_id": "a7ef54b8dcf846b4e",
+  "run_id": "0mvr6hiaf-8066c270",
+  "tool_use_id": "toolu_015EoHsEtiAg1Roxi1axZPb7",
+  "description": "Chamar spike-filho com oi",
+  "subagent_type": "spike-filho",
+  "is_backgrounded": true,
+  "spawn_depth": 1,
+  "task_type": "local_agent",
+  "prompt": "diga oi",
+  "uuid": "712775de-cc94-4b47-9a83-dbecf468facc",
+  "session_id": "aa905e4a-33e5-4805-bffd-bbae70a1e602"
+}

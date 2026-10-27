@@ -1,0 +1,10 @@
+{
+  "agentType": "spike-a",
+  "launchedWithDefaults": true,
+  "description": "Spike-a delegation test",
+  "toolUseId": "toolu_01MxVurWNXEeRyH3fCfdcKHn",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "requestNonInteractive": true,
+  "finished": true
+}
