@@ -1,0 +1,134 @@
+// `dev` task of @escritorio/desktop (run by `pnpm dev` at the root, in parallel with `next dev`):
+// 1. builds main/preload with tsdown in watch mode;
+// 2. waits for the renderer (`next dev` on http://127.0.0.1:3417) to answer;
+// 3. opens Electron with ESCRITORIO_RENDERER_URL pointing at it, and restarts it when main/preload rebuild.
+// Closing the window ends Electron and this task (the Next server keeps running); Ctrl+C ends everything.
+import { spawn, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { build } from 'tsdown';
+
+import { electronEnv, electronExecutable } from './lib/electron.ts';
+import { log } from './lib/log.ts';
+
+const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
+const DEFAULT_RENDERER_URL = 'http://127.0.0.1:3417';
+const BUILD_NAMES = ['main', 'preload'];
+const WAIT_TIMEOUT_MS = 180_000;
+const RESTART_DEBOUNCE_MS = 300;
+
+/** Same rule as the main process (src/main/env.ts), checked early so we never poll a non-local URL. */
+function rendererUrl(): string {
+  const raw = process.env.ESCRITORIO_RENDERER_URL?.trim();
+  if (raw === undefined || raw === '') return DEFAULT_RENDERER_URL;
+  const url = URL.canParse(raw) ? new URL(raw) : undefined;
+  if (
+    url?.protocol !== 'http:' ||
+    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+    url.port === ''
+  ) {
+    console.error(`[dev] ESCRITORIO_RENDERER_URL="${raw}" is not allowed (see docs/infra/env.md).`);
+    process.exit(1);
+  }
+  return `${url.protocol}//${url.host}`;
+}
+
+async function waitForRenderer(url: string): Promise<void> {
+  const deadline = Date.now() + WAIT_TIMEOUT_MS;
+  let nextNotice = 0;
+  for (;;) {
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(2_000) });
+      log(`[dev] renderer is up at ${url}`);
+      return;
+    } catch {
+      if (Date.now() > deadline) throw new Error(`renderer did not answer at ${url} within 180 s`);
+      if (Date.now() >= nextNotice) {
+        log(`[dev] waiting for the renderer at ${url} (next dev)...`);
+        nextNotice = Date.now() + 15_000;
+      }
+      await delay(500);
+    }
+  }
+}
+
+const url = rendererUrl();
+let electron: ChildProcess | undefined;
+let restarting = false;
+let shuttingDown = false;
+let restartTimer: NodeJS.Timeout | undefined;
+
+const builtOnce = new Set<string>();
+const { promise: initialBuild, resolve: initialBuildDone } = Promise.withResolvers<undefined>();
+
+const watcher = await build({
+  watch: true,
+  onSuccess: (config) => {
+    const name = config.name ?? 'bundle';
+    if (!BUILD_NAMES.every((buildName) => builtOnce.has(buildName))) {
+      builtOnce.add(name);
+      if (BUILD_NAMES.every((buildName) => builtOnce.has(buildName))) initialBuildDone(undefined);
+      return;
+    }
+    scheduleRestart(name);
+  },
+});
+
+function startElectron(): void {
+  log(`[dev] starting Electron with ESCRITORIO_RENDERER_URL=${url}`);
+  const child = spawn(electronExecutable(), [DESKTOP_DIR], {
+    cwd: DESKTOP_DIR,
+    // Stack traces of the main process point at src/**/*.ts (tsdown emits the source maps).
+    env: {
+      ...electronEnv(url),
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --enable-source-maps`.trim(),
+    },
+    stdio: 'inherit',
+  });
+  electron = child;
+  child.on('exit', (code) => {
+    electron = undefined;
+    if (restarting && !shuttingDown) {
+      restarting = false;
+      startElectron();
+      return;
+    }
+    log(`[dev] Electron exited (code ${String(code)})`);
+    void shutdown(code ?? 0);
+  });
+}
+
+function scheduleRestart(name: string): void {
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => {
+    if (electron === undefined || shuttingDown) return;
+    log(`[dev] ${name} rebuilt, restarting Electron`);
+    restarting = true;
+    electron.kill();
+  }, RESTART_DEBOUNCE_MS);
+}
+
+async function shutdown(code: number): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearTimeout(restartTimer);
+  electron?.kill();
+  await watcher.watch.close();
+  process.exit(code);
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void shutdown(0);
+  });
+}
+
+try {
+  await initialBuild;
+  await waitForRenderer(url);
+  startElectron();
+} catch (error) {
+  console.error(`[dev] ${error instanceof Error ? error.message : String(error)}`);
+  await shutdown(1);
+}

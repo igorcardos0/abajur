@@ -1,0 +1,37 @@
+$ turbo run dev
+   • turbo 2.11.10
+   • Packages in scope: @escritorio/config, @escritorio/core, @escritorio/db, @escritorio/desktop, @escritorio/hooks, @escritorio/office-engine, @escritorio/web
+   • Running dev in 7 packages
+   • Remote caching disabled
+@escritorio/web:dev: cache bypass, force executing 0e775cdd97d737fd
+@escritorio/desktop:dev: cache bypass, force executing fb682b9f016d3378
+@escritorio/web:dev: $ next dev --hostname 127.0.0.1 --port 3417
+@escritorio/desktop:dev: $ node scripts/dev.ts
+@escritorio/desktop:dev: ℹ config file: C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop\tsdown.config.ts 
+@escritorio/desktop:dev: ℹ Build start
+@escritorio/desktop:dev: ℹ Cleaning 6 files
+@escritorio/desktop:dev: [dev] waiting for the renderer at http://127.0.0.1:3417 (next dev)...
+@escritorio/web:dev: ▲ Next.js 16.4.3 (Turbopack)
+@escritorio/web:dev: - Local:         http://127.0.0.1:3417
+@escritorio/web:dev: - Network:       http://127.0.0.1:3417
+@escritorio/web:dev: ✓ Ready in 521ms
+@escritorio/web:dev: ✓ Running next.config.ts took 110ms
+@escritorio/web:dev: 
+@escritorio/desktop:dev: [dev] renderer is up at http://127.0.0.1:3417
+@escritorio/desktop:dev: [dev] starting Electron with ESCRITORIO_RENDERER_URL=http://127.0.0.1:3417
+@escritorio/web:dev:  GET / 200 in 220ms (next.js: 103ms, application-code: 117ms)
+@escritorio/desktop:dev: 
+@escritorio/web:dev:  GET / 200 in 26ms (next.js: 1.1ms, application-code: 25ms)
+@escritorio/desktop:dev: [dev] preload rebuilt, restarting Electron
+@escritorio/desktop:dev: [dev] starting Electron with ESCRITORIO_RENDERER_URL=http://127.0.0.1:3417
+@escritorio/desktop:dev: 
+@escritorio/web:dev:  GET / 200 in 29ms (next.js: 1.2ms, application-code: 28ms)
+@escritorio/desktop:dev: [dev] Electron exited (code 0)
+@escritorio/web:dev:  GET / 200 in 22ms (next.js: 1.1ms, application-code: 21ms)
+@escritorio/web:dev:  GET / 200 in 19ms (next.js: 1.0ms, application-code: 18ms)
+@escritorio/web:dev:  GET / 200 in 45ms (next.js: 1.6ms, application-code: 43ms)
+@escritorio/web:dev:  HEAD / 200 in 18ms (next.js: 1.0ms, application-code: 17ms)
+@escritorio/web:dev:  GET / 200 in 18ms (next.js: 1.0ms, application-code: 17ms)
+@escritorio/web:dev:  GET / 200 in 19ms (next.js: 1.0ms, application-code: 18ms)
+@escritorio/web:dev:  GET / 200 in 62ms (next.js: 2ms, application-code: 60ms)
+@escritorio/web:dev:  HEAD / 200 in 20ms (next.js: 0.9ms, application-code: 19ms)

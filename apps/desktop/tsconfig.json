@@ -1,0 +1,10 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Relative imports carry the .ts extension and only erasable TypeScript is used, so the same modules run
+    // under the bundler (tsdown), Vitest and plain Node (the build scripts in scripts/ import src/main/*.ts).
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "*.config.ts"]
+}
