@@ -15,6 +15,22 @@
   - confirmação nativa só nas ações críticas;
   - banco em `%LOCALAPPDATA%`;
   - modo apresentação e omissão de imagens **fora** do escopo, por decisão do usuário.
+- 1.2 (2026-10-27): o usuário pediu mais agentes em paralelo e um modelo por frente, e aprovou a divisão abaixo. As regras de convivência estão em `tarefas/_regras-paralelo.md`.
+  - **O1-BE-02** foi dividida em duas:
+    - **02a** `packages/core`, no Opus;
+    - **02b** `packages/hooks`, com os binários Rust e o instalador, no Fable 5.1.
+  - **O1-FE-01** foi dividida em duas:
+    - **01a** `packages/office-engine`, no Opus;
+    - **01b** `apps/web`, no Sonnet.
+  - Duas tarefas novas:
+    - **O1-IN-03**: supply chain e workspace de testes, no Haiku;
+    - **O1-QA-00**: estrutura de E2E e de desempenho adiantada, no Sonnet.
+  - **O1-DA-01** roda no Sonnet.
+  - Os subagentes recebem `sonnet` para implementação, `haiku` para trabalho mecânico e `opus` para o que é crítico.
+  - Decisões sobre as pendências da O0-BE-01:
+    - **RNF-01** passa a ser medido como acréscimo sobre o piso de criação de processo do Windows: total − piso ≤ 10 ms no p95;
+    - timeout do hook de controle de 600 s, com pausa máxima de 570 s;
+    - o app ou o instalador cria `%LOCALAPPDATA%\Escritorio\spool` antes dos hooks, por causa da virtualização MSIX.
 
 ---
 
@@ -517,7 +533,7 @@ Paralelismo sem conflito de arquivos: em cada onda os escopos são disjuntos (ve
 - Commits locais: **sim**, um por onda.
 - Instalar pacotes npm do projeto: **sim**.
 - Instalar os hooks globais no `~/.claude/settings.json` (com backup): **sim**, na O4 após os gates. No spike, só em sandbox.
-- Push/PR: não há remoto; não se aplica.
+- Push: **sim**, em `git@github.com:igorcardos0/agent-desk.git` (branch `main`), autorizado pelo usuário em 2026-10-27. A raiz do Git é `Desktop\AGENTES` (o time de agentes na raiz e este app em `escritorio/`), com com commits locais separados por área/entrega. **O push fica para o fim do projeto**, junto com a correção do autor dos 5 commits antigos para `igorcardos0` (pedido do usuário). PR: não se aplica (commit direto na `main`).
 - Deploy: não se aplica.
 - Gastos: sessões hospedadas de teste usam o plano do usuário (ou API, se ele configurar uma chave).
 - Regra do usuário: "praticamente tudo que não envolva apagar algo do servidor principal em produção". Exclusões de dados do usuário fora do projeto continuam pedindo confirmação.

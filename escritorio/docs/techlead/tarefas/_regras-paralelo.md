@@ -1,0 +1,44 @@
+# Regras de trabalho em paralelo (plano v1.2)
+
+Valem para todas as tarefas disparadas a partir da v1.2 do plano. A partir dela, até 7 leads trabalham ao mesmo tempo no monorepo, alguns em mais de uma instância (lead-backend #2 e #3, lead-frontend #1 e #2).
+
+## 1. Trava do `pnpm install`
+Duas instalações simultâneas corrompem o lockfile e o `node_modules`. Antes de qualquer `pnpm install`, `pnpm add` ou `pnpm remove`:
+
+```bash
+LOCK="$LOCALAPPDATA/Temp/escritorio-pnpm.lock"
+until mkdir "$LOCK" 2>/dev/null; do sleep 5; done   # espera a vez (mkdir é atômico)
+trap 'rmdir "$LOCK"' EXIT
+pnpm install                                         # ou pnpm add / remove
+rmdir "$LOCK"; trap - EXIT
+```
+
+- Se a trava existir há mais de 15 minutos, alguém travou. Nesse caso, registre isso no relatório e só então remova a trava.
+- **Nunca** rode `pnpm install` dentro de laços de teste.
+
+## 2. Escopo de arquivos
+- Mexa só nos caminhos do seu briefing.
+- Os erros de tipo que aparecerem em pacotes de outros leads não são seus: não corrija.
+- Para checar o seu trabalho, rode o typecheck, o lint e os testes **filtrados** para o seu pacote (`pnpm --filter <pacote> ...`). O `pnpm verify` da raiz pode falhar por causa de trabalho em andamento de outros leads; quem roda a verificação integrada é o techlead.
+
+## 3. Contratos (`packages/contracts`)
+- O lead-backend ainda está finalizando a O0-BE-01. Consuma `packages/contracts` como está.
+- **Não altere** os contratos. Se faltar algo, escreva o pedido em `docs/techlead/pedidos/<ID-da-sua-tarefa>.md` (o quê, por quê, proposta de schema) e siga com um tipo local temporário marcado `// TODO(contrato)`.
+- O techlead consolida os pedidos.
+
+## 4. Modelos dos subagentes
+Ao chamar seus subagentes pela ferramenta `Agent`, passe o parâmetro `model`:
+
+| Tipo de trabalho | Modelo |
+|---|---|
+| Implementação comum: código, testes, telas | `sonnet` |
+| Mecânico: docs, listas, fixtures, fichas, renomeações | `haiku` |
+| Crítico: segurança, concorrência, algoritmo central, algo que já falhou uma vez no sonnet | `opus` |
+
+- A revisão final é sua, no seu próprio modelo.
+- Registre no relatório que modelo cada subagente usou.
+
+## 5. Proibições que continuam valendo
+- Nada de `~/.claude/**`.
+- Nada de commit, push ou exclusão de dados do usuário: o techlead faz os commits.
+- Nada de hooks reais instalados. O instalador só roda contra arquivos temporários nos testes.
