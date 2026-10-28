@@ -77,3 +77,4 @@ O usuário instalou o app, instalou os hooks reais (o backup confere com o antes
 - caça a bugs de uso com o app real numa sandbox (QA, Opus max), devolvendo os bloqueios em lotes;
 - correção imediata pelos donos;
 - no fim: instalador final e resumo para o usuário.
+- 20:4x: instalador novo do 60cf31d pronto (sha 6904e566…), com as correções dos cartões. Checagens PASS e smoke do sabor de teste 59/59. O usuário reinstala por cima de manhã.
