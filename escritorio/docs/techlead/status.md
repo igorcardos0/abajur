@@ -25,7 +25,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O2-FE-02 | lead-frontend | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 899 testes conferidos pelo techlead. Fluxos 1-6 validados no Electron real (28 telas de evidência), 0 violações de CSP. Pedidos: P-6 (instalar hooks no dev), P-7 (sessão hospedada parada continua ativa), P-8 (duração parcial) | relatorios/O2-FE-02-lead-frontend.md |
 | O3-SE-00 | lead-seguranca | 3 | Opus · alto | APROVADO_COM_RESSALVAS. Gate preliminar REPROVADO: 33 achados, 2 ALTA (supply chain), 0 CRÍTICA e nenhum segredo real. Correções enviadas aos donos: infra #2 (SEC-001/002/012-014), infra (SEC-010/011/030-032), core (SEC-003/004/005/006/009), hooks (SEC-007/008 e BAIXAS) | relatorios/O3-SE-00-lead-seguranca.md |
 | O3-QA-01 | lead-qa | 3 | Sonnet · alto | em andamento (gate de qualidade) | — |
-| O3-SE-02 | lead-seguranca | 3 | Opus · alto | em andamento (gate de segurança) | — |
+| O3-SE-02 | lead-seguranca | 3 | Opus · alto | GATE REPROVADO no ciclo 1: SRs ligados a CRÍTICA/ALTA ainda não ATENDIDOS. 0 achados CRÍTICOS ou ALTOS abertos, 5 MÉDIOS e 12 BAIXOS novos. Correções do ciclo 1 enviadas a backend, frontend, dados, infra e design | — |
 | O4-IN-02 | lead-infra | 4 | — | pendente | — |
 | O4-QA-02 | lead-qa | 4 | — | pendente | — |
 
@@ -46,6 +46,8 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - L-07: o texto das mensagens ao agente não é persistido, só o hash (opção do threat model).
 - SR-103: "precisa de você" só para sessão confirmada.
 - P-8: a duração de um agente aberto aparece parcial, como "em andamento" (METRICS_VERSION 2).
+- SEC-049 (segredo em número JSON): a segurança não aceitou deixar como está; vai ser corrigido no ciclo 1.
+- Ferramentas que exigem download (gitleaks, OSV, Syft, Trivy, cargo audit): não foram rodadas. A compensação está registrada e o aceite fica com o usuário.
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).

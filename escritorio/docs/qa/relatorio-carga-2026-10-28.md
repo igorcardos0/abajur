@@ -1,10 +1,10 @@
 # Relatório de carga e desempenho: Escritório (2026-10-28)
 
-Gerado por `pnpm --filter @escritorio/perf report` em 2026-10-28T13:27:03.567Z, a partir dos JSON de `tests/perf/results/` (git-ignorados; cópia resumida em `docs/qa/evidencias/2026-10-28/perf/`). Tarefa O3-QA-01.3, subagente qa-performance-carga.
+Gerado por `pnpm --filter @escritorio/perf report` em 2026-10-28T13:29:45.141Z, a partir dos JSON de `tests/perf/results/` (git-ignorados; cópia resumida em `docs/qa/evidencias/2026-10-28/perf/`). Tarefa O3-QA-01.3, subagente qa-performance-carga.
 
 ## 1. Estado desta entrega
 
-**Parcial: 7 de 7 medições aguardam a janela de testes** (máquina livre, janela visível, GPU). O usuário estava usando o PC na rodada de retomada; por isso nenhuma medição cujo número dependa de máquina quieta foi feita (fps, latência, CPU/RAM, tempo de spawn dos hooks, vazão do banco). Essas linhas estão em `NAO_VERIFICADO_AGUARDA_JANELA`, com o comando exato na tabela e na seção 8. Nenhum número de fumo foi gravado como resultado.
+**Parcial: 5 de 6 medições aguardam a janela de testes** (máquina livre, janela visível, GPU). O usuário estava usando o PC na rodada de retomada; por isso nenhuma medição cujo número dependa de máquina quieta foi feita (fps, latência, CPU/RAM, tempo de spawn dos hooks, vazão do banco). Essas linhas estão em `NAO_VERIFICADO_AGUARDA_JANELA`, com o comando exato na tabela e na seção 8. Nenhum número de fumo foi gravado como resultado.
 
 Resumo dos vereditos: 5 x NAO_VERIFICADO_AGUARDA_JANELA, 1 x informativo, 1 x ATENDIDO.
 
