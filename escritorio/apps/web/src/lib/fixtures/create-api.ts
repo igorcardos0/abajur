@@ -16,6 +16,7 @@ import {
 import type { z } from 'zod';
 
 import { requestNativeConfirmation } from '@/lib/ipc/native-confirm';
+import { armSecretTripwire } from '@/lib/ipc/secret-tripwire';
 
 import { createBus } from './bus';
 import { systemClock } from './clock';
@@ -355,5 +356,6 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
     },
   };
 
-  return Object.assign(api as unknown as EscritorioApi, { fixture: handle });
+  // SR-116: in development and tests the answers and pushes are checked for unmasked secrets (the fixtures must be masked too).
+  return Object.assign(armSecretTripwire(api as unknown as EscritorioApi), { fixture: handle });
 }

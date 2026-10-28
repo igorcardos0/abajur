@@ -466,7 +466,8 @@ export function projectScopeV1(
       byModel.set(model, addTokens(byModel.get(model) ?? null, value) ?? value);
 
     for (const a of agents) {
-      // M-15d: team agents with a type (not the main thread, not visitors); open runs count as seen, without a duration.
+      // M-15d: team agents with a type (not the main thread, not visitors); open runs count as seen, without a duration
+      // (their `durationMs` is the partial `asOf - start` since v1.1, P-8: the roll-ups use closed runs only).
       if (
         a.agentId !== null &&
         a.role !== 'visitor' &&
@@ -474,7 +475,7 @@ export function projectScopeV1(
         a.agentType !== ''
       ) {
         typesSeen.add(a.agentType);
-        if (a.durationMs !== null) {
+        if (!a.open && a.durationMs !== null) {
           const list = closedByType.get(a.agentType) ?? [];
           list.push(a.durationMs);
           closedByType.set(a.agentType, list);
@@ -493,7 +494,7 @@ export function projectScopeV1(
           tokens: addTokens(area.tokens, a.tokens),
           toolCalls: area.toolCalls + a.toolCalls,
           toolErrors: area.toolErrors + a.toolErrors,
-          durationMs: area.durationMs + (a.durationMs ?? 0),
+          durationMs: area.durationMs + (a.open ? 0 : (a.durationMs ?? 0)),
         });
       }
       if (a.agentType !== null && a.agentType !== '' && a.correctionEdits > 0)

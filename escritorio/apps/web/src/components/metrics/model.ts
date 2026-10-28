@@ -64,6 +64,11 @@ export interface AgentRow {
   readonly name: string | null;
   readonly area: AgentArea | null;
   readonly durationMs: number | null;
+  /**
+   * The agent has not ended (`open` of the metrics, v1.1 P-8): `durationMs` is partial, measured up to `asOf`, and the
+   * screen says "em andamento". Always false for the roll-ups by type and by area (closed runs only).
+   */
+  readonly open: boolean;
   readonly tokens: Tokens | null;
   readonly toolCalls: number;
   readonly errors: number;
@@ -112,6 +117,7 @@ export function agentRows(metrics: SessionMetricsV1): AgentRow[] {
       key: agent.agentKey,
       ...who,
       durationMs: agent.durationMs,
+      open: agent.open,
       tokens: agent.tokens,
       toolCalls: agent.toolCalls,
       errors: agent.toolErrors,
@@ -129,6 +135,7 @@ export function typeRows(metrics: ProjectMetricsV1): AgentRow[] {
       name: type,
       area: who.area,
       durationMs: stat.runs === 0 ? null : stat.totalMs,
+      open: false,
       tokens: null,
       toolCalls: 0,
       errors: 0,
@@ -163,6 +170,7 @@ export function areaRows(
         name: null,
         area: id,
         durationMs: stat.durationMs,
+        open: false,
         tokens: stat.tokens,
         toolCalls: stat.toolCalls,
         errors: stat.toolErrors,
@@ -204,6 +212,8 @@ export function groupByLead(rows: readonly AgentRow[]): AgentRow[] {
       name: lead?.name ?? row.name,
       area: lead?.area ?? row.area,
       durationMs,
+      // One agent still working makes the sum of its lead partial too.
+      open: (base?.open ?? false) || row.open,
       tokens: base === undefined ? row.tokens : addTokens(base.tokens, row.tokens),
       toolCalls: (base?.toolCalls ?? 0) + row.toolCalls,
       errors: (base?.errors ?? 0) + row.errors,

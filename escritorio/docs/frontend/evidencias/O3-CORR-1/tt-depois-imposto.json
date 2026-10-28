@@ -1,0 +1,108 @@
+{
+  "mode": "enforce",
+  "result": {
+    "404": {
+      "url": "app://escritorio/nao-existe/",
+      "reportOnly": 0,
+      "enforced": 0,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {}
+    },
+    "predio": {
+      "url": "app://escritorio/",
+      "reportOnly": 0,
+      "enforced": 0,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {}
+    },
+    "historico": {
+      "url": "app://escritorio/historico/",
+      "reportOnly": 0,
+      "enforced": 2,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {
+        "style-src-elem | inline | ": 2
+      }
+    },
+    "sessao": {
+      "url": "app://escritorio/sessao/?id=171300dd-374b-44b2-841c-2b1951f20769",
+      "reportOnly": 0,
+      "enforced": 0,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {}
+    },
+    "replay": {
+      "url": "app://escritorio/replay/?id=171300dd-374b-44b2-841c-2b1951f20769",
+      "reportOnly": 0,
+      "enforced": 0,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {}
+    },
+    "metricas": {
+      "url": "app://escritorio/metricas/",
+      "reportOnly": 0,
+      "enforced": 2,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {
+        "style-src-elem | inline | ": 2
+      }
+    },
+    "novo-projeto": {
+      "url": "app://escritorio/novo-projeto/",
+      "reportOnly": 0,
+      "enforced": 0,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {}
+    },
+    "configuracoes": {
+      "url": "app://escritorio/configuracoes/",
+      "reportOnly": 0,
+      "enforced": 0,
+      "reportOnlyDetail": {},
+      "enforcedDetail": {}
+    },
+    "probes": {
+      "meta": "require-trusted-types-for 'script'; trusted-types default; d",
+      "policyCreated": true,
+      "innerHtmlWithMarkup": "TypeError: Trusted Types: markup is not allowed in innerHTML",
+      "innerHtmlText": "allowed",
+      "scriptSrcExternal": "TypeError: Trusted Types: script URL outside /_next/static/ of this app",
+      "scriptSrcBlob": "TypeError: Trusted Types: script URL outside /_next/static/ of this app",
+      "scriptSrcChunk": "allowed",
+      "worker": "TypeError: Trusted Types: script URL outside /_next/static/ of this app",
+      "evalCall": "allowed",
+      "newFunction": "allowed",
+      "setTimeoutString": "TypeError: Failed to execute 'setTimeout' on 'Window': This document requires 'TrustedScript' assignm"
+    }
+  },
+  "problems": [
+    {
+      "screen": "historico",
+      "text": "error: Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-441zG27rExd4/il+NvIqyL8zFx5XmyNQtE381kSkUJk='), or a nonce ('nonce-...') is required to enable inline executi"
+    },
+    {
+      "screen": "historico",
+      "text": "error: Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-nzTgYzXYDNe6BAHiiI7NNlfK8n/auuOAhh2t92YvuXo='), or a nonce ('nonce-...') is required to enable inline executi"
+    },
+    {
+      "screen": "metricas",
+      "text": "error: Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-441zG27rExd4/il+NvIqyL8zFx5XmyNQtE381kSkUJk='), or a nonce ('nonce-...') is required to enable inline executi"
+    },
+    {
+      "screen": "metricas",
+      "text": "error: Applying inline style violates the following Content Security Policy directive 'style-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-nzTgYzXYDNe6BAHiiI7NNlfK8n/auuOAhh2t92YvuXo='), or a nonce ('nonce-...') is required to enable inline executi"
+    },
+    {
+      "screen": "404",
+      "text": "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "screen": "probe",
+      "text": "info: This document requires 'TrustedScript' assignment and no 'default' policy for 'TrustedScript' has been defined. The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "screen": "probe",
+      "text": "error: This document requires 'TrustedScript' assignment and no 'default' policy for 'TrustedScript' has been defined. The action has been blocked."
+    }
+  ]
+}

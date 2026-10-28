@@ -4,6 +4,18 @@
 //   inlines: text, code, strong, emphasis, link (https only), remote image (as a text link), line break.
 // Raw HTML is never interpreted: `<script>` is just text. Links other than `https:` (javascript:, data:, http:,
 // file:, relative, userinfo in the URL) degrade to plain text. No dependency; bounded recursion.
+//
+// LINEAR TIME (SEC-034, SR-109). A hostile document must never freeze the renderer, so every scan below is bounded by the
+// length of the text it parses (times MAX_DEPTH for the nested levels):
+//   - bracket and parenthesis pairs are matched ONCE per text with a stack (`scanPairs`), not searched again at every `[`;
+//   - the valid closers of `*`, `**`, `_`, `__` are listed once and consumed with a forward-only cursor;
+//   - a failed search for a backtick fence is remembered (no later search for the same length can succeed);
+//   - runs of spaces are read once; the autolink uses a sticky regular expression (no `slice` + anchored match);
+//   - the block patterns (fence, heading, table separator) are small hand-written scanners, because their regular
+//     expressions backtracked in O(n^2) on long lines; consecutive blank lines inside a list item are taken together;
+//   - tables are capped (MAX_TABLE_COLUMNS, MAX_TABLE_CELLS): padding short rows to the header width multiplied the
+//     input by the number of columns.
+// Behaviour is identical to the previous implementation on every input where that one finished (differential test).
 
 export type Inline =
   | { readonly t: 'text'; readonly v: string }
@@ -43,6 +55,9 @@ export type Block =
     };
 
 const MAX_DEPTH = 8;
+/** A table keeps its first columns and rows up to this many cells: short rows are padded, so cells outgrow the input. */
+const MAX_TABLE_COLUMNS = 32;
+const MAX_TABLE_CELLS = 5000;
 
 // ------------------------------------------------------------------------------------------- URLs
 
@@ -86,42 +101,66 @@ function imageShown(link: SafeLink | null, raw: string): string {
 
 const PUNCTUATION = '\\`*_{}[]()#+-.!|<>~"\'';
 
-function findClosingBracket(src: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < src.length; i += 1) {
-    const ch = src[i];
-    if (ch === '\\') {
-      i += 1;
-    } else if (ch === '[') {
-      depth += 1;
-    } else if (ch === ']') {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
+const TITLED = /^(\S+)\s+(?:"[^"]*"|'[^']*')$/;
+const AUTOLINK = /<(https:\/\/[^\s<>]+)>/y;
+
+const BACKSLASH = 0x5c;
+const NEWLINE = 0x0a;
+const OPEN_BRACKET = 0x5b;
+const CLOSE_BRACKET = 0x5d;
+const OPEN_PAREN = 0x28;
+const CLOSE_PAREN = 0x29;
+
+interface Pairs {
+  /** Index of the `]` that closes the `[` at this index, or -1. */
+  readonly bracket: Int32Array;
+  /** Index of the `)` that closes the `(` at this index, or -1 (also -1 when a blank line comes first). */
+  readonly paren: Int32Array;
 }
 
-/** `(url "title")` starting at `open`; returns the url text and the index after `)`. */
-function parseDestination(src: string, open: number): { url: string; end: number } | null {
-  if (src[open] !== '(') return null;
-  let depth = 0;
-  let i = open;
-  for (; i < src.length; i += 1) {
-    const ch = src[i];
-    if (ch === '\\') i += 1;
-    else if (ch === '(') depth += 1;
-    else if (ch === ')') {
-      depth -= 1;
-      if (depth === 0) break;
-    } else if (ch === '\n' && src[i + 1] === '\n') return null;
+/**
+ * Matches every `[`..`]` and `(`..`)` of `src` in a single pass with two stacks. A backslash skips the next character;
+ * a blank line (two newlines) ends every destination still open, because a link destination cannot span paragraphs.
+ * Same pairs the old per-bracket scans found, in O(n) instead of O(n) per bracket.
+ */
+function scanPairs(src: string): Pairs {
+  const bracket = new Int32Array(src.length).fill(-1);
+  const paren = new Int32Array(src.length).fill(-1);
+  const brackets: number[] = [];
+  let parens: number[] = [];
+  for (let i = 0; i < src.length; i += 1) {
+    const code = src.charCodeAt(i);
+    if (code === BACKSLASH) {
+      i += 1;
+    } else if (code === OPEN_BRACKET) {
+      brackets.push(i);
+    } else if (code === CLOSE_BRACKET) {
+      const open = brackets.pop();
+      if (open !== undefined) bracket[open] = i;
+    } else if (code === OPEN_PAREN) {
+      parens.push(i);
+    } else if (code === CLOSE_PAREN) {
+      const open = parens.pop();
+      if (open !== undefined) paren[open] = i;
+    } else if (code === NEWLINE && src.charCodeAt(i + 1) === NEWLINE) {
+      parens = [];
+    }
   }
-  if (depth !== 0 || i >= src.length) return null;
-  let inner = src.slice(open + 1, i).trim();
-  const titled = /^(\S+)\s+(?:"[^"]*"|'[^']*')$/.exec(inner);
+  return { bracket, paren };
+}
+
+/** `(url "title")` whose `(` is at `open` and whose `)` is at `close`; returns the url text and the index after `)`. */
+function parseDestination(
+  src: string,
+  open: number,
+  close: number,
+): { url: string; end: number } | null {
+  if (src[open] !== '(' || close === -1) return null;
+  let inner = src.slice(open + 1, close).trim();
+  const titled = TITLED.exec(inner);
   if (titled) inner = titled[1] ?? inner;
   if (inner.startsWith('<') && inner.endsWith('>')) inner = inner.slice(1, -1);
-  return { url: inner, end: i + 1 };
+  return { url: inner, end: close + 1 };
 }
 
 function pushText(out: Inline[], value: string): void {
@@ -135,8 +174,42 @@ function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
 }
 
+/** Which closing markers (`*`, `**`, `_`, `__`) are valid, listed once per text and consumed by a forward-only cursor. */
+interface Closers {
+  readonly at: readonly number[];
+  cursor: number;
+}
+
 export function parseInlines(src: string, depth = 0): Inline[] {
   const out: Inline[] = [];
+  let pairs: Pairs | null = null;
+  const closersByMark = new Map<string, Closers>();
+  // A search for a fence of `length` backticks that found nothing from `position` finds nothing from any later one.
+  const noFenceFrom = new Map<number, number>();
+
+  const closersOf = (ch: string, size: number): Closers => {
+    const mark = ch.repeat(size);
+    let found = closersByMark.get(mark);
+    if (found) return found;
+    const at: number[] = [];
+    for (let from = src.indexOf(mark); from !== -1; from = src.indexOf(mark, from + 1)) {
+      const prev = src[from - 1];
+      const next = src[from + size];
+      if (
+        prev !== undefined &&
+        !/\s/.test(prev) &&
+        prev !== '\\' &&
+        !(ch === '_' && isWordChar(next)) &&
+        next !== ch
+      ) {
+        at.push(from);
+      }
+    }
+    found = { at, cursor: 0 };
+    closersByMark.set(mark, found);
+    return found;
+  };
+
   let i = 0;
   while (i < src.length) {
     const ch = src[i] ?? '';
@@ -160,7 +233,12 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       let run = 1;
       while (src[i + run] === '`') run += 1;
       const fence = '`'.repeat(run);
-      const close = src.indexOf(fence, i + run);
+      const failedFrom = noFenceFrom.get(run);
+      const close =
+        failedFrom !== undefined && i + run >= failedFrom ? -1 : src.indexOf(fence, i + run);
+      if (close === -1 && (failedFrom === undefined || i + run < failedFrom)) {
+        noFenceFrom.set(run, i + run);
+      }
       if (close !== -1 && src[close + run] !== '`') {
         const code = src.slice(i + run, close).replaceAll('\n', ' ');
         out.push({
@@ -179,8 +257,9 @@ export function parseInlines(src: string, depth = 0): Inline[] {
     }
 
     if (ch === '!' && src[i + 1] === '[') {
-      const close = findClosingBracket(src, i + 1);
-      const dest = close === -1 ? null : parseDestination(src, close + 1);
+      pairs ??= scanPairs(src);
+      const close = pairs.bracket[i + 1] ?? -1;
+      const dest = close === -1 ? null : parseDestination(src, close + 1, pairs.paren[close + 1] ?? -1);
       if (close !== -1 && dest) {
         const alt = src.slice(i + 2, close);
         const link = safeHttpsLink(dest.url);
@@ -196,8 +275,9 @@ export function parseInlines(src: string, depth = 0): Inline[] {
     }
 
     if (ch === '[') {
-      const close = findClosingBracket(src, i);
-      const dest = close === -1 ? null : parseDestination(src, close + 1);
+      pairs ??= scanPairs(src);
+      const close = pairs.bracket[i] ?? -1;
+      const dest = close === -1 ? null : parseDestination(src, close + 1, pairs.paren[close + 1] ?? -1);
       if (close !== -1 && dest && depth < MAX_DEPTH) {
         const inner = parseInlines(src.slice(i + 1, close), depth + 1);
         const link = safeHttpsLink(dest.url);
@@ -209,7 +289,8 @@ export function parseInlines(src: string, depth = 0): Inline[] {
     }
 
     if (ch === '<') {
-      const auto = /^<(https:\/\/[^\s<>]+)>/.exec(src.slice(i));
+      AUTOLINK.lastIndex = i;
+      const auto = AUTOLINK.exec(src);
       if (auto) {
         const link = safeHttpsLink(auto[1] ?? '');
         if (link) {
@@ -229,31 +310,17 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       let run = 1;
       while (src[i + run] === ch) run += 1;
       const size = Math.min(run, 2);
-      const mark = ch.repeat(size);
       const after = src[i + size];
       const before = src[i - 1];
       const canOpen =
         after !== undefined && !/\s/.test(after) && !(ch === '_' && isWordChar(before));
       if (canOpen) {
-        let from = i + size;
-        let close = -1;
-        while (from < src.length) {
-          const at = src.indexOf(mark, from);
-          if (at === -1) break;
-          const prev = src[at - 1];
-          const next = src[at + size];
-          const okClose =
-            prev !== undefined &&
-            !/\s/.test(prev) &&
-            prev !== '\\' &&
-            !(ch === '_' && isWordChar(next)) &&
-            src[at + size] !== ch;
-          if (okClose && at > i + size) {
-            close = at;
-            break;
-          }
-          from = at + 1;
+        // First valid closer strictly after the content start; `i` only grows, so the cursor never moves back.
+        const closers = closersOf(ch, size);
+        while (closers.cursor < closers.at.length && (closers.at[closers.cursor] ?? 0) <= i + size) {
+          closers.cursor += 1;
         }
+        const close = closers.at[closers.cursor] ?? -1;
         if (close !== -1) {
           const inner = parseInlines(src.slice(i + size, close), depth + 1);
           out.push(size === 2 ? { t: 'strong', c: inner } : { t: 'em', c: inner });
@@ -266,9 +333,17 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       continue;
     }
 
-    if (ch === ' ' && src[i + 1] === ' ' && /^ {2,}\n/.exec(src.slice(i))) {
-      out.push({ t: 'br' });
-      i += src.slice(i).indexOf('\n') + 1;
+    if (ch === ' ') {
+      // A run of spaces is read once. Two or more before a newline are a hard break; otherwise they are text.
+      let end = i + 1;
+      while (src[end] === ' ') end += 1;
+      if (end - i >= 2 && src[end] === '\n') {
+        out.push({ t: 'br' });
+        i = end + 1;
+      } else {
+        pushText(out, src.slice(i, end));
+        i = end;
+      }
       continue;
     }
 
@@ -289,11 +364,97 @@ export function parseInlines(src: string, depth = 0): Inline[] {
 
 // ------------------------------------------------------------------------------------------- blocks
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
-const HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 const HR = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const LIST_ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)(.*)$/;
-const TABLE_SEPARATOR = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+const SPACE = /\s/;
+/** The line terminators that `.` does not match (CR, U+2028, U+2029; LF never reaches a line). */
+const LINE_TERMINATOR = /[\r\u2028\u2029]/;
+
+/** Same characters as `\s` in a regular expression. */
+function isSpace(ch: string | undefined): boolean {
+  return ch !== undefined && SPACE.test(ch);
+}
+
+function trimEndSpaces(text: string): string {
+  let end = text.length;
+  while (end > 0 && isSpace(text[end - 1])) end -= 1;
+  return text.slice(0, end);
+}
+
+/**
+ * Opening code fence: up to 3 spaces, 3 or more backticks (or tildes), an optional info string. The text after the
+ * fence characters cannot contain a backtick. Hand-written because the regular expression this replaces
+ * (/^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/) backtracked in O(n^2) on a long line.
+ */
+function matchFence(line: string): { marker: string; lang: string } | null {
+  let start = 0;
+  while (start < 3 && line[start] === ' ') start += 1;
+  const fenceChar = line[start];
+  if (fenceChar !== '`' && fenceChar !== '~') return null;
+  let end = start;
+  while (line[end] === fenceChar) end += 1;
+  if (end - start < 3) return null;
+  if (line.includes('`', end)) return null;
+  let langStart = end;
+  while (isSpace(line[langStart])) langStart += 1;
+  let langEnd = langStart;
+  while (langEnd < line.length && !isSpace(line[langEnd])) langEnd += 1;
+  return { marker: line.slice(start, end), lang: line.slice(langStart, langEnd) };
+}
+
+/**
+ * ATX heading: up to 3 spaces, 1 to 6 `#`, then nothing or a space and the text, which may end with a closing `#` run.
+ * Replaces /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/, whose lazy group backtracked in O(n^2) on long runs of spaces.
+ * The text cannot contain a line terminator that `.` does not match (CR, U+2028, U+2029), as before.
+ */
+function matchHeading(line: string): { level: number; text: string } | null {
+  let start = 0;
+  while (start < 3 && line[start] === ' ') start += 1;
+  let end = start;
+  while (end < line.length && line[end] === '#' && end - start < 6) end += 1;
+  const level = end - start;
+  if (level === 0) return null;
+  let bodyStart = end;
+  while (isSpace(line[bodyStart])) bodyStart += 1;
+  if (bodyStart === line.length) return { level, text: '' };
+  if (bodyStart === end) return null;
+  let body = trimEndSpaces(line.slice(bodyStart));
+  // A closing run of `#` that is separated from the text by whitespace is not part of it.
+  let hashes = body.length;
+  while (hashes > 0 && body[hashes - 1] === '#') hashes -= 1;
+  if (hashes < body.length && hashes > 0 && isSpace(body[hashes - 1])) {
+    body = trimEndSpaces(body.slice(0, hashes));
+  }
+  if (LINE_TERMINATOR.test(body)) return null;
+  return { level, text: body };
+}
+
+/**
+ * Table delimiter row: cells like `---`, `:--`, `--:` or `:-:` separated by `|`, with optional outer pipes and spaces.
+ * Replaces /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/, which backtracked in O(n^2) on a long run of spaces.
+ */
+function isTableSeparator(line: string): boolean {
+  let i = 0;
+  const skipSpaces = (): void => {
+    while (isSpace(line[i])) i += 1;
+  };
+  skipSpaces();
+  if (line[i] === '|') i += 1;
+  for (;;) {
+    skipSpaces();
+    if (line[i] === ':') i += 1;
+    if (line[i] !== '-') return false;
+    while (line[i] === '-') i += 1;
+    if (line[i] === ':') i += 1;
+    skipSpaces();
+    if (i >= line.length) return true;
+    if (line[i] !== '|') return false;
+    i += 1;
+    skipSpaces();
+    if (i >= line.length) return true;
+  }
+}
 
 function splitRow(line: string): string[] {
   let body = line.trim();
@@ -319,8 +480,8 @@ function splitRow(line: string): string[] {
 
 function startsBlock(line: string): boolean {
   return (
-    FENCE.test(line) ||
-    HEADING.test(line) ||
+    matchFence(line) !== null ||
+    matchHeading(line) !== null ||
     HR.test(line) ||
     /^ {0,3}>/.test(line) ||
     LIST_ITEM.test(line)
@@ -354,8 +515,8 @@ function parseList(
         while (j < lines.length && (lines[j] ?? '').trim() === '') j += 1;
         const nextLine = lines[j] ?? '';
         if (j < lines.length && nextLine.search(/\S/) >= contentIndent) {
-          content.push('');
-          i += 1;
+          // The whole run of blank lines at once (one at a time re-scanned the rest of the run: O(n^2)).
+          for (; i < j; i += 1) content.push('');
           continue;
         }
         break;
@@ -401,10 +562,10 @@ export function parseBlocks(lines: readonly string[], depth = 0): Block[] {
       continue;
     }
 
-    const fence = FENCE.exec(line);
+    const fence = matchFence(line);
     if (fence) {
-      const marker = fence[1] ?? '```';
-      const lang = (fence[2] ?? '').replaceAll(/[^\w+#.-]/g, '').slice(0, 24);
+      const marker = fence.marker;
+      const lang = fence.lang.replaceAll(/[^\w+#.-]/g, '').slice(0, 24);
       const body: string[] = [];
       i += 1;
       while (i < lines.length) {
@@ -425,11 +586,10 @@ export function parseBlocks(lines: readonly string[], depth = 0): Block[] {
       continue;
     }
 
-    const heading = HEADING.exec(line);
+    const heading = matchHeading(line);
     if (heading) {
-      const level = heading[1]?.length ?? 1;
-      const shown = Math.min(level + 2, 6) as 3 | 4 | 5 | 6;
-      blocks.push({ t: 'h', level: shown, c: parseInlines(heading[2] ?? '') });
+      const shown = Math.min(heading.level + 2, 6) as 3 | 4 | 5 | 6;
+      blocks.push({ t: 'h', level: shown, c: parseInlines(heading.text) });
       i += 1;
       continue;
     }
@@ -458,25 +618,31 @@ export function parseBlocks(lines: readonly string[], depth = 0): Block[] {
 
     if (
       line.includes('|') &&
-      TABLE_SEPARATOR.test(lines[i + 1] ?? '') &&
+      isTableSeparator(lines[i + 1] ?? '') &&
       (lines[i + 1] ?? '').includes('-')
     ) {
-      const head = splitRow(line);
+      const head = splitRow(line).slice(0, MAX_TABLE_COLUMNS);
       const align = splitRow(lines[i + 1] ?? '').map((cell) => {
         const left = cell.startsWith(':');
         const right = cell.endsWith(':');
         return left && right ? 'center' : right ? 'right' : left ? 'left' : null;
       });
-      const rows: string[][] = [];
+      const rows: (readonly Inline[])[][] = [];
+      let budget = MAX_TABLE_CELLS - head.length;
       i += 2;
       while (i < lines.length && (lines[i] ?? '').trim() !== '' && (lines[i] ?? '').includes('|')) {
-        rows.push(splitRow(lines[i] ?? ''));
+        // Rows are padded to the header width, so a row costs `head.length` cells even when it is short: stop at the budget.
+        if (budget >= head.length) {
+          const cells = splitRow(lines[i] ?? '');
+          rows.push(head.map((_, col) => parseInlines(cells[col] ?? '')));
+          budget -= head.length;
+        }
         i += 1;
       }
       blocks.push({
         t: 'table',
         head: head.map((cell) => parseInlines(cell)),
-        rows: rows.map((row) => head.map((_, col) => parseInlines(row[col] ?? ''))),
+        rows,
         align: head.map((_, col) => align[col] ?? null),
       });
       continue;

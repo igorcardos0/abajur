@@ -27,6 +27,9 @@ export const DATA_TEXTS = {
   'metricas.bottlenecks.errors': 'Mais erros',
   'metricas.bottlenecks.errors.item': '{nome} · {n, plural, one {# erro} other {# erros}}',
   'metricas.bottlenecks.none': 'Nada a destacar aqui.',
+  // Duration of something that has not ended (metricas.md M-01 v1.1, P-8): the figure is partial, "up to now", not an estimate
+  'metricas.duration.in-progress': 'em andamento',
+  'metricas.duration.partial': '{tempo} · em andamento',
   // Sessions of the project (`sessionsList`)
   'metricas.sessions.title': 'Sessões do projeto',
   'metricas.sessions.col.start': 'Início',

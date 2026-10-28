@@ -404,6 +404,66 @@ describe('what is not there is "indisponível", never 0', () => {
     expect(within(durationTable).getByText('indisponível')).toBeInTheDocument();
   });
 
+  it('an agent still working shows its PARTIAL duration marked "em andamento" (v1.1, P-8); a closed one does not', async () => {
+    const metrics = sessionV1({
+      active: true,
+      agents: {
+        main: agentV1({ agentKey: 'main', role: 'techlead', toolCalls: 12, durationMs: 1_800_000 }),
+        a1: agentV1({
+          agentKey: 'a1',
+          agentType: 'frontend-ui',
+          start: FROM,
+          end: null,
+          open: true,
+          durationMs: 90_000,
+          elapsedMs: 90_000,
+        }),
+        a2: agentV1({ agentKey: 'a2', agentType: 'frontend-cro-analytics', durationMs: 600_000 }),
+      },
+      totals: { ...sessionV1().totals, agents: 3, teamAgents: 2, toolCalls: 12 },
+    });
+    expect(MetricsV1Schema.safeParse(metrics).success).toBe(true);
+    const api = stub(fixtureApi(), {
+      getMetricsV1: () => Promise.resolve({ ok: true, data: metrics }),
+    });
+    render(
+      <Providers api={api}>
+        <MetricsView scope="session" sessionId={LANDING} />
+      </Providers>,
+    );
+    const durationTable = within(
+      await screen.findByRole('figure', { name: 'Duração por agente' }),
+    ).getByRole('table');
+    const rowOf = (name: string): HTMLElement => {
+      const row = within(durationTable)
+        .getAllByRole('row')
+        .find((candidate) => candidate.textContent.includes(name));
+      if (row === undefined) throw new Error(`no row for ${name}`);
+      return row;
+    };
+    expect(rowOf('UI')).toHaveTextContent('1 min · em andamento');
+    expect(rowOf('UI')).not.toHaveTextContent('indisponível');
+    expect(rowOf('CRO e Analytics')).toHaveTextContent('10 min');
+    expect(rowOf('CRO e Analytics')).not.toHaveTextContent('em andamento');
+    // The session itself is still going: the duration tile says so.
+    expect(within(tile('Duração')).getByText('em andamento')).toBeInTheDocument();
+  });
+
+  it('a finished session does not say "em andamento" in the duration tile', async () => {
+    const api = stub(fixtureApi(), {
+      getMetricsV1: () => Promise.resolve({ ok: true, data: sessionV1({ active: false }) }),
+    });
+    render(
+      <Providers api={api}>
+        <MetricsView scope="session" sessionId={LANDING} />
+      </Providers>,
+    );
+    await waitFor(() => {
+      expect(within(tile('Duração')).getByText('30 min')).toBeInTheDocument();
+    });
+    expect(within(tile('Duração')).queryByText('em andamento')).not.toBeInTheDocument();
+  });
+
   it('everything unavailable gets the local notice, and a session without tools says so in the charts', async () => {
     const api = stub(fixtureApi(), {
       getMetricsV1: () => Promise.resolve({ ok: true, data: EMPTY_SESSION }),
@@ -644,6 +704,34 @@ describe('formatting and derivations', () => {
     expect([0, 0.3, 1, 1.3, 2.2, 4, 7, 12, 83_000].map(niceMax)).toEqual([
       1, 0.5, 1, 2, 2.5, 5, 10, 20, 100_000,
     ]);
+  });
+
+  it('carries `open` from the agent to its row, and to the lead that sums it', () => {
+    const metrics = sessionV1({
+      agents: {
+        l: agentV1({ agentKey: 'l', agentType: 'lead-frontend', role: 'lead', durationMs: 50 }),
+        s1: agentV1({
+          agentKey: 's1',
+          agentType: 'frontend-ui',
+          end: null,
+          open: true,
+          durationMs: 20,
+          elapsedMs: 20,
+        }),
+        s2: agentV1({ agentKey: 's2', agentType: 'frontend-performance-seo', durationMs: 5 }),
+      },
+    });
+    const rows = agentRows(metrics);
+    expect(rows.map((r) => [r.name, r.open])).toEqual([
+      ['lead-frontend', false],
+      ['frontend-ui', true],
+      ['frontend-performance-seo', false],
+    ]);
+    const lead = groupByLead(rows).find((r) => r.label === 'Lead de Frontend');
+    expect(lead).toMatchObject({ durationMs: 75, open: true });
+    expect(groupByLead(rows.filter((r) => !r.open)).find((r) => r.name === 'lead-frontend')?.open).toBe(
+      false,
+    );
   });
 
   it('groups the tokens of a lead with its subagents and keeps unavailable rows last', () => {

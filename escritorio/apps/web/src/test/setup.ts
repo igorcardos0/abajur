@@ -4,6 +4,9 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+// The secret tripwire (SR-116) needs its detector at hand from the first call: in a test there is no time to wait for an import().
+import '@/lib/ipc/secret-detector';
+
 afterEach(() => {
   cleanup();
 });

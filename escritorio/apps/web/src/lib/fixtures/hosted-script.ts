@@ -121,7 +121,7 @@ export const TURN_RESULT = [
   '',
   '- Tela inicial com o catálogo e o formulário de contato (`src/components/contact-form.tsx`).',
   '- Dependência nova: `react-hook-form@7.66.0`.',
-  '- A chave do serviço de e-mail ficou fora do código: `CONTACT_API_KEY=[REDACTED:generic-api-key]`.',
+  '- A chave do serviço de e-mail ficou fora do código: `CONTACT_API_KEY=[REDACTED:api_key]`.',
   '',
   'Quer que eu siga para os testes de acessibilidade?',
 ].join('\n');

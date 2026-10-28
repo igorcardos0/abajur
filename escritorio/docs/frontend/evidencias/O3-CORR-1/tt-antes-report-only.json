@@ -1,0 +1,57 @@
+{
+  "nota": "ANTES da política default de Trusted Types (O3-CORR-1). Cabeçalho de produção como estava (report-only), app real em janela oculta, perfil isolado, spool com a fixture landing-pequena, sem interagir com as telas. Os números vêm do log da primeira medição (o arquivo bruto foi sobrescrito pela medição seguinte, que usou o mesmo nome).",
+  "sinks": {
+    "script_src": "HTMLScriptElement src: o carregador de chunks do Next/Turbopack atribui uma string a script.src (um relatório por chunk)",
+    "inner_html": "Element innerHTML: o Radix Select grava o CSS do Viewport com innerHTML (dangerouslySetInnerHTML num <style>)"
+  },
+  "telas": {
+    "404": {
+      "relatorios": 9,
+      "inner_html": 0,
+      "script_src": 9,
+      "violacoes_impostas": 0
+    },
+    "predio": {
+      "relatorios": 16,
+      "inner_html": 4,
+      "script_src": 12,
+      "violacoes_impostas": 0
+    },
+    "historico": {
+      "relatorios": 13,
+      "inner_html": 3,
+      "script_src": 10,
+      "violacoes_impostas": 0
+    },
+    "sessao": {
+      "relatorios": 29,
+      "inner_html": 2,
+      "script_src": 27,
+      "violacoes_impostas": 0
+    },
+    "replay": {
+      "relatorios": 31,
+      "inner_html": 2,
+      "script_src": 29,
+      "violacoes_impostas": 0
+    },
+    "metricas": {
+      "relatorios": 8,
+      "inner_html": 2,
+      "script_src": 6,
+      "violacoes_impostas": 0
+    },
+    "novo-projeto": {
+      "relatorios": 8,
+      "inner_html": 0,
+      "script_src": 8,
+      "violacoes_impostas": 0
+    },
+    "configuracoes": {
+      "relatorios": 6,
+      "inner_html": 0,
+      "script_src": 6,
+      "violacoes_impostas": 0
+    }
+  }
+}

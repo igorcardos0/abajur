@@ -8,6 +8,10 @@ import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 // The environment and the .env files win (Next loads them before this file); the default lives here and not in a
 // `.env.production` because `.env*` is ignored by git at the root of the monorepo.
 const ADAPTER = 'NEXT_PUBLIC_ESCRITORIO_ADAPTER';
+// Tripwire of unmasked secrets in the data adapters (src/lib/ipc/secret-tripwire.ts, SR-116): on in `next dev` and in tests, OFF
+// in every build unless the E2E asks for it (`NEXT_PUBLIC_ESCRITORIO_TRIPWIRE=1`). Inlined as '0' so a normal build carries no
+// trace of it (the detector and the rules of the redact are dropped with the dead branch).
+const TRIPWIRE = 'NEXT_PUBLIC_ESCRITORIO_TRIPWIRE';
 
 const nextConfig: NextConfig = {
   // Static export: Electron serves `out/` through the `app://` protocol in production.
@@ -35,5 +39,11 @@ const nextConfig: NextConfig = {
 export default function config(phase: string): NextConfig {
   const adapter =
     process.env[ADAPTER] ?? (phase === PHASE_PRODUCTION_BUILD ? 'preload' : undefined);
-  return adapter === undefined ? nextConfig : { ...nextConfig, env: { [ADAPTER]: adapter } };
+  const tripwire =
+    process.env[TRIPWIRE] ?? (phase === PHASE_PRODUCTION_BUILD ? '0' : undefined);
+  const env = {
+    ...(adapter === undefined ? {} : { [ADAPTER]: adapter }),
+    ...(tripwire === undefined ? {} : { [TRIPWIRE]: tripwire }),
+  };
+  return Object.keys(env).length === 0 ? nextConfig : { ...nextConfig, env };
 }

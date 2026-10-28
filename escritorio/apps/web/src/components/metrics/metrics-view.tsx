@@ -254,6 +254,11 @@ function MetricsBody({ metrics, sessionCount, live, toolbar, footer }: BodyProps
           label={t('metricas.tile.duration')}
           value={overview.durationMs === null ? null : formatDuration(overview.durationMs)}
           unavailableReason={t('metricas.unavailable.duration')}
+          details={
+            overview.durationMs !== null && data.scope === 'session' && data.active
+              ? [t('metricas.duration.in-progress')]
+              : []
+          }
         />
         <MetricTile
           label={t('metricas.tile.sessions')}

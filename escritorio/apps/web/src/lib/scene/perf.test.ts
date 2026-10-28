@@ -5,7 +5,7 @@
 // pages of 200 events, the reducer, the checkpoints, the markers), and prints the numbers.
 import { readFileSync } from 'node:fs';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { createManualClock } from '@/lib/fixtures/clock';
 import { createFixtureApi } from '@/lib/fixtures/create-api';
@@ -48,6 +48,9 @@ function watchBlocks() {
 
 describe.skipIf(path === null)('RNF-05, a session of 20 thousand events', () => {
   it('opens in at most 2 s and seeks in at most 200 ms', async () => {
+    // RNF-05 measures the screen. The secret tripwire (SR-116) is a development alarm that scans every string of the 21 thousand
+    // events; it is off here, as it is in the real app.
+    vi.stubEnv('NEXT_PUBLIC_ESCRITORIO_TRIPWIRE', '0');
     const expected = JSON.parse(
       readFileSync(`${GENERATED_DIR}/produto-medio-x5.expected.json`, 'utf8'),
     ) as Expected;
@@ -136,6 +139,7 @@ describe.skipIf(path === null)('RNF-05, a session of 20 thousand events', () => 
     expect(worstParseBlock).toBeLessThanOrEqual(100);
     store.stop();
     api.fixture.dispose();
+    vi.unstubAllEnvs();
   }, 120_000);
 });
 

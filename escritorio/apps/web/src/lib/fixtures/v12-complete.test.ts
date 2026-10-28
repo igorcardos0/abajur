@@ -116,6 +116,13 @@ async function runToEnd(env: TestApi, sessionId: string): Promise<void> {
   await env.clock.advance(200);
 }
 
+async function metricsOf(env: TestApi, sessionId: string) {
+  const m = await data(env.api.getMetricsV1({ scope: 'session', sessionId }));
+  if (m.scope !== 'session') throw new Error('expected the session scope');
+  expect(MetricsV1Schema.safeParse(m).success).toBe(true);
+  return m;
+}
+
 describe('getMetricsV1', () => {
   it.each(FIXTURE_NAMES)(
     '%s: session and agent scopes pass the schema and match the expected.json',
@@ -240,6 +247,61 @@ describe('getMetricsV1', () => {
       firstTs: null,
       totals: { tokens: null },
     });
+  });
+
+  it('v1.1 (P-8): an agent still working has a PARTIAL duration and open=true; the project roll-ups count closed runs only', async () => {
+    const env = make();
+    const sessionId = await hostedSession(env);
+    const q = await waitPending(env, sessionId, 'question');
+    const answers: Record<string, string> = {};
+    for (const question of q.questions ?? [])
+      answers[question.question] = must(question.options[0]).label;
+    await data(
+      env.api.answerQuestion({
+        sessionId,
+        requestId: q.requestId,
+        toolUseId: q.toolUseId,
+        inputSha256: q.inputSha256,
+        answers,
+      }),
+    );
+    // The team works through four permissions: stop at the first moment a subagent has started and not ended.
+    let m: Awaited<ReturnType<typeof metricsOf>> | null = null;
+    for (let i = 0; i < 4 && m === null; i += 1) {
+      const p = await waitPending(env, sessionId, 'permission');
+      const now = await metricsOf(env, sessionId);
+      if (Object.values(now.agents).some((agent) => agent.open && agent.agentId !== null)) m = now;
+      else
+        await data(
+          env.api.answerPermission({
+            sessionId,
+            requestId: p.requestId,
+            toolUseId: p.toolUseId,
+            inputSha256: p.inputSha256,
+            decision: 'allow_once',
+          }),
+        );
+    }
+    if (m === null) throw new Error('no subagent was open at any permission');
+    const open = Object.values(m.agents).filter((agent) => agent.open && agent.agentId !== null);
+    expect(open.length).toBeGreaterThan(0);
+    for (const agent of open) {
+      expect(agent.end).toBeNull();
+      expect(agent.durationMs).not.toBeNull();
+      expect(agent.durationMs).toBe(agent.elapsedMs);
+    }
+    // The roll-ups of the project use closed runs only: the open agent counts as seen, without a duration.
+    const summary = must(
+      (await data(env.api.listSessions({}))).items.find((item) => item.sessionId === sessionId),
+    );
+    const project = { projectId: summary.projectId };
+    const pm = await data(env.api.getMetricsV1({ scope: 'project', projectId: project.projectId }));
+    if (pm.scope !== 'project') throw new Error('expected the project scope');
+    const closedTotal = Object.values(m.agents)
+      .filter((agent) => !agent.open && agent.agentType !== null && agent.agentId !== null)
+      .reduce((sum, agent) => sum + (agent.durationMs ?? 0), 0);
+    const rolledUp = Object.values(pm.byAgentType).reduce((sum, stat) => sum + stat.totalMs, 0);
+    expect(rolledUp).toBe(closedTotal);
   });
 
   it('a hosted session has v1 metrics too, with the agents of the script', async () => {

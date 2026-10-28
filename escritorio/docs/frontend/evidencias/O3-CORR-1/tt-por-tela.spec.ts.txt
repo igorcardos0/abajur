@@ -1,0 +1,239 @@
+// TEMPORARY (lead-frontend, O3-CORR-1, SR-120 and SEC-027): counts the Trusted Types violations of every screen of the real app
+// (hidden window, sandboxed profile, spool fed with a fixture). TT_MODE=report: the header of the app as it is (report-only).
+// TT_MODE=enforce: ADDS, through a <meta> CSP, `require-trusted-types-for 'script'; trusted-types default` ENFORCED plus the
+// directives of the narrowed CSP (SEC-027), so anything the app still needs and the policy refuses shows as an enforced violation.
+// Deleted right after the measurement.
+import { writeFileSync } from 'node:fs';
+
+import { sessionCardLink, waitForRuntime } from '../helpers/app.ts';
+import { readCspReports, readCspViolations } from '../helpers/csp.ts';
+import { createFeeder } from '../helpers/feed.ts';
+import { expect, test } from '../helpers/fixtures.ts';
+import { waitForHydration } from '../helpers/launch.ts';
+
+const OUT = process.env.TT_OUT ?? 'tt-report.json';
+const MODE = process.env.TT_MODE ?? 'report';
+
+const ENFORCE_POLICY = [
+  "require-trusted-types-for 'script'",
+  'trusted-types default',
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "connect-src 'self'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "media-src 'none'",
+  "worker-src 'none'",
+  "manifest-src 'none'",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "child-src 'none'",
+].join('; ');
+
+test('Trusted Types per screen', async ({ launch }) => {
+  test.setTimeout(300_000);
+  const desktop = await launch({
+    beforeLaunch: async (sandbox) => {
+      const feeder = createFeeder(sandbox, 'landing-pequena', { rebase: 'now' });
+      await feeder.writeTranscripts();
+      await feeder.playAll();
+    },
+  });
+  const { page } = desktop;
+  await waitForRuntime(page);
+
+  if (MODE === 'enforce') {
+    await page.addInitScript((policy) => {
+      const insert = (): boolean => {
+        if (document.head === null) return false;
+        const meta = document.createElement('meta');
+        meta.httpEquiv = 'Content-Security-Policy';
+        meta.content = policy;
+        document.head.prepend(meta);
+        return true;
+      };
+      if (insert()) return;
+      const observer = new MutationObserver(() => {
+        if (insert()) observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    }, ENFORCE_POLICY);
+  }
+
+  const problems: { screen: string; text: string }[] = [];
+  let current = 'start';
+  page.on('console', (message) => {
+    const text = message.text();
+    if (message.type() === 'error' || /Refused|TrustedHTML|TrustedScript|Trusted Types/.test(text)) {
+      problems.push({ screen: current, text: `${message.type()}: ${text.slice(0, 260)}` });
+    }
+  });
+  page.on('pageerror', (error) => problems.push({ screen: current, text: `pageerror: ${error.message.slice(0, 260)}` }));
+
+  const result: Record<string, unknown> = {};
+  const measure = async (
+    screen: string,
+    url: string,
+    ready: () => Promise<void>,
+    interact: () => Promise<void> = async () => undefined,
+  ): Promise<void> => {
+    current = screen;
+    await page.goto(url, { waitUntil: 'load' });
+    await waitForHydration(page);
+    await ready();
+    await interact();
+    await page.waitForTimeout(1500);
+    const reports = await readCspReports(page);
+    const enforced = await readCspViolations(page);
+    const tally = (list: { directive: string; blocked: string; sample: string }[]): Record<string, number> =>
+      list.reduce<Record<string, number>>((acc, r) => {
+        const key = `${r.directive} | ${r.blocked} | ${r.sample.slice(0, 80)}`;
+        acc[key] = (acc[key] ?? 0) + 1;
+        return acc;
+      }, {});
+    result[screen] = {
+      url,
+      reportOnly: reports.length,
+      enforced: enforced.length,
+      reportOnlyDetail: tally(reports),
+      enforcedDetail: tally(enforced),
+    };
+  };
+
+  await measure('predio', 'app://escritorio/', async () => {
+    await expect(sessionCardLink(page, 'cafe-aurora')).toBeVisible();
+  });
+  const sessionHref = await sessionCardLink(page, 'cafe-aurora').getAttribute('href');
+  await measure(
+    'historico',
+    'app://escritorio/historico/',
+    async () => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Histórico' })).toBeVisible();
+    },
+    async () => {
+      const boxes = page.getByRole('combobox');
+      if ((await boxes.count()) > 0) {
+        await boxes.first().click();
+        await page.keyboard.press('Escape');
+      }
+    },
+  );
+  const replayHref = await page.getByRole('link', { name: /^Rever cafe-aurora,/ }).getAttribute('href');
+  if (sessionHref !== null) {
+    await measure(
+      'sessao',
+      new URL(sessionHref, 'app://escritorio/').href,
+      async () => {
+        await expect(page.getByRole('grid', { name: 'Agentes da sessão' })).toBeVisible();
+      },
+      async () => {
+        await page.waitForTimeout(2500);
+        const row = page.getByRole('grid', { name: 'Agentes da sessão' }).getByRole('row').nth(1);
+        await row.click();
+        await page.waitForTimeout(500);
+        for (const name of [/Métricas/, /Linha do tempo/, /Arquivos/]) {
+          const section = page.getByRole('button', { name }).first();
+          if ((await section.count()) > 0) await section.click().catch(() => undefined);
+        }
+        await page.keyboard.press('Escape');
+      },
+    );
+  }
+  if (replayHref !== null) {
+    await measure(
+      'replay',
+      new URL(replayHref, 'app://escritorio/').href,
+      async () => {
+        await expect(page.getByRole('toolbar', { name: 'Controles do replay' })).toBeVisible();
+      },
+      async () => {
+        await page.waitForTimeout(2500);
+        const play = page.getByRole('button', { name: 'Tocar' });
+        if (await play.isEnabled()) await play.click();
+        await page.waitForTimeout(800);
+      },
+    );
+  }
+  await measure(
+    'metricas',
+    'app://escritorio/metricas/',
+    async () => {
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    },
+    async () => {
+      const table = page.getByRole('radio', { name: 'Tabela' });
+      if ((await table.count()) > 0) await table.first().click();
+      const boxes = page.getByRole('combobox');
+      if ((await boxes.count()) > 0) {
+        await boxes.first().click();
+        await page.keyboard.press('Escape');
+      }
+    },
+  );
+  await measure(
+    'novo-projeto',
+    'app://escritorio/novo-projeto/',
+    async () => {
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    },
+    async () => {
+      const radios = page.getByRole('radio');
+      const n = await radios.count();
+      for (let i = 0; i < Math.min(n, 4); i += 1) await radios.nth(i).click().catch(() => undefined);
+    },
+  );
+  await measure(
+    'configuracoes',
+    'app://escritorio/configuracoes/',
+    async () => {
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    },
+    async () => {
+      for (const name of [/Sons|Som/, /Aparência/, /Hooks/, /Acesso/]) {
+        const tab = page.getByRole('link', { name }).or(page.getByRole('tab', { name })).first();
+        if ((await tab.count()) > 0) await tab.click().catch(() => undefined);
+      }
+      const boxes = page.getByRole('combobox');
+      if ((await boxes.count()) > 0) {
+        await boxes.first().click().catch(() => undefined);
+        await page.keyboard.press('Escape');
+      }
+    },
+  );
+  await measure('404', 'app://escritorio/nao-existe/', async () => {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+
+  // Sanity probes on the last document: is enforcement really on, and does the policy refuse what it must?
+  current = 'probe';
+  const probes = await page.evaluate(() => {
+    const attempt = (fn: () => unknown): string => {
+      try {
+        fn();
+        return 'allowed';
+      } catch (error) {
+        return `${(error as Error).name}: ${(error as Error).message.slice(0, 90)}`;
+      }
+    };
+    const div = document.createElement('div');
+    const script = document.createElement('script');
+    const style = document.createElement('style');
+    return {
+      meta: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')?.slice(0, 60) ?? null,
+      policyCreated: typeof window.trustedTypes?.createPolicy === 'function',
+      innerHtmlWithMarkup: attempt(() => (div.innerHTML = '<img src=x onerror=alert(1)>')),
+      innerHtmlText: attempt(() => (style.innerHTML = '[data-x]{color:red}')),
+      scriptSrcExternal: attempt(() => (script.src = 'https://evil.example/x.js')),
+      scriptSrcBlob: attempt(() => (script.src = 'blob:app://escritorio/00000000-0000-4000-8000-000000000000')),
+      scriptSrcChunk: attempt(() => (script.src = '/_next/static/chunks/x.js')),
+      worker: attempt(() => new Worker('data:text/javascript,1')),
+      evalCall: attempt(() => eval('1')),
+      newFunction: attempt(() => new Function('return 1')),
+      setTimeoutString: attempt(() => setTimeout('1' as unknown as () => void, 0)),
+    };
+  });
+  result['probes'] = probes;
+
+  writeFileSync(OUT, JSON.stringify({ mode: MODE, result, problems }, null, 2));
+});

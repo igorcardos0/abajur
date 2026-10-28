@@ -5,6 +5,7 @@
 // `NEXT_PUBLIC_ESCRITORIO_ADAPTER=fixtures|preload` forces one of them. With `preload` the fixture branch below is dead code
 // that the bundler drops (the comparison is written inline on purpose, so Next replaces it by a literal at build time):
 // a production build can never fall back to fixtures. See apps/web/docs/dados.md.
+// In development and tests both adapters run under the secret tripwire (./secret-tripwire.ts, SR-116); in production it is gone.
 // First: zod must be jitless before any schema is parsed (CSP without 'unsafe-eval', pedido P-3 da O2-IN-05).
 import '@/lib/zod-jitless';
 
@@ -19,6 +20,7 @@ import {
 } from '@escritorio/contracts';
 
 import { isInvokeMethod } from './no-input';
+import { armSecretTripwire } from './secret-tripwire';
 
 type Loader = () => Promise<EscritorioApi>;
 
@@ -96,13 +98,20 @@ export function preloadApi(): EscritorioApi | undefined {
   return (window as { escritorio?: EscritorioApi }).escritorio;
 }
 
+/** The real preload under the secret tripwire (SR-116): the preload itself in production, a frozen wrapper in dev and test. */
+function armedPreload(real: EscritorioApi): EscritorioApi {
+  const armed = armSecretTripwire(real);
+  return armed === real ? real : Object.freeze(armed);
+}
+
 export function createDefaultApi(): EscritorioApi {
   if (process.env.NEXT_PUBLIC_ESCRITORIO_ADAPTER === 'preload') {
-    return preloadApi() ?? createUnavailableApi();
+    const real = preloadApi();
+    return real === undefined ? createUnavailableApi() : armedPreload(real);
   } else {
     if (process.env.NEXT_PUBLIC_ESCRITORIO_ADAPTER !== 'fixtures') {
       const real = preloadApi();
-      if (real !== undefined) return real;
+      if (real !== undefined) return armedPreload(real);
     }
     return createLazyApi(() => import('@/lib/fixtures').then((m) => m.createFixtureApi()));
   }

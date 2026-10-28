@@ -9,7 +9,7 @@ import {
   type OfficeState,
 } from '@escritorio/core';
 import { trustRedacted } from '@escritorio/core/trusted';
-import type { IpcOutput } from '@escritorio/contracts';
+import { toSafeJson, type IpcOutput, type JsonValue } from '@escritorio/contracts';
 
 import type { SessionRecord } from './world';
 
@@ -22,6 +22,16 @@ interface Progress {
 }
 
 const progress = new WeakMap<SessionRecord, Progress>();
+
+/**
+ * `ReplaySnapshot.state` is JSON (SEC-039: bounded, `JsonValueSchema`), as the database stores it. The snapshot of the core is
+ * plain data; the copy also drops anything that is not JSON, exactly as the main does before it answers.
+ */
+function jsonState(snapshot: unknown): JsonValue {
+  const copy = toSafeJson(snapshot);
+  if (!copy.ok) throw new Error(`the office snapshot is not JSON (${copy.code})`);
+  return copy.value;
+}
 
 /** The snapshots of `session` taken so far, extended to cover `upTo` events (all of them by default). */
 export function snapshotsOf(
@@ -50,7 +60,7 @@ export function snapshotsOf(
         ts: event.ts,
         eventId: event.event_id,
         stateVersion: OFFICE_STATE_VERSION,
-        state: createSnapshot(current.state),
+        state: jsonState(createSnapshot(current.state)),
       });
     }
   }

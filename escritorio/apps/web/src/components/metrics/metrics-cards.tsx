@@ -69,6 +69,14 @@ const areaColumn = (): Column<AgentRow> => ({
 
 const unavailable = (): string => t('metricas.unavailable');
 
+/** "1 min 30 s" for a closed agent, "1 min 30 s · em andamento" for one still working (its duration is partial). */
+const durationText = (row: Pick<AgentRow, 'durationMs' | 'open'>): string =>
+  row.durationMs === null
+    ? ''
+    : row.open
+      ? t('metricas.duration.partial', { tempo: formatDuration(row.durationMs) })
+      : formatDuration(row.durationMs);
+
 /** A card that has nothing to draw for this scope, with the reason. */
 function EmptyCard({ title, view, text }: { title: string; view: ChartView; text: string }) {
   return (
@@ -96,11 +104,11 @@ export function DurationCard({
     label: r.label,
     area: r.area,
     value: r.durationMs,
-    valueText: r.durationMs === null ? '' : formatDuration(r.durationMs),
+    valueText: durationText(r),
     title:
       r.durationMs === null
         ? `${r.label}: ${t('metricas.unavailable.duration')}`
-        : `${r.label}: ${formatDuration(r.durationMs)}`,
+        : `${r.label}: ${durationText(r)}`,
   }));
   const columns: Column<AgentRow>[] = [
     agentColumn(),
@@ -110,7 +118,7 @@ export function DurationCard({
       header: t('metricas.tile.duration'),
       numeric: true,
       sort: (row) => row.durationMs,
-      cell: (row) => (row.durationMs === null ? unavailable() : formatDuration(row.durationMs)),
+      cell: (row) => (row.durationMs === null ? unavailable() : durationText(row)),
     },
   ];
   return (

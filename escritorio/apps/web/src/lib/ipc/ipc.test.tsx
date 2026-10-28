@@ -150,9 +150,14 @@ describe('createLazyApi and createDefaultApi', () => {
   it('uses window.escritorio when it exists, the fixture adapter otherwise, and never fixtures with the preload flag', async () => {
     const real = stubApi();
     (window as { escritorio?: EscritorioApi }).escritorio = real.api;
-    expect(createDefaultApi()).toBe(real.api);
+    // SR-116: in tests the preload is wrapped by the secret tripwire, so the calls reach it through a wrapper.
+    const viaPreload = createDefaultApi();
+    expect(await viaPreload.getApiKeyStatus()).toEqual(await real.api.getApiKeyStatus());
+    expect(real.calls.filter((c) => c.method === 'getApiKeyStatus')).toHaveLength(2);
     vi.stubEnv('NEXT_PUBLIC_ESCRITORIO_ADAPTER', 'fixtures');
-    expect(createDefaultApi()).not.toBe(real.api);
+    const viaFixtures = createDefaultApi();
+    expect(viaFixtures).not.toBe(real.api);
+    expect(viaFixtures).not.toBe(viaPreload);
     delete (window as { escritorio?: unknown }).escritorio;
     vi.stubEnv('NEXT_PUBLIC_ESCRITORIO_ADAPTER', 'preload');
     expect(await createDefaultApi().getHooksStatus()).toMatchObject({

@@ -9,6 +9,10 @@ export const CONTROL_TEXTS = {
     'O agente ainda não leu as mensagens que já estão na fila. Espere um pouco e mande de novo.',
   'errors.session-limit-reached':
     'O {app} já está com o máximo de sessões abertas ao mesmo tempo. Pare uma delas e tente de novo.',
+  // O2-BE-03e (P-6): the main answers this BEFORE the Windows dialog and leaves the settings.json of Claude Code untouched. The
+  // main's own `detail` is never shown (problemText), so the text has to serve the installed app and the source checkout.
+  'errors.hooks-binaries-missing':
+    'O {app} não achou os programas dos hooks nesta instalação, e o settings.json do Claude Code não foi mexido. Instale o {app} de novo. Quem roda o código-fonte precisa gerar os programas antes: veja a seção 12.8 do runbook de infraestrutura.',
 
   // The window lost contact with the app: the screens only read (O2-FE-02, global strip G8)
   'ipc.readonly.reconnecting':

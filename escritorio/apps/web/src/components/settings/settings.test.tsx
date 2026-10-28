@@ -202,6 +202,23 @@ describe('Hooks', { timeout: 30_000 }, () => {
     expect(await screen.findByText(t('config.hooks.in-progress'))).toBeInTheDocument();
   });
 
+  it('HOOKS_BINARIES_MISSING says the hook programs are missing and what to do, before any dialog, without the technical detail', async () => {
+    const { api } = await open('hooks', { scenario: { hooks: 'not_installed' } });
+    vi.spyOn(api, 'installHooks').mockResolvedValueOnce({
+      ok: false,
+      error: problem('HOOKS_BINARIES_MISSING', {
+        detail: 'Na raiz do repositório rode: pnpm --filter @escritorio/hooks build:native; C:/repo/x.exe',
+      }),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: t('config.hooks.install') }));
+    expect(await screen.findByText('Programas dos hooks não encontrados')).toBeInTheDocument();
+    expect(await screen.findByText(t('errors.hooks-binaries-missing'))).toBeInTheDocument();
+    // The native dialog never opened and the technical detail of the main is not on screen.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText(/build:native/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/repo\/x\.exe/)).not.toBeInTheDocument();
+  });
+
   it('a failure to read shows the strip with "Tentar de novo"', async () => {
     await open('hooks', {
       scenario: { failMethod: { getHooksStatus: { code: 'HOST_UNAVAILABLE', times: 1 } } },

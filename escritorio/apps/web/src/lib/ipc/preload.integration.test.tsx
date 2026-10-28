@@ -94,9 +94,12 @@ async function nextPending(env: Env, sessionId: string, kind: Pending['kind']): 
 }
 
 describe('the default API over the simulated preload', () => {
-  it('createDefaultApi picks window.escritorio, which has exactly the keys of the contract and is frozen', () => {
+  it('createDefaultApi picks window.escritorio (under the secret tripwire in tests), which has exactly the keys of the contract and is frozen', async () => {
     const env = setup();
-    expect(env.api).toBe(env.sim.api);
+    // SR-116: in development and tests the preload is wrapped by the tripwire; in production it is returned as it is.
+    expect(env.api).not.toBe(env.sim.api);
+    const answered = await env.api.getSoundSettings();
+    expect(answered).toEqual(await env.sim.api.getSoundSettings());
     expect(Object.keys(env.api).sort()).toEqual([...IPC_METHOD_NAMES].sort());
     expect(Object.isFrozen(env.api)).toBe(true);
     expect(isFixtureAdapter()).toBe(false);

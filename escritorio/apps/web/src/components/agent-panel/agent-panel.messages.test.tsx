@@ -335,11 +335,27 @@ describe('AgentPanel: metrics from getMetricsV1', { timeout: 30_000 }, () => {
     }
   });
 
+  it('a closed agent does not say "em andamento"', async () => {
+    const { aside } = await openMetrics();
+    const duration = await within(aside).findByRole('group', { name: t('painel.metrics.duration') });
+    expect(duration).toHaveTextContent('12 min');
+    expect(duration).not.toHaveTextContent('em andamento');
+  });
+
+  it('an agent still working shows its PARTIAL duration marked "em andamento" (v1.1, P-8)', async () => {
+    const { aside } = await openMetrics({ durationMs: 90_000, open: true, elapsedMs: 90_000, end: null });
+    const duration = await within(aside).findByRole('group', { name: t('painel.metrics.duration') });
+    expect(duration).toHaveTextContent(/1 min/);
+    expect(duration).toHaveTextContent('em andamento');
+    expect(duration).not.toHaveTextContent(t('painel.metrics.unavailable'));
+  });
+
   it('an agent still working shows the time since it started instead of "indisponível"', async () => {
     const { aside } = await openMetrics({ durationMs: null, open: true, elapsedMs: 90_000, end: null });
     const duration = await within(aside).findByRole('group', { name: t('painel.metrics.duration') });
     expect(duration).not.toHaveTextContent(t('painel.metrics.unavailable'));
     expect(duration).toHaveTextContent(/1 min|90 s/);
+    expect(duration).toHaveTextContent('em andamento');
   });
 });
 
