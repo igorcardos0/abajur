@@ -70,3 +70,10 @@ Depois disso:
 - validação real com os hooks dele;
 - entrega final, com a troca do autor dos 5 commits antigos (filter-branch e force push, junto com o usuário).
 Não instalar o Abajur-Setup-0.1.0.exe antigo de release/: ele é anterior às correções.
+
+## Madrugada 2026-10-28→29 (usuário dormindo até 05h)
+O usuário instalou o app, instalou os hooks reais (o backup confere com o antes, sha 971508…) e usou uma sessão hospedada. Os 2 bugs que impediam o uso (cartão de pergunta travado e Read pedido um a um) foram corrigidos no commit 60cf31d. O usuário pediu: revisar o programa até as 05h, mapear os bugs e resolver primeiro os que impedem o uso. Plano:
+- instalador novo do 60cf31d (infra);
+- caça a bugs de uso com o app real numa sandbox (QA, Opus max), devolvendo os bloqueios em lotes;
+- correção imediata pelos donos;
+- no fim: instalador final e resumo para o usuário.
