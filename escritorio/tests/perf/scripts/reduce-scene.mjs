@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { SpoolLineSchema } from '../../../packages/contracts/src/events.ts';
 import { normalizeSpoolLine } from '../../../packages/contracts/src/normalize.ts';
 import { deriveSessionView, reduceAll } from '../../../packages/core/src/office-state/index.ts';
-import { assumeRedacted } from '../../../packages/core/src/ports.ts';
+import { assumeRedacted } from '../../../packages/core/src/trusted.ts';
 
 const args = process.argv.slice(2);
 const file = args[0];

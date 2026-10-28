@@ -1,7 +1,7 @@
 // Gate O3 (docs/seguranca/gate-o3.md, "CSP efetiva"): the Content-Security-Policy of the production renderer is
 // really enforced. Eval, injected inline code, inline handlers and remote resources are blocked; the app's own
 // scripts and styles load without a single violation.
-import { expectNoCspViolations, readCspReports, readCspViolations } from '../../helpers/csp.ts';
+import { expectNoCspViolations, readCspViolations } from '../../helpers/csp.ts';
 import { expect, test } from '../../helpers/fixtures.ts';
 import { waitForHydration } from '../../helpers/launch.ts';
 
@@ -33,7 +33,8 @@ test.describe('CSP', () => {
     expect(scriptSrc.some((source) => source.startsWith("'sha256-"))).toBe(true);
     expect(policy.get('style-src') ?? []).not.toContain("'unsafe-inline'");
 
-    expect(policy.get('default-src')).toEqual(["'self'"]);
+    // SEC-027 (O3-CORR ciclo 1): every fetch directive is listed, so the fallback allows nothing.
+    expect(policy.get('default-src')).toEqual(["'none'"]);
     expect(policy.get('connect-src')).toEqual(["'self'"]);
     expect(policy.get('object-src')).toEqual(["'none'"]);
     expect(policy.get('base-uri')).toEqual(["'none'"]);
@@ -41,9 +42,12 @@ test.describe('CSP', () => {
     expect(policy.get('frame-src')).toEqual(["'none'"]);
     expect(policy.get('frame-ancestors')).toEqual(["'none'"]);
     expect(policy.get('script-src-attr')).toEqual(["'none'"]);
+    // SR-120 / REC-16 (O3-CORR ciclo 1): Trusted Types is ENFORCED in production, with only the `default` policy.
+    expect(policy.get('require-trusted-types-for')).toEqual(["'script'"]);
+    expect(policy.get('trusted-types')).toEqual(['default']);
   });
 
-  test('Trusted Types run in report-only mode (header present, nothing blocked)', async ({
+  test('the report-only Trusted Types header is kept next to the enforced policy (console reports)', async ({
     desktop,
   }) => {
     const reportOnly = await desktop.page.evaluate(async () => {
@@ -89,36 +93,53 @@ test.describe('CSP', () => {
     expect(outcome).toEqual({ eval: 'EvalError', fn: 'EvalError' });
 
     const violations = await readCspViolations(page);
-    expect(violations.some((violation) => violation.blocked === 'eval')).toBe(true);
+    // With Trusted Types enforced the browser may refuse the string before the eval check (SR-120): either blocks it.
+    expect(
+      violations.some(
+        (violation) =>
+          violation.blocked === 'eval' || violation.directive === 'require-trusted-types-for',
+      ),
+    ).toBe(true);
   });
 
   test('an injected inline <script> does not run and raises a violation', async ({ desktop }) => {
     const { page } = desktop;
-    await page.evaluate(() => {
-      const script = document.createElement('script');
-      script.textContent = 'window.__inlineScriptRan = true;';
-      document.head.append(script);
+    // Trusted Types (enforced) refuses the assignment before the inline-script check: a TypeError is "blocked earlier".
+    const assignment = await page.evaluate(() => {
+      try {
+        const script = document.createElement('script');
+        script.textContent = 'window.__inlineScriptRan = true;';
+        document.head.append(script);
+        return 'assigned';
+      } catch (error) {
+        return error instanceof TypeError ? 'TypeError' : 'other';
+      }
     });
+    expect(assignment).toBe('TypeError');
     await expect
       .poll(async () => (await readCspViolations(page)).map((violation) => violation.directive))
-      .toContain('script-src-elem');
+      .toContain('require-trusted-types-for');
     expect(await page.evaluate(() => window.__inlineScriptRan === true)).toBe(false);
   });
 
-  test('an inline event handler attribute does not run (script-src-attr none)', async ({
+  test('an inline event handler payload never reaches the DOM (Trusted Types, then script-src-attr none)', async ({
     desktop,
   }) => {
     const { page } = desktop;
-    await page.evaluate(() => {
+    // Parsed by the HTML parser, as an XSS payload would be. Every HTML and script sink is a Trusted Types sink and the
+    // `default` policy refuses markup, so the payload is stopped before script-src-attr (none, checked in the header test).
+    const outcome = await page.evaluate(() => {
       const holder = document.createElement('div');
-      // Parsed by the HTML parser, as an XSS payload would be. Trusted Types is report-only: it only reports.
-      holder.innerHTML = '<button id="xss" onclick="window.__handlerRan = true">x</button>';
-      document.body.append(holder);
+      try {
+        holder.innerHTML = '<button id="xss" onclick="window.__handlerRan = true">x</button>';
+        document.body.append(holder);
+        return 'assigned';
+      } catch (error) {
+        return error instanceof TypeError ? error.message : 'other';
+      }
     });
-    await page.locator('#xss').click();
-    await expect
-      .poll(async () => (await readCspViolations(page)).map((violation) => violation.directive))
-      .toContain('script-src-attr');
+    expect(outcome).toContain('markup is not allowed');
+    await expect(page.locator('#xss')).toHaveCount(0);
     expect(await page.evaluate(() => window.__handlerRan === true)).toBe(false);
   });
 
@@ -159,20 +180,23 @@ test.describe('CSP', () => {
       .toBe(true);
   });
 
-  test('Trusted Types reports are informative only (a sink is reported, not blocked)', async ({
+  test('Trusted Types are enforced: markup in a sink throws, plain text still renders', async ({
     desktop,
   }) => {
     const { page } = desktop;
-    const rendered = await page.evaluate(() => {
-      const holder = document.createElement('div');
-      holder.innerHTML = '<b id="tt">ok</b>';
-      document.body.append(holder);
-      return holder.querySelector('#tt')?.textContent ?? null;
+    const outcome = await page.evaluate(() => {
+      const plain = document.createElement('div');
+      plain.innerHTML = 'ok';
+      let markup = 'assigned';
+      try {
+        plain.innerHTML = '<b id="tt">x</b>';
+      } catch (error) {
+        markup = error instanceof TypeError ? error.message : 'other';
+      }
+      return { text: plain.textContent, markup };
     });
-    expect(rendered).toBe('ok');
-    await expect
-      .poll(async () => (await readCspReports(page)).map((report) => report.directive))
-      .toContain('require-trusted-types-for');
+    expect(outcome.text).toBe('ok');
+    expect(outcome.markup).toContain('markup is not allowed');
   });
 
   test('the 404 page loads its inline styles through hashes, without violations', async ({

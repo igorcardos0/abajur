@@ -62,6 +62,17 @@ async function attachFailureArtifacts(
   }
 }
 
+/**
+ * SR-162 / P-3 of lead-frontend: with the web app built with NEXT_PUBLIC_ESCRITORIO_TRIPWIRE=1 an unmasked secret that
+ * reaches the renderer raises `console.error("Segredo sem máscara chegou ao renderer em <campo> (regra <id>)...")`
+ * (never the value) plus an unhandled page error. Every test of a tripwire build must see zero of them.
+ */
+const TRIPWIRE_FIRED = /Segredo sem máscara chegou ao renderer|SecretTripwireError/u;
+
+export function tripwireHits(consoleLines: readonly string[]): string[] {
+  return consoleLines.filter((line) => TRIPWIRE_FIRED.test(line));
+}
+
 export type LaunchFunction = (options?: LaunchOptions) => Promise<AppHandle>;
 
 export const test = base.extend<{ desktop: AppHandle; launch: LaunchFunction }>({
@@ -83,6 +94,12 @@ export const test = base.extend<{ desktop: AppHandle; launch: LaunchFunction }>(
       // Last launched first: a reopened app releases the data before the app that owns the sandbox removes it.
       for (const [index, handle] of [...handles.entries()].reverse()) {
         const label = String(index + 1);
+        // Always checked: the tripwire only fires in a build made with NEXT_PUBLIC_ESCRITORIO_TRIPWIRE=1, so it is inert otherwise.
+        const hits = tripwireHits(handle.consoleLines);
+        if (hits.length > 0) {
+          testInfo.annotations.push({ type: 'tripwire', description: hits.join(' | ') });
+          expect.soft(hits, 'secret tripwire fired in the renderer (SR-162)').toEqual([]);
+        }
         if (failed(testInfo)) await attachFailureArtifacts(handle, testInfo, label);
         await finishTrace(handle, testInfo, label);
         await handle.close();

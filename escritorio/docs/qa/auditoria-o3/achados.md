@@ -2,12 +2,23 @@
 
 Autor: qa-unit-integracao · Data: 2026-10-28. Formato de `docs/qa/estrategia.md` §2.5; severidade pelo critério da §2.4 (dúvida = a maior). Numeração a partir de **QA-101**; o lead-qa consolida e renumera. Nenhum arquivo de produto foi alterado; nenhum valor do corpus de segredos aparece aqui. Todos os achados abaixo estão **abertos, ciclo 1/3**.
 
-Contexto que vale para todos: rodei contra o **código-fonte do disco de hoje** (editado por outros leads durante a rodada) e, onde falo do app, contra o build `apps/desktop/dist` de 2026-10-28 06:41 (SHA-256 de `main/index.mjs` `12248182daf0df985b7d6ad8e95f3026675af1df14eee5c0ce3de888135254c2`). O que o build antigo não tem (P-6, P-7, P-8) **não** está nesta lista.
+Contexto que vale para todos (atualizado ao fim da rodada: `apps/desktop/dist` foi refeito por outro lead às 12:08, SHA-256 `427aa387f9ad00876c331bbf01518a0d34080484c9810b82c1c39202af565c54`; QA-101 e QA-102 foram reconferidos no `dist` novo): rodei contra o **código-fonte do disco de hoje** (editado por outros leads durante a rodada) e, onde falo do app, contra o build `apps/desktop/dist` de 2026-10-28 06:41 (SHA-256 de `main/index.mjs` `12248182daf0df985b7d6ad8e95f3026675af1df14eee5c0ce3de888135254c2`). O que o build antigo não tem (P-6, P-7, P-8) **não** está nesta lista.
 
 ## Resumo por área dona
 
-| Área | ALTA | MEDIA | BAIXA | IDs |
+| Área dona | ALTA | MEDIA | BAIXA | IDs |
 |---|---|---|---|---|
+| backend | 3 | 9 | 1 | ALTA 101, 102, 103 · MEDIA 104 (cópia ao lead-seguranca), 105, 106, 109, 112, 115, 118 (com frontend), 121, 122 · BAIXA 116 |
+| frontend | 0 | 5 | 1 | MEDIA 107, 108, 110, 111, 118 (parte web) · BAIXA 113 |
+| qa | 0 | 0 | 3 | BAIXA 114, 117, 119 |
+| infra | 0 | 0 | 1 | BAIXA 120 (informativo); co-dona de 109 e 122 |
+| seguranca (cópia, para decidir o SEC-NNN) | — | — | — | 102 (SR-040), 104 (SR-071), 115 (RNF-08) |
+
+Total: **22 achados** (3 ALTA, 13 MEDIA, 6 BAIXA). Nenhuma CRITICA. As três ALTA bloqueiam o gate pelo PROTOCOLO §8 até a correção do dono.
+
+Os achados estão em ordem de número, não de severidade; a severidade está em cada item.
+
+---|---|---|---|---|
 | backend | 4 | 8 | 2 | 101, 102, 103, 104 · 105, 106, 109, 112, 115, 118, 121, 122 · 116, 117 |
 | frontend | 0 | 3 | 1 | 107, 108, 110, 111 (111 BAIXA para o 700 ms UI: ver texto) · 113 BAIXA |
 | seguranca (copiado) | 1 | 0 | 0 | 104 (confirmar ou refutar a ReDoS) |
@@ -18,7 +29,7 @@ Contexto que vale para todos: rodei contra o **código-fonte do disco de hoje** 
 
 ---
 
-## ALTA
+## Achados
 
 ### QA-101 — O status `unconfirmed` (entregue sem `tool_use_id` no spool em 60 s) não tem produtor no main nem no build
 
@@ -59,30 +70,32 @@ Contexto que vale para todos: rodei contra o **código-fonte do disco de hoje** 
 - **Correção sugerida:** backend: um teste por motivo (injetar `fs` que remove/esvazia/adultera o arquivo entre a escrita e a releitura, como `installer.test.ts:162-231` já faz para outros), `restoreBackup` com backup divergente, `mask.ts` com array e chave mascarada.
 - **Status:** aberto · **Ciclo:** 1/3
 
-### QA-104 — A análise estática de ReDoS do `redact` acusa regexes polinomiais de forma intermitente (2 de 4 execuções observadas)
+### QA-104 — A análise estática de ReDoS do `redact` acusa regexes polinomiais só dentro da suíte e de forma intermitente (2 de 4 execuções da suíte; 0 de 18 isoladas)
 
-- **Severidade:** ALTA (provisória: dúvida = a maior até o dono provar o contrário)
+- **Severidade:** MEDIA (flakiness com possível falso positivo de segurança). Eu a tratei como ALTA até medir isoladamente; a reexecução isolada (18/18 seguras) tira a dúvida a favor da MEDIA. **O lead-seguranca decide** se vira SEC-NNN
 - **Área responsável:** backend (core/redact), com cópia ao lead-seguranca
 - **Tipo:** defeito / flakiness
 - **Requisito:** SR-071, SR-062, RNF-09 (robustez do mascaramento)
 - **Local:** `packages/core/src/redact/redos.test.ts:123-146` ("all 69 regexes are safe (3 seeds)", 207 verificações com `recheck` 4.5.0, backend `pure`, sementes 20261028, 1, 42)
 - **Reprodução:** `pnpm --filter @escritorio/core exec vitest run --maxWorkers=2` (≈ 10 min). Minhas 2 execuções: **run 1: 204/207 seguras**, `rule:assignment_keyword@1`, `rule:assignment_single_quoted@42`, `rule:assignment_keyword@42` = "vulnerable, polynomial"; **run 2: 207/207 seguras**. Evidência do lead-seguranca no mesmo teste (`docs/seguranca/evidencias/2026-10-28/gate-o3-se-02/seguranca-codigo/raw/head113/core-vitest.txt`, linhas 40 e 57): uma execução com 207/207 e outra com 206/207 (`assignment_double_quoted@20261028`, polynomial). Resultado: 2 de 4 execuções independentes encontraram uma string de ataque polinomial na família `assignment_*`.
 - **Esperado × obtido:** esperado: veredito determinístico (a mesma semente dá o mesmo resultado) e 207/207 seguras. Obtido: o veredito muda entre execuções e entre sementes, e a regra citada varia (`assignment_keyword`, `assignment_single_quoted`, `assignment_double_quoted`): ou há uma regex realmente polinomial de difícil testemunha, ou o analisador sofre com carga. Em ambos os casos o gate SR-071 não é confiável.
-- **Evidência:** `docs/qa/evidencias/2026-10-28/o3-qa-01.1/core-run1-redos.txt` e `core-run2-redos.txt` (trechos), `achados-evidencias.md`; reexecução focada: `redos-assignment-recheck.txt` (ver `fragilidade.md` §3)
-- **Correção sugerida:** seguranca/backend: reexecutar as 3 regras × 3 sementes em máquina quieta e com `timeout` maior; se confirmar, reescrever a regra com limite de repetição/ancoragem e ligar o orçamento `budgetMs` como defesa (já falha fechado, SR-061, então o efeito prático é degradação, não vazamento); se refutar, trocar o `expect(unsafe).toEqual([])` por política "vulnerable em ≥ 2 sementes = falha; 1 semente = aviso registrado".
+- **Reexecução isolada (hoje):** `scratchpad/recheck-assignment.mjs` chama o mesmo `check(pattern, flags, { timeout: 180000, randomSeed })` do teste só para `assignment_keyword`, `assignment_single_quoted` e `assignment_double_quoted`, 3 sementes × 2 repetições, um processo, sem outra carga minha: **18/18 seguras** (9-13 s cada). Sem a string de ataque não há como provar a regex polinomial; a hipótese mais provável é que o `recheck` valida o ataque rodando a regex e mede o tempo, e a carga transforma uma execução lenta em "vulnerable" (falso positivo dependente de carga). Ainda assim a regra que aparece muda (3 regras diferentes em 2 execuções), o que o dono deve explicar.
+- **Evidência:** `docs/qa/evidencias/2026-10-28/o3-qa-01.1/core-run1-redos.txt` e `core-run2-redos.txt` (trechos), `redos-assignment-recheck.txt` (18 linhas de resultado + resumo)
+- **Correção sugerida:** seguranca/backend: guardar a string de ataque que o `recheck` devolve (`d.attack`) no `process.stdout` do teste para poder reproduzi-la; se ela for real, limitar a repetição/ancorar a regra (o `budgetMs` já falha fechado, SR-061: o efeito prático seria degradação, não vazamento); se for falso positivo de carga, exigir "vulnerable em ≥ 2 sementes na mesma execução" ou rodar a análise estática em job separado, sem concorrência.
 - **Status:** aberto · **Ciclo:** 1/3
 
 ---
 
-## MEDIA
+## (continuação, ainda em ordem de número)
 
 ### QA-105 — Testes de orçamento de tempo do core falham sob carga (`redos` engine completo ≤ 200 ms, `cardinality` n log n)
 
 - **Severidade:** MEDIA · **Área:** backend · **Tipo:** flakiness · **Requisito:** SR-062, SEC-006, G-QA-02
 - **Local:** `packages/core/src/redact/redos.test.ts:204-221` ("the full engine handles every adversarial input within the worst-case budget (≤ 200 ms)", CPU da thread), `redos.test.ts` regra `slack_token` (≤ 50 ms), `packages/core/src/office-state/cardinality.test.ts:91` ("grows at most n log n: 4× the agents costs < 8× the time"), `:114` (≤ 200 ms)
 - **Reprodução:** `pnpm --filter @escritorio/core exec vitest run --maxWorkers=2`, 2 vezes: run 1: engine completo 422 ms ("x-amz-security-token="); run 2: engine completo 735 ms ("-Token=") **e** `rule slack_token` e `cardinality … n log n` (passaram no run 1). Referência do lead-seguranca: 140 ms e 173 ms (máquina livre), 516 ms (árvore suja).
-- **Esperado × obtido:** esperado: resultado igual nas duas execuções. Obtido: 2 falhas no run 1 e 3 no run 2, de naturezas diferentes. Máquina em uso (usuário na demo), `BelowNormal`, `--maxWorkers=2`: é "orçamento de tempo apertado" (a folga medida em máquina livre é de 15-30 %), não regressão de produto.
-- **Evidência:** `docs/qa/evidencias/2026-10-28/o3-qa-01.1/suites-2x-tabela.md`, `fragilidade.md` §3
+- **Reexecução isolada** (`core-timing-isolado.txt`, `redos.test.ts -t adversarial` + `cardinality.test.ts`, 1 worker, 2 vezes seguidas, mesma máquina em uso): engine completo **203 ms (falhou por 3 ms)** e **125 ms (passou)**; regra mais cara 23,5 ms de 50; cardinalidade 1.000 → 4.000 agentes 3,9 → 14,2 ms e 3,9 → 15,5 ms (passou nas duas). Ou seja, o mesmo teste, o mesmo código e a mesma carga deram 125 e 203 ms em sequência: o limite de 200 ms fica dentro do ruído.
+- **Esperado × obtido:** esperado: resultado igual nas duas execuções. Obtido: 2 falhas no run 1 e 3 no run 2, de naturezas diferentes. É "orçamento de tempo apertado" (folga em máquina livre de 15-30 %; ruído medido de 125-203 ms), não regressão de produto.
+- **Evidência:** `docs/qa/evidencias/2026-10-28/o3-qa-01.1/suites-2x-tabela.md`, `core-timing-isolado.txt`, `fragilidade.md` §3
 - **Correção sugerida:** backend: tirar os orçamentos de tempo de `pnpm test` (o `vitest.config.ts` do core já faz isso para `--coverage` com `CORE_COVERAGE_RUN`; estender o mesmo mecanismo a um `pnpm test:budget`/`bench` que rode na janela e registre o número), ou trocar o limite absoluto por razão relativa a uma varredura de calibração feita no mesmo processo.
 - **Status:** aberto · **Ciclo:** 1/3
 
@@ -101,7 +114,9 @@ Contexto que vale para todos: rodei contra o **código-fonte do disco de hoje** 
 - **Severidade:** MEDIA · **Área:** frontend · **Tipo:** flakiness (defeito do teste/infra) · **Requisito:** G-QA-01, G-QA-18
 - **Local:** `packages/office-engine/src/index.test.ts:4-12` (`await import('./index.ts')` dentro do `it`, sem `testTimeout` no pacote: não existe `vitest.config.ts`)
 - **Reprodução:** `pnpm --filter @escritorio/office-engine exec vitest run --maxWorkers=2`: run 1 → falha "Test timed out in 5000ms" (5.018 ms); run 2 → passa em 1.826 ms. Medição isolada e sob carga e a correção testada: `fragilidade.md` §2.
-- **Esperado × obtido / causa / correção:** ver `fragilidade.md` §2 (medido).
+- **Causa (medida):** o `import()` dinâmico do motor inteiro (Pixi 8.22) dentro do teste custa ≈ 1,8 s (6 amostras: 1.951, 1.779, 1.720, 1.724, 1.879, 1.768 ms) e entra no `testTimeout` de 5 s; isolado o teste leva 1,7-3,2 s, sob carga sintética 1,6-2,6 s; na minha execução 1 (máquina ocupada) 5.018 ms.
+- **Correção provada:** `import * as mod from './index.ts'` estático no topo do arquivo: o tempo do teste cai para 1-2 ms (6 amostras), porque a carga passa para a fase de import do arquivo, que o `testTimeout` não limita (probe `office-engine-probe-index.static.test.ts`). Rede de segurança opcional: `vitest.config.ts` com `testTimeout: 15_000` comentado.
+- **Esperado × obtido:** esperado: teste de 2 `expect` que não consome 36-100 % do orçamento. Obtido: ver Causa.
 - **Evidência:** `docs/qa/evidencias/2026-10-28/o3-qa-01.1/office-engine-timeouts.txt`
 - **Status:** aberto · **Ciclo:** 1/3
 
@@ -109,8 +124,8 @@ Contexto que vale para todos: rodei contra o **código-fonte do disco de hoje** 
 
 - **Severidade:** MEDIA · **Área:** frontend · **Tipo:** flakiness / desempenho do teste · **Requisito:** G-QA-18
 - **Local:** `packages/office-engine/src/render/lights.test.ts:15-48` (um `expect` por pixel: 7 faixas × 4 luzes = 28 imagens, 88.816 pixels)
-- **Reprodução e medição:** `fragilidade.md` §2 (run 1: 2.110 ms, run 2: 1.793 ms de 5.000; cálculo puro 31 ms).
-- **Correção sugerida:** acumular divergências em laço simples e afirmar uma vez por imagem (versão provada em `fragilidade.md` §2: mesmo teste, mesma cobertura de pixels).
+- **Medição:** minhas execuções 1 e 2: 2.110 e 1.793 ms de 5.000. Probes idênticos, 1 worker: formato original 906/492/480 ms isolado e 795/715/845 ms sob carga; formato proposto **71/34/58 ms** isolado e 74/50/58 ms sob carga (10-15× mais rápido). Cálculo puro (assar as 28 imagens + recomputar `lightAt`): 31 ms. Causa: 88.816 `expect().toEqual()` (um por pixel).
+- **Correção sugerida e provada:** acumular divergências (até 5) em laço de números e afirmar uma vez por imagem; probe completo em `office-engine-probe-lights.fixed.test.ts`. Mesma cobertura de pixels, mesma mensagem útil se divergir.
 - **Status:** aberto · **Ciclo:** 1/3
 
 ### QA-109 — Os testes do crate Rust (hooks, controle, redact) não são reexecutáveis agora e o `cargo test` não faz parte do `pnpm test`; os binários de teste em disco são mais velhos que o código

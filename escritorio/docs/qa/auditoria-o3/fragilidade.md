@@ -73,7 +73,7 @@ Core: run 1 = 792/794 (falhas `redos` estática e `redos` engine completo); run 
 
 - **Causa:** limites absolutos de milissegundos de CPU em teste unitário; a folga medida na máquina livre é de 15-30 % (140-173 de 200 ms) e a máquina real nunca está livre. O próprio arquivo já tem o aviso ("a time budget is meaningless under V8 coverage"). Não classifico como defeito de produto: o engine tem `budgetMs` e falha fechado (SR-061).
 - **Classificação:** orçamento de tempo apertado (QA-105), com a exceção da análise estática (QA-104), cujo veredito muda sem mudar o ambiente de forma que explique.
-- **Reexecução isolada** (a lista de reexecuções focadas está no fim deste arquivo, §7).
+- **Reexecução isolada** (`core-timing-isolado.txt`: `redos.test.ts -t adversarial` + `cardinality.test.ts`, 1 worker, duas vezes seguidas, mesma máquina em uso): engine completo **203 ms (falhou por 3 ms)** e depois **125 ms (passou)**; regra mais cara 23,5 ms de 50; cardinalidade 1.000 → 4.000 agentes 3,9 → 14,2 e 3,9 → 15,5 ms (passou). Mesmo código, mesma carga, 125 e 203 ms em sequência: o limite de 200 ms está dentro do ruído. A análise estática, rodada isolada só para as 3 regras `assignment_*` (3 sementes × 2 repetições, `redos-assignment-recheck.txt`): **18/18 seguras** (9-13 s cada).
 
 ## 4. Esperas reais nos testes de tela do web
 
@@ -125,7 +125,7 @@ Tabela completa em `docs/qa/evidencias/2026-10-28/o3-qa-01.1/suites-2x-tabela.md
 | web | 899 + 1 pulado | 899 + 1 pulado | sim | 15,5 s (timeout 90 s) |
 | desktop | 1.602 + 1 falha + 2 pulados | idem | sim | 20,8 s (`worker.test.ts`, timeout 60 s) · a falha é QA-106 |
 | core | 792/794 | 791/794 | **não** | `redos.test.ts` 508 s / 34 % do timeout de 1.500 s · QA-104/105 |
-| `scripts` (`node --test`) | ver relatório | ver relatório | — | — |
+| `scripts` (`node --test`) | 177/177 (64 s) | 177/177 (61 s) | sim | — |
 
 Testes com mais de 50 % do `testTimeout` **efetivo**: `index.test.ts` (office-engine, 100 % no run 1), `assets.test.ts` (53 %), `mapping.test.ts` (53 %), `refresh.test.ts` (50 %). Os demais "lentos" têm timeout explícito folgado (hooks 60 s; web 30-90 s; desktop 10-120 s).
 
