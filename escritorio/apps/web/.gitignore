@@ -1,0 +1,3 @@
+# Copied from other packages by scripts/sync-*.mjs before dev and build.
+/public/brand/
+/public/fixtures/

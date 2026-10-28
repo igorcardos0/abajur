@@ -1,6 +1,8 @@
 {
   "extends": "@escritorio/config/tsconfig/nextjs.json",
   "compilerOptions": {
+    // The workspace packages (contracts, core, office-engine...) import siblings with the .ts extension.
+    "allowImportingTsExtensions": true,
     "paths": {
       "@/*": ["./src/*"]
     }

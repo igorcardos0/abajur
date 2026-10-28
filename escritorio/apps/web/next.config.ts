@@ -14,7 +14,13 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // Internal packages export TypeScript sources ("just-in-time" packages) and must be compiled by Next.
   // Add each one when apps/web starts importing it, e.g. ['@escritorio/core', '@escritorio/office-engine'].
-  transpilePackages: [],
+  transpilePackages: [
+    '@escritorio/contracts',
+    '@escritorio/core',
+    '@escritorio/office-engine',
+    '@escritorio/design-tokens',
+    '@escritorio/brand-assets',
+  ],
 };
 
 export default nextConfig;

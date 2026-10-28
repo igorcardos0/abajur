@@ -1,0 +1,67 @@
+// Shared context of the fixture adapter: the things every method group needs (clock, bus, world, ids, the mutable state of
+// the settings and the controls). Built once by `createFixtureApi`; the method groups only read it.
+import type { InvokeMethodName, IpcInput, IpcOutput, Result } from '@escritorio/contracts';
+
+import type { Bus } from './bus';
+import type { FixtureClock } from './clock';
+import type { EventContext } from './event-factory';
+import type { InteractionRegistry } from './interactions';
+import type { ScriptHandle } from './hosted-script';
+import type { RateLimiter } from './rate-limit';
+import type { FixtureApiOptions, FixtureScenario, HooksScenario } from './types';
+import type { World } from './world';
+
+export type HookIssue = IpcOutput<'getHooksStatus'>['issues'][number];
+export type MessagePayload = IpcOutput<'getMessageStatus'>;
+
+export interface PauseEntry {
+  readonly expiresAtMs: number;
+  readonly timer: unknown;
+}
+
+/** The part of the world that changes while the API lives and is not a session event. */
+export interface FixtureStore {
+  ingest: 'live' | 'catching_up' | 'stopped';
+  controlServer: 'up' | 'down';
+  hooks: { state: HooksScenario; version: string | null; issues: HookIssue[] };
+  /** Kept in memory only and never returned (SR-100). */
+  apiKey: string | null;
+  sound: { muted: boolean; volume: number };
+  readonly messages: Map<string, MessagePayload>;
+  readonly pauses: Map<string, PauseEntry>;
+  readonly folders: Map<string, { readonly displayPath: string }>;
+  folderPickIndex: number;
+  readonly scripts: Map<string, ScriptHandle>;
+}
+
+export interface ResolvedOptions {
+  readonly speed: number | 'instant';
+  readonly hostedStepDelayMs: number;
+  readonly snapshotEvery: number;
+  readonly validateOutput: boolean;
+  readonly cardMinAgeMs: number;
+  readonly source: FixtureApiOptions['source'];
+}
+
+export interface Runtime {
+  readonly options: ResolvedOptions;
+  readonly scenario: FixtureScenario;
+  readonly clock: FixtureClock;
+  readonly bus: Bus;
+  readonly world: World;
+  readonly registry: InteractionRegistry;
+  readonly limiter: RateLimiter;
+  readonly store: FixtureStore;
+  readonly newId: () => string;
+  /** Runs `fn` after `ms` on the adapter clock; every pending call is cancelled by `dispose()`. */
+  readonly after: (ms: number, fn: () => void) => void;
+  readonly eventContext: EventContext;
+  /** Native confirmation dialog (REC-13): the registered host decides; none registered = cancelled. */
+  readonly confirm: (method: InvokeMethodName, input: unknown) => Promise<boolean>;
+}
+
+export type Handler<K extends InvokeMethodName> = (
+  input: IpcInput<K>,
+) => Promise<Result<IpcOutput<K>>>;
+export type Handlers = { readonly [K in InvokeMethodName]: Handler<K> };
+export type HandlerGroup<K extends InvokeMethodName> = { readonly [P in K]: Handler<P> };

@@ -1,0 +1,379 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { resetPrefsForTests } from '@/lib/prefs';
+import { seriousViolations } from '@/test/axe';
+
+import { AppShell, windowTitle } from './app-shell';
+import { GlobalBanners, computeBanners } from './global-banners';
+import { activeNavItem, NavRail } from './nav-rail';
+import { PageMetaProvider, usePageMeta } from './page-meta';
+import {
+  NOW,
+  PROJECT_ID,
+  failed,
+  ipcState,
+  makeProject,
+  makeSession,
+  page,
+  ready,
+  resetIpc,
+  setQuery,
+  renderScreen as render,
+  setViewportWidth,
+} from './test-support';
+
+vi.mock('@/lib/ipc', async () => (await import('./test-support')).ipcModuleMock);
+
+const push = vi.fn();
+let pathname = '/';
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => pathname,
+}));
+
+beforeEach(() => {
+  resetIpc();
+  resetPrefsForTests();
+  window.localStorage.clear();
+  push.mockClear();
+  pathname = '/';
+  setViewportWidth(1440);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const connection = (patch: Partial<ReturnType<typeof base>> = {}) => ({ ...base(), ...patch });
+function base() {
+  return {
+    ingest: 'live' as 'live' | 'catching_up' | 'stopped',
+    controlServer: 'up' as 'up' | 'down',
+    hooks: 'installed' as 'installed' | 'not_installed' | 'outdated' | 'broken',
+    lastEventAt: new Date(NOW - 60_000).toISOString() as string | null,
+  };
+}
+
+describe('computeBanners', () => {
+  it('has nothing to say when everything is fine', () => {
+    expect(computeBanners(connection(), 'installed', false)).toEqual([]);
+  });
+
+  it('orders the strips by priority G1..G8 with tone and assertiveness', () => {
+    const specs = computeBanners(
+      connection({ ingest: 'stopped', hooks: 'broken', controlServer: 'down' }),
+      null,
+      true,
+    );
+    expect(specs.map((s) => s.id)).toEqual(['G1', 'G2', 'G3', 'G8']);
+    expect(specs.map((s) => s.tone)).toEqual(['danger', 'danger', 'warning', 'danger']);
+    expect(specs.filter((s) => s.assertive).map((s) => s.id)).toEqual(['G1', 'G2', 'G8']);
+  });
+
+  it.each([
+    ['not_installed', 'G4', 'warning'],
+    ['outdated', 'G5', 'info'],
+  ] as const)('maps hooks %s to %s', (hooks, id, tone) => {
+    const [spec] = computeBanners(connection({ hooks }), null, false);
+    expect(spec).toMatchObject({ id, tone });
+    expect(spec?.action?.to).toBe('/configuracoes/?secao=hooks');
+  });
+
+  it('shows the reading strip as busy info', () => {
+    const [spec] = computeBanners(connection({ ingest: 'catching_up' }), null, false);
+    expect(spec).toMatchObject({ id: 'G6', tone: 'info', busy: true });
+  });
+});
+
+describe('GlobalBanners', () => {
+  it('renders nothing when all is well', () => {
+    ipcState.connection = connection();
+    setQuery('getHooksStatus', ready({ state: 'installed', version: '1', issues: [] }));
+    render(<GlobalBanners />);
+    expect(screen.queryByRole('region', { name: 'Avisos' })).toBeNull();
+  });
+
+  it('shows at most 2 strips and folds the rest into "+N avisos"', async () => {
+    ipcState.connection = connection({ ingest: 'stopped', hooks: 'broken', controlServer: 'down' });
+    setQuery('getHooksStatus', ready({ state: 'broken', version: null, issues: [] }));
+    const { container } = render(<GlobalBanners />);
+    const region = screen.getByRole('region', { name: 'Avisos' });
+    expect(within(region).getByText(/A leitura de eventos parou/)).toBeInTheDocument();
+    expect(within(region).getByText(/Os hooks do Abajur foram alterados/)).toBeInTheDocument();
+    expect(within(region).queryByText(/O controle das sessões externas está fora do ar/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+1 aviso' }));
+    expect(within(region).getByText(/O controle das sessões externas está fora do ar/)).toBeInTheDocument();
+    expect(await seriousViolations(container)).toEqual([]);
+  });
+
+  it('announces danger strips assertively and the rest politely', () => {
+    ipcState.connection = connection({ ingest: 'stopped', hooks: 'outdated' });
+    setQuery('getHooksStatus', ready({ state: 'outdated', version: '1', issues: [] }));
+    render(<GlobalBanners />);
+    expect(screen.getByRole('alert')).toHaveTextContent('A leitura de eventos parou');
+    expect(screen.getByRole('status')).toHaveTextContent('Há uma versão nova dos hooks');
+  });
+
+  it('has no dismiss on danger strips, dismisses info until the state changes', () => {
+    ipcState.connection = connection({ hooks: 'outdated', ingest: 'stopped' });
+    setQuery('getHooksStatus', ready({ state: 'outdated', version: '1', issues: [] }));
+    const { rerender } = render(<GlobalBanners />);
+    expect(screen.getAllByRole('button', { name: 'Dispensar' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Dispensar' }));
+    expect(screen.queryByText('Há uma versão nova dos hooks.')).toBeNull();
+    // Same state again: still dismissed.
+    rerender(<GlobalBanners />);
+    expect(screen.queryByText('Há uma versão nova dos hooks.')).toBeNull();
+  });
+
+  it('runs the action: "Instalar hooks" opens Configurações > Hooks', () => {
+    ipcState.connection = connection({ hooks: 'not_installed' });
+    setQuery('getHooksStatus', ready({ state: 'not_installed', version: null, issues: [] }));
+    render(<GlobalBanners />);
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar hooks' }));
+    expect(push).toHaveBeenCalledWith('/configuracoes/?secao=hooks');
+  });
+
+  it('shows G8 when the preload does not answer', () => {
+    ipcState.connection = null;
+    setQuery('getHooksStatus', failed());
+    render(<GlobalBanners />);
+    expect(screen.getByRole('alert')).toHaveTextContent('A janela perdeu contato com o Abajur');
+  });
+});
+
+describe('NavRail', () => {
+  it('maps routes to items', () => {
+    expect(activeNavItem('/')).toBe('building');
+    expect(activeNavItem('/sessao/')).toBe('building');
+    expect(activeNavItem('/replay/')).toBe('history');
+    expect(activeNavItem('/historico/')).toBe('history');
+    expect(activeNavItem('/metricas/')).toBe('metrics');
+    expect(activeNavItem('/configuracoes/')).toBe('settings');
+    expect(activeNavItem('/novo-projeto/')).toBe('new');
+  });
+
+  it('is a "Principal" navigation with the fixed order and aria-current', async () => {
+    pathname = '/historico/';
+    const { container } = render(<NavRail />);
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    const names = within(nav)
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('aria-label'));
+    expect(names).toEqual(['Novo projeto', 'Prédio', 'Histórico', 'Métricas', 'Configurações']);
+    expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Prédio' })).not.toHaveAttribute('aria-current');
+    expect(await seriousViolations(container)).toEqual([]);
+  });
+
+  it('is collapsed in standard, expanded in wide, and the toggle sticks as a preference', () => {
+    setViewportWidth(1440);
+    const { unmount } = render(<NavRail />);
+    expect(screen.queryByText('Histórico')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar os nomes' }));
+    expect(screen.getByText('Histórico')).toBeInTheDocument();
+    unmount();
+    // The choice survives a remount.
+    render(<NavRail />);
+    expect(screen.getByText('Histórico')).toBeInTheDocument();
+  });
+
+  it('follows the wide band until the user decides, and has no toggle in compact', () => {
+    setViewportWidth(1800);
+    const { unmount } = render(<NavRail />);
+    expect(screen.getByText('Histórico')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Esconder os nomes' }));
+    expect(screen.queryByText('Histórico')).toBeNull();
+    unmount();
+    setViewportWidth(1100);
+    render(<NavRail />);
+    expect(screen.queryByRole('button', { name: /nomes/ })).toBeNull();
+  });
+});
+
+describe('windowTitle', () => {
+  it('follows README section 3', () => {
+    expect(windowTitle(null, 0, true)).toBe('Abajur');
+    expect(windowTitle('loja', 0, false)).toBe('loja · Abajur');
+    expect(windowTitle('loja', 2, false)).toBe('(2) loja · Abajur');
+    expect(windowTitle(null, 2, true)).toBe('(2) Prédio · Abajur');
+  });
+});
+
+function Screen({ title = 'Tela' }: { title?: string }) {
+  usePageMeta({ crumbs: [{ label: 'loja', href: '/x/' }, { label: 'hoje, 21:40' }], titleName: 'loja' });
+  return <h1>{title}</h1>;
+}
+
+describe('AppShell', () => {
+  beforeEach(() => {
+    ipcState.connection = connection();
+    setQuery('getHooksStatus', ready({ state: 'installed', version: '1', issues: [] }));
+    setQuery('listProjects', ready(page([makeProject()])));
+    setQuery(
+      'listSessions',
+      ready(
+        page([
+          makeSession({ sessionId: 's1', needsAttention: true, status: 'waiting_user' }),
+          makeSession({ sessionId: 's2' }),
+        ]),
+      ),
+    );
+  });
+
+  it('has the banner, navigation and main landmarks with the breadcrumb and no violations', async () => {
+    const { container } = render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { name: 'Tela' }));
+    const crumbs = screen.getByRole('navigation', { name: 'Você está em' });
+    expect(within(crumbs).getByRole('link', { name: 'Prédio' })).toHaveAttribute('href', '/');
+    expect(within(crumbs).getByRole('link', { name: 'loja' })).toBeInTheDocument();
+    expect(within(crumbs).getByText('hoje, 21:40')).toHaveAttribute('aria-current', 'page');
+    expect(await seriousViolations(container)).toEqual([]);
+  });
+
+  it('sets document.title with the pending count', () => {
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    expect(document.title).toBe('(1) loja · Abajur');
+  });
+
+  it('shows the needs-you counter with an accessible name and a menu to the session', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    const counter = screen.getByRole('button', { name: '1 sessão precisa de você' });
+    await user.click(counter);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText('Precisam de você')).toBeInTheDocument();
+    const link = within(menu).getByRole('menuitem');
+    expect(link.getAttribute('href')).toMatch(/^\/sessao\/?\?id=s1$/);
+    expect(link).toHaveTextContent('loja');
+    expect(link).toHaveTextContent('precisa de você');
+  });
+
+  it('hides the counter when nobody needs the user', () => {
+    setQuery('listSessions', ready(page([makeSession({ sessionId: 's2' })])));
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    expect(screen.queryByRole('button', { name: /precisa/ })).toBeNull();
+  });
+
+  it('shows the connection state and opens its details', async () => {
+    const user = userEvent.setup();
+    ipcState.connection = connection({ ingest: 'catching_up', controlServer: 'down', hooks: 'outdated' });
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    const button = screen.getByRole('button', { name: 'Conexão: Atualizando…' });
+    await user.click(button);
+    const dialog = await screen.findByText('Leitura de eventos: atualizando');
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Controle das sessões externas: fora do ar')).toBeInTheDocument();
+    expect(screen.getByText('Hooks: Desatualizado')).toBeInTheDocument();
+  });
+
+  it('opens the shortcuts dialog with Ctrl+/ and closes it with Esc, returning the focus', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    await user.keyboard('{Control>}/{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Atalhos' });
+    expect(within(dialog).getByText('Em qualquer tela')).toBeInTheDocument();
+    expect(within(dialog).getByText('Na sessão')).toBeInTheDocument();
+    expect(within(dialog).getByText('No replay')).toBeInTheDocument();
+    expect(within(dialog).getByText('Control mais Shift mais L')).toBeInTheDocument();
+    expect(await seriousViolations(dialog)).toEqual([]);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each([
+    ['1', '/'],
+    ['2', '/historico/'],
+    ['3', '/metricas/'],
+    [',', '/configuracoes/'],
+    ['n', '/novo-projeto/'],
+  ])('Ctrl+%s goes to %s', async (key, href) => {
+    const user = userEvent.setup();
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    await user.keyboard(`{Control>}${key}{/Control}`);
+    expect(push).toHaveBeenCalledWith(href);
+  });
+
+  it('F6 and Shift+F6 cycle the focus between the regions', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    await user.keyboard('{F6}');
+    expect(screen.getByRole('banner').contains(document.activeElement)).toBe(true);
+    await user.keyboard('{F6}');
+    expect(nav.contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Shift>}{F6}{/Shift}');
+    expect(screen.getByRole('banner').contains(document.activeElement)).toBe(true);
+  });
+
+  it('moves the focus to the new heading after a navigation', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    const { rerender } = render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    pathname = '/historico/';
+    rerender(
+      <AppShell>
+        <Screen title="Histórico" />
+      </AppShell>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByRole('heading', { name: 'Histórico' })).toHaveFocus();
+  });
+});
+
+describe('PageMetaProvider', () => {
+  it('lets a screen register its breadcrumb', () => {
+    render(
+      <PageMetaProvider>
+        <Screen />
+      </PageMetaProvider>,
+    );
+    expect(screen.getByRole('heading', { name: 'Tela' })).toBeInTheDocument();
+  });
+});
+
+describe('fixtures sanity', () => {
+  it('uses a stable project id', () => {
+    expect(makeProject().projectId).toBe(PROJECT_ID);
+  });
+});
