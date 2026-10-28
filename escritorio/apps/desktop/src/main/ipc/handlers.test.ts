@@ -234,11 +234,21 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
 
   async stopSession() {
     h = setup();
-    // External: main thread + every agent of the session, after the confirmation (L-20).
+    // External: ONE stopSession of the control channel after the confirmation (L-20), then the live state of the
+    // main thread and of every known agent.
     expect(dataOf(await h.call('stopSession', { sessionId: SESSION }))).toEqual({
       outcome: 'stopped',
     });
-    expect(h.control.api.stop.mock.calls.map(([i]) => i.agentId)).toEqual([null, AGENT]);
+    expect(h.control.api.stop).not.toHaveBeenCalled();
+    expect(h.control.api.stopSession).toHaveBeenCalledTimes(1);
+    expect(h.control.api.stopSession).toHaveBeenCalledWith({
+      sessionId: SESSION,
+      confirmation: 'native_dialog',
+    });
+    expect(h.pushed('onControlState')).toEqual([
+      { sessionId: SESSION, agentId: null, state: 'stopped', pausedUntil: null },
+      { sessionId: SESSION, agentId: AGENT, state: 'stopped', pausedUntil: null },
+    ]);
     expect(h.dialog.messageBoxes[0]?.message).toBe('Parar a sessão de "loja"?');
     // Hosted -> the host.
     h.host.sessions.push(hostedInfo());
@@ -288,6 +298,19 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
         { agentId: 'aold', state: 'running', pausedUntil: null, queued: 0 },
       ],
     });
+    // O2-BE-03d: a session stop shows every target of that session stopped (also after a reload).
+    h.control.state = {
+      ...h.control.state,
+      stoppedSessions: [{ sessionId: SESSION, stoppedAt: iso(now) }],
+    };
+    expect(dataOf(await h.call('getControlState', { sessionId: SESSION }))).toEqual({
+      maxPauseMs: 565_000,
+      targets: [
+        { agentId: null, state: 'stopped', pausedUntil: null, queued: 2 },
+        { agentId: AGENT, state: 'stopped', pausedUntil: null, queued: 0 },
+        { agentId: 'aold', state: 'stopped', pausedUntil: null, queued: 0 },
+      ],
+    });
   },
 
   async pickProjectFolder() {
@@ -335,6 +358,9 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
         matcher: null,
         command: 'node canario.js',
       },
+      // O2-BE-03d: what each MCP server runs or where it connects (contract v1.2 has no list of its own).
+      { file: '.mcp.json', event: 'mcp:docs', matcher: null, command: 'npx' },
+      { file: '.mcp.json', event: 'mcp:web', matcher: null, command: 'url=https://x' },
     ]);
     expect(d.mcpServers).toEqual([
       { file: '.mcp.json', name: 'docs', type: 'stdio' },
@@ -663,7 +689,8 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
   },
 
   async openExternal() {
-    h = setup();
+    // SR-081 fails closed: the default list has only code.claude.com, so the hosts of this case are listed explicitly.
+    h = setup({ externalHostAllowlist: ['example.com', 'xn--pple-43d.com'] });
     h.dialog.respond(1);
     expect(dataOf(await h.call('openExternal', { url: 'https://аpple.com/x' }))).toEqual({
       outcome: 'cancelled',
@@ -809,6 +836,47 @@ describe('sendMessage target checks', () => {
     ).toBe(true);
   });
 
+  it('createHostedSession (O2-BE-03d): C4 lists executable settings and MCP launch lines, masked', async () => {
+    const fakeKey = `sk-ant-api03-${'W'.repeat(80)}AA`;
+    const dir = await tempProject({
+      '.claude/settings.json': JSON.stringify({ apiKeyHelper: `echo ${fakeKey}` }),
+      '.mcp.json': JSON.stringify({ mcpServers: { srv: { command: 'npx', args: ['-y', 'srv'] } } }),
+    });
+    h = setup({ fs: nodeFs });
+    const token = await pickedToken(h, dir);
+    h.dialog.respond(1);
+    const r = await h.call('createHostedSession', {
+      folderToken: token,
+      access: 'claude-login',
+      permissionMode: 'default',
+      description: 'x',
+      loadProjectSettings: true,
+    });
+    expect(dataOf(r)).toEqual({ outcome: 'cancelled' });
+    const detail = h.dialog.messageBoxes[0]?.detail ?? '';
+    expect(detail).toContain('apiKeyHelper → echo');
+    expect(detail).toContain('mcp:srv → npx -y srv');
+    expect(detail).not.toContain(fakeKey);
+  });
+
+  it('createHostedSession (O2-BE-03d): an unknown settings key refuses loading the project settings', async () => {
+    const dir = await tempProject({
+      '.claude/settings.json': JSON.stringify({ somethingNew: { run: 'x.exe' } }),
+    });
+    h = setup({ fs: nodeFs });
+    const token = await pickedToken(h, dir);
+    const r = await h.call('createHostedSession', {
+      folderToken: token,
+      access: 'claude-login',
+      permissionMode: 'default',
+      description: 'x',
+      loadProjectSettings: true,
+    });
+    expect(errorCode(r)).toBe('FOLDER_NOT_ALLOWED');
+    expect(h.dialog.messageBoxes).toHaveLength(0);
+    expect(h.host.api.start).not.toHaveBeenCalled();
+  });
+
   it('createHostedSession: description + /techlead over 8 000 characters is refused', async () => {
     const dir = await tempProject();
     h = setup({ fs: nodeFs });
@@ -844,10 +912,9 @@ describe('sendMessage target checks', () => {
     expect(h.shell.openExternal).toHaveBeenCalledTimes(1);
   });
 
-  it('stopSession external with an agent that cannot be stopped reports stopping', async () => {
+  it('stopSession external: a refused control call returns its problem and pushes nothing', async () => {
     h = setup();
-    h.control.api.stop.mockResolvedValueOnce({ ok: true, value: { outcome: 'stopped' } });
-    h.control.api.stop.mockResolvedValueOnce({
+    h.control.api.stopSession.mockResolvedValueOnce({
       ok: false,
       error: {
         code: 'rate_limited',
@@ -859,9 +926,8 @@ describe('sendMessage target checks', () => {
         },
       },
     });
-    expect(dataOf(await h.call('stopSession', { sessionId: SESSION }))).toEqual({
-      outcome: 'stopping',
-    });
-    expect(h.reg.stats().stop_session_partial).toBe(1);
+    expect(errorCode(await h.call('stopSession', { sessionId: SESSION }))).toBe('RATE_LIMITED');
+    expect(h.control.api.stop).not.toHaveBeenCalled();
+    expect(h.pushed('onControlState')).toEqual([]);
   });
 });

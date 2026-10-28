@@ -1,6 +1,7 @@
 // Test helpers around the real `escritorio-hook-ctl.exe` (packages/hooks/native, read-only). Used by the tests of the
 // pipe server and by the service tests of O2-BE-03b.3: the signatures are a contract between the fronts.
-// Every child process runs with windowsHide; the build goes to <os.tmpdir()>/escritorio-ctl-target (nothing in packages/**).
+// Every child process runs with windowsHide; the build (`--features test-args`, SEC-020) goes to
+// <os.tmpdir()>/escritorio-ctl-target-test-args (nothing in packages/**).
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -16,10 +17,12 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..'
 const MANIFEST = path.join(REPO_ROOT, 'packages', 'hooks', 'native', 'Cargo.toml');
 const EXE_NAME = 'escritorio-hook-ctl.exe';
 const BUILD_TIMEOUT_MS = 10 * 60_000;
+/** Separate target dir per feature set, so a production build there is never mistaken for the test one. */
+const TARGET_SUBDIR = 'escritorio-ctl-target-test-args';
 const TRACE_RE = /escritorio-hook-ctl: ([a-z0-9-]+) t=(\d+)ms/g;
 
 export function hookCtlTargetDir(): string {
-  return path.join(os.tmpdir(), 'escritorio-ctl-target');
+  return path.join(os.tmpdir(), TARGET_SUBDIR);
 }
 
 function isFile(p: string): boolean {
@@ -48,6 +51,10 @@ function build(): Promise<string> {
         '4',
         '-p',
         'escritorio-hook-ctl',
+        // SEC-020: only the `test-args` build accepts --config/--pipe/--key-file/--allow (packages/hooks/native/README.md).
+        // The production build would exit with `config-absent`. This exe lives only in the temp target dir.
+        '--features',
+        'test-args',
         '--manifest-path',
         MANIFEST,
       ],
@@ -82,8 +89,9 @@ let exePromise: Promise<string> | null = null;
 
 /**
  * Absolute path of the real exe. ESCRITORIO_HOOK_CTL_EXE, if set and existing; otherwise builds it with
- * `cargo build --release --locked -j 4 -p escritorio-hook-ctl --manifest-path <repo>/packages/hooks/native/Cargo.toml`
- * and CARGO_TARGET_DIR = <os.tmpdir()>/escritorio-ctl-target, windowsHide, once per process. Cargo locks the target
+ * `cargo build --release --locked -j 4 -p escritorio-hook-ctl --features test-args --manifest-path
+ * <repo>/packages/hooks/native/Cargo.toml` and CARGO_TARGET_DIR = <os.tmpdir()>/escritorio-ctl-target-test-args,
+ * windowsHide, once per process. ESCRITORIO_HOOK_CTL_EXE must point to a `test-args` build. Cargo locks the target
  * dir, so several test files (processes) building at the same time are safe.
  */
 export function ensureHookCtlExe(): Promise<string> {

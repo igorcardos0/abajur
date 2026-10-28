@@ -28,7 +28,13 @@ import {
 import { createStateFileStore, type StateFileStore } from '../store/state-file.ts';
 
 export type ControlServiceEvent =
-  | { type: 'message_delivered'; messageId: string; target: AgentTarget; toolUseId: string | null; at: string }
+  | {
+      type: 'message_delivered';
+      messageId: string;
+      target: AgentTarget;
+      toolUseId: string | null;
+      at: string;
+    }
   | { type: 'message_requeued'; messageId: string; target: AgentTarget }
   | { type: 'pause_auto_released'; target: AgentTarget; at: string; heldReleased: number }
   | { type: 'state_quarantined' };
@@ -63,7 +69,12 @@ export interface ControlServiceOptions {
   readonly onChange?: (() => void) | undefined;
   /** Tuning of the pipe server (tests and the latency bench, e.g. `msFrom: 'connection'`). */
   readonly pipeServerOptions?:
-    | Partial<Pick<PipeServerOptions, 'msFrom' | 'helloTimeoutMs' | 'requestTimeoutMs' | 'maxConnections' | 'lingerMs'>>
+    | Partial<
+        Pick<
+          PipeServerOptions,
+          'msFrom' | 'helloTimeoutMs' | 'requestTimeoutMs' | 'maxConnections' | 'lingerMs'
+        >
+      >
     | undefined;
   readonly deps?: Partial<ControlServiceDeps> | undefined;
 }
@@ -71,6 +82,7 @@ export interface ControlServiceOptions {
 export type EnqueueResult = ReturnType<ControlState['enqueueMessage']>;
 export type PauseResult = ReturnType<ControlState['pause']>;
 export type StopResult = ReturnType<ControlState['stop']>;
+export type StopSessionResult = ReturnType<ControlState['stopSession']>;
 export type TargetEndedResult = ReturnType<ControlState['targetEnded']>;
 
 export interface ControlService {
@@ -81,12 +93,22 @@ export interface ControlService {
   /** Resolves after the stop is on disk (REC-11). Held calls of the target get `deny` at once. */
   stop(target: AgentTarget): Promise<StopResult>;
   /**
+   * Stops the whole session as ONE operation (L-20): resolves after the session stop is on disk (REC-11). Every held
+   * call of the session (any agent, truncated ones too) gets `deny` at once, and so does every later call of it, from
+   * any `agent_id`, until the session ends.
+   */
+  stopSession(sessionId: string): Promise<StopSessionResult>;
+  /**
    * SubagentStop (`agentId` set): acts on the exact target. SessionEnd/main agent ended (`agentId === null`): the whole
    * session ends (`ControlState.sessionEnded`): every target's stop, pause, held calls (released with `none`) and queue.
    */
   targetEnded(target: AgentTarget): Promise<TargetEndedResult>;
   snapshot(): ControlSnapshot;
-  readonly status: { readonly pipeName: string; readonly aclApplied: boolean; readonly maxPauseMs: number };
+  readonly status: {
+    readonly pipeName: string;
+    readonly aclApplied: boolean;
+    readonly maxPauseMs: number;
+  };
   /** Calls currently held (pause), across all targets. */
   readonly heldCount: number;
   /** Releases every held call with `none` and closes the pipe in ≤ 1 s (SR-037). Idempotent. */
@@ -124,6 +146,20 @@ function unref(timer: ReturnType<typeof setTimeout>): void {
 
 function validInt(value: number, min: number, max: number): boolean {
   return Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+/**
+ * Held-call key of the `truncated` calls of a session: they belong to no exact target (their `agent_id` cannot be
+ * trusted), so they wait under the session and are reconsidered on every pause/stop change of it. `\u0001` never
+ * appears in an agent id (AGENT_ID_PATTERN), so this never collides with a `targetKey`.
+ */
+function truncatedKey(sessionId: string): string {
+  return `${sessionId}\u0000\u0001truncated`;
+}
+
+/** Log code of a decision for a truncated request (only the status, SR-033). */
+function truncatedStatus(kind: Decision['kind']): string {
+  return kind === 'deny' ? 'truncated-deny' : kind === 'hold' ? 'truncated-held' : 'truncated-none';
 }
 
 export async function createControlService(opts: ControlServiceOptions): Promise<ControlService> {
@@ -226,7 +262,10 @@ export async function createControlService(opts: ControlServiceOptions): Promise
   // ------------------------------------------------------------------ held calls and pause timers
   const held = new Map<string, Set<Held>>();
   const heldPerSession = new Map<string, number>();
-  const pauseTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; target: AgentTarget; endsAt: number }>();
+  const pauseTimers = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; target: AgentTarget; endsAt: number }
+  >();
   let heldTotal = 0;
   let closing = false;
 
@@ -316,7 +355,8 @@ export async function createControlService(opts: ControlServiceOptions): Promise
     }
     if (call.closed) return;
     const target = targetOf(call);
-    const key = targetKey(target);
+    const truncated = call.request.truncated;
+    const key = truncated ? truncatedKey(sessionId) : targetKey(target);
     const entry: Held = { call, key, sessionId, timer: undefined };
     let set = held.get(key);
     if (set === undefined) {
@@ -337,8 +377,30 @@ export async function createControlService(opts: ControlServiceOptions): Promise
     call.onClose(() => {
       if (removeHeld(entry)) log({ status: 'held-closed', ...meta(call) });
     });
-    if (!pauseTimers.has(key)) armPauseTimer(target, pauseEndsAt);
+    // A truncated call has no target of its own: the timers of the paused targets of its session release it.
+    if (!truncated && !pauseTimers.has(key)) armPauseTimer(target, pauseEndsAt);
     log({ status: 'held', ...meta(call) });
+  }
+
+  /**
+   * Something changed in the session (resume, pause expired, stop, agent ended): decides every held truncated call of
+   * it again. Still `hold` (another target of the session is still paused) -> keeps waiting; otherwise answers now.
+   */
+  function reconsiderTruncated(sessionId: string): void {
+    const set = held.get(truncatedKey(sessionId));
+    if (set === undefined) return;
+    for (const entry of [...set]) {
+      let decision: Decision;
+      try {
+        decision = state.decide(entry.call.request);
+      } catch {
+        decision = { kind: 'none' };
+      }
+      if (decision.kind === 'hold') continue;
+      if (!removeHeld(entry)) continue;
+      log({ status: truncatedStatus(decision.kind), ...meta(entry.call) });
+      dispatch(entry.call, decision, true);
+    }
   }
 
   function redecide(call: PendingCall): void {
@@ -352,7 +414,11 @@ export async function createControlService(opts: ControlServiceOptions): Promise
 
   /** Releases every held call of a target, oldest first, re-deciding each (a queued message goes to the first). */
   function releaseTarget(target: AgentTarget): number {
-    const set = held.get(targetKey(target));
+    return releaseKey(targetKey(target));
+  }
+
+  function releaseKey(key: string): number {
+    const set = held.get(key);
     if (set === undefined) return 0;
     let released = 0;
     for (const entry of [...set]) {
@@ -363,18 +429,21 @@ export async function createControlService(opts: ControlServiceOptions): Promise
     return released;
   }
 
-  /** Session over: drops the pause timers and releases (re-deciding) the held calls of every target of the session. */
+  /**
+   * Session over or stopped as a whole: drops the pause timers and releases (re-deciding) the held calls of every
+   * target of the session, truncated ones included.
+   */
   function releaseSession(sessionId: string): void {
     for (const armed of [...pauseTimers.values()]) {
       if (armed.target.sessionId === sessionId) clearPauseTimer(armed.target);
     }
-    const targets = new Map<string, AgentTarget>();
+    const keys = new Set<string>();
     for (const set of held.values()) {
       for (const entry of set) {
-        if (entry.sessionId === sessionId) targets.set(entry.key, targetOf(entry.call));
+        if (entry.sessionId === sessionId) keys.add(entry.key);
       }
     }
-    for (const target of targets.values()) releaseTarget(target);
+    for (const key of keys) releaseKey(key);
   }
 
   function clearPauseTimer(target: AgentTarget): void {
@@ -402,15 +471,19 @@ export async function createControlService(opts: ControlServiceOptions): Promise
     if (closing) return;
     const armed = pauseTimers.get(key);
     const expired = state.expirePauses();
+    const sessions = new Set<string>();
     for (const target of expired) {
       clearPauseTimer(target);
       const heldReleased = releaseTarget(target);
+      sessions.add(target.sessionId);
       log({ status: 'pause-expired', session_id: target.sessionId, agent_id: target.agentId });
       emit({ type: 'pause_auto_released', target, at: iso(now()), heldReleased });
     }
+    for (const sessionId of sessions) reconsiderTruncated(sessionId);
     if (armed !== undefined && pauseTimers.get(key) === armed) {
       // Fired a hair before the clock reached endsAt: try again shortly. Otherwise the pause is already gone.
-      if (state.isPaused(armed.target)) armPauseTimer(armed.target, Math.max(armed.endsAt, now() + 1));
+      if (state.isPaused(armed.target))
+        armPauseTimer(armed.target, Math.max(armed.endsAt, now() + 1));
       else pauseTimers.delete(key);
     }
     if (expired.length > 0) changed();
@@ -423,7 +496,19 @@ export async function createControlService(opts: ControlServiceOptions): Promise
         send(call, { action: 'none' });
         return;
       }
-      dispatch(call, state.decide(call.request), false);
+      const decision = state.decide(call.request);
+      if (call.request.truncated) {
+        // Contract v0.3 §5 / SEC-007: the domain never hands a message to a truncated request; should it ever, the
+        // message goes back to its queue and the call gets none (a message must never reach an unidentified call).
+        if (decision.kind === 'message') {
+          state.requeue(decision.messageId);
+          log({ status: truncatedStatus('none'), ...meta(call) });
+          send(call, { action: 'none' });
+          return;
+        }
+        log({ status: truncatedStatus(decision.kind), ...meta(call) });
+      }
+      dispatch(call, decision, false);
     } catch {
       log({ status: 'decide-error', ...meta(call) });
       send(call, { action: 'none' });
@@ -484,6 +569,7 @@ export async function createControlService(opts: ControlServiceOptions): Promise
       const { wasPaused } = state.resume(target);
       clearPauseTimer(target);
       const released = releaseTarget(target);
+      reconsiderTruncated(target.sessionId);
       log({ status: 'resumed', session_id: target.sessionId, agent_id: target.agentId });
       changed();
       return Promise.resolve({ wasPaused, released });
@@ -493,7 +579,17 @@ export async function createControlService(opts: ControlServiceOptions): Promise
       const result = state.stop(target);
       clearPauseTimer(target);
       releaseTarget(target); // stopped → each held call gets deny
+      reconsiderTruncated(target.sessionId); // any target of the session stopped → held truncated calls get deny
       log({ status: 'stopped', session_id: target.sessionId, agent_id: target.agentId });
+      changed();
+      await persistOrThrow();
+      return result;
+    },
+    async stopSession(sessionId) {
+      assertOpen();
+      const result = state.stopSession(sessionId);
+      releaseSession(sessionId); // session stopped → every held call of it (any agent, truncated too) gets deny
+      log({ status: 'session-stopped', session_id: sessionId });
       changed();
       await persistOrThrow();
       return result;
@@ -509,6 +605,7 @@ export async function createControlService(opts: ControlServiceOptions): Promise
         result = state.targetEnded(target);
         clearPauseTimer(target);
         releaseTarget(target);
+        reconsiderTruncated(target.sessionId);
       }
       changed();
       await persistOrThrow();

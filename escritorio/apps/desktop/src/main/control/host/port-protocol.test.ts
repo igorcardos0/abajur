@@ -41,7 +41,13 @@ describe('port protocol', () => {
       { type: 'command', id: 3, cmd: 'pause', args: { target } },
       { type: 'command', id: 4, cmd: 'resume', args: { target } },
       { type: 'command', id: 5, cmd: 'stop', args: { target } },
-      { type: 'command', id: 6, cmd: 'targetEnded', args: { target: { ...target, agentId: 'a1' } } },
+      { type: 'command', id: 8, cmd: 'stopSession', args: { sessionId: target.sessionId } },
+      {
+        type: 'command',
+        id: 6,
+        cmd: 'targetEnded',
+        args: { target: { ...target, agentId: 'a1' } },
+      },
       { type: 'command', id: 7, cmd: 'snapshot', args: {} },
       { type: 'command', id: 0, cmd: 'shutdown', args: {} },
     ];
@@ -51,9 +57,22 @@ describe('port protocol', () => {
       { type: 'command', id: 1, cmd: 'enqueueMessage', args: { target, text: 'x', extra: 1 } },
       { type: 'command', id: 1, cmd: 'pause', args: { target, durationMs: 0 } },
       { type: 'command', id: -1, cmd: 'resume', args: { target } },
-      { type: 'command', id: 1, cmd: 'resume', args: { target: { sessionId: 'bad id!', agentId: null } } },
+      {
+        type: 'command',
+        id: 1,
+        cmd: 'resume',
+        args: { target: { sessionId: 'bad id!', agentId: null } },
+      },
       { type: 'command', id: 1, cmd: 'approve', args: {} },
       { type: 'command', id: 1, cmd: 'snapshot', args: { x: 1 } },
+      { type: 'command', id: 1, cmd: 'stopSession', args: { target } },
+      { type: 'command', id: 1, cmd: 'stopSession', args: { sessionId: 'bad id!' } },
+      {
+        type: 'command',
+        id: 1,
+        cmd: 'stopSession',
+        args: { sessionId: target.sessionId, agentId: 'a1' },
+      },
       { id: 1, cmd: 'snapshot', args: {} },
     ];
     for (const c of bad) expect(parseHostCommand(c)).toBeNull();
@@ -74,17 +93,42 @@ describe('port protocol', () => {
 
   it('validates utility messages and command results', () => {
     expect(parseUtilityMessage({ type: 'response', id: 1, ok: true, value: {} })).not.toBeNull();
-    expect(parseUtilityMessage({ type: 'response', id: 1, ok: false, error: 'persist_failed' })).not.toBeNull();
-    expect(parseUtilityMessage({ type: 'response', id: 1, ok: false, error: 'something else' })).toBeNull();
+    expect(
+      parseUtilityMessage({ type: 'response', id: 1, ok: false, error: 'persist_failed' }),
+    ).not.toBeNull();
+    expect(
+      parseUtilityMessage({ type: 'response', id: 1, ok: false, error: 'something else' }),
+    ).toBeNull();
     expect(parseUtilityMessage({ type: 'status', server: 'up', aclApplied: true })).not.toBeNull();
     expect(parseUtilityMessage({ type: 'status', server: 'up', key: 'x' })).toBeNull();
-    expect(parseUtilityMessage({ type: 'event', event: { type: 'state_quarantined' } })).not.toBeNull();
     expect(
-      parseUtilityMessage({ type: 'event', event: { type: 'message_delivered', messageId: 'x', target } }),
+      parseUtilityMessage({ type: 'event', event: { type: 'state_quarantined' } }),
+    ).not.toBeNull();
+    expect(
+      parseUtilityMessage({
+        type: 'event',
+        event: { type: 'message_delivered', messageId: 'x', target },
+      }),
     ).toBeNull();
     expect(parseCommandResult('pause', { endsAt: 5 })).toEqual({ endsAt: 5 });
     expect(parseCommandResult('pause', { endsAt: 5, text: 'leak' })).toBeNull();
     expect(parseCommandResult('resume', { wasPaused: true, released: 2 })).not.toBeNull();
+    expect(
+      parseUtilityMessage({ type: 'response', id: 1, ok: false, error: 'queue_full' }),
+    ).not.toBeNull();
+    expect(
+      parseCommandResult('stopSession', { alreadyStopped: false, cancelledMessageIds: [] }),
+    ).not.toBeNull();
+    expect(
+      parseCommandResult('stopSession', { alreadyStopped: false, cancelledMessageIds: ['x'] }),
+    ).toBeNull();
+    const snapshot = {
+      targets: [],
+      messages: [],
+      stoppedSessions: [{ sessionId: target.sessionId, stoppedAt: '2026-10-28T12:00:00.000Z' }],
+    };
+    expect(parseCommandResult('snapshot', snapshot)).toEqual(snapshot);
+    expect(parseCommandResult('snapshot', { targets: [], messages: [] })).toBeNull();
   });
 
   it('absolute local path check', () => {

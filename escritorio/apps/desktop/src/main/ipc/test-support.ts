@@ -354,9 +354,11 @@ export function fakeDocuments(): {
   };
 }
 
+type ControlFnName = 'enqueueMessage' | 'pause' | 'resume' | 'stop' | 'stopSession';
+
 export interface FakeControl {
-  readonly api: Omit<ControlApi, 'enqueueMessage' | 'pause' | 'resume' | 'stop'> & {
-    [K in 'enqueueMessage' | 'pause' | 'resume' | 'stop']: ReturnType<typeof vi.fn<ControlApi[K]>>;
+  readonly api: Omit<ControlApi, ControlFnName> & {
+    [K in ControlFnName]: ReturnType<typeof vi.fn<ControlApi[K]>>;
   };
   state: ControlStateView;
   emit(e: ControlApiEvent): void;
@@ -374,6 +376,7 @@ export function fakeControl(newId: () => string, clock: Clock): FakeControl {
       maxPauseMs: 565_000,
       targets: [],
       messages: [],
+      stoppedSessions: [],
     },
     api: {
       enqueueMessage: vi.fn<ControlApi['enqueueMessage']>(() =>
@@ -394,6 +397,9 @@ export function fakeControl(newId: () => string, clock: Clock): FakeControl {
       ),
       stop: vi.fn<ControlApi['stop']>(() =>
         Promise.resolve({ ok: true, value: { outcome: 'stopped' as const } }),
+      ),
+      stopSession: vi.fn<ControlApi['stopSession']>(() =>
+        Promise.resolve({ ok: true, value: { outcome: 'stopped' as const, cancelledMessages: 0 } }),
       ),
       targetEnded: () => Promise.resolve({ ok: true, value: { failedMessageIds: [] } }),
       getState: () => fake.state,

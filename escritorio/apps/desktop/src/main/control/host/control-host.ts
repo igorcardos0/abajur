@@ -61,6 +61,7 @@ const DOMAIN_ERRORS: ReadonlySet<string> = new Set([
   'text_empty',
   'text_too_long',
   'target_stopped',
+  'queue_full',
   'block_too_large',
   'duration_invalid',
 ]);
@@ -172,14 +173,20 @@ export function startControlHost(rawInit: unknown, opts: ControlHostOptions): Co
 
   async function run(command: HostCommand, svc: ControlService): Promise<void> {
     const { id } = command;
-    const target = (args: { target: { sessionId: string; agentId: string | null } }): AgentTarget => ({
+    const target = (args: {
+      target: { sessionId: string; agentId: string | null };
+    }): AgentTarget => ({
       sessionId: args.target.sessionId,
       agentId: args.target.agentId,
     });
     switch (command.cmd) {
       case 'enqueueMessage': {
         const r = await svc.enqueueMessage(target(command.args), command.args.text);
-        if (r.ok) respondOk(id, 'enqueueMessage', { messageId: r.value.messageId, contentSha256: r.value.contentSha256 });
+        if (r.ok)
+          respondOk(id, 'enqueueMessage', {
+            messageId: r.value.messageId,
+            contentSha256: r.value.contentSha256,
+          });
         else respondError(id, DOMAIN_ERRORS.has(r.error) ? r.error : 'internal');
         return;
       }
@@ -196,7 +203,18 @@ export function startControlHost(rawInit: unknown, opts: ControlHostOptions): Co
       }
       case 'stop': {
         const r = await svc.stop(target(command.args));
-        respondOk(id, 'stop', { alreadyStopped: r.alreadyStopped, cancelledMessageIds: [...r.cancelledMessageIds] });
+        respondOk(id, 'stop', {
+          alreadyStopped: r.alreadyStopped,
+          cancelledMessageIds: [...r.cancelledMessageIds],
+        });
+        return;
+      }
+      case 'stopSession': {
+        const r = await svc.stopSession(command.args.sessionId);
+        respondOk(id, 'stopSession', {
+          alreadyStopped: r.alreadyStopped,
+          cancelledMessageIds: [...r.cancelledMessageIds],
+        });
         return;
       }
       case 'targetEnded': {

@@ -35,12 +35,22 @@ export const HEARTBEAT_EVERY_MS = 500;
 /** No message at all from the worker for this long, outside a declared job: it is hung. */
 export const HANG_TIMEOUT_MS = 10_000;
 /**
- * Longest time a declared job may run before the worker is restarted. `batch` is above the SQLite `busy_timeout`
- * (5 s) so a legitimate wait for the write lock is not mistaken for a hang (deviation from the 2 s of SR-047, see the
- * report).
+ * `busy_timeout` of the database handle (`BUSY_TIMEOUT_MS` of @escritorio/db), mirrored here because importing the
+ * package would load the native SQLite module into the main thread, where this file is also used. `watchdog.test.ts`
+ * fails if it drifts from the package value or from the PRAGMA of a real connection.
  */
+export const DB_BUSY_TIMEOUT_MS = 5_000;
+/**
+ * SR-047 (decision of the techlead, 2026-10-28): the watchdog of a batch is 8 s, not the 2 s of the requirement. A batch
+ * may legitimately wait up to `busy_timeout` (5 s) for the write lock of another connection and then fail with a
+ * typed `BUSY` and retry; with 2 s the watchdog would kill a healthy worker on every contended lock and, after 3
+ * restarts a minute, stop the ingestion for good. The invariant is `batch > DB_BUSY_TIMEOUT_MS` (here +3 s for the
+ * redact and the transaction itself); a batch beyond 8 s is a real hang (runaway rule) and goes to fail-closed (SR-061).
+ */
+export const BATCH_JOB_LIMIT_MS = 8_000;
+/** Longest time a declared job may run before the worker is restarted. */
 export const JOB_LIMIT_MS = {
-  batch: 8_000,
+  batch: BATCH_JOB_LIMIT_MS,
   refresh: 120_000,
   reprocess: 120_000,
   cleanup: 30_000,

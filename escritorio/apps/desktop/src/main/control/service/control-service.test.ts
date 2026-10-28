@@ -6,6 +6,8 @@ import type { PersistedControlState } from '../domain/persisted-state.ts';
 import type { PipeServer, PipeServerOptions } from '../server/pipe-server.ts';
 import {
   MAX_HELD_PER_SESSION,
+  MAX_QUEUED_PER_TARGET,
+  type ControlLogRecord,
   type ControlRequest,
   type ControlResponse,
   type PendingCall,
@@ -31,7 +33,12 @@ interface FakeCall extends PendingCall {
 }
 
 function makeCall(
-  req: { session_id?: string; agent_id?: string | null; tool_use_id?: string | null },
+  req: {
+    session_id?: string;
+    agent_id?: string | null;
+    tool_use_id?: string | null;
+    truncated?: boolean;
+  },
   opts: { failRespond?: boolean } = {},
 ): FakeCall {
   const responses: ControlResponse[] = [];
@@ -45,8 +52,8 @@ function makeCall(
     agent_type: 'worker',
     tool_name: 'Bash',
     tool_use_id: req.tool_use_id === undefined ? 'toolu_1' : req.tool_use_id,
-    truncated: false,
-    stdin_bytes: 100,
+    truncated: req.truncated ?? false,
+    stdin_bytes: req.truncated === true ? 2 * 1024 * 1024 : 100,
   };
   return {
     request,
@@ -92,7 +99,8 @@ async function harness(
   let captured: PipeServerOptions | undefined;
   let closed = false;
   const fakeStore: StateFileStore = {
-    load: () => Promise.resolve({ state: store.initial ?? null, outcome: store.outcome ?? 'missing' }),
+    load: () =>
+      Promise.resolve({ state: store.initial ?? null, outcome: store.outcome ?? 'missing' }),
     save: (s) => {
       if (store.failSave === true) return Promise.reject(new Error('disk full'));
       saves.push(s);
@@ -173,7 +181,11 @@ describe('createControlService', () => {
     const a = h.call({ agent_id: A, tool_use_id: 'toolu_abc' });
     expect(a.responses[0]?.action).toBe('message');
     const delivered = h.events.find((e) => e.type === 'message_delivered');
-    expect(delivered).toMatchObject({ type: 'message_delivered', target: tA, toolUseId: 'toolu_abc' });
+    expect(delivered).toMatchObject({
+      type: 'message_delivered',
+      target: tA,
+      toolUseId: 'toolu_abc',
+    });
     expect(h.call().responses).toEqual([{ action: 'none' }]);
     await vi.waitFor(() => {
       expect(h.saves.length).toBeGreaterThanOrEqual(2); // enqueue + background save of the delivery
@@ -191,7 +203,11 @@ describe('createControlService', () => {
     const r = await h.service.enqueueMessage(tA, 'tente de novo');
     if (!r.ok) throw new Error('enqueue failed');
     h.call({}, { failRespond: true });
-    expect(h.events).toContainEqual({ type: 'message_requeued', messageId: r.value.messageId, target: tA });
+    expect(h.events).toContainEqual({
+      type: 'message_requeued',
+      messageId: r.value.messageId,
+      target: tA,
+    });
     const next = h.call();
     expect(next.responses[0]?.action).toBe('message');
     expect(h.events.filter((e) => e.type === 'message_delivered')).toHaveLength(1);
@@ -202,7 +218,8 @@ describe('createControlService', () => {
     await h.service.pause(tA, 60_000);
     await h.service.pause(tB, 60_000);
     const held: FakeCall[] = [];
-    for (let i = 0; i < MAX_HELD_PER_SESSION; i++) held.push(h.call({ agent_id: i % 2 === 0 ? A : B }));
+    for (let i = 0; i < MAX_HELD_PER_SESSION; i++)
+      held.push(h.call({ agent_id: i % 2 === 0 ? A : B }));
     expect(h.service.heldCount).toBe(MAX_HELD_PER_SESSION);
     expect(held.every((c) => c.responses.length === 0)).toBe(true);
     const extra = h.call({ agent_id: A });
@@ -250,7 +267,9 @@ describe('createControlService', () => {
     expect(r).toEqual({ wasPaused: true, released: 2 });
     expect(first.responses[0]?.action).toBe('message');
     expect(second.responses).toEqual([{ action: 'none' }]);
-    expect(h.events).toContainEqual(expect.objectContaining({ type: 'message_delivered', toolUseId: 'toolu_first' }));
+    expect(h.events).toContainEqual(
+      expect.objectContaining({ type: 'message_delivered', toolUseId: 'toolu_first' }),
+    );
   });
 
   it('releases a held call at receivedAt + clientMaxWait − margin with none, while the pause stays on', async () => {
@@ -338,7 +357,11 @@ describe('createControlService', () => {
     const result = await h.service.targetEnded(tMain);
 
     // Messages of the session failed, in creation order; none from the other session.
-    expect(result.failedMessageIds).toEqual([b1.value.messageId, b2.value.messageId, c1.value.messageId]);
+    expect(result.failedMessageIds).toEqual([
+      b1.value.messageId,
+      b2.value.messageId,
+      c1.value.messageId,
+    ]);
     // The held call of C was released with none (never deny, never the failed message).
     expect(heldC.responses).toEqual([{ action: 'none' }]);
     expect(h.service.heldCount).toBe(1); // only the other session's call is still held
@@ -358,8 +381,12 @@ describe('createControlService', () => {
     expect(heldOther.responses[0]?.action).toBe('message');
     expect(h.call({ session_id: OTHER, agent_id: B }).responses).toEqual([{ action: 'deny' }]);
     const view = h.service.snapshot();
-    expect(view.messages.filter((m) => m.target.sessionId === S && m.status === 'queued')).toEqual([]);
-    expect(view.messages.filter((m) => m.target.sessionId === S && m.status === 'failed')).toHaveLength(3);
+    expect(view.messages.filter((m) => m.target.sessionId === S && m.status === 'queued')).toEqual(
+      [],
+    );
+    expect(
+      view.messages.filter((m) => m.target.sessionId === S && m.status === 'failed'),
+    ).toHaveLength(3);
   });
 
   it('a client that goes away is removed from the held calls', async () => {
@@ -377,16 +404,23 @@ describe('createControlService', () => {
     const h = await harness();
     await h.service.pause(tA, 60_000);
     await h.service.pause(tMain, 60_000);
-    const calls = Array.from({ length: 10 }, (_, i) => h.call({ agent_id: i % 2 === 0 ? A : null }));
+    const calls = Array.from({ length: 10 }, (_, i) =>
+      h.call({ agent_id: i % 2 === 0 ? A : null }),
+    );
     await h.service.close();
-    expect(calls.every((c) => c.responses.length === 1 && c.responses[0]?.action === 'none')).toBe(true);
+    expect(calls.every((c) => c.responses.length === 1 && c.responses[0]?.action === 'none')).toBe(
+      true,
+    );
     expect(h.serverClosed()).toBe(true);
     expect(h.service.heldCount).toBe(0);
     await expect(h.service.enqueueMessage(tA, 'x')).rejects.toBeInstanceOf(ControlServiceError);
   });
 
   it('loads the persisted state before opening the pipe: a stop denies the first call', async () => {
-    const prev = new ControlState({ now: () => Date.now(), newId: () => '01890000-0000-7000-8000-000000000001' });
+    const prev = new ControlState({
+      now: () => Date.now(),
+      newId: () => '01890000-0000-7000-8000-000000000001',
+    });
     prev.stop(tA);
     const h = await harness({}, { initial: prev.toPersisted(), outcome: 'loaded' });
     expect(h.call().responses).toEqual([{ action: 'deny' }]);
@@ -416,10 +450,14 @@ describe('createControlService', () => {
   });
 
   it('rejects invalid options with a code', async () => {
-    await expect(harness({ key: new Uint8Array(16) })).rejects.toMatchObject({ code: 'invalid_options' });
-    await expect(harness({ clientMaxWaitMs: 1_000, releaseMarginMs: 1_000 })).rejects.toMatchObject({
+    await expect(harness({ key: new Uint8Array(16) })).rejects.toMatchObject({
       code: 'invalid_options',
     });
+    await expect(harness({ clientMaxWaitMs: 1_000, releaseMarginMs: 1_000 })).rejects.toMatchObject(
+      {
+        code: 'invalid_options',
+      },
+    );
   });
 
   it('applies the ACL after listen when asked and reports it in status', async () => {
@@ -429,7 +467,10 @@ describe('createControlService', () => {
       userSid: 'S-1-5-21-1-2-3-1001',
       deps: { restrictPipeToUser: restrict },
     });
-    expect(restrict).toHaveBeenCalledWith('\\\\.\\pipe\\escritorio-ctl-test-unit', 'S-1-5-21-1-2-3-1001');
+    expect(restrict).toHaveBeenCalledWith(
+      '\\\\.\\pipe\\escritorio-ctl-test-unit',
+      'S-1-5-21-1-2-3-1001',
+    );
     expect(h.service.status.aclApplied).toBe(true);
     const h2 = await harness({
       restrictAcl: true,
@@ -437,5 +478,159 @@ describe('createControlService', () => {
       deps: { restrictPipeToUser: () => Promise.resolve({ applied: false, code: 'TIMEOUT' }) },
     });
     expect(h2.service.status.aclApplied).toBe(false);
+  });
+});
+
+describe('createControlService: stop of a whole session (L-20)', () => {
+  it('one command: held calls of every agent get deny, the stop is on disk first, a new agent is denied', async () => {
+    const h = await harness();
+    const q = await h.service.enqueueMessage(tB, 'na fila');
+    if (!q.ok) throw new Error('enqueue failed');
+    await h.service.pause(tA, 60_000);
+    await h.service.pause(tMain, 60_000);
+    const heldA = h.call({ agent_id: A });
+    const heldMain = h.call({ agent_id: null });
+    const heldTruncated = h.call({ agent_id: 'agent-forjado', truncated: true });
+    expect(h.service.heldCount).toBe(3);
+
+    const savesBefore = h.saves.length;
+    const r = await h.service.stopSession(S);
+    expect(r).toEqual({ alreadyStopped: false, cancelledMessageIds: [q.value.messageId] });
+    expect(h.saves.length).toBeGreaterThan(savesBefore);
+    expect(h.saves.at(-1)?.sessionStops.map((x) => x.sessionId)).toEqual([S]);
+    for (const c of [heldA, heldMain, heldTruncated])
+      expect(c.responses).toEqual([{ action: 'deny' }]);
+    expect(h.service.heldCount).toBe(0);
+    for (const agent of [A, B, null, 'agent-nunca-visto']) {
+      expect(h.call({ agent_id: agent }).responses).toEqual([{ action: 'deny' }]);
+    }
+    expect(h.call({ session_id: 'sess-other-session', agent_id: A }).responses).toEqual([
+      { action: 'none' },
+    ]);
+    // The pause timers of the session are gone: no auto-release notice later.
+    vi.advanceTimersByTime(60_000);
+    expect(h.events.some((e) => e.type === 'pause_auto_released')).toBe(false);
+    expect(await h.service.stopSession(S)).toEqual({
+      alreadyStopped: true,
+      cancelledMessageIds: [],
+    });
+  });
+
+  it('survives a restart of the service and is cleared when the session ends', async () => {
+    const h1 = await harness();
+    await h1.service.stopSession(S);
+    const saved = h1.saves.at(-1);
+    if (saved === undefined) throw new Error('no save');
+    await h1.service.close();
+    const h2 = await harness({}, { initial: saved, outcome: 'loaded' });
+    expect(h2.call({ agent_id: 'agent-depois-do-reinicio' }).responses).toEqual([
+      { action: 'deny' },
+    ]);
+    await h2.service.targetEnded(tMain);
+    expect(h2.call({ agent_id: 'agent-depois-do-reinicio' }).responses).toEqual([
+      { action: 'none' },
+    ]);
+    expect(h2.saves.at(-1)?.sessionStops).toEqual([]);
+  });
+});
+
+describe('createControlService: truncated requests (contract v0.3 §5, SEC-007)', () => {
+  function logged(): { logs: ControlLogRecord[]; log: (r: ControlLogRecord) => void } {
+    const logs: ControlLogRecord[] = [];
+    return { logs, log: (r) => logs.push(r) };
+  }
+
+  it('a stop of the main agent denies a truncated call that claims to be a subagent', async () => {
+    const { logs, log } = logged();
+    const h = await harness({ log });
+    await h.service.stop(tMain);
+    expect(h.call({ agent_id: 'agent-forjado', truncated: true }).responses).toEqual([
+      { action: 'deny' },
+    ]);
+    // The same claim without truncated is the exact target: not stopped.
+    expect(h.call({ agent_id: 'agent-forjado' }).responses).toEqual([{ action: 'none' }]);
+    expect(logs.map((r) => r.status)).toContain('truncated-deny');
+  });
+
+  it('never delivers a message to a truncated call, nor takes it from the queue', async () => {
+    const { logs, log } = logged();
+    const h = await harness({ log });
+    const q = await h.service.enqueueMessage(tA, 'só para a chamada exata');
+    if (!q.ok) throw new Error('enqueue failed');
+    expect(h.call({ agent_id: A, truncated: true }).responses).toEqual([{ action: 'none' }]);
+    expect(h.events.some((e) => e.type === 'message_delivered')).toBe(false);
+    expect(h.call({ agent_id: A }).responses[0]?.action).toBe('message');
+    const truncatedLogs = logs.filter((r) => r.status.startsWith('truncated-'));
+    expect(truncatedLogs.map((r) => r.status)).toEqual(['truncated-none']);
+    // Only allowlisted fields (SR-033).
+    for (const r of truncatedLogs) {
+      expect(Object.keys(r).sort()).toEqual([
+        'agent_id',
+        'hook_event_name',
+        'session_id',
+        'status',
+        'tool_name',
+        'ts',
+      ]);
+    }
+  });
+
+  it('a pause of any target holds it; released only when no pause of the session is left', async () => {
+    const { logs, log } = logged();
+    const h = await harness({ log });
+    await h.service.pause(tA, 60_000);
+    await h.service.pause(tB, 30_000);
+    const c = h.call({ agent_id: null, truncated: true });
+    expect(c.responses).toEqual([]);
+    expect(h.service.heldCount).toBe(1);
+    expect(logs.map((r) => r.status)).toContain('truncated-held');
+    await h.service.resume(tA); // B still paused: keeps holding
+    expect(c.responses).toEqual([]);
+    vi.advanceTimersByTime(30_000); // B's pause expires: nothing paused, nothing stopped -> none
+    expect(c.responses).toEqual([{ action: 'none' }]);
+    expect(h.service.heldCount).toBe(0);
+  });
+
+  it('a stop of any target while it is held answers deny at once', async () => {
+    const h = await harness();
+    await h.service.pause(tA, 60_000);
+    const c = h.call({ agent_id: A, truncated: true });
+    expect(c.responses).toEqual([]);
+    await h.service.stop(tB);
+    expect(c.responses).toEqual([{ action: 'deny' }]);
+  });
+
+  it('is released at receivedAt + clientMaxWait − margin with none, like any held call', async () => {
+    const h = await harness({ maxPauseMs: 60_000, clientMaxWaitMs: 3_000, releaseMarginMs: 500 });
+    await h.service.pause(tA, 60_000);
+    const c = h.call({ agent_id: 'agent-forjado', truncated: true });
+    vi.advanceTimersByTime(2_499);
+    expect(c.responses).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(c.responses).toEqual([{ action: 'none' }]);
+  });
+
+  it('the end of the session releases it with none', async () => {
+    const h = await harness();
+    await h.service.pause(tA, 60_000);
+    const c = h.call({ agent_id: A, truncated: true });
+    await h.service.targetEnded(tMain);
+    expect(c.responses).toEqual([{ action: 'none' }]);
+    expect(h.service.heldCount).toBe(0);
+  });
+});
+
+describe('createControlService: queue_full', () => {
+  it(`passes the domain refusal through: message ${String(MAX_QUEUED_PER_TARGET + 1)} of a target`, async () => {
+    const h = await harness();
+    for (let i = 0; i < MAX_QUEUED_PER_TARGET; i++) {
+      expect((await h.service.enqueueMessage(tA, `m${String(i)}`)).ok).toBe(true);
+    }
+    const saves = h.saves.length;
+    expect(await h.service.enqueueMessage(tA, 'a mais')).toEqual({
+      ok: false,
+      error: 'queue_full',
+    });
+    expect(h.saves.length).toBe(saves);
   });
 });

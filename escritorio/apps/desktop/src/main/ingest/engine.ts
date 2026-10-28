@@ -28,6 +28,8 @@ import {
 } from '@escritorio/db';
 import { ensureDataDirs } from '@escritorio/hooks';
 
+import type { DataAclGuard, DataDirTarget } from '../secrets/data-acl.ts';
+
 import { loadCheckpoints, saveCheckpoints, type FilePosition } from './checkpoint-store.ts';
 import {
   AGGREGATE_REFRESH_EVERY_MS,
@@ -126,6 +128,19 @@ export interface EngineConfig {
   readonly watch?: boolean;
   /** Test seam (inline engine only): runs right before each `ingestBatch`, e.g. to simulate a full disk. */
   readonly beforeBatch?: (db: EscritorioDb) => void;
+  /**
+   * SR-012 guard of the data folders, applied right after `ensureDataDirs` (inline engine). Absent/null in the worker:
+   * there the main-thread facade applies it before spawning (one pass per start, on the thread that reports it).
+   */
+  readonly dataAcl?: DataAclGuard | null;
+}
+
+/** The data folders the ingestor owns, in the order the SR-012 guard must see them (root first). */
+export function dataAclTargets(dataDir: string): readonly DataDirTarget[] {
+  return [
+    { role: 'root', path: dataDir },
+    { role: 'spool', path: path.join(dataDir, 'spool') },
+  ];
 }
 
 /** Callbacks of the engine; in the worker each one becomes a validated message to the main. */
@@ -312,6 +327,10 @@ class IngestEngine implements Engine {
       this.count('data_dirs_failed');
       fs.mkdirSync(this.spoolDir, { recursive: true });
     }
+    // SR-012: protected DACL on the root and the spool (checked at every opening). Never throws; codes only.
+    await this.config.dataAcl?.secure(dataAclTargets(this.config.dataDir), (code) => {
+      this.count(code);
+    });
     fs.mkdirSync(this.ingestDir, { recursive: true });
     const loaded = loadCheckpoints(this.checkpointFile);
     this.positions = loaded.positions;

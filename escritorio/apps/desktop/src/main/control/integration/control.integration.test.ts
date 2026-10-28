@@ -79,7 +79,14 @@ async function env(): Promise<Env> {
   const dir = await tempDir();
   const { keyFile, key } = await writeTestKey(dir);
   observed.keys.push(key);
-  return { dir, stateDir: path.join(dir, 'control'), pipeName: uniqueTestPipeName(), keyFile, key, sessionId: testSessionId() };
+  return {
+    dir,
+    stateDir: path.join(dir, 'control'),
+    pipeName: uniqueTestPipeName(),
+    keyFile,
+    key,
+    sessionId: testSessionId(),
+  };
 }
 
 async function service(
@@ -129,7 +136,9 @@ async function call(
 }
 
 function additionalContext(stdout: string): string {
-  const parsed = JSON.parse(stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
+  const parsed = JSON.parse(stdout) as {
+    hookSpecificOutput: { hookEventName: string; additionalContext: string };
+  };
   return parsed.hookSpecificOutput.additionalContext;
 }
 
@@ -165,7 +174,8 @@ afterAll(async () => {
   for (const api of apis) await api.dispose().catch(() => undefined);
   for (const svc of services) await svc.close().catch(() => undefined);
   for (const c of children) if (c.exitCode === null) c.kill();
-  for (const dir of observed.dirs) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  for (const dir of observed.dirs)
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
 }, 30_000);
 
 describe('control service + real escritorio-hook-ctl.exe', () => {
@@ -177,7 +187,10 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
     expect(svc.status.aclApplied).toBe(true);
     const A = 'agent-aaaa1111';
     const B = 'agent-bbbb2222';
-    const r = await svc.enqueueMessage({ sessionId: e.sessionId, agentId: A }, 'Pare de editar o README, por favor.');
+    const r = await svc.enqueueMessage(
+      { sessionId: e.sessionId, agentId: A },
+      'Pare de editar o README, por favor.',
+    );
     if (!r.ok) throw new Error(r.error);
 
     const main = await call('1', e, { agentId: null });
@@ -231,7 +244,9 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
       expect(ms).toBeGreaterThanOrEqual(1_200);
       expect(ms).toBeLessThanOrEqual(1_800);
     }
-    expect(events).toContainEqual(expect.objectContaining({ type: 'pause_auto_released', target: A, heldReleased: 2 }));
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'pause_auto_released', target: A, heldReleased: 2 }),
+    );
     const next = await call('2', e, { agentId: A.agentId });
     expect(next.stdout).toBe('');
     expect(next.ms).toBeLessThan(1_000);
@@ -264,7 +279,11 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
 
   it('2c. pause: a held call is released before the client max_wait (action-none, not deadline)', async () => {
     const e = await env();
-    const svc = await service(e, [], { maxPauseMs: 60_000, clientMaxWaitMs: 3_000, releaseMarginMs: 500 });
+    const svc = await service(e, [], {
+      maxPauseMs: 60_000,
+      clientMaxWaitMs: 3_000,
+      releaseMarginMs: 500,
+    });
     const A: AgentTarget = { sessionId: e.sessionId, agentId: 'agent-pause03' };
     expect((await svc.pause(A, 60_000)).ok).toBe(true);
     const r = await call('2c', e, { agentId: A.agentId }, { maxWaitMs: 3_000 });
@@ -272,7 +291,9 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
     expect(r.trace).toBe('action-none');
     expect(r.ms).toBeGreaterThanOrEqual(2_300);
     expect(r.ms).toBeLessThan(3_000);
-    expect(svc.snapshot().targets.find((t) => t.target.agentId === A.agentId)?.pausedUntil).not.toBeNull();
+    expect(
+      svc.snapshot().targets.find((t) => t.target.agentId === A.agentId)?.pausedUntil,
+    ).not.toBeNull();
     await svc.close();
   }, 60_000);
 
@@ -294,6 +315,105 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
     const after = await call('3', e, { agentId: A.agentId });
     expect(after.stdout).toBe('');
     expect(after.trace).toBe('action-none');
+    await svc2.close();
+  }, 60_000);
+
+  it('3b. truncated (> 1 MiB, SEC-007): main stopped → deny for a subagent agent_id of the prefix and for a forged one', async () => {
+    const e = await env();
+    const logs: ControlLogRecord[] = [];
+    const svc = await service(e, [], {
+      log: (r) => {
+        logs.push(r);
+        observed.logs.push(r);
+      },
+    });
+    const SUB = 'agent-sub-forjado';
+    // A message waits for SUB: a truncated call must never take it.
+    const m = await svc.enqueueMessage(
+      { sessionId: e.sessionId, agentId: SUB },
+      'Não pode sair para chamada truncada.',
+    );
+    if (!m.ok) throw new Error(m.error);
+    const huge = 'x'.repeat(1_200_000); // > 1 MiB: the exe keeps only the level-1 pairs of the prefix
+
+    // (i) Level-1 agent_id of a subagent BEFORE the huge tool_input: the exe forwards agent_id = SUB, truncated: true.
+    const subFirst =
+      JSON.stringify({
+        session_id: e.sessionId,
+        hook_event_name: 'PreToolUse',
+        agent_id: SUB,
+        agent_type: 'worker',
+        tool_name: 'Bash',
+      }).slice(0, -1) + `,"tool_input":{"command":"${huge}"},"tool_use_id":"toolu_tail_1"}`;
+    // (ii) The SEC-007 shape: the forged agent_id inside tool_input and after it (main agent payload, no agent_id of its own).
+    const forged =
+      JSON.stringify({
+        session_id: e.sessionId,
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+      }).slice(0, -1) +
+      `,"tool_input":{"agent_id":"${SUB}","command":"\\"agent_id\\":\\"${SUB}\\" ${huge}"},"agent_id":"${SUB}","tool_use_id":"toolu_tail_2"}`;
+    expect(Buffer.byteLength(subFirst)).toBeGreaterThan(1024 * 1024);
+    expect(Buffer.byteLength(forged)).toBeGreaterThan(1024 * 1024);
+    const run = async (payload: string): Promise<HookCtlRun> => {
+      const r = await runHookCtl(exe, {
+        pipeName: e.pipeName,
+        keyFile: e.keyFile,
+        allow,
+        payload,
+        localAppData: e.dir,
+        timeoutMs: 30_000,
+      });
+      observed.runs.push({ scenario: '3b', run: r });
+      return r;
+    };
+
+    // Nothing stopped or paused: none, and the queued message of SUB stays queued.
+    const free = await run(subFirst);
+    expect(free.stdout).toBe('');
+    expect(free.trace).toBe('action-none');
+    expect(svc.snapshot().messages.find((x) => x.id === m.value.messageId)?.status).toBe('queued');
+
+    await svc.stop({ sessionId: e.sessionId, agentId: null }); // the user stopped the MAIN agent only
+    for (const payload of [subFirst, forged]) {
+      const r = await run(payload);
+      expect(r.stdout).toBe(DENY_STDOUT);
+      expect(r.trace).toBe('emitted-deny');
+    }
+    // The same subagent with a normal (small) payload is its own exact target: not stopped, gets its message.
+    const exact = await call('3b', e, { agentId: SUB, toolUseId: 'toolu_exact' });
+    expect(additionalContext(exact.stdout)).toContain(m.value.messageId);
+    // The server saw truncated requests (only the status is logged).
+    expect(logs.filter((r) => r.status === 'truncated-none')).toHaveLength(1);
+    expect(logs.filter((r) => r.status === 'truncated-deny')).toHaveLength(2);
+    await svc.close();
+  }, 90_000);
+
+  it('3c. stop of the session: an agent_id never seen gets deny, also after a restart of the service', async () => {
+    const e = await env();
+    const svc1 = await service(e, []);
+    const r = await svc1.stopSession(e.sessionId);
+    expect(r.alreadyStopped).toBe(false);
+    for (const agentId of [null, 'agent-nunca-visto-1']) {
+      const d = await call('3c', e, { agentId });
+      expect(d.stdout).toBe(DENY_STDOUT);
+      expect(d.trace).toBe('emitted-deny');
+    }
+    await svc1.close();
+    const svc2 = await service(e, []);
+    const d2 = await call('3c', e, { agentId: 'agent-nunca-visto-2' });
+    expect(d2.stdout).toBe(DENY_STDOUT);
+    // Another session is not affected.
+    const other = await call(
+      '3c',
+      { ...e, sessionId: testSessionId() },
+      { agentId: 'agent-nunca-visto-2' },
+    );
+    expect(other.stdout).toBe('');
+    // The session ends → the stop goes.
+    await svc2.targetEnded({ sessionId: e.sessionId, agentId: null });
+    const after = await call('3c', e, { agentId: 'agent-nunca-visto-2' });
+    expect(after.stdout).toBe('');
     await svc2.close();
   }, 60_000);
 
@@ -335,7 +455,9 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
       observed.events.push(ev);
     });
     await until(() => api.getState().server === 'pipe_in_use', 20_000);
-    expect(apiEvents.some((ev) => ev.type === 'notice' && ev.notice.kind === 'pipe_in_use')).toBe(true);
+    expect(apiEvents.some((ev) => ev.type === 'notice' && ev.notice.kind === 'pipe_in_use')).toBe(
+      true,
+    );
     const refused = await api.pause({ sessionId: e.sessionId, agentId: null });
     expect(refused.ok ? 'ok' : refused.error.code).toBe('control_unavailable');
     impostor.kill();
@@ -382,9 +504,15 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
     await until(() => api.getState().server === 'up', 20_000);
     const A = 'agent-restart-a';
     const B = 'agent-restart-b';
-    const m = await api.enqueueMessage({ sessionId: e.sessionId, agentId: A, text: 'Depois do reinício.' });
+    const m = await api.enqueueMessage({
+      sessionId: e.sessionId,
+      agentId: A,
+      text: 'Depois do reinício.',
+    });
     if (!m.ok) throw new Error(m.error.code);
-    expect((await api.stop({ sessionId: e.sessionId, agentId: B, confirmation: 'native_dialog' })).ok).toBe(true);
+    expect(
+      (await api.stop({ sessionId: e.sessionId, agentId: B, confirmation: 'native_dialog' })).ok,
+    ).toBe(true);
 
     await transport.kill();
     await until(() => api.getState().server === 'down');
@@ -393,13 +521,20 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
 
     transport.start();
     await until(() => api.getState().server === 'up', 20_000);
-    expect(apiEvents.some((ev) => ev.type === 'notice' && ev.notice.kind === 'server_restarted')).toBe(true);
+    expect(
+      apiEvents.some((ev) => ev.type === 'notice' && ev.notice.kind === 'server_restarted'),
+    ).toBe(true);
     const a = await call('6', e, { agentId: A, toolUseId: 'toolu_after_restart' });
     expect(additionalContext(a.stdout)).toContain(m.value.messageId);
     const b = await call('6', e, { agentId: B });
     expect(b.stdout).toBe(DENY_STDOUT);
     await until(() =>
-      apiEvents.some((ev) => ev.type === 'user_action' && ev.event.action === 'message' && ev.event.outcome === 'delivered'),
+      apiEvents.some(
+        (ev) =>
+          ev.type === 'user_action' &&
+          ev.event.action === 'message' &&
+          ev.event.outcome === 'delivered',
+      ),
     );
     await api.dispose();
     // The production log of the child exists and holds only allowlisted records.
@@ -409,17 +544,28 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
 
   it('7. never allow: every stdout seen is empty or one of the two exact contract forms', () => {
     expect(observed.runs.length).toBeGreaterThan(10);
-    const messageForm = /^\{"hookSpecificOutput":\{"hookEventName":"PreToolUse","additionalContext":"(?:[^"\\]|\\.)*"\}\}$/;
+    const messageForm =
+      /^\{"hookSpecificOutput":\{"hookEventName":"PreToolUse","additionalContext":"(?:[^"\\]|\\.)*"\}\}$/;
     for (const { run } of observed.runs) {
       expect(run.exitCode).toBe(0);
       if (run.stdout === '' || run.stdout === DENY_STDOUT) continue;
       expect(run.stdout).toMatch(messageForm);
       const parsed = JSON.parse(run.stdout) as { hookSpecificOutput: Record<string, unknown> };
       expect(Object.keys(parsed)).toEqual(['hookSpecificOutput']);
-      expect(Object.keys(parsed.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']);
+      expect(Object.keys(parsed.hookSpecificOutput).sort()).toEqual([
+        'additionalContext',
+        'hookEventName',
+      ]);
     }
     const all = observed.runs.map((r) => r.run.stdout).join('\n');
-    for (const forbidden of ['"allow"', 'updatedInput', 'updatedPermissions', '"ask"', 'systemMessage', '"continue"']) {
+    for (const forbidden of [
+      '"allow"',
+      'updatedInput',
+      'updatedPermissions',
+      '"ask"',
+      'systemMessage',
+      '"continue"',
+    ]) {
       expect(all).not.toContain(forbidden);
     }
   });
@@ -428,7 +574,9 @@ describe('control service + real escritorio-hook-ctl.exe', () => {
     const texts: string[] = [
       JSON.stringify(observed.logs),
       JSON.stringify(observed.events),
-      ...observed.errors.map((x) => (x instanceof Error ? `${x.name}|${x.message}|${x.stack ?? ''}` : String(x))),
+      ...observed.errors.map((x) =>
+        x instanceof Error ? `${x.name}|${x.message}|${x.stack ?? ''}` : String(x),
+      ),
       ...observed.childStderr.map((f) => f()),
     ];
     for (const dir of observed.dirs) {

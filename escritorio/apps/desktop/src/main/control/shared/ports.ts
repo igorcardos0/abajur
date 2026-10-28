@@ -22,6 +22,10 @@ export const RELEASE_MARGIN_MS = 5_000;
 export const MAX_PAUSE_MS = CLIENT_MAX_WAIT_MS - RELEASE_MARGIN_MS;
 /** Above this many held calls in one session, new calls get `none` at once (SR-037). */
 export const MAX_HELD_PER_SESSION = 64;
+/** Messages waiting (`queued`, not delivered yet) for one exact target; above it `enqueueMessage` is `queue_full`. */
+export const MAX_QUEUED_PER_TARGET = 100;
+/** Messages waiting across every target; above it `enqueueMessage` is `queue_full` (O2-BE-03b §2.3). */
+export const MAX_QUEUED_TOTAL = 1_000;
 /** Base name of the pipe: `\\.\pipe\escritorio-ctl-<user SID>` (contract §3). */
 export const PIPE_BASE_NAME = 'escritorio-ctl';
 /** Constant deny reason printed by the client itself (SR-038). Informative: the server never sends it. */
@@ -79,7 +83,8 @@ export function targetKey(target: AgentTarget): string {
 /**
  * Log record allowlist (SR-033): never the request body, the key, an HMAC, a nonce or the message text.
  * `status` is a short code (e.g. `none`, `message`, `deny`, `held`, `released`, `client-hmac-mismatch`,
- * `request-invalid`, `request-too-big`, `hello-invalid`, `hello-timeout`, `request-timeout`, `pipe-in-use`, `acl-applied`).
+ * `request-invalid`, `request-too-big`, `hello-invalid`, `hello-timeout`, `request-timeout`, `pipe-in-use`, `acl-applied`,
+ * `truncated-deny`, `truncated-held`, `truncated-none`, `session-stopped`).
  */
 export interface ControlLogRecord {
   readonly ts: string;

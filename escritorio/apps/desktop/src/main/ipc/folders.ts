@@ -2,6 +2,8 @@
 // the native picker, resolves junctions/links (realpath), applies `assessSessionFolder` and hands out a single-use
 // UUIDv7 token valid for 10 minutes. `inspectProjectFolder` reads, with size limits, the files that change what a
 // session runs and returns only names and masked commands (never `env` values or file contents).
+// O2-BE-03d: every settings key that runs something (`apiKeyHelper`, `statusLine`, `*Helper`, any `command`...) and
+// the command/args/url of each MCP server are listed too, masked; an unknown top-level key fails the inspection closed.
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -121,12 +123,18 @@ function arr(value: JsonValue | undefined): readonly JsonValue[] {
 }
 
 interface Collected {
+  /**
+   * Hooks, plus the executable settings and the MCP launch lines (contract v1.2 has no list of their own: pedido
+   * O2-BE-03d). `event` is the hook event, the settings key path (`statusLine`, `sandbox.x.command`) or `mcp:<name>`.
+   */
   hooks: FolderInspection['hooks'];
   mcpServers: FolderInspection['mcpServers'];
   allowRules: FolderInspection['allowRules'];
   envNames: FolderInspection['envNames'];
   defaultModes: FolderInspection['defaultModes'];
   truncated: boolean;
+  /** Something that could run was not fully shown (unknown key, line or list cut): the user cannot confirm it. */
+  incomplete: boolean;
 }
 
 function push<T>(list: T[], item: T, c: Collected): void {
@@ -137,7 +145,342 @@ function push<T>(list: T[], item: T, c: Collected): void {
   list.push(item);
 }
 
+// ---------------------------------------------------------------------- executable settings (O2-BE-03d)
+
+/**
+ * Top-level keys of `settings.json` that run a command, start a process or load code or remote configuration
+ * (code.claude.com/docs/en/settings-reference, read 2026-10-28). Their whole value is shown, masked.
+ */
+export const EXECUTABLE_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'apiKeyHelper',
+  'awsAuthRefresh',
+  'awsCredentialExport',
+  'gcpAuthRefresh',
+  'otelHeadersHelper',
+  'policyHelper',
+  'fileSuggestion',
+  'statusLine',
+  'subagentStatusLine',
+  'processWrapper',
+  'spellcheck',
+  'sandbox',
+  'sshHostCommands',
+  'sshConfigs',
+  'defaultShell',
+  'worktree',
+  'remote',
+  'enabledPlugins',
+  'prependPlugins',
+  'appendPlugins',
+  'pluginConfigs',
+  'extraKnownMarketplaces',
+  'allowedChannelPlugins',
+  'enableAllProjectMcpServers',
+  'enabledMcpjsonServers',
+  'managedMcpServers',
+  'allowAllClaudeAiMcps',
+  'allowClaudeInChromeWithManagedMcp',
+  'forceLoginGatewayUrl',
+  'gatewayInternalNetworks',
+  'autoUpdatesChannel',
+]);
+
+/** Keys read by their own collector (hooks, permissions, env names, MCP servers) or pure metadata. */
+const COLLECTED_KEYS: ReadonlySet<string> = new Set([
+  '$schema',
+  'hooks',
+  'permissions',
+  'env',
+  'mcpServers',
+]);
+
+/**
+ * The other documented top-level keys (same page and date): data only. A nested `command`/`*Helper` inside them is
+ * still shown (`collectNested`); a key outside the three sets makes the inspection incomplete (fail closed).
+ */
+export const DATA_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'advisorModel',
+  'agent',
+  'agentPushNotifEnabled',
+  'allowedHttpHookUrls',
+  'allowedMcpServers',
+  'allowedProviders',
+  'allowManagedHooksOnly',
+  'allowManagedMcpServersOnly',
+  'allowManagedPermissionRulesOnly',
+  'alwaysThinkingEnabled',
+  'askUserQuestionTimeout',
+  'attribution',
+  'autoCompactEnabled',
+  'autoCompactWindow',
+  'autoConnectIde',
+  'autoContinueAtUsageLimit',
+  'autoInstallIdeExtension',
+  'autoMemoryDirectory',
+  'autoMemoryEnabled',
+  'autoMode',
+  'autoScrollEnabled',
+  'availableModels',
+  'availableModelsMatch',
+  'awaySummaryEnabled',
+  'axScreenReader',
+  'bashEditDiffEnabled',
+  'bashOutputMaxChars',
+  'blockedMarketplaces',
+  'browserExternalPageTools',
+  'channelsEnabled',
+  'claudeInChromeDefaultEnabled',
+  'claudeMd',
+  'claudeMdExcludes',
+  'cleanupPeriodDays',
+  'companyAnnouncements',
+  'copyFullResponse',
+  'copyOnSelect',
+  'crossSessionInbound',
+  'defaultToAgentsView',
+  'deniedMcpServers',
+  'deniedModels',
+  'desktopSessionCleanupPeriodDays',
+  'dialogExpiry',
+  'diffTool',
+  'disableAgentView',
+  'disableAllHooks',
+  'disableArtifact',
+  'disableAutoMode',
+  'disableBrowserExternalNavigation',
+  'disableBundledSkills',
+  'disableClaudeAiConnectors',
+  'disableCommandPluginSources',
+  'disableDeepLinkRegistration',
+  'disableDesktopLocalSessions',
+  'disabledMcpjsonServers',
+  'disableMobileSimulatorTools',
+  'disableRemoteControl',
+  'disableSideloadFlags',
+  'disableSkillShellExecution',
+  'disableWorkflows',
+  'editorMode',
+  'effortLevel',
+  'emojiCompletionEnabled',
+  'enableArtifact',
+  'enableWorkflows',
+  'enforceAvailableModels',
+  'externalEditorContext',
+  'fallbackModel',
+  'fastMode',
+  'fastModePerSessionOptIn',
+  'feedbackDrafts',
+  'feedbackSurveyRate',
+  'fileCheckpointingEnabled',
+  'footerLinksRegexes',
+  'forceLoginMethod',
+  'forceLoginOrgUUID',
+  'forceRemoteSettingsRefresh',
+  'httpHookAllowedEnvVars',
+  'idleCompaction',
+  'includeCoAuthoredBy',
+  'includeGitInstructions',
+  'inputNeededNotifEnabled',
+  'isolatePeerMachines',
+  'keybindingFlavor',
+  'language',
+  'leftArrowOpensAgents',
+  'managedSourcesBehavior',
+  'maxEffortLevel',
+  'maxProseWidth',
+  'minimumVersion',
+  'model',
+  'modelOverrides',
+  'modelPicker',
+  'modelPricing',
+  'modelSettings',
+  'outputStyle',
+  'parentSettingsBehavior',
+  'permissionExplainerEnabled',
+  'plansDirectory',
+  'pluginSuggestionMarketplaces',
+  'pluginTrustMessage',
+  'preferredNotifChannel',
+  'prefersReducedMotion',
+  'promptCacheTtl',
+  'promptSuggestionEnabled',
+  'prStatusFooterEnabled',
+  'prUrlTemplate',
+  'remoteControlAtStartup',
+  'requiredMaximumVersion',
+  'requiredMinimumVersion',
+  'respectGitignore',
+  'respondToBashCommands',
+  'showClearContextOnPlanAccept',
+  'showThinkingSummaries',
+  'showTurnDuration',
+  'skillListingBudgetFraction',
+  'skillListingMaxDescChars',
+  'skillOverrides',
+  'skipAutoPermissionPrompt',
+  'skipDangerousModePermissionPrompt',
+  'skipWebFetchPreflight',
+  'spinnerTipsEnabled',
+  'spinnerTipsOverride',
+  'spinnerVerbs',
+  'sshHostAllowlist',
+  'strictKnownMarketplaces',
+  'strictPluginOnlyCustomization',
+  'subagentPromptCacheTtl',
+  'switchModelsOnFlag',
+  'syncClaudeAiPlugins',
+  'syncClaudeAiSkills',
+  'syntaxHighlightingDisabled',
+  'taskOutputMaxChars',
+  'teammateDefaultModel',
+  'teammateMode',
+  'terminalProgressBarEnabled',
+  'terminalTitleFromRename',
+  'theme',
+  'timeFormat',
+  'timeZone',
+  'tui',
+  'ultracode',
+  'useAutoModeDuringPlan',
+  'verbose',
+  'viewMode',
+  'vimInsertModeRemaps',
+  'voice',
+  'voiceEnabled',
+  'wheelScrollAccelerationEnabled',
+  'workflowKeywordTriggerEnabled',
+  'workflowSizeGuideline',
+  'wslInheritsWindowsSettings',
+]);
+
+/** Shown for a key the app does not know (its value is never shown: it could be anything). */
+export const UNKNOWN_KEY_TEXT = '(configuração desconhecida: o Escritório não sabe o que ela faz)';
+
+const MAX_WALK_DEPTH = 16;
+const MAX_WALK_NODES = 2_000;
+
+/** A nested key that runs something whatever top-level key holds it. */
+function isExecutableField(key: string): boolean {
+  const k = key.toLowerCase();
+  return k === 'command' || k === 'commands' || k.endsWith('helper');
+}
+
+/**
+ * One line with every leaf of `value`: a `command` (+ `args`) first, then `path=value` pairs. `complete` is false
+ * when the value was too deep or too big to walk whole.
+ */
+function describeValue(value: JsonValue): { text: string; complete: boolean } {
+  const parts: string[] = [];
+  let nodes = 0;
+  let complete = true;
+  const walk = (v: JsonValue, at: string, depth: number): void => {
+    nodes += 1;
+    if (depth > MAX_WALK_DEPTH || nodes > MAX_WALK_NODES) {
+      complete = false;
+      return;
+    }
+    if (Array.isArray(v)) {
+      v.forEach((item, i) => {
+        walk(item, `${at}[${String(i)}]`, depth + 1);
+      });
+      return;
+    }
+    if (v !== null && typeof v === 'object') {
+      const command = str(v.command);
+      if (command !== null) {
+        const args = arr(v.args).filter((a): a is string => typeof a === 'string');
+        parts.push([command, ...args].join(' '));
+      }
+      for (const key of Object.keys(v)) {
+        if (command !== null && (key === 'command' || key === 'args')) continue;
+        const child = v[key];
+        if (child !== undefined) walk(child, at === '' ? key : `${at}.${key}`, depth + 1);
+      }
+      return;
+    }
+    const leaf = typeof v === 'string' ? v : JSON.stringify(v);
+    parts.push(at === '' ? leaf : `${at}=${leaf}`);
+  };
+  walk(value, '', 0);
+  return { text: parts.join('; '), complete };
+}
+
+function pushUnknownKey(file: SettingsFile, key: string, c: Collected): void {
+  c.incomplete = true;
+  if (c.hooks.length >= MAX_INSPECTION_ITEMS) {
+    c.truncated = true;
+    return;
+  }
+  c.hooks.push({ file, event: masked(key, 64), matcher: null, command: UNKNOWN_KEY_TEXT });
+}
+
+/** Pushes one executable line; a line that does not fit (count or length) makes the inspection incomplete. */
+function pushExecutable(file: SettingsFile, label: string, value: JsonValue, c: Collected): void {
+  const described = describeValue(value);
+  const shown = described.text.length === 0 ? '(vazio)' : described.text;
+  if (!described.complete || Array.from(shown).length > MAX_COMMAND) c.incomplete = true;
+  if (c.hooks.length >= MAX_INSPECTION_ITEMS) {
+    c.truncated = true;
+    c.incomplete = true;
+    return;
+  }
+  c.hooks.push({
+    file,
+    event: masked(label, 64),
+    matcher: null,
+    command: masked(shown, MAX_COMMAND),
+  });
+}
+
+/** `command`/`commands`/`*Helper` anywhere inside a data key (they run something even there). */
+function collectNested(file: SettingsFile, root: string, value: JsonValue, c: Collected): void {
+  let nodes = 0;
+  const walk = (v: JsonValue, at: string, depth: number): void => {
+    nodes += 1;
+    if (depth > MAX_WALK_DEPTH || nodes > MAX_WALK_NODES) {
+      c.incomplete = true;
+      return;
+    }
+    if (Array.isArray(v)) {
+      v.forEach((item, i) => {
+        walk(item, `${at}[${String(i)}]`, depth + 1);
+      });
+      return;
+    }
+    if (v === null || typeof v !== 'object') return;
+    for (const key of Object.keys(v)) {
+      const child = v[key];
+      if (child === undefined) continue;
+      const here = `${at}.${key}`;
+      if (isExecutableField(key)) pushExecutable(file, here, child, c);
+      else walk(child, here, depth + 1);
+    }
+  };
+  walk(value, root, 0);
+}
+
+/** Every top-level key that is not a hook, a rule, an env name or an MCP server. */
+function collectOtherKeys(file: SettingsFile, json: JsonObject, c: Collected): void {
+  for (const key of Object.keys(json)) {
+    if (COLLECTED_KEYS.has(key)) continue;
+    const value = json[key];
+    if (value === undefined) continue;
+    if (EXECUTABLE_SETTING_KEYS.has(key)) {
+      pushExecutable(file, key, value, c);
+    } else if (isExecutableField(key)) {
+      // An undocumented `xyzHelper`/`command`: shown, and the inspection still fails closed.
+      pushExecutable(file, key, value, c);
+      c.incomplete = true;
+    } else if (DATA_SETTING_KEYS.has(key)) {
+      collectNested(file, key, value, c);
+    } else {
+      pushUnknownKey(file, key, c);
+    }
+  }
+}
+
 function collectSettings(file: SettingsFile, json: JsonObject, c: Collected): void {
+  collectOtherKeys(file, json, c);
   const hooks = obj(json.hooks);
   if (hooks !== null) {
     for (const event of Object.keys(hooks)) {
@@ -194,7 +537,18 @@ function collectMcp(file: SettingsFile, json: JsonObject, c: Collected): void {
             ? 'http'
             : 'unknown';
     push(c.mcpServers, { file, name: masked(serverName, MAX_NAME), type }, c);
+    // What the server runs or where it connects (command + args, or url, and any `*Helper`), masked.
+    const server = servers[serverName];
+    if (server !== undefined) pushExecutable(file, `mcp:${serverName}`, server, c);
   }
+}
+
+/** `.mcp.json` holds only `mcpServers`; anything else at its top is unknown (fail closed). */
+function collectMcpFile(file: SettingsFile, json: JsonObject, c: Collected): void {
+  for (const key of Object.keys(json)) {
+    if (key !== 'mcpServers' && key !== '$schema') pushUnknownKey(file, key, c);
+  }
+  collectMcp(file, json, c);
 }
 
 async function readSettingsFile(
@@ -293,6 +647,7 @@ export async function inspectFolder(
     envNames: [],
     defaultModes: [],
     truncated: false,
+    incomplete: false,
   };
   const files: FolderInspection['files'] = [];
   for (const rel of PROJECT_SETTINGS_FILES) {
@@ -300,7 +655,7 @@ export async function inspectFolder(
     if (read === null) continue;
     files.push({ relativePath: rel, status: read.status, bytes: read.bytes, sha256: read.sha256 });
     if (read.json === null) continue;
-    if (rel === '.mcp.json') collectMcp(rel, read.json, c);
+    if (rel === '.mcp.json') collectMcpFile(rel, read.json, c);
     else collectSettings(rel, read.json, c);
   }
   const hashed = files.filter((f) => f.sha256 !== null);
@@ -312,7 +667,7 @@ export async function inspectFolder(
   const agents = await listNames(fs, path.join(claude, 'agents'), 'file', c);
   const commands = await listNames(fs, path.join(claude, 'commands'), 'file', c);
   const skills = await listNames(fs, path.join(claude, 'skills'), 'dir', c);
-  return {
+  const inspection: FolderInspection = {
     displayPath: cut(displayPath, 4096),
     files,
     settingsSha256,
@@ -326,9 +681,21 @@ export async function inspectFolder(
     skills,
     truncated: c.truncated,
   };
+  if (c.incomplete) INCOMPLETE.add(inspection);
+  return inspection;
 }
 
-/** True when every settings file present could be read and parsed (the user can only confirm what was shown). */
+/**
+ * Inspections that met something they could not show whole (unknown key, executable line cut). Contract v1.2 has no
+ * field for it (pedido O2-BE-03d), so the main keeps the verdict next to the object it returned:
+ * `createHostedSession` re-inspects and asks {@link inspectionIsComplete} about that same object.
+ */
+const INCOMPLETE = new WeakSet<FolderInspection>();
+
+/**
+ * True when every settings file present was read and parsed and everything that can run was shown whole (the user
+ * can only confirm what was shown). False: loading the project settings is refused.
+ */
 export function inspectionIsComplete(i: FolderInspection): boolean {
-  return i.files.every((f) => f.status === 'read');
+  return !INCOMPLETE.has(i) && i.files.every((f) => f.status === 'read');
 }

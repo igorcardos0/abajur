@@ -8,19 +8,28 @@ import { z } from 'zod';
 
 import {
   AgentIdSchema,
+  ControlNoticeSchema,
   EVENT_SCHEMA_VERSION,
   MessageStatusPayloadSchema,
   SessionIdSchema,
+  USER_ACTION_REDACT_VERSION,
   UserActionEventSchema,
   createUuidV7Generator,
   problem,
+  type ControlNotice,
+  type ControlNoticeKind,
   type JsonObject,
   type Problem,
   type ProblemCode,
   type UserActionEvent,
 } from '@escritorio/contracts';
 
-import type { ControlSnapshot, MessageView, TargetView } from '../domain/control-state.ts';
+import type {
+  ControlSnapshot,
+  MessageView,
+  SessionStopView,
+  TargetView,
+} from '../domain/control-state.ts';
 import type { CtlKeyStatus } from '../key/ctl-key.ts';
 import {
   parseCommandResult,
@@ -44,6 +53,7 @@ export type ControlApiErrorCode =
   | 'rate_limited'
   | 'control_unavailable'
   | 'target_stopped'
+  | 'queue_full'
   | 'text_empty'
   | 'text_too_long'
   | 'block_too_large'
@@ -63,21 +73,14 @@ export type ApiResult<T> =
 
 export type MessageStatusPayload = z.infer<typeof MessageStatusPayloadSchema>;
 
-// TODO(contrato): ControlNotice belongs in @escritorio/contracts (docs/techlead/pedidos/O2-BE-03b.md §2).
-export type ControlNotice =
-  | { readonly kind: 'pause_auto_released'; readonly target: AgentTarget; readonly at: string; readonly message: string }
-  | { readonly kind: 'pipe_in_use'; readonly at: string; readonly message: string }
-  | { readonly kind: 'acl_not_applied'; readonly at: string; readonly message: string }
-  | { readonly kind: 'key_restored'; readonly at: string; readonly message: string }
-  | { readonly kind: 'state_quarantined'; readonly at: string; readonly message: string }
-  | { readonly kind: 'server_restarted'; readonly at: string; readonly message: string }
-  | { readonly kind: 'server_down'; readonly at: string; readonly code: string | null; readonly message: string };
-export type ControlNoticeKind = ControlNotice['kind'];
+/** Contract v1.2 (`ControlNoticeSchema`); re-exported for the main's consumers. */
+export type { ControlNotice, ControlNoticeKind };
 
 /** Constant PT-BR texts of the notices (never interpolated with data). */
 export const NOTICE_MESSAGES: Readonly<Record<ControlNoticeKind, string>> = {
   pause_auto_released: 'Pausa encerrada: liberado automaticamente.',
-  pipe_in_use: 'Pipe de controle ocupado por outro processo — possível sequestro. O controle está desligado.',
+  pipe_in_use:
+    'Pipe de controle ocupado por outro processo — possível sequestro. O controle está desligado.',
   acl_not_applied:
     'Não foi possível restringir o acesso ao pipe de controle; o canal segue protegido pela autenticação HMAC.',
   key_restored: 'A chave do canal de controle foi restaurada da cópia protegida.',
@@ -101,6 +104,8 @@ export interface ControlStateView {
   readonly targets: readonly TargetView[];
   /** Without text (MessageView never carries it). */
   readonly messages: readonly MessageView[];
+  /** Sessions stopped as a whole (L-20): every agent of them is stopped, also those not in `targets`. */
+  readonly stoppedSessions: readonly SessionStopView[];
 }
 
 export type StopConfirmation = 'none' | 'card' | 'native_dialog';
@@ -116,12 +121,23 @@ export interface ControlApi {
     agentId: string | null;
     durationMs?: number;
   }): Promise<ApiResult<{ status: 'paused'; maxPauseMs: number; expiresAt: string }>>;
-  resume(i: { sessionId: string; agentId: string | null }): Promise<ApiResult<{ status: 'running' }>>;
+  resume(i: {
+    sessionId: string;
+    agentId: string | null;
+  }): Promise<ApiResult<{ status: 'running' }>>;
   stop(i: {
     sessionId: string;
     agentId: string | null;
     confirmation?: StopConfirmation;
   }): Promise<ApiResult<{ outcome: 'stopped' }>>;
+  /**
+   * Stops the whole session as ONE command (L-20): the server denies every call of the session, from any `agent_id`
+   * (also agents that appear later), until it ends. Takes one token of CONTROL_RATE whatever the number of agents.
+   */
+  stopSession(i: {
+    sessionId: string;
+    confirmation?: StopConfirmation;
+  }): Promise<ApiResult<{ outcome: 'stopped'; cancelledMessages: number }>>;
   targetEnded(i: {
     sessionId: string;
     agentId: string | null;
@@ -145,11 +161,8 @@ export interface ControlApiOptions {
 export const MESSAGE_RATE = { max: 10, windowMs: 60_000 } as const;
 export const CONTROL_RATE = { max: 30, windowMs: 60_000 } as const;
 
-/**
- * `redact_version` of the user_action events built here. The event never carries free text (only ids, codes and the
- * SHA-256 of the message), so nothing goes through `redact`; the constant says so. TODO(contrato): pedido §2.
- */
-export const USER_ACTION_REDACT_VERSION = 'control-api-no-text-v1';
+/** `redact_version` of the user_action events built here (contract v1.2): they never carry free text. */
+export { USER_ACTION_REDACT_VERSION };
 
 // ------------------------------------------------------------------------------------------ input schemas
 
@@ -167,17 +180,37 @@ const PauseInputSchema = z.strictObject({
   ...target,
   durationMs: z.int().min(1).max(MAX_PAUSE_MS).optional(),
 });
+const ConfirmationSchema = z.enum(['none', 'card', 'native_dialog']).optional();
 const StopInputSchema = z.strictObject({
   ...target,
-  confirmation: z.enum(['none', 'card', 'native_dialog']).optional(),
+  confirmation: ConfirmationSchema,
+});
+const StopSessionInputSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  confirmation: ConfirmationSchema,
 });
 
 /** Reads the target of an input even when the rest is invalid (to audit the rejection). */
 function readTarget(input: unknown): AgentTarget | null {
   if (typeof input !== 'object' || input === null) return null;
-  const sessionId = SessionIdSchema.safeParse(Object.getOwnPropertyDescriptor(input, 'sessionId')?.value);
-  const agentId = AgentIdSchema.nullable().safeParse(Object.getOwnPropertyDescriptor(input, 'agentId')?.value);
-  return sessionId.success && agentId.success ? { sessionId: sessionId.data, agentId: agentId.data } : null;
+  const sessionId = SessionIdSchema.safeParse(
+    Object.getOwnPropertyDescriptor(input, 'sessionId')?.value,
+  );
+  const agentId = AgentIdSchema.nullable().safeParse(
+    Object.getOwnPropertyDescriptor(input, 'agentId')?.value,
+  );
+  return sessionId.success && agentId.success
+    ? { sessionId: sessionId.data, agentId: agentId.data }
+    : null;
+}
+
+/** The session of a `stopSession` input as an audit target (the main agent), even when the rest is invalid. */
+function readSessionTarget(input: unknown): AgentTarget | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const sessionId = SessionIdSchema.safeParse(
+    Object.getOwnPropertyDescriptor(input, 'sessionId')?.value,
+  );
+  return sessionId.success ? { sessionId: sessionId.data, agentId: null } : null;
 }
 
 // ------------------------------------------------------------------------------------------ errors
@@ -190,6 +223,7 @@ const PROBLEM_OF: Readonly<Record<ControlApiErrorCode, ProblemCode>> = {
   rate_limited: 'RATE_LIMITED',
   control_unavailable: 'HOST_UNAVAILABLE',
   target_stopped: 'CONFLICT',
+  queue_full: 'QUEUE_FULL',
   block_too_large: 'PAYLOAD_TOO_LARGE',
   persist_failed: 'INTERNAL_ERROR',
   internal: 'INTERNAL_ERROR',
@@ -202,13 +236,17 @@ const DETAIL_OF: Readonly<Record<ControlApiErrorCode, string>> = {
   rate_limited: 'Muitas ações de controle em pouco tempo.',
   control_unavailable: 'O servidor de controle está fora do ar.',
   target_stopped: 'O agente está parado.',
+  queue_full: 'A fila de mensagens está cheia; aguarde a entrega das anteriores.',
   block_too_large: 'A mensagem formatada passa do limite de entrega.',
   persist_failed: 'Não foi possível salvar o estado do controle.',
   internal: 'Erro interno do controle.',
 };
 
 function fail<T>(code: ControlApiErrorCode): ApiResult<T> {
-  return { ok: false, error: { code, problem: problem(PROBLEM_OF[code], { detail: DETAIL_OF[code] }) } };
+  return {
+    ok: false,
+    error: { code, problem: problem(PROBLEM_OF[code], { detail: DETAIL_OF[code] }) },
+  };
 }
 
 function fromHostError(error: HostErrorCode): ControlApiErrorCode {
@@ -216,6 +254,7 @@ function fromHostError(error: HostErrorCode): ControlApiErrorCode {
     case 'text_empty':
     case 'text_too_long':
     case 'target_stopped':
+    case 'queue_full':
     case 'block_too_large':
     case 'duration_invalid':
     case 'persist_failed':
@@ -230,7 +269,9 @@ function fromHostError(error: HostErrorCode): ControlApiErrorCode {
 
 /** Domain refusals are "rejected" in the audit trail; infrastructure failures are "failed". */
 function auditOutcome(code: ControlApiErrorCode): 'rejected' | 'failed' {
-  return code === 'control_unavailable' || code === 'persist_failed' || code === 'internal' ? 'failed' : 'rejected';
+  return code === 'control_unavailable' || code === 'persist_failed' || code === 'internal'
+    ? 'failed'
+    : 'rejected';
 }
 
 function sha256Hex(text: string): string {
@@ -249,7 +290,7 @@ interface PendingCommand {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
-const EMPTY_SNAPSHOT: ControlSnapshot = { targets: [], messages: [] };
+const EMPTY_SNAPSHOT: ControlSnapshot = { targets: [], messages: [], stoppedSessions: [] };
 
 export function createControlApi(opts: ControlApiOptions): ControlApi {
   const { transport } = opts;
@@ -292,14 +333,24 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
     }
   }
 
+  /** Every notice goes out only after the contract schema accepted it (it crosses to the renderer). */
+  function emitNotice(candidate: ControlNotice): void {
+    const parsed = ControlNoticeSchema.safeParse(candidate);
+    if (!parsed.success) {
+      warn('notice_invalid');
+      return;
+    }
+    emit({ type: 'notice', notice: parsed.data });
+  }
+
   function notice(kind: Exclude<ControlNoticeKind, 'pause_auto_released' | 'server_down'>): void {
-    emit({ type: 'notice', notice: { kind, at: iso(now()), message: NOTICE_MESSAGES[kind] } });
+    emitNotice({ kind, at: iso(now()), message: NOTICE_MESSAGES[kind] });
   }
 
   function noticeDown(code: string | null): void {
     if (downNotified || disposed) return;
     downNotified = true;
-    emit({ type: 'notice', notice: { kind: 'server_down', at: iso(now()), code, message: NOTICE_MESSAGES.server_down } });
+    emitNotice({ kind: 'server_down', at: iso(now()), code, message: NOTICE_MESSAGES.server_down });
   }
 
   function messageStatus(payload: MessageStatusPayload): void {
@@ -312,7 +363,7 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
   }
 
   function userAction(p: {
-    readonly action: 'message' | 'pause' | 'resume' | 'stop_agent';
+    readonly action: 'message' | 'pause' | 'resume' | 'stop_agent' | 'stop_session';
     readonly outcome: 'queued' | 'delivered' | 'applied' | 'failed' | 'rejected' | 'cancelled';
     readonly target: AgentTarget;
     readonly confirmation?: StopConfirmation;
@@ -358,7 +409,8 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
     cmd: C,
     args: Extract<HostCommand, { cmd: C }>['args'],
   ): Promise<CommandOutcome<C>> {
-    if (server !== 'up' || disposed) return Promise.resolve({ ok: false, code: 'control_unavailable' });
+    if (server !== 'up' || disposed)
+      return Promise.resolve({ ok: false, code: 'control_unavailable' });
     const id = nextCommandId;
     nextCommandId += 1;
     const message = { type: 'command', id, cmd, args } as HostCommand;
@@ -454,14 +506,11 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
             messageStatus({ messageId: event.messageId, status: 'queued', updatedAt: iso(now()) });
             return;
           case 'pause_auto_released':
-            emit({
-              type: 'notice',
-              notice: {
-                kind: 'pause_auto_released',
-                target: event.target,
-                at: event.at,
-                message: NOTICE_MESSAGES.pause_auto_released,
-              },
+            emitNotice({
+              kind: 'pause_auto_released',
+              target: event.target,
+              at: event.at,
+              message: NOTICE_MESSAGES.pause_auto_released,
             });
             return;
           case 'state_quarantined':
@@ -515,18 +564,36 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
       const t = readTarget(input);
       const parsed = EnqueueInputSchema.safeParse(input);
       if (!parsed.success) {
-        if (t !== null) userAction({ action: 'message', outcome: 'rejected', target: t, payload: { error: 'validation_failed' } });
+        if (t !== null)
+          userAction({
+            action: 'message',
+            outcome: 'rejected',
+            target: t,
+            payload: { error: 'validation_failed' },
+          });
         return fail('validation_failed');
       }
       const tgt: AgentTarget = { sessionId: parsed.data.sessionId, agentId: parsed.data.agentId };
       const localSha = sha256Hex(parsed.data.text);
       if (!messageLimiter.tryAcquire(targetKey(tgt))) {
-        userAction({ action: 'message', outcome: 'rejected', target: tgt, sha: localSha, payload: { error: 'rate_limited' } });
+        userAction({
+          action: 'message',
+          outcome: 'rejected',
+          target: tgt,
+          sha: localSha,
+          payload: { error: 'rate_limited' },
+        });
         return fail('rate_limited');
       }
       const r = await command('enqueueMessage', { target: tgt, text: parsed.data.text });
       if (!r.ok) {
-        userAction({ action: 'message', outcome: auditOutcome(r.code), target: tgt, sha: localSha, payload: { error: r.code } });
+        userAction({
+          action: 'message',
+          outcome: auditOutcome(r.code),
+          target: tgt,
+          sha: localSha,
+          payload: { error: r.code },
+        });
         return fail(r.code);
       }
       const { messageId, contentSha256 } = r.value;
@@ -536,20 +603,40 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
         if (oldest.done !== true) sent.delete(oldest.value);
       }
       messageStatus({ messageId, status: 'queued', updatedAt: iso(now()) });
-      userAction({ action: 'message', outcome: 'queued', target: tgt, sha: contentSha256, payload: { message_id: messageId } });
+      userAction({
+        action: 'message',
+        outcome: 'queued',
+        target: tgt,
+        sha: contentSha256,
+        payload: { message_id: messageId },
+      });
       return { ok: true, value: { messageId, status: 'queued' } };
     },
 
     async pause(input) {
       const t = readTarget(input);
       const parsed = PauseInputSchema.safeParse(input);
-      if (!parsed.success || (parsed.data.durationMs !== undefined && parsed.data.durationMs > maxPauseMs)) {
-        if (t !== null) userAction({ action: 'pause', outcome: 'rejected', target: t, payload: { error: 'validation_failed' } });
+      if (
+        !parsed.success ||
+        (parsed.data.durationMs !== undefined && parsed.data.durationMs > maxPauseMs)
+      ) {
+        if (t !== null)
+          userAction({
+            action: 'pause',
+            outcome: 'rejected',
+            target: t,
+            payload: { error: 'validation_failed' },
+          });
         return fail('validation_failed');
       }
       const tgt: AgentTarget = { sessionId: parsed.data.sessionId, agentId: parsed.data.agentId };
       if (!controlLimiter.tryAcquire('app')) {
-        userAction({ action: 'pause', outcome: 'rejected', target: tgt, payload: { error: 'rate_limited' } });
+        userAction({
+          action: 'pause',
+          outcome: 'rejected',
+          target: tgt,
+          payload: { error: 'rate_limited' },
+        });
         return fail('rate_limited');
       }
       const r = await command('pause', {
@@ -557,11 +644,21 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
         ...(parsed.data.durationMs === undefined ? {} : { durationMs: parsed.data.durationMs }),
       });
       if (!r.ok) {
-        userAction({ action: 'pause', outcome: auditOutcome(r.code), target: tgt, payload: { error: r.code } });
+        userAction({
+          action: 'pause',
+          outcome: auditOutcome(r.code),
+          target: tgt,
+          payload: { error: r.code },
+        });
         return fail(r.code);
       }
       const expiresAt = iso(r.value.endsAt);
-      userAction({ action: 'pause', outcome: 'applied', target: tgt, payload: { expires_at: expiresAt } });
+      userAction({
+        action: 'pause',
+        outcome: 'applied',
+        target: tgt,
+        payload: { expires_at: expiresAt },
+      });
       return { ok: true, value: { status: 'paused', maxPauseMs, expiresAt } };
     },
 
@@ -570,12 +667,22 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
       if (!parsed.success) return fail('validation_failed');
       const tgt: AgentTarget = { sessionId: parsed.data.sessionId, agentId: parsed.data.agentId };
       if (!controlLimiter.tryAcquire('app')) {
-        userAction({ action: 'resume', outcome: 'rejected', target: tgt, payload: { error: 'rate_limited' } });
+        userAction({
+          action: 'resume',
+          outcome: 'rejected',
+          target: tgt,
+          payload: { error: 'rate_limited' },
+        });
         return fail('rate_limited');
       }
       const r = await command('resume', { target: tgt });
       if (!r.ok) {
-        userAction({ action: 'resume', outcome: auditOutcome(r.code), target: tgt, payload: { error: r.code } });
+        userAction({
+          action: 'resume',
+          outcome: auditOutcome(r.code),
+          target: tgt,
+          payload: { error: r.code },
+        });
         return fail(r.code);
       }
       userAction({
@@ -591,18 +698,36 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
       const t = readTarget(input);
       const parsed = StopInputSchema.safeParse(input);
       if (!parsed.success) {
-        if (t !== null) userAction({ action: 'stop_agent', outcome: 'rejected', target: t, payload: { error: 'validation_failed' } });
+        if (t !== null)
+          userAction({
+            action: 'stop_agent',
+            outcome: 'rejected',
+            target: t,
+            payload: { error: 'validation_failed' },
+          });
         return fail('validation_failed');
       }
       const tgt: AgentTarget = { sessionId: parsed.data.sessionId, agentId: parsed.data.agentId };
       const confirmation = parsed.data.confirmation ?? 'none';
       if (!controlLimiter.tryAcquire('app')) {
-        userAction({ action: 'stop_agent', outcome: 'rejected', target: tgt, confirmation, payload: { error: 'rate_limited' } });
+        userAction({
+          action: 'stop_agent',
+          outcome: 'rejected',
+          target: tgt,
+          confirmation,
+          payload: { error: 'rate_limited' },
+        });
         return fail('rate_limited');
       }
       const r = await command('stop', { target: tgt });
       if (!r.ok) {
-        userAction({ action: 'stop_agent', outcome: auditOutcome(r.code), target: tgt, confirmation, payload: { error: r.code } });
+        userAction({
+          action: 'stop_agent',
+          outcome: auditOutcome(r.code),
+          target: tgt,
+          confirmation,
+          payload: { error: r.code },
+        });
         return fail(r.code);
       }
       const at = iso(now());
@@ -615,9 +740,70 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
         outcome: 'applied',
         target: tgt,
         confirmation,
-        payload: { already_stopped: r.value.alreadyStopped, cancelled_messages: r.value.cancelledMessageIds.length },
+        payload: {
+          already_stopped: r.value.alreadyStopped,
+          cancelled_messages: r.value.cancelledMessageIds.length,
+        },
       });
       return { ok: true, value: { outcome: 'stopped' } };
+    },
+
+    async stopSession(input) {
+      const t = readSessionTarget(input);
+      const parsed = StopSessionInputSchema.safeParse(input);
+      if (!parsed.success) {
+        if (t !== null)
+          userAction({
+            action: 'stop_session',
+            outcome: 'rejected',
+            target: t,
+            payload: { error: 'validation_failed' },
+          });
+        return fail('validation_failed');
+      }
+      const tgt: AgentTarget = { sessionId: parsed.data.sessionId, agentId: null };
+      const confirmation = parsed.data.confirmation ?? 'none';
+      // One token for the whole session, however many agents it has (L-20).
+      if (!controlLimiter.tryAcquire('app')) {
+        userAction({
+          action: 'stop_session',
+          outcome: 'rejected',
+          target: tgt,
+          confirmation,
+          payload: { error: 'rate_limited' },
+        });
+        return fail('rate_limited');
+      }
+      const r = await command('stopSession', { sessionId: tgt.sessionId });
+      if (!r.ok) {
+        userAction({
+          action: 'stop_session',
+          outcome: auditOutcome(r.code),
+          target: tgt,
+          confirmation,
+          payload: { error: r.code },
+        });
+        return fail(r.code);
+      }
+      const at = iso(now());
+      for (const messageId of r.value.cancelledMessageIds) {
+        sent.delete(messageId);
+        messageStatus({ messageId, status: 'failed', reason: 'cancelled', updatedAt: at });
+      }
+      userAction({
+        action: 'stop_session',
+        outcome: 'applied',
+        target: tgt,
+        confirmation,
+        payload: {
+          already_stopped: r.value.alreadyStopped,
+          cancelled_messages: r.value.cancelledMessageIds.length,
+        },
+      });
+      return {
+        ok: true,
+        value: { outcome: 'stopped', cancelledMessages: r.value.cancelledMessageIds.length },
+      };
     },
 
     async targetEnded(input) {
@@ -644,6 +830,7 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
         maxPauseMs,
         targets: snapshot.targets,
         messages: snapshot.messages,
+        stoppedSessions: snapshot.stoppedSessions,
       });
     },
 

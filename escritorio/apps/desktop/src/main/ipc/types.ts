@@ -138,8 +138,8 @@ export interface IpcDeps<W extends BrowserWindowLike = BrowserWindowLike> {
   /** Desktop and Documents folders (`app.getPath('desktop' | 'documents')`), for the root-folder warning. */
   readonly knownFolders?: readonly string[];
   /**
-   * SR-081: when non-empty, only these hosts (and their subdomains) may be opened by `openExternal`. Empty/absent =
-   * any https host, always after the native confirmation that shows the normalized URL.
+   * SR-081: the hosts (and their subdomains) `openExternal` may open, on the default port only, always after the
+   * native confirmation that shows the normalized URL. Absent = `DEFAULT_EXTERNAL_HOSTS`; empty = nothing opens.
    */
   readonly externalHostAllowlist?: readonly string[];
   /** Call log (default: `console.warn` for failures, with the record only). */

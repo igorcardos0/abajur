@@ -3,11 +3,20 @@
 // an ACL for the user only (no inheritance). The source of truth is a sealed copy (`ctl.key.sealed`: DPAPI through
 // Electron's safeStorage, injected as `KeySealer`): a raw file that is missing, truncated or different is rewritten from it.
 // The key never goes to a log, an Error message or a string conversion of the objects returned here.
+//
+// O2-BE-03d (SEC-008): besides the user-only DACL, the raw file carries the mandatory label Medium + NO_READ_UP
+// (`S:(ML;;NWNR;;;ME)`) and the user as owner (key-security.ts), read back before the key bytes are written. The label
+// keeps a Low-integrity or AppContainer process of the same user from reading the key. If it cannot be applied or read
+// back, the key is NOT used (fail closed): `CtlKeyError` with `key_label_failed` (or `key_owner_mismatch` /
+// `key_acl_weak`), which the control setup turns into `server: 'down'` with that code. Every load also checks the raw
+// file (icacls, ~50 ms) and rewrites it with DACL + label when an older version left it without the label.
 import { execFile } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { inspect } from 'node:util';
+
+import { createKeySecurity, verifyKeySecurity, type KeySecurityPort } from './key-security.ts';
 
 export interface KeySealer {
   isAvailable(): Promise<boolean>;
@@ -15,7 +24,8 @@ export interface KeySealer {
   unseal(sealed: Buffer): Promise<string>;
 }
 
-export type CtlKeyStatus = 'created' | 'loaded' | 'restored_from_sealed' | 'sealed_unavailable' | 'resealed';
+export type CtlKeyStatus =
+  'created' | 'loaded' | 'restored_from_sealed' | 'sealed_unavailable' | 'resealed';
 
 export const CTL_KEY_BYTES = 32;
 export const CTL_KEY_FILE = 'ctl.key';
@@ -27,17 +37,39 @@ export const SID_PATTERN = /^S-1-\d{1,10}(?:-\d{1,10}){1,15}$/;
 const ICACLS_TIMEOUT_MS = 15_000;
 const RENAME_RETRIES = 6;
 
-export type CtlKeyErrorCode = 'SID_INVALID' | 'SYSTEM_ROOT_MISSING' | 'ICACLS_FAILED' | 'IO_ERROR';
+export type CtlKeyErrorCode =
+  | 'SID_INVALID'
+  | 'SYSTEM_ROOT_MISSING'
+  | 'ICACLS_FAILED'
+  | 'IO_ERROR'
+  /** The Medium NO_READ_UP label could not be set or read back (SEC-008): the key is not used. */
+  | 'key_label_failed'
+  /** The read-back owner of the key file is not the user (the client would answer `key-owner-mismatch`). */
+  | 'key_owner_mismatch'
+  /** The read-back DACL has inheritance or a trustee other than user/SYSTEM/Administrators (`key-acl-weak`). */
+  | 'key_acl_weak';
 
-/** Error without data: only a code and a fixed message. */
+/** Error without data: only a code, a fixed message and, for the label, a short reason code. */
 export class CtlKeyError extends Error {
   readonly code: CtlKeyErrorCode;
-  constructor(code: CtlKeyErrorCode, message: string) {
+  /** Short diagnostic code (`set_5`, `timeout`, `powershell_missing`…), never a path or an account name. */
+  readonly reason: string | undefined;
+  constructor(code: CtlKeyErrorCode, message: string, reason?: string) {
     super(message);
     this.name = 'CtlKeyError';
     this.code = code;
+    this.reason = reason;
   }
 }
+
+const SECURITY_MESSAGES: Record<
+  'key_label_failed' | 'key_owner_mismatch' | 'key_acl_weak',
+  string
+> = {
+  key_label_failed: 'ctl key: could not set the integrity label of the key file',
+  key_owner_mismatch: 'ctl key: the key file is not owned by the user',
+  key_acl_weak: 'ctl key: the key file ACL is not restricted to the user',
+};
 
 function ioError(operation: string, error: unknown): CtlKeyError {
   const code =
@@ -99,10 +131,21 @@ async function readOrNull(file: string): Promise<Buffer | null> {
 function execIcacls(exe: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     // Output is never read into an error: icacls prints file names and account names, nothing we need.
-    execFile(exe, args, { windowsHide: true, timeout: ICACLS_TIMEOUT_MS, maxBuffer: 64 * 1024 }, (error) => {
-      if (error) reject(new CtlKeyError('ICACLS_FAILED', 'ctl key: could not restrict the key file to the user'));
-      else resolve();
-    });
+    execFile(
+      exe,
+      args,
+      { windowsHide: true, timeout: ICACLS_TIMEOUT_MS, maxBuffer: 64 * 1024 },
+      (error) => {
+        if (error)
+          reject(
+            new CtlKeyError(
+              'ICACLS_FAILED',
+              'ctl key: could not restrict the key file to the user',
+            ),
+          );
+        else resolve();
+      },
+    );
   });
 }
 
@@ -138,17 +181,48 @@ async function writeFileAtomic(file: string, data: Buffer | string): Promise<voi
   }
 }
 
+interface KeyFileTools {
+  readonly icacls: string;
+  readonly security: KeySecurityPort;
+}
+
+/** Owner = user and the Medium NO_READ_UP label on `file`, read back and verified; throws CtlKeyError otherwise. */
+async function secureKeyFile(
+  file: string,
+  userSid: string,
+  security: KeySecurityPort,
+): Promise<void> {
+  let applied: Awaited<ReturnType<KeySecurityPort['apply']>>;
+  try {
+    applied = await security.apply(file, userSid);
+  } catch {
+    applied = { error: 'apply_threw' };
+  }
+  if ('error' in applied) {
+    throw new CtlKeyError('key_label_failed', SECURITY_MESSAGES.key_label_failed, applied.error);
+  }
+  const verdict = verifyKeySecurity(applied, userSid);
+  if (verdict !== 'ok') throw new CtlKeyError(verdict, SECURITY_MESSAGES[verdict], 'readback');
+}
+
 /**
- * Writes the raw key file with the user-only ACL. The temporary file is created EMPTY (flag 'wx'), locked down with
- * icacls and only then receives the bytes, so the key is never on disk with an inherited ACL. Any failure removes the
- * temporary file and throws without data.
+ * Writes the raw key file with the user-only ACL, the user as owner and the Medium NO_READ_UP label. The temporary
+ * file is created EMPTY (flag 'wx'), locked down (icacls, then the label, read back) and only then receives the bytes,
+ * so the key is never on disk without its DACL and label. Any failure removes the temporary file and throws without
+ * data.
  */
-async function writeKeyFile(file: string, key: Buffer, userSid: string, icacls: string): Promise<void> {
+async function writeKeyFile(
+  file: string,
+  key: Buffer,
+  userSid: string,
+  tools: KeyFileTools,
+): Promise<void> {
   const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
   try {
     const handle = await fsp.open(tmp, 'wx');
     try {
-      await execIcacls(icacls, [tmp, '/inheritance:r', '/grant:r', `*${userSid}:F`]);
+      await execIcacls(tools.icacls, [tmp, '/inheritance:r', '/grant:r', `*${userSid}:F`]);
+      await secureKeyFile(tmp, userSid, tools.security);
       await handle.writeFile(key);
       await handle.sync();
     } finally {
@@ -222,21 +296,53 @@ export function loadOrCreateCtlKey(opts: {
   sealer: KeySealer | null;
   /** Default process.env.SystemRoot (to find System32\icacls.exe by absolute path, never through PATH). */
   systemRoot?: string;
+  /** Owner + integrity label of the raw file (test seam). Default: PowerShell/icacls under `systemRoot`. */
+  keySecurity?: KeySecurityPort;
 }): Promise<{ key: Buffer; status: CtlKeyStatus }> {
   const dir = path.resolve(opts.dataDir);
   return withLock(dir, () => loadOrCreate(dir, opts));
 }
 
+/**
+ * The raw file the loader is about to hand out keeps its DACL and label: read them (icacls, no owner) and, when they
+ * are missing or wrong (a key written by an older version, a DACL widened by hand), rewrite the file with the same
+ * bytes through `writeKeyFile`. Throws CtlKeyError when that is not possible: the key is then not used.
+ */
+async function ensureRawSecured(
+  file: string,
+  key: Buffer,
+  userSid: string,
+  tools: KeyFileTools,
+): Promise<void> {
+  let current: Awaited<ReturnType<KeySecurityPort['inspect']>> = null;
+  try {
+    current = await tools.security.inspect(file);
+  } catch {
+    current = null;
+  }
+  if (current !== null && verifyKeySecurity(current, userSid) === 'ok') return;
+  await writeKeyFile(file, key, userSid, tools);
+}
+
 async function loadOrCreate(
   dir: string,
-  opts: { userSid: string; sealer: KeySealer | null; systemRoot?: string },
+  opts: {
+    userSid: string;
+    sealer: KeySealer | null;
+    systemRoot?: string;
+    keySecurity?: KeySecurityPort;
+  },
 ): Promise<{ key: Buffer; status: CtlKeyStatus }> {
-  if (!SID_PATTERN.test(opts.userSid)) throw new CtlKeyError('SID_INVALID', 'ctl key: invalid user SID');
+  if (!SID_PATTERN.test(opts.userSid))
+    throw new CtlKeyError('SID_INVALID', 'ctl key: invalid user SID');
   const systemRoot = opts.systemRoot ?? process.env.SystemRoot;
   if (!systemRoot || !path.isAbsolute(systemRoot)) {
     throw new CtlKeyError('SYSTEM_ROOT_MISSING', 'ctl key: SystemRoot is not set');
   }
-  const icacls = path.join(systemRoot, 'System32', 'icacls.exe');
+  const tools: KeyFileTools = {
+    icacls: path.join(systemRoot, 'System32', 'icacls.exe'),
+    security: opts.keySecurity ?? createKeySecurity({ systemRoot }),
+  };
   const rawFile = path.join(dir, CTL_KEY_FILE);
   const sealedFile = path.join(dir, CTL_KEY_SEALED_FILE);
 
@@ -253,25 +359,32 @@ async function loadOrCreate(
   if (sealer) {
     const sealed = await readSealed(sealedFile, sealer);
     if (sealed !== null && sealed !== 'unreadable') {
-      if (raw && timingSafeEqual(raw, sealed)) return keyResult(sealed, 'loaded');
+      if (raw && timingSafeEqual(raw, sealed)) {
+        await ensureRawSecured(rawFile, sealed, opts.userSid, tools);
+        return keyResult(sealed, 'loaded');
+      }
       // Missing, truncated or different raw file: the sealed copy wins.
-      await writeKeyFile(rawFile, sealed, opts.userSid, icacls);
+      await writeKeyFile(rawFile, sealed, opts.userSid, tools);
       return keyResult(sealed, 'restored_from_sealed');
     }
     // No usable sealed copy: keep the raw key and seal it, or create a fresh one.
     if (raw) {
+      await ensureRawSecured(rawFile, raw, opts.userSid, tools);
       const ok = await writeSealed(sealedFile, raw, sealer);
       return keyResult(raw, ok ? 'resealed' : 'sealed_unavailable');
     }
     const fresh = randomBytes(CTL_KEY_BYTES);
-    await writeKeyFile(rawFile, fresh, opts.userSid, icacls);
+    await writeKeyFile(rawFile, fresh, opts.userSid, tools);
     await writeSealed(sealedFile, fresh, sealer);
     return keyResult(fresh, 'created');
   }
 
   // No sealer (or DPAPI unavailable): the raw file is all we have. Never copy the key anywhere else in the clear.
-  if (raw) return keyResult(raw, 'sealed_unavailable');
+  if (raw) {
+    await ensureRawSecured(rawFile, raw, opts.userSid, tools);
+    return keyResult(raw, 'sealed_unavailable');
+  }
   const fresh = randomBytes(CTL_KEY_BYTES);
-  await writeKeyFile(rawFile, fresh, opts.userSid, icacls);
+  await writeKeyFile(rawFile, fresh, opts.userSid, tools);
   return keyResult(fresh, 'created');
 }

@@ -113,9 +113,12 @@ export function createDataHandlers(ctx: IpcContext): DataHandlers {
       if (control === undefined) return Promise.resolve(hostUnavailable());
       const state = control.getState();
       const nowMs = ctx.now();
+      // A session stop (L-20, O2-BE-03d) denies every target of the session, so every listed target shows it.
+      const sessionStopped = state.stoppedSessions.some((s) => s.sessionId === input.sessionId);
       const targets = state.targets
         .filter((t) => t.target.sessionId === input.sessionId)
-        .map((t) => toTargetState(t, nowMs));
+        .map((t) => toTargetState(t, nowMs))
+        .map((t) => (sessionStopped ? { ...t, state: 'stopped' as const, pausedUntil: null } : t));
       return Promise.resolve(ok({ maxPauseMs: state.maxPauseMs, targets }));
     },
 

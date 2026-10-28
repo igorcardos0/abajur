@@ -11,6 +11,7 @@ import { normalizeExternalUrl, problem, type Result } from '@escritorio/contract
 import type { HooksState } from '../hooks-config/ports.ts';
 import type { IpcContext } from './context.ts';
 import { fail, ok } from './errors.ts';
+import { DEFAULT_EXTERNAL_HOSTS, isExternalUrlAllowed } from './external-allowlist.ts';
 import { cancelled, type Handlers } from './handler-types.ts';
 import {
   c10c11SetKey,
@@ -50,15 +51,6 @@ function fileNameOnly(value: string | null): string | null {
   if (value === null) return null;
   const base = path.win32.basename(value.replaceAll('/', '\\'));
   return base.length === 0 || base === '.' || base === '..' || base.includes(':') ? null : base;
-}
-
-function hostAllowed(host: string, allowlist: readonly string[]): boolean {
-  if (allowlist.length === 0) return true;
-  const h = host.toLowerCase();
-  return allowlist.some((entry) => {
-    const a = entry.toLowerCase();
-    return h === a || h.endsWith(`.${a}`);
-  });
 }
 
 export function createSettingsHandlers(ctx: IpcContext): SettingsHandlers {
@@ -218,8 +210,8 @@ export function createSettingsHandlers(ctx: IpcContext): SettingsHandlers {
           }),
         };
       }
-      const host = new URL(url).hostname;
-      if (!hostAllowed(host, deps.externalHostAllowlist ?? [])) {
+      // SR-081: fail closed. No list injected = the product's own default; an explicit empty list denies everything.
+      if (!isExternalUrlAllowed(url, deps.externalHostAllowlist ?? DEFAULT_EXTERNAL_HOSTS)) {
         return {
           ok: false,
           error: problem('VALIDATION_FAILED', {
@@ -228,7 +220,7 @@ export function createSettingsHandlers(ctx: IpcContext): SettingsHandlers {
           }),
         };
       }
-      const answer = await ctx.confirm(openExternalText({ url, host }));
+      const answer = await ctx.confirm(openExternalText({ url, host: new URL(url).hostname }));
       if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
       if (answer === 'cancelled') return ok(cancelled);
       try {

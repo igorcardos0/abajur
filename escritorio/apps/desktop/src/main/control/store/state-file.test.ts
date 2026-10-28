@@ -26,8 +26,12 @@ afterEach(async () => {
 /** A valid state with `stops` stopped agents and one queued message that carries SECRET. */
 function stateWith(stops: number, withSecret = false): PersistedControlState {
   const clock = { t: T0 };
-  const state = new ControlState({ now: () => clock.t, newId: createUuidV7Generator({ now: () => clock.t }) });
-  for (let i = 0; i < stops; i++) state.stop({ sessionId: 'session-aaaaaaaa', agentId: `agent-${String(i)}` });
+  const state = new ControlState({
+    now: () => clock.t,
+    newId: createUuidV7Generator({ now: () => clock.t }),
+  });
+  for (let i = 0; i < stops; i++)
+    state.stop({ sessionId: 'session-aaaaaaaa', agentId: `agent-${String(i)}` });
   if (withSecret) state.enqueueMessage({ sessionId: 'session-aaaaaaaa', agentId: null }, SECRET);
   return state.toPersisted();
 }
@@ -67,6 +71,45 @@ describe('state file store: load', () => {
     expect(loaded.state?.stops).toHaveLength(2);
   });
 
+  it('loads a version 1 file (before sessionStops) without loss and rewrites it as the current version', async () => {
+    const v2 = stateWith(2, true);
+    const v1 = { schema_version: 1, stops: v2.stops, messages: v2.messages };
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(path.join(dir, 'state.json'), JSON.stringify(v1), 'utf8');
+    const store = createStateFileStore({ dir });
+    const loaded = await store.load();
+    expect(loaded).toEqual({ state: { ...v2, sessionStops: [] }, outcome: 'loaded' });
+    if (loaded.state === null) throw new Error('not loaded');
+    const reloaded = new ControlState({
+      now: () => T0,
+      newId: createUuidV7Generator({ now: () => T0 }),
+      initial: loaded.state,
+    });
+    expect(reloaded.isStopped({ sessionId: 'session-aaaaaaaa', agentId: 'agent-1' })).toBe(true);
+    expect(reloaded.snapshot().messages.filter((m) => m.status === 'queued')).toHaveLength(1);
+    await store.save(reloaded.toPersisted());
+    expect(await readState()).toMatchObject({ schema_version: 2, sessionStops: [] });
+  });
+
+  it('a stop of a whole session survives a restart of the store', async () => {
+    const state = new ControlState({
+      now: () => T0,
+      newId: createUuidV7Generator({ now: () => T0 }),
+    });
+    state.stopSession('session-aaaaaaaa');
+    await createStateFileStore({ dir }).save(state.toPersisted());
+    const loaded = await createStateFileStore({ dir }).load();
+    if (loaded.state === null) throw new Error('not loaded');
+    const reloaded = new ControlState({
+      now: () => T0,
+      newId: createUuidV7Generator({ now: () => T0 }),
+      initial: loaded.state,
+    });
+    expect(
+      reloaded.isStopped({ sessionId: 'session-aaaaaaaa', agentId: 'agent-nunca-visto' }),
+    ).toBe(true);
+  });
+
   it('ignores a stray tmp file left by a crash', async () => {
     const store = createStateFileStore({ dir });
     await store.save(stateWith(1));
@@ -82,9 +125,26 @@ describe('state file store: corrupt files (quarantine)', () => {
     ['invalid JSON', '{"schema_version":1,'],
     ['empty file', ''],
     ['not an object', '[1,2,3]'],
-    ['wrong schema_version', JSON.stringify({ schema_version: 2, stops: [], messages: [] })],
-    ['extra key (strict)', JSON.stringify({ schema_version: 1, stops: [], messages: [], extra: true })],
-    ['invalid session id', JSON.stringify({ schema_version: 1, stops: [{ sessionId: 'x', agentId: null, stoppedAt: '2026-01-01T00:00:00.000Z' }], messages: [] })],
+    [
+      'wrong schema_version',
+      JSON.stringify({ schema_version: 3, stops: [], sessionStops: [], messages: [] }),
+    ],
+    [
+      'version 2 without sessionStops',
+      JSON.stringify({ schema_version: 2, stops: [], messages: [] }),
+    ],
+    [
+      'extra key (strict)',
+      JSON.stringify({ schema_version: 1, stops: [], messages: [], extra: true }),
+    ],
+    [
+      'invalid session id',
+      JSON.stringify({
+        schema_version: 1,
+        stops: [{ sessionId: 'x', agentId: null, stoppedAt: '2026-01-01T00:00:00.000Z' }],
+        messages: [],
+      }),
+    ],
     ['binary garbage', Buffer.from([0xff, 0xfe, 0x00, 0x01, 0x80])],
   ];
 
@@ -130,7 +190,8 @@ describe('state file store: corrupt files (quarantine)', () => {
     await createStateFileStore({ dir, log: sink }).load();
     expect(records.length).toBeGreaterThan(0);
     expect(JSON.stringify(records)).not.toContain(SECRET);
-    for (const r of records) expect(Object.keys(r).every((k) => ['ts', 'status', 'len', 'code'].includes(k))).toBe(true);
+    for (const r of records)
+      expect(Object.keys(r).every((k) => ['ts', 'status', 'len', 'code'].includes(k))).toBe(true);
   });
 
   it('keeps at most 5 quarantined files, newest first', async () => {
@@ -171,7 +232,7 @@ describe('state file store: save', () => {
         },
       },
     });
-    const states = Array.from({ length: 100 }, (_, i) => stateWith(i % 7 + 1, i === 99));
+    const states = Array.from({ length: 100 }, (_, i) => stateWith((i % 7) + 1, i === 99));
     const results = await Promise.allSettled(states.map((s) => store.save(s)));
     expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
     expect(await readState()).toEqual(states[99]);
@@ -217,7 +278,8 @@ describe('state file store: save', () => {
       ops: {
         rename: async (from, to) => {
           attempts++;
-          if (attempts <= 2) throw Object.assign(new Error('busy'), { code: attempts === 1 ? 'EPERM' : 'EBUSY' });
+          if (attempts <= 2)
+            throw Object.assign(new Error('busy'), { code: attempts === 1 ? 'EPERM' : 'EBUSY' });
           await fsp.rename(from, to);
         },
       },
@@ -231,7 +293,10 @@ describe('state file store: save', () => {
     const store = createStateFileStore({ dir });
     const good = stateWith(1);
     await store.save(good);
-    const bad = { ...good, stops: [{ sessionId: 'x', agentId: null, stoppedAt: 'nope' }] } as PersistedControlState;
+    const bad = {
+      ...good,
+      stops: [{ sessionId: 'x', agentId: null, stoppedAt: 'nope' }],
+    } as PersistedControlState;
     await expect(store.save(bad)).rejects.toThrow(/invalid state/);
     expect(await readState()).toEqual(good);
   });
@@ -290,7 +355,9 @@ describe('state file store: save', () => {
       ops: { rename: () => Promise.reject(Object.assign(new Error(SECRET), { code: 'EIO' })) },
     });
     await store.save(stateWith(1, true)).catch(() => undefined);
-    expect(records).toEqual([expect.objectContaining({ status: 'state-save-failed', code: 'EIO' })]);
+    expect(records).toEqual([
+      expect.objectContaining({ status: 'state-save-failed', code: 'EIO' }),
+    ]);
     expect(JSON.stringify(records)).not.toContain(SECRET);
   });
 });

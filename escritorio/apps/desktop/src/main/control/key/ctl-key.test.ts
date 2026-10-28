@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseSddl, readSddlByIcacls } from '../../secrets/win-security.ts';
 import { CtlKeyError, loadOrCreateCtlKey, type KeySealer } from './ctl-key.ts';
+import { createKeySecurity, type KeySecurityPort } from './key-security.ts';
+import { lowIntegrityCanRead } from './low-integrity-runner.ts';
 
 const SYSTEM_ROOT = process.env.SystemRoot ?? 'C:\\Windows';
 const SYSTEM32 = path.join(SYSTEM_ROOT, 'System32');
@@ -64,30 +67,97 @@ async function names(): Promise<string[]> {
   return (await fsp.readdir(dir)).sort();
 }
 
-/** ACEs of a file according to `icacls.exe <file>` (absolute path, hidden window). */
-async function aclOf(file: string): Promise<{ aces: string[]; text: string }> {
+/** ACEs of a file according to `icacls.exe <file>` (absolute path, hidden window; localized names). */
+async function aclOf(file: string): Promise<{ aces: string[]; label: string[]; text: string }> {
   const text = await run(path.join(SYSTEM32, 'icacls.exe'), [file]);
-  const aces = text.split(/\r?\n/).filter((line) => line.includes(':('));
-  return { aces, text };
+  const lines = text.split(/\r?\n/).filter((line) => line.includes(':('));
+  // The mandatory label line is the one with the policy flags (NW/NR/NX); its account name is localized.
+  const isLabel = (line: string) => /:\((?:NW|NR|NX)(?:,(?:NW|NR|NX))*\)\s*$/.test(line);
+  return { aces: lines.filter((l) => !isLabel(l)), label: lines.filter(isLabel), text };
 }
 
+/** Owner of a file in S-1 form, read with Get-Acl (Windows PowerShell 5.1, hidden, path through the environment). */
+function ownerOf(file: string): Promise<string> {
+  const script =
+    "$ErrorActionPreference='Stop'; [Console]::Out.Write((Get-Acl -LiteralPath $env:ESC_T).GetOwner([System.Security.Principal.SecurityIdentifier]).Value)";
+  return new Promise((resolve, reject) => {
+    execFile(
+      path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+      {
+        windowsHide: true,
+        timeout: 30_000,
+        encoding: 'utf8',
+        env: { ...process.env, ESC_T: file },
+      },
+      (error, stdout) => {
+        if (error) reject(new Error('Get-Acl failed'));
+        else resolve(stdout.trim());
+      },
+    );
+  });
+}
+
+/**
+ * What O2-BE-03d asks of the raw key file, read back from disk: a protected DACL with ONE explicit ACE (the user, full
+ * control), none of the broad or privileged trustees, and the mandatory label Medium with NO_WRITE_UP + NO_READ_UP.
+ */
 async function expectUserOnlyAcl(file: string): Promise<void> {
-  const { aces, text } = await aclOf(file);
+  const sddl = await readSddlByIcacls(file);
+  expect(sddl).not.toBeNull();
+  const parsed = parseSddl(sddl ?? '');
+  const dacl = parsed?.dacl;
+  if (dacl === undefined || dacl === 'null') throw new Error('no DACL');
+  expect(dacl.flags).toContain('P'); // no inheritance
+  expect(dacl.aces).toEqual([{ type: 'A', flags: '', rights: 'FA', sid: userSid }]);
+  expect(parsed?.sacl).toMatchObject({
+    aces: [{ type: 'ML', flags: '', rights: 'NWNR', sid: 'S-1-16-8192' }],
+  });
+  expect(sddl).toMatch(/S:[A-Z]*\(ML;;NWNR;;;ME\)$/);
+  // The localized icacls view agrees: one ACE (the user, F, not inherited) and the label line with NW,NR.
+  const { aces, label, text } = await aclOf(file);
   expect(aces).toHaveLength(1);
   expect(text.toLowerCase()).toContain(userName.toLowerCase());
-  expect(text).not.toContain('(I)'); // no inherited entry
-  expect(text).toMatch(/\(F\)/);
-  for (const other of ['Administrators', 'SYSTEM', 'Users', 'Everyone', 'Authenticated']) {
-    expect(text).not.toContain(`\\${other}:`);
-    expect(text).not.toContain(` ${other}:`);
-  }
+  expect(text).not.toContain('(I)');
+  expect(aces[0]).toMatch(/\(F\)\s*$/);
+  expect(label).toHaveLength(1);
+  expect(label[0]).toMatch(/:\(NW,NR\)\s*$/);
 }
 
-function load(sealer: KeySealer | null, extra: { systemRoot?: string } = {}) {
+function load(
+  sealer: KeySealer | null,
+  extra: { systemRoot?: string; keySecurity?: KeySecurityPort } = {},
+) {
   return loadOrCreateCtlKey({ dataDir: dir, userSid, sealer, ...extra });
 }
 
-describe('ctl key: creation', () => {
+/** A raw key as an older version wrote it: user-only DACL through icacls, no label. */
+async function writeLegacyRawKey(bytes: Buffer): Promise<void> {
+  await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(rawPath(), bytes);
+  await run(path.join(SYSTEM32, 'icacls.exe'), [
+    rawPath(),
+    '/inheritance:r',
+    '/grant:r',
+    `*${userSid}:F`,
+  ]);
+}
+
+/** The real port, with `apply` replaced (the per-load `inspect` stays real). */
+function securityWith(apply: KeySecurityPort['apply']): KeySecurityPort & { calls: number } {
+  const real = createKeySecurity();
+  const port = {
+    calls: 0,
+    apply: (file: string, sid: string) => {
+      port.calls += 1;
+      return apply(file, sid);
+    },
+    inspect: (file: string) => real.inspect(file),
+  };
+  return port;
+}
+
+describe('ctl key: creation', { timeout: 60_000 }, () => {
   it('creates 32 random bytes, user-only ACL, no inheritance, and a sealed copy', async () => {
     const { key, status } = await load(fakeSealer());
     expect(status).toBe('created');
@@ -99,7 +169,9 @@ describe('ctl key: creation', () => {
     expect(await names()).toEqual(['ctl.key', 'ctl.key.sealed']); // no tmp left
     // sealed copy = base64 of seal(key in base64)
     const sealedText = await fsp.readFile(sealedPath(), 'utf8');
-    expect(Buffer.from(sealedText, 'base64').toString('utf8')).toBe(`SEALED:${key.toString('base64')}`);
+    expect(Buffer.from(sealedText, 'base64').toString('utf8')).toBe(
+      `SEALED:${key.toString('base64')}`,
+    );
   });
 
   it('two creations give different keys', async () => {
@@ -140,7 +212,7 @@ describe('ctl key: creation', () => {
   });
 });
 
-describe('ctl key: load, restore, reseal', () => {
+describe('ctl key: load, restore, reseal', { timeout: 60_000 }, () => {
   it('loads the same key when raw and sealed agree', async () => {
     const created = await load(fakeSealer());
     const loaded = await load(fakeSealer());
@@ -221,7 +293,9 @@ describe('ctl key: load, restore, reseal', () => {
   });
 
   it('rejects a sealed copy that does not decode to exactly 32 bytes', async () => {
-    const sealer = fakeSealer({ unseal: () => Promise.resolve(Buffer.alloc(16).toString('base64')) });
+    const sealer = fakeSealer({
+      unseal: () => Promise.resolve(Buffer.alloc(16).toString('base64')),
+    });
     await load(fakeSealer());
     const raw = await fsp.readFile(rawPath());
     const result = await load(sealer);
@@ -245,10 +319,19 @@ describe('ctl key: load, restore, reseal', () => {
   });
 });
 
-describe('ctl key: failures', () => {
+describe('ctl key: failures', { timeout: 60_000 }, () => {
   it('rejects a malformed SID before touching the disk', async () => {
-    for (const sid of ['', 'S-1', 'user', 'S-1-5-21-1-2-3 /grant:r Everyone:F', '*S-1-5-18', 'S-1-5-18\n']) {
-      await expect(loadOrCreateCtlKey({ dataDir: dir, userSid: sid, sealer: null })).rejects.toMatchObject({
+    for (const sid of [
+      '',
+      'S-1',
+      'user',
+      'S-1-5-21-1-2-3 /grant:r Everyone:F',
+      '*S-1-5-18',
+      'S-1-5-18\n',
+    ]) {
+      await expect(
+        loadOrCreateCtlKey({ dataDir: dir, userSid: sid, sealer: null }),
+      ).rejects.toMatchObject({
         code: 'SID_INVALID',
       });
     }
@@ -265,7 +348,10 @@ describe('ctl key: failures', () => {
     // A fake System32\icacls.exe that always fails (a copy of whoami.exe, which rejects these arguments).
     const fakeRoot = path.join(root, 'fakeroot');
     await fsp.mkdir(path.join(fakeRoot, 'System32'), { recursive: true });
-    await fsp.copyFile(path.join(SYSTEM32, 'whoami.exe'), path.join(fakeRoot, 'System32', 'icacls.exe'));
+    await fsp.copyFile(
+      path.join(SYSTEM32, 'whoami.exe'),
+      path.join(fakeRoot, 'System32', 'icacls.exe'),
+    );
 
     const error = await load(fakeSealer(), { systemRoot: fakeRoot }).then(
       () => null,
@@ -293,17 +379,27 @@ describe('ctl key: failures', () => {
     await fsp.writeFile(rawPath(), Buffer.alloc(32, 9));
     const fakeRoot = path.join(root, 'fakeroot');
     await fsp.mkdir(path.join(fakeRoot, 'System32'), { recursive: true });
-    await fsp.copyFile(path.join(SYSTEM32, 'whoami.exe'), path.join(fakeRoot, 'System32', 'icacls.exe'));
-    await expect(load(fakeSealer(), { systemRoot: fakeRoot })).rejects.toMatchObject({ code: 'ICACLS_FAILED' });
+    await fsp.copyFile(
+      path.join(SYSTEM32, 'whoami.exe'),
+      path.join(fakeRoot, 'System32', 'icacls.exe'),
+    );
+    await expect(load(fakeSealer(), { systemRoot: fakeRoot })).rejects.toMatchObject({
+      code: 'ICACLS_FAILED',
+    });
     expect(Buffer.compare(await fsp.readFile(rawPath()), Buffer.alloc(32, 9))).toBe(0);
     expect(Buffer.compare(before, Buffer.alloc(32, 9))).not.toBe(0);
     expect((await names()).filter((n) => n.endsWith('.tmp'))).toEqual([]);
   });
 });
 
-describe('ctl key: the key never leaks', () => {
+describe('ctl key: the key never leaks', { timeout: 60_000 }, () => {
   function forms(key: Buffer): string[] {
-    return [key.toString('hex'), key.toString('base64'), key.toString('base64url'), [...key].join(',')];
+    return [
+      key.toString('hex'),
+      key.toString('base64'),
+      key.toString('base64url'),
+      [...key].join(','),
+    ];
   }
 
   it('is absent from console, stdout/stderr, inspect, JSON and implicit string conversion', async () => {
@@ -336,7 +432,13 @@ describe('ctl key: the key never leaks', () => {
     console.warn(result);
     console.error(key);
     console.warn(key, result);
-    captured.push(inspect(result, { depth: 5 }), inspect(key), JSON.stringify(result), JSON.stringify(key), String(key));
+    captured.push(
+      inspect(result, { depth: 5 }),
+      inspect(key),
+      JSON.stringify(result),
+      JSON.stringify(key),
+      String(key),
+    );
     captured.push(key.toString(), `${String(key)}!`);
     // Failures also produce errors: collect their text too.
     const errors: string[] = [];
@@ -366,3 +468,121 @@ describe('ctl key: the key never leaks', () => {
     expect(JSON.parse(JSON.stringify(result))).toEqual({ key: '<redacted>', status: 'created' });
   });
 });
+
+describe(
+  'ctl key: owner and Medium NO_READ_UP label (SEC-008, O2-BE-03d)',
+  { timeout: 90_000 },
+  () => {
+    it('a real key in %TEMP%: owner = user, protected DACL with only the user, label Medium NW+NR', async () => {
+      const { key, status } = await load(fakeSealer());
+      expect(status).toBe('created');
+      await expectUserOnlyAcl(rawPath());
+      expect(await ownerOf(rawPath())).toBe(userSid);
+      expect(Buffer.compare(await fsp.readFile(rawPath()), key)).toBe(0); // the label does not stop the user (Medium)
+    });
+
+    it('a LOW-integrity process of the same user cannot read the key; it could read an unlabeled copy', async () => {
+      await load(null);
+      const control = path.join(root, 'unlabeled.bin');
+      await fsp.writeFile(control, 'not a key');
+      expect(await lowIntegrityCanRead(control)).toEqual({ exitCode: 0 });
+      expect(await lowIntegrityCanRead(rawPath())).toEqual({ exitCode: 1 });
+    });
+
+    it('a key written by an older version (no label) is relabeled on load: same key, same status', async () => {
+      const legacy = Buffer.alloc(32, 5);
+      await writeLegacyRawKey(legacy);
+      expect(await readSddlByIcacls(rawPath())).not.toMatch(/ML;/);
+      const loaded = await load(null);
+      expect(loaded.status).toBe('sealed_unavailable');
+      expect(Buffer.compare(loaded.key, legacy)).toBe(0);
+      await expectUserOnlyAcl(rawPath());
+      expect(await names()).toEqual(['ctl.key']);
+      // From now on the cheap check passes and nothing is rewritten.
+      const security = securityWith(() => Promise.resolve({ error: 'must_not_be_called' }));
+      expect((await load(null, { keySecurity: security })).status).toBe('sealed_unavailable');
+      expect(security.calls).toBe(0);
+    });
+
+    it('a raw key whose DACL was widened by hand is rewritten with the restricted DACL and label', async () => {
+      const created = await load(fakeSealer());
+      await run(path.join(SYSTEM32, 'icacls.exe'), [rawPath(), '/grant', '*S-1-5-32-545:R']);
+      const loaded = await load(fakeSealer());
+      expect(loaded.status).toBe('loaded');
+      expect(Buffer.compare(loaded.key, created.key)).toBe(0);
+      await expectUserOnlyAcl(rawPath());
+    });
+
+    it('label failure at creation: CtlKeyError key_label_failed, the key is not used and nothing is left', async () => {
+      const security = securityWith(() => Promise.resolve({ error: 'set_5' }));
+      const error = await load(fakeSealer(), { keySecurity: security }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(CtlKeyError);
+      expect(error).toMatchObject({ code: 'key_label_failed', reason: 'set_5' });
+      expect((error as Error).message).toBe(
+        'ctl key: could not set the integrity label of the key file',
+      );
+      expect(await names()).toEqual([]); // no key, no temp file, no sealed copy
+    });
+
+    it('a label that comes back without NO_READ_UP (what icacls /setintegritylevel writes) is refused', async () => {
+      const security = securityWith(async (file) => {
+        await run(path.join(SYSTEM32, 'icacls.exe'), [file, '/setintegritylevel', 'M']);
+        const sddl = await readSddlByIcacls(file);
+        return { owner: userSid, sddl: sddl ?? '' };
+      });
+      await expect(load(null, { keySecurity: security })).rejects.toMatchObject({
+        code: 'key_label_failed',
+      });
+      expect(await names()).toEqual([]);
+    });
+
+    it('owner read back as someone else → key_owner_mismatch; a throwing port → key_label_failed', async () => {
+      const real = createKeySecurity();
+      const wrongOwner = securityWith(async (file, sid) => {
+        const r = await real.apply(file, sid);
+        return 'error' in r ? r : { owner: 'S-1-5-32-544', sddl: r.sddl };
+      });
+      await expect(load(null, { keySecurity: wrongOwner })).rejects.toMatchObject({
+        code: 'key_owner_mismatch',
+      });
+      const throwing = securityWith(() => Promise.reject(new Error(`boom ${dir}`)));
+      const error = await load(null, { keySecurity: throwing }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error).toMatchObject({ code: 'key_label_failed', reason: 'apply_threw' });
+      expect(JSON.stringify(error)).not.toContain(dir);
+      expect((error as Error).message).not.toContain(dir);
+      expect(await names()).toEqual([]);
+    });
+
+    it('label failure on the load path (old key, relabel fails): the key is not used, the old file stays', async () => {
+      const legacy = Buffer.alloc(32, 6);
+      await writeLegacyRawKey(legacy);
+      const security = securityWith(() => Promise.resolve({ error: 'timeout' }));
+      await expect(load(null, { keySecurity: security })).rejects.toMatchObject({
+        code: 'key_label_failed',
+      });
+      expect(Buffer.compare(await fsp.readFile(rawPath()), legacy)).toBe(0);
+      expect(await names()).toEqual(['ctl.key']);
+    });
+
+    it('PowerShell missing under SystemRoot: key_label_failed (powershell_missing), no key on disk', async () => {
+      // A SystemRoot whose System32 has a working icacls but no PowerShell.
+      const fakeRoot = path.join(root, 'fakeroot-ps');
+      await fsp.mkdir(path.join(fakeRoot, 'System32'), { recursive: true });
+      await fsp.copyFile(
+        path.join(SYSTEM32, 'icacls.exe'),
+        path.join(fakeRoot, 'System32', 'icacls.exe'),
+      );
+      await expect(load(null, { systemRoot: fakeRoot })).rejects.toMatchObject({
+        code: 'key_label_failed',
+        reason: 'powershell_missing',
+      });
+      expect(await names()).toEqual([]);
+    });
+  },
+);

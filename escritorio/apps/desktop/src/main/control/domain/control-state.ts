@@ -1,4 +1,5 @@
-// Pure core of the control channel (O2-BE-03b.2): mailbox, pause and stop per exact target (SR-034..SR-039).
+// Pure core of the control channel (O2-BE-03b.2): mailbox, pause and stop per exact target (SR-034..SR-039), plus the
+// stop of a whole session (L-20) and the most restrictive decision for a `truncated` request (contract v0.3 §5).
 // No I/O, no timers, no Date.now(): the clock and the id generator are injected. Persistence is a separate concern
 // (`toPersisted()` / `initial`); the file store lives in ../store.
 import { createHash } from 'node:crypto';
@@ -11,6 +12,8 @@ import type { z } from 'zod';
 import {
   MAX_CONTEXT_UNITS,
   MAX_PAUSE_MS,
+  MAX_QUEUED_PER_TARGET,
+  MAX_QUEUED_TOTAL,
   MAX_USER_TEXT_UNITS,
   targetKey,
   type AgentTarget,
@@ -23,19 +26,16 @@ import {
   type PersistedMessage,
 } from './persisted-state.ts';
 
-/** `MessageStatusSchema` of @escritorio/contracts without 'unconfirmed' (that status arrives with O2-BE-03c). */
-export type MessageStatus = 'queued' | 'delivered' | 'failed';
-/** = `MessageFailureReasonSchema` of @escritorio/contracts. */
-export type MessageFailure = 'agent_ended' | 'session_ended' | 'block_too_large' | 'cancelled';
-
-// Compile-time ties to the shared contract: if @escritorio/contracts changes, this file stops compiling.
-type _StatusInContract = MessageStatus extends z.infer<typeof MessageStatusSchema> ? true : never;
-type _FailureIsContract = [MessageFailure] extends [z.infer<typeof MessageFailureReasonSchema>]
-  ? [z.infer<typeof MessageFailureReasonSchema>] extends [MessageFailure]
-    ? true
-    : never
-  : never;
-export type _ContractChecks = readonly [_StatusInContract, _FailureIsContract];
+/**
+ * Statuses the control server itself sets (contract v1.2 `MessageStatusSchema`); `sent`, `unconfirmed` and `cancelled`
+ * are set by other layers (SDK path, ingestor, IPC).
+ */
+export type MessageStatus = Extract<
+  z.infer<typeof MessageStatusSchema>,
+  'queued' | 'delivered' | 'failed'
+>;
+/** Contract v1.2 `MessageFailureReasonSchema`. */
+export type MessageFailure = z.infer<typeof MessageFailureReasonSchema>;
 
 export interface MessageView {
   readonly id: string;
@@ -53,14 +53,25 @@ export interface TargetView {
   readonly target: AgentTarget;
   /** Epoch ms; null when not paused. */
   readonly pausedUntil: number | null;
-  /** ISO UTC; null when not stopped. */
+  /**
+   * ISO UTC; null when not stopped. The main agent of a stopped session shows the session stop here (when it has no
+   * stop of its own), so a consumer that only reads targets still sees the session as stopped.
+   */
   readonly stoppedAt: string | null;
   readonly queued: number;
+}
+
+export interface SessionStopView {
+  readonly sessionId: string;
+  /** ISO UTC. */
+  readonly stoppedAt: string;
 }
 
 export interface ControlSnapshot {
   readonly targets: readonly TargetView[];
   readonly messages: readonly MessageView[];
+  /** Sessions stopped as a whole (every `agent_id` denied), sorted by id. */
+  readonly stoppedSessions: readonly SessionStopView[];
 }
 
 export type Decision =
@@ -70,8 +81,10 @@ export type Decision =
   | { readonly kind: 'hold'; readonly pauseEndsAt: number };
 
 export type Result<T, E extends string> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: E };
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+
+export type EnqueueError =
+  'text_empty' | 'text_too_long' | 'target_stopped' | 'queue_full' | 'block_too_large';
 
 export interface ControlStateOptions {
   /** Epoch ms. */
@@ -85,6 +98,10 @@ export interface ControlStateOptions {
   readonly historyLimit?: number;
   /** Cap of a whole block in UTF-16 units. Default MAX_CONTEXT_UNITS; a larger value throws RangeError. */
   readonly maxContextUnits?: number;
+  /** Queued messages per exact target. Default and ceiling MAX_QUEUED_PER_TARGET (smaller only in tests). */
+  readonly maxQueuedPerTarget?: number;
+  /** Queued messages in total. Default and ceiling MAX_QUEUED_TOTAL (smaller only in tests). */
+  readonly maxQueuedTotal?: number;
 }
 
 export const DEFAULT_HISTORY_LIMIT = 500;
@@ -129,9 +146,16 @@ function copyTarget(target: AgentTarget): AgentTarget {
   return { sessionId: target.sessionId, agentId: target.agentId };
 }
 
-function checkedOption(name: string, value: number | undefined, fallback: number, max: number, min = 1): number {
+function checkedOption(
+  name: string,
+  value: number | undefined,
+  fallback: number,
+  max: number,
+  min = 1,
+): number {
   const v = value ?? fallback;
-  if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`ControlState: ${name} out of range`);
+  if (!Number.isInteger(v) || v < min || v > max)
+    throw new RangeError(`ControlState: ${name} out of range`);
   return v;
 }
 
@@ -141,9 +165,17 @@ export class ControlState {
   readonly #maxPauseMs: number;
   readonly #historyLimit: number;
   readonly #maxContextUnits: number;
+  readonly #maxQueuedPerTarget: number;
+  readonly #maxQueuedTotal: number;
 
   readonly #stops = new Map<string, StopRecord>();
+  /** Stops of a whole session, by session id. */
+  readonly #sessionStops = new Map<string, string>();
   readonly #pauses = new Map<string, PauseRecord>();
+  /** Index: number of exact-target stops per session (O(1) "is any target of the session stopped?"). */
+  readonly #stopsPerSession = new Map<string, number>();
+  /** Index: target keys with a pause record, per session (a truncated request looks only at its own session). */
+  readonly #pausesPerSession = new Map<string, Set<string>>();
   /** Every message in creation order (Map keeps insertion order; terminal ones leave when the history overflows). */
   readonly #messages = new Map<string, MessageRecord>();
   /** Queued messages per target, ordered by `seq` (FIFO). */
@@ -157,8 +189,31 @@ export class ControlState {
     this.#now = opts.now;
     this.#newId = opts.newId;
     this.#maxPauseMs = checkedOption('maxPauseMs', opts.maxPauseMs, MAX_PAUSE_MS, MAX_PAUSE_MS);
-    this.#historyLimit = checkedOption('historyLimit', opts.historyLimit, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT, 0);
-    this.#maxContextUnits = checkedOption('maxContextUnits', opts.maxContextUnits, MAX_CONTEXT_UNITS, MAX_CONTEXT_UNITS);
+    this.#historyLimit = checkedOption(
+      'historyLimit',
+      opts.historyLimit,
+      DEFAULT_HISTORY_LIMIT,
+      MAX_HISTORY_LIMIT,
+      0,
+    );
+    this.#maxContextUnits = checkedOption(
+      'maxContextUnits',
+      opts.maxContextUnits,
+      MAX_CONTEXT_UNITS,
+      MAX_CONTEXT_UNITS,
+    );
+    this.#maxQueuedPerTarget = checkedOption(
+      'maxQueuedPerTarget',
+      opts.maxQueuedPerTarget,
+      MAX_QUEUED_PER_TARGET,
+      MAX_QUEUED_PER_TARGET,
+    );
+    this.#maxQueuedTotal = checkedOption(
+      'maxQueuedTotal',
+      opts.maxQueuedTotal,
+      MAX_QUEUED_TOTAL,
+      MAX_QUEUED_TOTAL,
+    );
     if (opts.initial) this.#load(opts.initial);
   }
 
@@ -172,17 +227,17 @@ export class ControlState {
   enqueueMessage(
     target: AgentTarget,
     userText: string,
-  ): Result<
-    { messageId: string; contentSha256: string },
-    'text_empty' | 'text_too_long' | 'target_stopped' | 'block_too_large'
-  > {
+  ): Result<{ messageId: string; contentSha256: string }, EnqueueError> {
     if (userText.trim() === '') return fail('text_empty');
     // The limit is on what the user typed, before sanitising (SR-036).
     if (utf16Length(userText) > MAX_USER_TEXT_UNITS) return fail('text_too_long');
     // Text made only of invisible/control characters is empty for the agent too.
     if (sanitizeUserText(userText).trim() === '') return fail('text_empty');
     const key = targetKey(target);
-    if (this.#stops.has(key)) return fail('target_stopped');
+    if (this.#stopped(key, target.sessionId)) return fail('target_stopped');
+    // Refused, never dropped: a file edited by hand above the caps keeps its queue, only new messages wait.
+    if ((this.#queues.get(key)?.length ?? 0) >= this.#maxQueuedPerTarget) return fail('queue_full');
+    if (this.#queuedTotal() >= this.#maxQueuedTotal) return fail('queue_full');
 
     const id = this.#newId();
     const block = formatMessageBlock(id, userText);
@@ -207,39 +262,68 @@ export class ControlState {
     return ok({ messageId: id, contentSha256: record.contentSha256 });
   }
 
-  pause(target: AgentTarget, durationMs?: number): Result<{ endsAt: number }, 'target_stopped' | 'duration_invalid'> {
+  pause(
+    target: AgentTarget,
+    durationMs?: number,
+  ): Result<{ endsAt: number }, 'target_stopped' | 'duration_invalid'> {
     const key = targetKey(target);
-    if (this.#stops.has(key)) return fail('target_stopped');
+    if (this.#stopped(key, target.sessionId)) return fail('target_stopped');
     const duration = durationMs ?? this.#maxPauseMs;
-    if (!Number.isInteger(duration) || duration < 1 || duration > this.#maxPauseMs) return fail('duration_invalid');
+    if (!Number.isInteger(duration) || duration < 1 || duration > this.#maxPauseMs)
+      return fail('duration_invalid');
     const endsAt = this.#now() + duration;
     // A new pause on a paused target restarts the window (the Map keeps the first insertion position).
-    this.#pauses.set(key, { target: copyTarget(target), endsAt });
+    this.#setPause(key, { target: copyTarget(target), endsAt });
     return ok({ endsAt });
   }
 
   resume(target: AgentTarget): { wasPaused: boolean } {
     const key = targetKey(target);
     const pause = this.#pauses.get(key);
-    this.#pauses.delete(key);
+    this.#deletePause(key);
     return { wasPaused: pause !== undefined && pause.endsAt > this.#now() };
   }
 
+  /**
+   * Stops one exact target. `alreadyStopped` is also true when its session is stopped as a whole (the target was
+   * already denied); the target still gets its own stop record, so it stays stopped if only the session stop goes.
+   */
   stop(target: AgentTarget): { alreadyStopped: boolean; cancelledMessageIds: readonly string[] } {
     const key = targetKey(target);
     if (this.#stops.has(key)) return { alreadyStopped: true, cancelledMessageIds: [] };
-    this.#stops.set(key, { target: copyTarget(target), stoppedAt: this.#iso() });
+    const sessionWasStopped = this.#sessionStops.has(target.sessionId);
+    this.#setStop(key, { target: copyTarget(target), stoppedAt: this.#iso() });
     // A stop supersedes a pause; held calls are decided again by the caller and get 'deny'.
-    this.#pauses.delete(key);
+    this.#deletePause(key);
     const cancelled = this.#failQueue(key, 'cancelled');
+    this.#revision++;
+    return { alreadyStopped: sessionWasStopped, cancelledMessageIds: cancelled };
+  }
+
+  /**
+   * "Stop the session" (L-20) as ONE operation: every call of `sessionId` is denied from now on, whatever its
+   * `agent_id` (also agents that appear later), until `sessionEnded`. Clears the pauses of the session and cancels every
+   * queued message of it ('cancelled', returned in creation order).
+   */
+  stopSession(sessionId: string): {
+    alreadyStopped: boolean;
+    cancelledMessageIds: readonly string[];
+  } {
+    if (this.#sessionStops.has(sessionId)) return { alreadyStopped: true, cancelledMessageIds: [] };
+    this.#sessionStops.set(sessionId, this.#iso());
+    for (const key of [...(this.#pausesPerSession.get(sessionId) ?? [])]) this.#deletePause(key);
+    const cancelled: string[] = [];
+    for (const key of this.#queueKeysOf(sessionId))
+      cancelled.push(...this.#failQueue(key, 'cancelled'));
+    this.#sortBySeq(cancelled);
     this.#revision++;
     return { alreadyStopped: false, cancelledMessageIds: cancelled };
   }
 
   /**
    * SubagentStop/SessionEnd of exactly this target: clears its stop and pause and fails what is still queued with
-   * 'agent_ended' ('session_ended' when `agentId === null`). Does not touch other targets; to end a whole session
-   * (main agent and every subagent) use `sessionEnded`.
+   * 'agent_ended' ('session_ended' when `agentId === null`). Does not touch other targets nor a stop of the whole
+   * session; to end a whole session (main agent and every subagent) use `sessionEnded`.
    */
   targetEnded(target: AgentTarget): { failedMessageIds: readonly string[] } {
     const reason: MessageFailure = target.agentId === null ? 'session_ended' : 'agent_ended';
@@ -248,32 +332,36 @@ export class ControlState {
 
   /**
    * Extra (not in the contract of the lead): the session is over, so the main agent and every subagent of
-   * `sessionId` end with 'session_ended'. Without it, subagents of a killed session would keep stop records and
-   * queued messages forever. Returns the failed messages in creation order.
+   * `sessionId` end with 'session_ended', and the stop of the session goes too. Without it, subagents of a killed
+   * session would keep stop records and queued messages forever. Returns the failed messages in creation order.
    */
   sessionEnded(sessionId: string): { failedMessageIds: readonly string[] } {
     const keys = new Set<string>();
-    for (const [key, record] of this.#stops) if (record.target.sessionId === sessionId) keys.add(key);
-    for (const [key, record] of this.#pauses) if (record.target.sessionId === sessionId) keys.add(key);
-    for (const [key, queue] of this.#queues) if (queue[0]?.target.sessionId === sessionId) keys.add(key);
+    for (const [key, record] of this.#stops)
+      if (record.target.sessionId === sessionId) keys.add(key);
+    for (const key of this.#pausesPerSession.get(sessionId) ?? []) keys.add(key);
+    for (const key of this.#queueKeysOf(sessionId)) keys.add(key);
     for (const id of this.#retained.keys()) {
       const record = this.#messages.get(id);
       if (record?.target.sessionId === sessionId) keys.add(targetKey(record.target));
     }
+    if (this.#sessionStops.delete(sessionId)) this.#revision++;
     const failed: string[] = [];
     for (const key of keys) failed.push(...this.#endTarget(key, 'session_ended'));
-    failed.sort((a, b) => (this.#messages.get(a)?.seq ?? 0) - (this.#messages.get(b)?.seq ?? 0));
+    this.#sortBySeq(failed);
     return { failedMessageIds: failed };
   }
 
   /**
-   * Decides one call. Order: stopped -> deny; paused (pauseEndsAt > now) -> hold; queued message (FIFO) -> message,
-   * already marked 'delivered' so two parallel calls never get the same one; otherwise none.
+   * Decides one call. Order: stopped (the target or its whole session) -> deny; paused (pauseEndsAt > now) -> hold;
+   * queued message (FIFO) -> message, already marked 'delivered' so two parallel calls never get the same one;
+   * otherwise none. A `truncated` request is decided by `#decideTruncated` (never a message).
    */
   decide(request: ControlRequest): Decision {
+    if (request.truncated) return this.#decideTruncated(request.session_id);
     const target: AgentTarget = { sessionId: request.session_id, agentId: request.agent_id };
     const key = targetKey(target);
-    if (this.#stops.has(key)) return { kind: 'deny' };
+    if (this.#stopped(key, target.sessionId)) return { kind: 'deny' };
 
     const pause = this.#pauses.get(key);
     if (pause && pause.endsAt > this.#now()) return { kind: 'hold', pauseEndsAt: pause.endsAt };
@@ -292,7 +380,9 @@ export class ControlState {
       record.deliveredAt = this.#iso();
       // Only an id the file schema accepts is kept: a stray value must never make state.json unloadable.
       record.toolUseId =
-        request.tool_use_id !== null && TOOL_USE_ID_PATTERN.test(request.tool_use_id) ? request.tool_use_id : null;
+        request.tool_use_id !== null && TOOL_USE_ID_PATTERN.test(request.tool_use_id)
+          ? request.tool_use_id
+          : null;
       record.block = null;
       this.#retain(record.id, block);
       if (queue.length === 0) this.#queues.delete(key);
@@ -308,7 +398,8 @@ export class ControlState {
    * The response carrying the message never reached the client (connection closed): the message goes back to the
    * head of its target's queue as 'queued' (by creation order, so a second requeue never reorders). Returns false when
    * there is nothing to undo: unknown id, not 'delivered', or the block is gone (restart, target ended, too old).
-   * If the target was stopped in the meantime the message is cancelled instead (it never reached the agent).
+   * If the target (or its session) was stopped in the meantime the message is cancelled instead (it never reached the
+   * agent). A requeue may leave the queue one above its cap: it undoes a delivery, it is not a new message.
    */
   requeue(messageId: string): boolean {
     const record = this.#messages.get(messageId);
@@ -317,7 +408,7 @@ export class ControlState {
     if (block === undefined) return false;
     this.#retained.delete(messageId);
     const key = targetKey(record.target);
-    if (this.#stops.has(key)) {
+    if (this.#stopped(key, record.target.sessionId)) {
       this.#fail(record, 'cancelled');
       return false;
     }
@@ -345,9 +436,9 @@ export class ControlState {
   expirePauses(): readonly AgentTarget[] {
     const now = this.#now();
     const expired: AgentTarget[] = [];
-    for (const [key, pause] of this.#pauses) {
+    for (const [key, pause] of [...this.#pauses]) {
       if (pause.endsAt <= now) {
-        this.#pauses.delete(key);
+        this.#deletePause(key);
         expired.push(copyTarget(pause.target));
       }
     }
@@ -361,13 +452,21 @@ export class ControlState {
     return pause !== undefined && pause.endsAt > this.#now();
   }
 
+  /** True when the exact target is stopped or its whole session is. */
   isStopped(target: AgentTarget): boolean {
-    return this.#stops.has(targetKey(target));
+    return this.#stopped(targetKey(target), target.sessionId);
+  }
+
+  isSessionStopped(sessionId: string): boolean {
+    return this.#sessionStops.has(sessionId);
   }
 
   snapshot(): ControlSnapshot {
     const now = this.#now();
-    const views = new Map<string, { target: AgentTarget; pausedUntil: number | null; stoppedAt: string | null; queued: number }>();
+    const views = new Map<
+      string,
+      { target: AgentTarget; pausedUntil: number | null; stoppedAt: string | null; queued: number }
+    >();
     const view = (key: string, target: AgentTarget) => {
       let v = views.get(key);
       if (!v) {
@@ -377,7 +476,13 @@ export class ControlState {
       return v;
     };
     for (const [key, stop] of this.#stops) view(key, stop.target).stoppedAt = stop.stoppedAt;
-    for (const [key, pause] of this.#pauses) if (pause.endsAt > now) view(key, pause.target).pausedUntil = pause.endsAt;
+    for (const [sessionId, stoppedAt] of this.#sessionStops) {
+      const main: AgentTarget = { sessionId, agentId: null };
+      const v = view(targetKey(main), main);
+      v.stoppedAt ??= stoppedAt;
+    }
+    for (const [key, pause] of this.#pauses)
+      if (pause.endsAt > now) view(key, pause.target).pausedUntil = pause.endsAt;
     for (const [key, queue] of this.#queues) {
       const first = queue[0];
       if (first) view(key, first.target).queued = queue.length;
@@ -385,27 +490,35 @@ export class ControlState {
     const targets = [...views.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([, v]): TargetView => v);
-    const messages = [...this.#messages.values()].map(
-      (m): MessageView => ({
-        id: m.id,
-        target: copyTarget(m.target),
-        status: m.status,
-        createdAt: m.createdAt,
-        deliveredAt: m.deliveredAt,
-        toolUseId: m.toolUseId,
-        failure: m.failure,
-        contentSha256: m.contentSha256,
-      }),
-    );
-    return { targets, messages };
+    const messages = [...this.#messages.values()].map((m): MessageView => ({
+      id: m.id,
+      target: copyTarget(m.target),
+      status: m.status,
+      createdAt: m.createdAt,
+      deliveredAt: m.deliveredAt,
+      toolUseId: m.toolUseId,
+      failure: m.failure,
+      contentSha256: m.contentSha256,
+    }));
+    const stoppedSessions = [...this.#sessionStops.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([sessionId, stoppedAt]): SessionStopView => ({ sessionId, stoppedAt }));
+    return { targets, messages, stoppedSessions };
   }
 
-  /** What goes to the file: stops and messages ('queued' with their block, terminal ones without text). No pauses. */
+  /**
+   * What goes to the file: stops (per target and per session) and messages ('queued' with their block, terminal ones
+   * without text). No pauses.
+   */
   toPersisted(): PersistedControlState {
     const stops = [...this.#stops.values()].map((s) => ({
       sessionId: s.target.sessionId,
       agentId: s.target.agentId,
       stoppedAt: s.stoppedAt,
+    }));
+    const sessionStops = [...this.#sessionStops.entries()].map(([sessionId, stoppedAt]) => ({
+      sessionId,
+      stoppedAt,
     }));
     const messages: PersistedMessage[] = [];
     for (const m of this.#messages.values()) {
@@ -443,13 +556,94 @@ export class ControlState {
         });
       }
     }
-    return { schema_version: PERSISTED_SCHEMA_VERSION, stops, messages };
+    return { schema_version: PERSISTED_SCHEMA_VERSION, stops, sessionStops, messages };
   }
 
   // ----------------------------------------------------------------- private
 
   #iso(): string {
     return new Date(this.#now()).toISOString();
+  }
+
+  #stopped(key: string, sessionId: string): boolean {
+    return this.#stops.has(key) || this.#sessionStops.has(sessionId);
+  }
+
+  /**
+   * A `truncated: true` request (stdin above 1 MiB, contract v0.3 §5, SEC-007) does not identify its agent nor its call
+   * safely, so it gets the most restrictive state of its session: the session or ANY target of it stopped -> deny;
+   * otherwise ANY target of it paused -> hold (released like the others); otherwise none. Never a message (nothing is
+   * taken from any queue). Cost: O(paused targets of the session).
+   */
+  #decideTruncated(sessionId: string): Decision {
+    if (this.#sessionStops.has(sessionId) || (this.#stopsPerSession.get(sessionId) ?? 0) > 0) {
+      return { kind: 'deny' };
+    }
+    const now = this.#now();
+    let latest: number | null = null;
+    for (const key of this.#pausesPerSession.get(sessionId) ?? []) {
+      const endsAt = this.#pauses.get(key)?.endsAt;
+      if (endsAt !== undefined && endsAt > now && (latest === null || endsAt > latest))
+        latest = endsAt;
+    }
+    return latest === null ? { kind: 'none' } : { kind: 'hold', pauseEndsAt: latest };
+  }
+
+  #setStop(key: string, record: StopRecord): void {
+    if (!this.#stops.has(key)) {
+      const sessionId = record.target.sessionId;
+      this.#stopsPerSession.set(sessionId, (this.#stopsPerSession.get(sessionId) ?? 0) + 1);
+    }
+    this.#stops.set(key, record);
+  }
+
+  #deleteStop(key: string): boolean {
+    const record = this.#stops.get(key);
+    if (record === undefined) return false;
+    this.#stops.delete(key);
+    const sessionId = record.target.sessionId;
+    const count = (this.#stopsPerSession.get(sessionId) ?? 1) - 1;
+    if (count <= 0) this.#stopsPerSession.delete(sessionId);
+    else this.#stopsPerSession.set(sessionId, count);
+    return true;
+  }
+
+  #setPause(key: string, record: PauseRecord): void {
+    this.#pauses.set(key, record);
+    const sessionId = record.target.sessionId;
+    let keys = this.#pausesPerSession.get(sessionId);
+    if (keys === undefined) {
+      keys = new Set();
+      this.#pausesPerSession.set(sessionId, keys);
+    }
+    keys.add(key);
+  }
+
+  #deletePause(key: string): void {
+    const record = this.#pauses.get(key);
+    if (record === undefined) return;
+    this.#pauses.delete(key);
+    const keys = this.#pausesPerSession.get(record.target.sessionId);
+    keys?.delete(key);
+    if (keys?.size === 0) this.#pausesPerSession.delete(record.target.sessionId);
+  }
+
+  #queuedTotal(): number {
+    let total = 0;
+    for (const queue of this.#queues.values()) total += queue.length;
+    return total;
+  }
+
+  /** Keys of the non-empty queues of a session. */
+  #queueKeysOf(sessionId: string): string[] {
+    const keys: string[] = [];
+    for (const [key, queue] of this.#queues)
+      if (queue[0]?.target.sessionId === sessionId) keys.push(key);
+    return keys;
+  }
+
+  #sortBySeq(ids: string[]): void {
+    ids.sort((a, b) => (this.#messages.get(a)?.seq ?? 0) - (this.#messages.get(b)?.seq ?? 0));
   }
 
   #queueFor(key: string): MessageRecord[] {
@@ -496,8 +690,8 @@ export class ControlState {
 
   #endTarget(key: string, reason: MessageFailure): string[] {
     let changed = false;
-    if (this.#stops.delete(key)) changed = true;
-    this.#pauses.delete(key);
+    if (this.#deleteStop(key)) changed = true;
+    this.#deletePause(key);
     const failed = this.#failQueue(key, reason);
     // A delivery of an ended target can no longer be undone.
     for (const id of [...this.#retained.keys()]) {
@@ -526,8 +720,9 @@ export class ControlState {
   #load(initial: PersistedControlState): void {
     for (const stop of initial.stops) {
       const target = { sessionId: stop.sessionId, agentId: stop.agentId };
-      this.#stops.set(targetKey(target), { target, stoppedAt: stop.stoppedAt });
+      this.#setStop(targetKey(target), { target, stoppedAt: stop.stoppedAt });
     }
+    for (const stop of initial.sessionStops) this.#sessionStops.set(stop.sessionId, stop.stoppedAt);
     let repaired = false;
     for (const m of initial.messages) {
       if (this.#messages.has(m.id)) continue;
@@ -547,13 +742,14 @@ export class ControlState {
       this.#messages.set(m.id, record);
       if (m.status !== 'queued') continue;
       const key = targetKey(target);
-      if (this.#stops.has(key)) {
-        // Invariant: a stopped target has no queued messages. Repair what a hand-edited file may break.
+      if (this.#stopped(key, target.sessionId)) {
+        // Invariant: a stopped target (or session) has no queued messages. Repair what a hand-edited file may break.
         record.status = 'failed';
         record.failure = 'cancelled';
         record.block = null;
         repaired = true;
       } else {
+        // Above MAX_QUEUED_* (file edited by hand) everything is kept; `enqueueMessage` refuses new ones.
         this.#queueFor(key).push(record);
       }
     }

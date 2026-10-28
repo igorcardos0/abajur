@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeDeps, type FakeDeps } from '../service/test-fakes.ts';
 import { startControlHost, type HostChannel } from './control-host.ts';
-import { EXIT_INIT_INVALID, EXIT_OK, EXIT_PIPE_IN_USE, parseUtilityMessage, type UtilityMessage } from './port-protocol.ts';
+import {
+  EXIT_INIT_INVALID,
+  EXIT_OK,
+  EXIT_PIPE_IN_USE,
+  parseUtilityMessage,
+  type UtilityMessage,
+} from './port-protocol.ts';
 
 const target = { sessionId: 'sess-0123456789abcdef', agentId: 'agent-a' };
 
@@ -109,9 +115,15 @@ describe('control host', () => {
     await vi.waitFor(() => {
       expect(responseOf(ch, 1)).toMatchObject({ ok: true });
     });
-    const call = fake.call({ session_id: target.sessionId, agent_id: target.agentId, tool_use_id: 'toolu_x' });
+    const call = fake.call({
+      session_id: target.sessionId,
+      agent_id: target.agentId,
+      tool_use_id: 'toolu_x',
+    });
     expect(call.responses[0]?.action).toBe('message');
-    expect(ch.out.some((m) => m.type === 'event' && m.event.type === 'message_delivered')).toBe(true);
+    expect(ch.out.some((m) => m.type === 'event' && m.event.type === 'message_delivered')).toBe(
+      true,
+    );
     // No response, event or status carries the text.
     expect(JSON.stringify(ch.raw)).not.toContain('olá');
   });
@@ -122,18 +134,81 @@ describe('control host', () => {
     ch.send({ type: 'command', id: 7, cmd: 'approve', args: {} });
     ch.send('garbage');
     await vi.waitFor(() => {
-      expect(responseOf(ch, 7)).toEqual({ type: 'response', id: 7, ok: false, error: 'invalid_command' });
+      expect(responseOf(ch, 7)).toEqual({
+        type: 'response',
+        id: 7,
+        ok: false,
+        error: 'invalid_command',
+      });
     });
   });
 
   it('maps domain refusals to their codes', async () => {
-    const { ch, host } = start(init({ options: { restrictAcl: false, fileLog: false, maxPauseMs: 1_000 } }));
+    const { ch, host } = start(
+      init({ options: { restrictAcl: false, fileLog: false, maxPauseMs: 1_000 } }),
+    );
     await host.ready;
     ch.send({ type: 'command', id: 2, cmd: 'enqueueMessage', args: { target, text: '   ' } });
     ch.send({ type: 'command', id: 3, cmd: 'pause', args: { target, durationMs: 2_000 } });
     await vi.waitFor(() => {
-      expect(responseOf(ch, 2)).toEqual({ type: 'response', id: 2, ok: false, error: 'text_empty' });
-      expect(responseOf(ch, 3)).toEqual({ type: 'response', id: 3, ok: false, error: 'duration_invalid' });
+      expect(responseOf(ch, 2)).toEqual({
+        type: 'response',
+        id: 2,
+        ok: false,
+        error: 'text_empty',
+      });
+      expect(responseOf(ch, 3)).toEqual({
+        type: 'response',
+        id: 3,
+        ok: false,
+        error: 'duration_invalid',
+      });
+    });
+  });
+
+  it('maps queue_full and answers stopSession with the cancelled messages (snapshot shows the session)', async () => {
+    const { ch, host } = start(init());
+    await host.ready;
+    for (let i = 0; i < 100; i++) {
+      ch.send({
+        type: 'command',
+        id: 100 + i,
+        cmd: 'enqueueMessage',
+        args: { target, text: `m${String(i)}` },
+      });
+    }
+    await vi.waitFor(() => {
+      expect(responseOf(ch, 199)).toMatchObject({ ok: true });
+    });
+    ch.send({ type: 'command', id: 200, cmd: 'enqueueMessage', args: { target, text: 'cheia' } });
+    await vi.waitFor(() => {
+      expect(responseOf(ch, 200)).toEqual({
+        type: 'response',
+        id: 200,
+        ok: false,
+        error: 'queue_full',
+      });
+    });
+    ch.send({
+      type: 'command',
+      id: 201,
+      cmd: 'stopSession',
+      args: { sessionId: target.sessionId },
+    });
+    await vi.waitFor(() => {
+      const r = responseOf(ch, 201);
+      expect(r).toMatchObject({ type: 'response', ok: true });
+      if (r?.type !== 'response' || !r.ok) throw new Error('no response');
+      expect((r.value as { cancelledMessageIds: string[] }).cancelledMessageIds).toHaveLength(100);
+    });
+    expect(fake.call({ session_id: target.sessionId, agent_id: 'agent-novo' }).responses).toEqual([
+      { action: 'deny' },
+    ]);
+    await vi.waitFor(() => {
+      const last = ch.out.filter((m) => m.type === 'snapshot').at(-1);
+      expect(
+        last?.type === 'snapshot' ? last.snapshot.stoppedSessions.map((s) => s.sessionId) : [],
+      ).toEqual([target.sessionId]);
     });
   });
 
@@ -141,7 +216,11 @@ describe('control host', () => {
     fake.pipeInUse = true;
     const { ch, exit, host } = start(init());
     await host.ready;
-    expect(ch.out).toContainEqual({ type: 'status', server: 'pipe_in_use', pipeName: '\\\\.\\pipe\\escritorio-ctl-test-host' });
+    expect(ch.out).toContainEqual({
+      type: 'status',
+      server: 'pipe_in_use',
+      pipeName: '\\\\.\\pipe\\escritorio-ctl-test-host',
+    });
     expect(exit).toHaveBeenCalledWith(EXIT_PIPE_IN_USE);
   });
 
@@ -183,9 +262,22 @@ describe('control host', () => {
       expect(exit).toHaveBeenCalled();
     });
     const text = await readFile(path.join(dataDir, 'logs', 'control.jsonl'), 'utf8');
-    const lines = text.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    const lines = text
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(lines.some((l) => l.status === 'paused')).toBe(true);
-    const allowed = new Set(['ts', 'status', 'ms', 'hook_event_name', 'tool_name', 'session_id', 'agent_id', 'len', 'code']);
+    const allowed = new Set([
+      'ts',
+      'status',
+      'ms',
+      'hook_event_name',
+      'tool_name',
+      'session_id',
+      'agent_id',
+      'len',
+      'code',
+    ]);
     for (const l of lines) for (const k of Object.keys(l)) expect(allowed.has(k)).toBe(true);
   });
 });

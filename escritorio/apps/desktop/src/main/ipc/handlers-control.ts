@@ -3,8 +3,9 @@
 // Routing of `sendMessage` (documented in docs/contratos/ipc.md): a hosted session (its id is in the host's list)
 // with `agentId === null` goes to the SDK (`sessionHost().api.send`, `streamInput`); any other case goes to the
 // control channel (`control().enqueueMessage`, delivered as `additionalContext` on the target's next tool call).
-// `stopSession`: hosted -> `sessionHost().api.stop` (REC-11); external -> `control().stop` on the main thread and on
-// every agent of the session (L-20: their next steps are denied).
+// `stopSession`: hosted -> `sessionHost().api.stop` (REC-11); external -> one `control().stopSession` (L-20: every next
+// step of the session is denied, whatever its agent, also agents that appear later), then `onControlState` `stopped`
+// for the main thread and every agent the database knows.
 import type { IpcContext } from './context.ts';
 import { fail, ok } from './errors.ts';
 import { cancelled, fromControl, hostUnavailable, type Handlers } from './handler-types.ts';
@@ -163,31 +164,29 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
       if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
       if (answer === 'cancelled') return ok(cancelled);
 
-      const main = await control.stop({
+      // ONE command for the whole session (L-20): the control server denies every call of it, from any agent_id, also
+      // agents it never saw. One token of the control rate limit, however many agents the session has.
+      const r = await control.stopSession({
         sessionId: input.sessionId,
-        agentId: null,
         confirmation: 'native_dialog',
       });
-      if (!main.ok) return { ok: false, error: main.error.problem };
+      if (!r.ok) return { ok: false, error: r.error.problem };
       ctx.pusher.push('onControlState', {
         sessionId: input.sessionId,
         agentId: null,
         state: 'stopped',
         pausedUntil: null,
       });
-      const agents = await queries.listAgents({ sessionId: input.sessionId });
-      let partial = !agents.ok;
-      for (const agent of agents.ok ? agents.data : []) {
+      // The list only feeds the renderer's live state: the stop itself already covers every agent of the session.
+      let agents: Awaited<ReturnType<typeof queries.listAgents>> | undefined;
+      try {
+        agents = await queries.listAgents({ sessionId: input.sessionId });
+      } catch {
+        agents = undefined;
+      }
+      if (agents?.ok !== true) ctx.count('stop_session_agents_unlisted');
+      for (const agent of agents?.ok === true ? agents.data : []) {
         if (agent.agentId === null) continue;
-        const r = await control.stop({
-          sessionId: input.sessionId,
-          agentId: agent.agentId,
-          confirmation: 'native_dialog',
-        });
-        if (!r.ok) {
-          partial = true;
-          continue;
-        }
         ctx.pusher.push('onControlState', {
           sessionId: input.sessionId,
           agentId: agent.agentId,
@@ -195,9 +194,7 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
           pausedUntil: null,
         });
       }
-      if (partial) ctx.count('stop_session_partial');
-      // Partial: the main thread is stopped but some agent could not be (rate limit of the control API, server down).
-      return ok({ outcome: partial ? 'stopping' : 'stopped' });
+      return ok({ outcome: 'stopped' });
     },
   };
 }

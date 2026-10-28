@@ -12,7 +12,12 @@ import {
   uuidV7,
 } from '@escritorio/contracts';
 
-import { CLIENT_MAX_WAIT_MS, MAX_HELD_PER_SESSION, MAX_PAUSE_MS, MAX_USER_TEXT_UNITS } from '../shared/ports.ts';
+import {
+  CLIENT_MAX_WAIT_MS,
+  MAX_HELD_PER_SESSION,
+  MAX_PAUSE_MS,
+  MAX_USER_TEXT_UNITS,
+} from '../shared/ports.ts';
 
 /** Protocol version of `init`. */
 export const HOST_PROTOCOL_VERSION = 1;
@@ -24,7 +29,16 @@ export const EXIT_FATAL = 1;
 export const EXIT_PIPE_IN_USE = 3;
 /** `init` missing or invalid: a bug, restarting would loop. */
 export const EXIT_INIT_INVALID = 4;
-export const NO_RESTART_EXIT_CODES: ReadonlySet<number> = new Set([EXIT_PIPE_IN_USE, EXIT_INIT_INVALID]);
+/**
+ * The utility process token is below Medium integrity or inside an AppContainer (controle-pipe.md v0.3 §4, SEC-008):
+ * the client would refuse it, so the host never listens; restarting would get the same token (O2-BE-03d).
+ */
+export const EXIT_TOKEN_REFUSED = 5;
+export const NO_RESTART_EXIT_CODES: ReadonlySet<number> = new Set([
+  EXIT_PIPE_IN_USE,
+  EXIT_INIT_INVALID,
+  EXIT_TOKEN_REFUSED,
+]);
 
 /** Command id reserved for the transport's own `shutdown` (the API numbers its commands from 1). */
 export const TRANSPORT_COMMAND_ID = 0;
@@ -91,6 +105,7 @@ const CommandId = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 const command = <C extends string, A extends z.ZodType>(cmd: C, args: A) =>
   z.strictObject({ type: z.literal('command'), id: CommandId, cmd: z.literal(cmd), args });
 const targetOnly = z.strictObject({ target: TargetSchema });
+const sessionOnly = z.strictObject({ sessionId: SessionIdSchema });
 const noArgs = z.strictObject({});
 
 export const COMMAND_NAMES = [
@@ -98,6 +113,7 @@ export const COMMAND_NAMES = [
   'pause',
   'resume',
   'stop',
+  'stopSession',
   'targetEnded',
   'snapshot',
   'shutdown',
@@ -118,6 +134,7 @@ export const HostCommandSchema = z.discriminatedUnion('cmd', [
   ),
   command('resume', targetOnly),
   command('stop', targetOnly),
+  command('stopSession', sessionOnly),
   command('targetEnded', targetOnly),
   command('snapshot', noArgs),
   command('shutdown', noArgs),
@@ -146,9 +163,15 @@ export const TargetViewSchema = z.strictObject({
   queued: z.int().nonnegative(),
 });
 
+export const SessionStopViewSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  stoppedAt: UtcTimestampSchema,
+});
+
 export const ControlSnapshotSchema = z.strictObject({
   targets: z.array(TargetViewSchema).max(MAX_ITEMS),
   messages: z.array(MessageViewSchema).max(MAX_ITEMS),
+  stoppedSessions: z.array(SessionStopViewSchema).max(MAX_ITEMS),
 });
 
 const MessageIds = z.array(uuidV7).max(MAX_ITEMS);
@@ -159,6 +182,7 @@ export const COMMAND_RESULT_SCHEMAS = {
   pause: z.strictObject({ endsAt: z.int().nonnegative() }),
   resume: z.strictObject({ wasPaused: z.boolean(), released: z.int().min(0).max(MAX_ITEMS) }),
   stop: z.strictObject({ alreadyStopped: z.boolean(), cancelledMessageIds: MessageIds }),
+  stopSession: z.strictObject({ alreadyStopped: z.boolean(), cancelledMessageIds: MessageIds }),
   targetEnded: z.strictObject({ failedMessageIds: MessageIds }),
   snapshot: ControlSnapshotSchema,
   shutdown: noArgs,
@@ -170,6 +194,7 @@ export const HOST_ERROR_CODES = [
   'text_empty',
   'text_too_long',
   'target_stopped',
+  'queue_full',
   'block_too_large',
   'duration_invalid',
   'persist_failed',
@@ -180,7 +205,12 @@ export const HOST_ERROR_CODES = [
 export type HostErrorCode = (typeof HOST_ERROR_CODES)[number];
 
 export const HostResponseSchema = z.union([
-  z.strictObject({ type: z.literal('response'), id: CommandId, ok: z.literal(true), value: z.unknown() }),
+  z.strictObject({
+    type: z.literal('response'),
+    id: CommandId,
+    ok: z.literal(true),
+    value: z.unknown(),
+  }),
   z.strictObject({
     type: z.literal('response'),
     id: CommandId,
@@ -203,7 +233,10 @@ export const ServiceEventSchema = z.discriminatedUnion('type', [
     type: z.literal('pause_auto_released'),
     target: TargetSchema,
     at: UtcTimestampSchema,
-    heldReleased: z.int().min(0).max(MAX_HELD_PER_SESSION * 1000),
+    heldReleased: z
+      .int()
+      .min(0)
+      .max(MAX_HELD_PER_SESSION * 1000),
   }),
   z.strictObject({ type: z.literal('state_quarantined') }),
 ]);
@@ -257,7 +290,10 @@ export function parseHostCommand(data: unknown): HostCommand | null {
 export function parseUtilityMessage(data: unknown): UtilityMessage | null {
   return safe(UtilityMessageSchema, data);
 }
-export function parseCommandResult<C extends CommandName>(cmd: C, value: unknown): CommandResult<C> | null {
+export function parseCommandResult<C extends CommandName>(
+  cmd: C,
+  value: unknown,
+): CommandResult<C> | null {
   return safe(COMMAND_RESULT_SCHEMAS[cmd] as unknown as z.ZodType<CommandResult<C>>, value);
 }
 

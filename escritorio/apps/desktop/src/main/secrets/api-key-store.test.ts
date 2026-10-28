@@ -1,4 +1,5 @@
 // API key store (SR-065, SR-098 to SR-102), with a reversible fake of safeStorage: no Electron, temporary folders only.
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import nodeFsp from 'node:fs/promises';
@@ -17,6 +18,14 @@ import {
   type SafeStorageLike,
   type SecretsFs,
 } from './index.ts';
+import {
+  BROAD_SIDS,
+  checkDataDirAcl,
+  getDataAclFindings,
+  resetDataAclFindings,
+  type DataAclGuard,
+} from './data-acl.ts';
+import { parseSddl, readSddlByIcacls } from './win-security.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -302,5 +311,129 @@ describe('ApiKeyStore', () => {
     expect(printed.join('\n')).not.toContain(key);
     expect(JSON.stringify(outputs)).not.toContain(key);
     expect(occurrencesIn(dataDir, key)).toBe(0);
+  });
+});
+
+describe('ApiKeyStore: SR-012 on the secrets folder (O2-BE-03d.2)', { timeout: 60_000 }, () => {
+  /** A guard that records what it was asked and in which order relative to the fs calls. */
+  function recordingGuard(events: string[]): DataAclGuard {
+    return {
+      secure: (targets) => {
+        events.push(`secure:${targets.map((t) => `${t.role}=${path.basename(t.path)}`).join(',')}`);
+        return Promise.resolve(
+          targets.map((t) => ({
+            role: t.role,
+            status: 'ok' as const,
+            protected: true,
+            checkedAt: 0,
+          })),
+        );
+      },
+    };
+  }
+
+  function tracingFs(events: string[]): SecretsFs {
+    return {
+      mkdir: (d, o) => {
+        events.push('mkdir');
+        return nodeFsp.mkdir(d, o);
+      },
+      readFile: (f) => nodeFsp.readFile(f),
+      writeFile: (f, d, o) => {
+        events.push('writeFile');
+        return nodeFsp.writeFile(f, d, o);
+      },
+      open: (f, fl) => nodeFsp.open(f, fl),
+      rename: (a, b) => nodeFsp.rename(a, b),
+      rm: (f, o) => nodeFsp.rm(f, o),
+      stat: (f) => nodeFsp.stat(f),
+    };
+  }
+
+  it('the folder is secured right after it is created and BEFORE the ciphertext is written', async () => {
+    const events: string[] = [];
+    const store = createApiKeyStore({
+      dataDir: tempDir(),
+      safeStorage: fakeSafeStorage(),
+      registry: recordingRegistry(),
+      fs: tracingFs(events),
+      dataAcl: recordingGuard(events),
+      warn: () => undefined,
+    });
+    await store.open(); // no secrets folder yet: nothing to check
+    expect(events).toEqual([]);
+    await store.set(canaryKey());
+    expect(events).toEqual(['mkdir', 'secure:secrets=secrets', 'writeFile']);
+  });
+
+  it('open() checks an existing folder; dataAcl: null skips the guard', async () => {
+    const dataDir = tempDir();
+    fs.mkdirSync(path.join(dataDir, SECRETS_DIR_NAME));
+    const events: string[] = [];
+    await createApiKeyStore({
+      dataDir,
+      safeStorage: fakeSafeStorage(),
+      dataAcl: recordingGuard(events),
+    }).open();
+    expect(events).toEqual(['secure:secrets=secrets']);
+    const none: string[] = [];
+    const skipped = createApiKeyStore({
+      dataDir,
+      safeStorage: fakeSafeStorage(),
+      fs: tracingFs(none),
+      dataAcl: null,
+    });
+    await skipped.set(canaryKey());
+    expect(none).toEqual(['mkdir', 'writeFile']);
+  });
+
+  it('real guard: the secrets folder gets the protected DACL (user, SYSTEM, Administrators only)', async () => {
+    resetDataAclFindings();
+    const { store, dataDir, warnings } = setup();
+    await store.set(canaryKey());
+    const sddl = await readSddlByIcacls(path.join(dataDir, SECRETS_DIR_NAME));
+    const dacl = sddl === null ? undefined : parseSddl(sddl)?.dacl;
+    if (dacl === undefined || dacl === 'null') throw new Error('no DACL');
+    expect(dacl.flags).toContain('P');
+    expect(dacl.aces).toHaveLength(3);
+    for (const broad of BROAD_SIDS) expect(dacl.aces.some((a) => a.sid === broad)).toBe(false);
+    expect(getDataAclFindings()).toEqual([
+      expect.objectContaining({ role: 'secrets', status: 'ok', protected: true }),
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('real guard: a broad secrets folder is reported at open (data_acl_broad), left as is, and the key still works', async () => {
+    resetDataAclFindings();
+    const first = setup();
+    const key = canaryKey();
+    await first.store.set(key);
+    const secretsDir = path.join(first.dataDir, SECRETS_DIR_NAME);
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'),
+        [secretsDir, '/grant', '*S-1-5-32-545:R'],
+        { windowsHide: true, timeout: 20_000 },
+        (e) => {
+          if (e) reject(new Error('icacls failed'));
+          else resolve();
+        },
+      );
+    });
+    const warnings: string[] = [];
+    const reopened = createApiKeyStore({
+      dataDir: first.dataDir,
+      safeStorage: first.storage,
+      registry: recordingRegistry(),
+      warn: (c) => warnings.push(c),
+    });
+    await reopened.open();
+    expect(warnings).toEqual(['data_acl_broad']);
+    expect(getDataAclFindings()).toEqual([
+      expect.objectContaining({ role: 'secrets', status: 'broad', sids: ['S-1-5-32-545'] }),
+    ]);
+    expect(await checkDataDirAcl(secretsDir)).toEqual({ status: 'broad', sids: ['S-1-5-32-545'] });
+    expect(await reopened.getApiKey()).toBe(key);
+    expect(warnings.join(' ')).not.toContain(key);
   });
 });

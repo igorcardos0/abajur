@@ -4,13 +4,19 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_CONTEXT_UNITS,
   MAX_PAUSE_MS,
+  MAX_QUEUED_PER_TARGET,
+  MAX_QUEUED_TOTAL,
   MAX_USER_TEXT_UNITS,
   type AgentTarget,
   type ControlRequest,
 } from '../shared/ports.ts';
 import { ControlState, type ControlStateOptions, type Decision } from './control-state.ts';
 import { MESSAGE_LABEL, utf16Length } from './message-block.ts';
-import { PersistedControlStateSchema, emptyPersistedState } from './persisted-state.ts';
+import {
+  PERSISTED_SCHEMA_VERSION,
+  PersistedControlStateSchema,
+  emptyPersistedState,
+} from './persisted-state.ts';
 
 const T0 = 1_800_000_000_000;
 const SESSION = 'session-aaaaaaaa';
@@ -99,9 +105,14 @@ describe('ControlState: enqueue and deliver', () => {
     const forA1 = enqueueOk(state, A1, 'para o agente 1');
     expect(state.decide(request(MAIN, 'general'))).toEqual({ kind: 'none' });
     expect(state.decide(request(A2, 'general'))).toEqual({ kind: 'none' });
-    expect(state.decide(request({ sessionId: OTHER_SESSION, agentId: 'agent-1' }))).toEqual({ kind: 'none' });
+    expect(state.decide(request({ sessionId: OTHER_SESSION, agentId: 'agent-1' }))).toEqual({
+      kind: 'none',
+    });
     // Same agent_type as another agent does not matter; the id does.
-    expect(state.decide(request(A1, 'a-different-type'))).toMatchObject({ kind: 'message', messageId: forA1 });
+    expect(state.decide(request(A1, 'a-different-type'))).toMatchObject({
+      kind: 'message',
+      messageId: forA1,
+    });
   });
 
   it('keeps the formatted block only while queued: the snapshot has no text and the file loses it once terminal', () => {
@@ -121,7 +132,10 @@ describe('ControlState: enqueue and deliver', () => {
     const text = 'olá \u{1F600}';
     const result = state.enqueueMessage(MAIN, text);
     expect(result).toMatchObject({ ok: true });
-    if (result.ok) expect(result.value.contentSha256).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
+    if (result.ok)
+      expect(result.value.contentSha256).toBe(
+        createHash('sha256').update(text, 'utf8').digest('hex'),
+      );
   });
 });
 
@@ -130,20 +144,29 @@ describe('ControlState: enqueue validation (SR-036)', () => {
     const { state } = harness();
     expect(state.enqueueMessage(MAIN, '')).toEqual({ ok: false, error: 'text_empty' });
     expect(state.enqueueMessage(MAIN, ' \n\t ')).toEqual({ ok: false, error: 'text_empty' });
-    expect(state.enqueueMessage(MAIN, '\u{200B}\u{202E}\u{0}')).toEqual({ ok: false, error: 'text_empty' });
+    expect(state.enqueueMessage(MAIN, '\u{200B}\u{202E}\u{0}')).toEqual({
+      ok: false,
+      error: 'text_empty',
+    });
     expect(state.snapshot().messages).toEqual([]);
   });
 
   it('rejects 8 001 units and accepts exactly 8 000', () => {
     const { state } = harness();
-    expect(state.enqueueMessage(MAIN, 'a'.repeat(MAX_USER_TEXT_UNITS + 1))).toEqual({ ok: false, error: 'text_too_long' });
+    expect(state.enqueueMessage(MAIN, 'a'.repeat(MAX_USER_TEXT_UNITS + 1))).toEqual({
+      ok: false,
+      error: 'text_too_long',
+    });
     expect(state.enqueueMessage(MAIN, 'a'.repeat(MAX_USER_TEXT_UNITS))).toMatchObject({ ok: true });
   });
 
   it('counts the limit in UTF-16 units before sanitising', () => {
     const { state } = harness();
     // 4 001 astral characters = 8 002 units
-    expect(state.enqueueMessage(MAIN, '\u{1F600}'.repeat(4001))).toEqual({ ok: false, error: 'text_too_long' });
+    expect(state.enqueueMessage(MAIN, '\u{1F600}'.repeat(4001))).toEqual({
+      ok: false,
+      error: 'text_too_long',
+    });
     // 8 000 units of invisible characters + a letter is still too long before sanitising
     expect(state.enqueueMessage(MAIN, `${'\u{200B}'.repeat(MAX_USER_TEXT_UNITS)}a`)).toEqual({
       ok: false,
@@ -154,7 +177,10 @@ describe('ControlState: enqueue validation (SR-036)', () => {
   it('refuses a block above the cap and never truncates (forced with a small cap)', () => {
     const { state } = harness({ maxContextUnits: 200 });
     expect(state.enqueueMessage(MAIN, 'a'.repeat(40))).toMatchObject({ ok: true });
-    expect(state.enqueueMessage(MAIN, 'a'.repeat(120))).toEqual({ ok: false, error: 'block_too_large' });
+    expect(state.enqueueMessage(MAIN, 'a'.repeat(120))).toEqual({
+      ok: false,
+      error: 'block_too_large',
+    });
     expect(state.snapshot().messages).toHaveLength(1);
   });
 
@@ -201,10 +227,19 @@ describe('ControlState: stop (SR-038, REC-11)', () => {
     const first = enqueueOk(state, MAIN, 'um');
     const second = enqueueOk(state, MAIN, 'dois');
     const other = enqueueOk(state, A1, 'de outro alvo');
-    expect(state.stop(MAIN)).toEqual({ alreadyStopped: false, cancelledMessageIds: [first, second] });
+    expect(state.stop(MAIN)).toEqual({
+      alreadyStopped: false,
+      cancelledMessageIds: [first, second],
+    });
     const views = state.snapshot().messages;
-    expect(views.find((m) => m.id === first)).toMatchObject({ status: 'failed', failure: 'cancelled' });
-    expect(views.find((m) => m.id === second)).toMatchObject({ status: 'failed', failure: 'cancelled' });
+    expect(views.find((m) => m.id === first)).toMatchObject({
+      status: 'failed',
+      failure: 'cancelled',
+    });
+    expect(views.find((m) => m.id === second)).toMatchObject({
+      status: 'failed',
+      failure: 'cancelled',
+    });
     expect(views.find((m) => m.id === other)?.status).toBe('queued');
     expect(state.enqueueMessage(MAIN, 'mais um')).toEqual({ ok: false, error: 'target_stopped' });
     expect(state.pause(MAIN, 1000)).toEqual({ ok: false, error: 'target_stopped' });
@@ -252,8 +287,14 @@ describe('ControlState: targetEnded / sessionEnded', () => {
     expect(state.targetEnded(A1)).toEqual({ failedMessageIds: [forAgent] });
     expect(state.targetEnded(MAIN)).toEqual({ failedMessageIds: [forMain] });
     const views = state.snapshot().messages;
-    expect(views.find((m) => m.id === forAgent)).toMatchObject({ status: 'failed', failure: 'agent_ended' });
-    expect(views.find((m) => m.id === forMain)).toMatchObject({ status: 'failed', failure: 'session_ended' });
+    expect(views.find((m) => m.id === forAgent)).toMatchObject({
+      status: 'failed',
+      failure: 'agent_ended',
+    });
+    expect(views.find((m) => m.id === forMain)).toMatchObject({
+      status: 'failed',
+      failure: 'session_ended',
+    });
     expect(views.find((m) => m.id === forOther)?.status).toBe('queued');
   });
 
@@ -415,7 +456,10 @@ describe('ControlState: requeue', () => {
     state.decide(request(MAIN));
     state.stop(MAIN);
     expect(state.requeue(id)).toBe(false);
-    expect(state.snapshot().messages.find((m) => m.id === id)).toMatchObject({ status: 'failed', failure: 'cancelled' });
+    expect(state.snapshot().messages.find((m) => m.id === id)).toMatchObject({
+      status: 'failed',
+      failure: 'cancelled',
+    });
   });
 
   it('cannot undo a delivery after the target ended, after releaseDelivered, or after a restart', () => {
@@ -455,14 +499,22 @@ describe('ControlState: history, revision, persistence', () => {
     const { state } = harness();
     const revisions: number[] = [state.revision];
     const note = () => revisions.push(state.revision);
-    enqueueOk(state, MAIN, 'a'); note(); // +
-    state.decide(request(MAIN)); note(); // + (delivered)
-    state.decide(request(MAIN)); note(); // none: same
-    state.pause(MAIN, 1000); note(); // not persistable
-    state.resume(MAIN); note();
-    state.stop(MAIN); note(); // +
-    state.stop(MAIN); note(); // already stopped: same
-    state.targetEnded(MAIN); note(); // + (stop cleared)
+    enqueueOk(state, MAIN, 'a');
+    note(); // +
+    state.decide(request(MAIN));
+    note(); // + (delivered)
+    state.decide(request(MAIN));
+    note(); // none: same
+    state.pause(MAIN, 1000);
+    note(); // not persistable
+    state.resume(MAIN);
+    note();
+    state.stop(MAIN);
+    note(); // +
+    state.stop(MAIN);
+    note(); // already stopped: same
+    state.targetEnded(MAIN);
+    note(); // + (stop cleared)
     expect(revisions).toEqual([0, 1, 2, 2, 2, 2, 3, 3, 4]);
   });
 
@@ -507,9 +559,15 @@ describe('ControlState: history, revision, persistence', () => {
     const { state } = harness();
     const id = enqueueOk(state, MAIN, 'x');
     const persisted = state.toPersisted();
-    const edited = { ...persisted, stops: [{ sessionId: MAIN.sessionId, agentId: null, stoppedAt: new Date(T0).toISOString() }] };
+    const edited = {
+      ...persisted,
+      stops: [{ sessionId: MAIN.sessionId, agentId: null, stoppedAt: new Date(T0).toISOString() }],
+    };
     const reloaded = harness({ initial: edited }).state;
-    expect(reloaded.snapshot().messages.find((m) => m.id === id)).toMatchObject({ status: 'failed', failure: 'cancelled' });
+    expect(reloaded.snapshot().messages.find((m) => m.id === id)).toMatchObject({
+      status: 'failed',
+      failure: 'cancelled',
+    });
     expect(reloaded.revision).toBeGreaterThan(0);
     expect(reloaded.decide(request(MAIN))).toEqual({ kind: 'deny' });
   });
@@ -520,5 +578,311 @@ describe('ControlState: history, revision, persistence', () => {
     state.decide({ ...request(MAIN), tool_use_id: 'not valid!!' });
     expect(PersistedControlStateSchema.safeParse(state.toPersisted()).success).toBe(true);
     expect(state.snapshot().messages[0]?.toolUseId).toBeNull();
+  });
+});
+
+function truncatedRequest(target: AgentTarget): ControlRequest {
+  // What the client sends above 1 MiB: only level-1 pairs of the prefix, tool_use_id usually lost (contract v0.3 §5).
+  return {
+    ...request(target),
+    tool_name: null,
+    tool_use_id: null,
+    truncated: true,
+    stdin_bytes: 2 * 1024 * 1024,
+  };
+}
+
+describe('ControlState: queue caps (queue_full, O2-BE-03b §2.3)', () => {
+  it(`refuses message ${String(MAX_QUEUED_PER_TARGET + 1)} of a target, without enqueuing it`, () => {
+    const { state } = harness();
+    for (let i = 0; i < MAX_QUEUED_PER_TARGET; i++) enqueueOk(state, A1, `m${String(i)}`);
+    const revision = state.revision;
+    const count = state.snapshot().messages.length;
+    expect(state.enqueueMessage(A1, 'a mais')).toEqual({ ok: false, error: 'queue_full' });
+    expect(state.revision).toBe(revision);
+    expect(state.snapshot().messages).toHaveLength(count);
+    // Only that target is full; a delivery frees one slot.
+    expect(state.enqueueMessage(A2, 'outro alvo').ok).toBe(true);
+    expect(state.decide(request(A1)).kind).toBe('message');
+    expect(state.enqueueMessage(A1, 'agora cabe').ok).toBe(true);
+    expect(state.enqueueMessage(A1, 'cheia de novo')).toEqual({ ok: false, error: 'queue_full' });
+  });
+
+  it(`refuses message ${String(MAX_QUEUED_TOTAL + 1)} in total, whatever the target`, () => {
+    const { state } = harness();
+    let n = 0;
+    for (let t = 0; n < MAX_QUEUED_TOTAL; t++) {
+      const target: AgentTarget = { sessionId: SESSION, agentId: `agent-${String(t)}` };
+      for (let i = 0; i < MAX_QUEUED_PER_TARGET && n < MAX_QUEUED_TOTAL; i++, n++) {
+        enqueueOk(state, target, `m${String(n)}`);
+      }
+    }
+    expect(state.snapshot().targets.reduce((sum, t) => sum + t.queued, 0)).toBe(MAX_QUEUED_TOTAL);
+    const fresh: AgentTarget = { sessionId: OTHER_SESSION, agentId: 'agent-fresh' };
+    expect(state.enqueueMessage(fresh, 'alvo vazio, total cheio')).toEqual({
+      ok: false,
+      error: 'queue_full',
+    });
+    expect(state.enqueueMessage(MAIN, 'idem')).toEqual({ ok: false, error: 'queue_full' });
+    // Validation and stop still come first.
+    expect(state.enqueueMessage(fresh, '   ')).toEqual({ ok: false, error: 'text_empty' });
+    state.stop(fresh);
+    expect(state.enqueueMessage(fresh, 'parado')).toEqual({ ok: false, error: 'target_stopped' });
+  });
+
+  it('a file edited above the caps keeps every queued message and only refuses new ones', () => {
+    const { state } = harness({ maxQueuedPerTarget: 3, maxQueuedTotal: 5 });
+    const ids = [0, 1, 2].map((i) => enqueueOk(state, A1, `m${String(i)}`));
+    // The same file loaded with smaller caps (as if it had been edited by hand above them).
+    const reloaded = harness({
+      initial: state.toPersisted(),
+      maxQueuedPerTarget: 2,
+      maxQueuedTotal: 2,
+    }).state;
+    expect(reloaded.snapshot().targets.find((t) => t.target.agentId === A1.agentId)?.queued).toBe(
+      3,
+    );
+    expect(reloaded.enqueueMessage(A1, 'nova')).toEqual({ ok: false, error: 'queue_full' });
+    expect(reloaded.enqueueMessage(A2, 'total cheio')).toEqual({ ok: false, error: 'queue_full' });
+    for (const id of ids)
+      expect(reloaded.decide(request(A1))).toMatchObject({ kind: 'message', messageId: id });
+    expect(reloaded.enqueueMessage(A1, 'cabe').ok).toBe(true);
+  });
+
+  it('the caps are the ports constants and cannot be raised', () => {
+    expect(MAX_QUEUED_PER_TARGET).toBe(100);
+    expect(MAX_QUEUED_TOTAL).toBe(1_000);
+    expect(() => harness({ maxQueuedPerTarget: MAX_QUEUED_PER_TARGET + 1 })).toThrow(RangeError);
+    expect(() => harness({ maxQueuedTotal: MAX_QUEUED_TOTAL + 1 })).toThrow(RangeError);
+    expect(() => harness({ maxQueuedTotal: 0 })).toThrow(RangeError);
+  });
+});
+
+describe('ControlState: stop of a whole session (L-20)', () => {
+  it('denies every agent of the session, also one never seen before, and nothing else', () => {
+    const { state } = harness();
+    expect(state.stopSession(SESSION)).toEqual({ alreadyStopped: false, cancelledMessageIds: [] });
+    for (const agentId of [null, 'agent-1', 'agent-2', 'agent-novo-depois-da-parada']) {
+      expect(state.decide(request({ sessionId: SESSION, agentId }))).toEqual({ kind: 'deny' });
+      expect(state.isStopped({ sessionId: SESSION, agentId })).toBe(true);
+    }
+    expect(state.decide(request(OTHER_MAIN))).toEqual({ kind: 'none' });
+    expect(state.isSessionStopped(SESSION)).toBe(true);
+    expect(state.isSessionStopped(OTHER_SESSION)).toBe(false);
+    expect(state.stopSession(SESSION)).toEqual({ alreadyStopped: true, cancelledMessageIds: [] });
+  });
+
+  it('cancels every queued message of the session in creation order, clears its pauses, refuses new ones', () => {
+    const { state } = harness();
+    const m1 = enqueueOk(state, A1, 'um');
+    const m2 = enqueueOk(state, MAIN, 'dois');
+    const m3 = enqueueOk(state, A1, 'três');
+    const other = enqueueOk(state, OTHER_MAIN, 'outra sessão');
+    state.pause(A2, 60_000);
+    state.pause(OTHER_MAIN, 60_000);
+    const revision = state.revision;
+    expect(state.stopSession(SESSION)).toEqual({
+      alreadyStopped: false,
+      cancelledMessageIds: [m1, m2, m3],
+    });
+    expect(state.revision).toBeGreaterThan(revision);
+    const views = state.snapshot().messages;
+    for (const id of [m1, m2, m3]) {
+      expect(views.find((m) => m.id === id)).toMatchObject({
+        status: 'failed',
+        failure: 'cancelled',
+      });
+    }
+    expect(views.find((m) => m.id === other)?.status).toBe('queued');
+    expect(state.isPaused(A2)).toBe(false);
+    expect(state.isPaused(OTHER_MAIN)).toBe(true);
+    expect(state.enqueueMessage({ sessionId: SESSION, agentId: 'agent-novo' }, 'x')).toEqual({
+      ok: false,
+      error: 'target_stopped',
+    });
+    expect(state.pause(A2, 1_000)).toEqual({ ok: false, error: 'target_stopped' });
+  });
+
+  it('a delivery undone after the session stop is cancelled, not requeued', () => {
+    const { state } = harness();
+    const id = enqueueOk(state, A1, 'em voo');
+    expect(state.decide(request(A1)).kind).toBe('message');
+    state.stopSession(SESSION);
+    expect(state.requeue(id)).toBe(false);
+    expect(state.snapshot().messages.find((m) => m.id === id)).toMatchObject({
+      status: 'failed',
+      failure: 'cancelled',
+    });
+  });
+
+  it('shows in the snapshot: stoppedSessions and the main agent as stopped', () => {
+    const { state, clock } = harness();
+    clock.t += 5_000;
+    state.stopSession(SESSION);
+    const at = new Date(T0 + 5_000).toISOString();
+    const snapshot = state.snapshot();
+    expect(snapshot.stoppedSessions).toEqual([{ sessionId: SESSION, stoppedAt: at }]);
+    expect(snapshot.targets).toEqual([
+      { target: MAIN, pausedUntil: null, stoppedAt: at, queued: 0 },
+    ]);
+  });
+
+  it('survives a restart and is cleared only by sessionEnded (not by targetEnded of an agent)', () => {
+    const { state } = harness();
+    state.stopSession(SESSION);
+    const persisted = state.toPersisted();
+    expect(persisted.schema_version).toBe(PERSISTED_SCHEMA_VERSION);
+    expect(persisted.sessionStops).toHaveLength(1);
+    const reparsed = PersistedControlStateSchema.parse(JSON.parse(JSON.stringify(persisted)));
+    const reloaded = harness({ initial: reparsed }).state;
+    expect(
+      reloaded.decide(request({ sessionId: SESSION, agentId: 'agent-depois-do-reinicio' })),
+    ).toEqual({
+      kind: 'deny',
+    });
+    reloaded.targetEnded(A1);
+    reloaded.targetEnded(MAIN);
+    expect(reloaded.decide(request(A1))).toEqual({ kind: 'deny' });
+    const revision = reloaded.revision;
+    reloaded.sessionEnded(SESSION);
+    expect(reloaded.revision).toBeGreaterThan(revision);
+    expect(reloaded.isSessionStopped(SESSION)).toBe(false);
+    expect(reloaded.decide(request(A1))).toEqual({ kind: 'none' });
+    expect(reloaded.toPersisted().sessionStops).toEqual([]);
+  });
+
+  it('an exact stop inside a stopped session reports alreadyStopped; sessionEnded clears both', () => {
+    const { state } = harness();
+    state.stopSession(SESSION);
+    expect(state.stop(A1)).toEqual({ alreadyStopped: true, cancelledMessageIds: [] });
+    state.sessionEnded(SESSION);
+    expect(state.isStopped(A1)).toBe(false);
+  });
+
+  it('a hand-edited file with a queued message in a stopped session is repaired (cancelled)', () => {
+    const { state } = harness();
+    const id = enqueueOk(state, A2, 'x');
+    const edited = {
+      ...state.toPersisted(),
+      sessionStops: [{ sessionId: SESSION, stoppedAt: new Date(T0).toISOString() }],
+    };
+    const reloaded = harness({ initial: edited }).state;
+    expect(reloaded.snapshot().messages.find((m) => m.id === id)).toMatchObject({
+      status: 'failed',
+      failure: 'cancelled',
+    });
+    expect(reloaded.revision).toBeGreaterThan(0);
+  });
+});
+
+describe('ControlState: truncated request (contract v0.3 §5, SEC-007)', () => {
+  const FORGED: AgentTarget = { sessionId: SESSION, agentId: 'agent-forjado' };
+
+  it('stop of ANY target of the session -> deny, whatever agent the request claims', () => {
+    const { state } = harness();
+    state.stop(MAIN);
+    for (const who of [MAIN, A1, FORGED])
+      expect(state.decide(truncatedRequest(who))).toEqual({ kind: 'deny' });
+    // Not truncated: the exact target rules (the forged id is not stopped).
+    expect(state.decide(request(FORGED))).toEqual({ kind: 'none' });
+    // Other session: untouched.
+    expect(state.decide(truncatedRequest(OTHER_MAIN))).toEqual({ kind: 'none' });
+  });
+
+  it('a stopped subagent also makes truncated calls of the main agent deny', () => {
+    const { state } = harness();
+    state.stop(A2);
+    expect(state.decide(truncatedRequest(MAIN))).toEqual({ kind: 'deny' });
+  });
+
+  it('stop of the session -> deny', () => {
+    const { state } = harness();
+    state.stopSession(SESSION);
+    expect(state.decide(truncatedRequest(FORGED))).toEqual({ kind: 'deny' });
+  });
+
+  it('no stop, a pause of ANY target of the session -> hold until the latest pause end', () => {
+    const { state, clock } = harness();
+    state.pause(A1, 10_000);
+    state.pause(MAIN, 20_000);
+    expect(state.decide(truncatedRequest(FORGED))).toEqual({
+      kind: 'hold',
+      pauseEndsAt: T0 + 20_000,
+    });
+    clock.t += 15_000;
+    expect(state.decide(truncatedRequest(A1))).toEqual({ kind: 'hold', pauseEndsAt: T0 + 20_000 });
+    clock.t += 5_000;
+    expect(state.decide(truncatedRequest(A1))).toEqual({ kind: 'none' });
+  });
+
+  it('stop wins over pause', () => {
+    const { state } = harness();
+    state.pause(A1, 10_000);
+    state.stop(A2);
+    expect(state.decide(truncatedRequest(A1))).toEqual({ kind: 'deny' });
+  });
+
+  it('nothing in the session -> none, and NEVER a message: no queue is touched', () => {
+    const { state } = harness();
+    const id = enqueueOk(state, MAIN, 'não sai para chamada truncada');
+    enqueueOk(state, FORGED, 'nem esta');
+    const revision = state.revision;
+    for (const who of [MAIN, FORGED, A1])
+      expect(state.decide(truncatedRequest(who))).toEqual({ kind: 'none' });
+    expect(state.revision).toBe(revision);
+    expect(state.snapshot().messages.every((m) => m.status === 'queued')).toBe(true);
+    // The exact, non-truncated call still gets it.
+    expect(state.decide(request(MAIN))).toMatchObject({ kind: 'message', messageId: id });
+  });
+
+  it('follows the table in every combination of (session stop, any target stop, any active pause)', () => {
+    for (const sessionStop of [false, true]) {
+      for (const targetStop of [false, true]) {
+        for (const pause of ['none', 'active', 'expired'] as const) {
+          const { state, clock } = harness();
+          enqueueOk(state, MAIN, 'fila');
+          if (pause !== 'none') state.pause(A1, 1_000);
+          if (targetStop) state.stop(A2);
+          if (sessionStop) state.stopSession(SESSION);
+          if (pause === 'expired') clock.t += 1_000;
+          const expected =
+            sessionStop || targetStop ? 'deny' : pause === 'active' ? 'hold' : 'none';
+          const decision = state.decide(truncatedRequest(FORGED));
+          expect(decision.kind, JSON.stringify({ sessionStop, targetStop, pause })).toBe(expected);
+        }
+      }
+    }
+  });
+});
+
+describe('ControlState: persisted state versions', () => {
+  it('loads a version 1 file (no sessionStops) without losing anything', () => {
+    const { state } = harness();
+    const queued = enqueueOk(state, A1, 'fila v1');
+    state.stop(A2);
+    const v2 = state.toPersisted();
+    const v1 = { schema_version: 1, stops: v2.stops, messages: v2.messages };
+    const parsed = PersistedControlStateSchema.safeParse(JSON.parse(JSON.stringify(v1)));
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data).toEqual({ ...v2, sessionStops: [] });
+    const reloaded = harness({ initial: parsed.data }).state;
+    expect(reloaded.snapshot()).toEqual(state.snapshot());
+    expect(reloaded.decide(request(A2))).toEqual({ kind: 'deny' });
+    expect(reloaded.decide(request(A1))).toMatchObject({ kind: 'message', messageId: queued });
+    expect(reloaded.toPersisted().schema_version).toBe(PERSISTED_SCHEMA_VERSION);
+  });
+
+  it('refuses v1 with sessionStops, v2 without them, duplicate session stops and unknown versions', () => {
+    const stop = { sessionId: SESSION, stoppedAt: new Date(T0).toISOString() };
+    const cases: unknown[] = [
+      { schema_version: 1, stops: [], sessionStops: [], messages: [] },
+      { schema_version: 2, stops: [], messages: [] },
+      { schema_version: 2, stops: [], sessionStops: [stop, stop], messages: [] },
+      { schema_version: 2, stops: [], sessionStops: [{ ...stop, sessionId: 'x' }], messages: [] },
+      { schema_version: 3, stops: [], sessionStops: [], messages: [] },
+    ];
+    for (const value of cases)
+      expect(PersistedControlStateSchema.safeParse(value).success).toBe(false);
   });
 });

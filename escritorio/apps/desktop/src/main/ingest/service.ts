@@ -20,6 +20,7 @@ import {
 } from './constants.ts';
 import {
   createEngine,
+  dataAclTargets,
   type Engine,
   type EngineConfig,
   type EngineHost,
@@ -45,6 +46,7 @@ import {
   type MainToWorker,
 } from './protocol.ts';
 import type { QueryMethod } from './queries.ts';
+import { defaultDataAclGuard, type DataAclGuard } from '../secrets/data-acl.ts';
 
 const KnownSecretsInputSchema = z.array(KnownSecretSchema).max(MAX_KNOWN_SECRETS);
 
@@ -156,6 +158,8 @@ function defaultWarn(code: string): void {
 /** Extra knobs of the inline engine (tests only). */
 export interface InlineInternals {
   readonly engine?: Partial<Pick<EngineConfig, 'tuning' | 'beforeBatch' | 'watch' | 'quarantine'>>;
+  /** SR-012 guard of the data folders (default: the real one; `null` skips it). */
+  readonly dataAcl?: DataAclGuard | null;
 }
 
 export class InlineIngestService implements IngestService {
@@ -193,6 +197,8 @@ export class InlineIngestService implements IngestService {
         ...(options.migrationsDir === undefined ? {} : { migrationsDir: options.migrationsDir }),
         ...(options.now === undefined ? {} : { now: options.now }),
         ...internals.engine,
+        // The inline engine runs on this thread: it applies the SR-012 guard itself, right after ensureDataDirs.
+        dataAcl: internals.dataAcl === undefined ? defaultDataAclGuard() : internals.dataAcl,
       },
       host,
     );
@@ -248,6 +254,8 @@ export interface WorkerInternals {
   readonly jobLimitMs?: Partial<Record<JobKind, number>>;
   readonly maxRestartsPerMinute?: number;
   readonly readyTimeoutMs?: number;
+  /** SR-012 guard of the data folders (default: the real one; `null` skips it). */
+  readonly dataAcl?: DataAclGuard | null;
 }
 
 interface PendingQuery {
@@ -274,6 +282,7 @@ export class WorkerIngestService implements IngestService {
   private readonly jobLimits: Record<JobKind, number>;
   private readonly maxRestarts: number;
   private readonly readyTimeoutMs: number;
+  private readonly dataAcl: DataAclGuard | null;
 
   private worker: Worker | null = null;
   private port: MessagePort | null = null;
@@ -313,6 +322,7 @@ export class WorkerIngestService implements IngestService {
     this.hangTimeoutMs = internals.hangTimeoutMs ?? HANG_TIMEOUT_MS;
     this.jobLimits = { ...JOB_LIMIT_MS, ...internals.jobLimitMs };
     this.maxRestarts = internals.maxRestartsPerMinute ?? MAX_RESTARTS_PER_MINUTE;
+    this.dataAcl = internals.dataAcl === undefined ? defaultDataAclGuard() : internals.dataAcl;
     this.readyTimeoutMs = internals.readyTimeoutMs ?? 120_000;
     this.queries = queriesOf((method, input) => this.request(method, input));
   }
@@ -329,6 +339,8 @@ export class WorkerIngestService implements IngestService {
     } catch {
       this.warn('data_dirs_failed');
     }
+    // SR-012, on this thread (the worker's engine gets no guard): protect/check the root and the spool. Never throws.
+    await this.dataAcl?.secure(dataAclTargets(this.options.dataDir), this.warn);
     this.watchdog = setInterval(() => {
       this.checkWorker();
     }, 250);

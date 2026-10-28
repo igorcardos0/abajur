@@ -19,6 +19,7 @@ import path from 'node:path';
 import { IPC_CONTRACT, problem, type Result } from '@escritorio/contracts';
 import { registerKnownSecret, unregisterKnownSecret } from '@escritorio/core/redact';
 
+import { defaultDataAclGuard, type DataAclGuard } from './data-acl.ts';
 import type { ApiKeyStore } from './ports.ts';
 
 /** The slice of Electron's `safeStorage` used (the real object satisfies it; checked in electron-compat). */
@@ -53,6 +54,11 @@ export interface ApiKeyStoreOptions {
   readonly registry?: KnownSecretRegistry;
   /** Stable codes only (default `console.warn('[secrets] <code>')`). */
   readonly warn?: (code: string) => void;
+  /**
+   * SR-012 guard of the `secrets` folder (default: the real one; `null` skips it): checked at `open()` when the folder
+   * exists, and protected right after it is created, before the ciphertext is written. Codes: `data_acl_*`.
+   */
+  readonly dataAcl?: DataAclGuard | null;
 }
 
 export interface ApiKeyStoreImpl extends ApiKeyStore {
@@ -147,6 +153,21 @@ export function createApiKeyStore(options: ApiKeyStoreOptions): ApiKeyStoreImpl 
     });
   const dir = path.join(options.dataDir, SECRETS_DIR_NAME);
   const file = path.join(dir, API_KEY_FILE_NAME);
+  const dataAcl = options.dataAcl === undefined ? defaultDataAclGuard() : options.dataAcl;
+
+  /** SR-012 pass on the secrets folder (never throws; a `broad` result is reported, not changed). */
+  async function secureDir(): Promise<void> {
+    await dataAcl?.secure([{ role: 'secrets', path: dir }], warn);
+  }
+
+  async function dirExists(): Promise<boolean> {
+    try {
+      await fs.stat(dir);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   /** The value currently registered in the redact (the only in-memory reference, needed to unregister it). */
   let registered: string | null = null;
@@ -246,6 +267,7 @@ export function createApiKeyStore(options: ApiKeyStoreOptions): ApiKeyStoreImpl 
     } catch {
       throw new StoreFailure('mkdir_failed');
     }
+    await secureDir();
     const temp = path.join(dir, `.${API_KEY_FILE_NAME}.${randomBytes(6).toString('hex')}.tmp`);
     let created = false;
     try {
@@ -275,6 +297,7 @@ export function createApiKeyStore(options: ApiKeyStoreOptions): ApiKeyStoreImpl 
   }
 
   async function doOpen(): Promise<void> {
+    if (await dirExists()) await secureDir();
     try {
       const value = await decryptStored();
       undecryptable = false;
