@@ -19,7 +19,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O2-BE-03b | lead-backend #4 | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 361 testes com o exe real, conferidos pelo techlead; o servidor acrescenta 1,55 ms no p95. Pedidos: entrada no tsdown, contratos, allowed_server_images | relatorios/O2-BE-03b-lead-backend.md |
 | O2-BE-03c | lead-backend | 2 | — | pendente (ingestor, IPC, notificações; depende da O1-DA-01) | — |
 | O2-FE-02 | lead-frontend | 2 | — | pendente | — |
-| O3-SE-00 | lead-seguranca | 3 | Opus · alto | em andamento (revisão antecipada) | — |
+| O3-SE-00 | lead-seguranca | 3 | Opus · alto | APROVADO_COM_RESSALVAS. Gate preliminar REPROVADO: 33 achados, 2 ALTA (supply chain), 0 CRÍTICA e nenhum segredo real. Correções enviadas aos donos: infra #2 (SEC-001/002/012-014), infra (SEC-010/011/030-032), core (SEC-003/004/005/006/009), hooks (SEC-007/008 e BAIXAS) | relatorios/O3-SE-00-lead-seguranca.md |
 | O3-QA-01 | lead-qa | 3 | — | pendente | — |
 | O3-SE-02 | lead-seguranca | 3 | — | pendente | — |
 | O4-IN-02 | lead-infra | 4 | — | pendente | — |
@@ -36,6 +36,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
   2. Aplicar as mesmas regras a `pnpm.packageExtensions`, `pnpm.patchedDependencies`, `pnpm.pnpmfile` e `pnpm.globalPnpmfile` no `package.json` da raiz e nos manifests do workspace.
 
 ## Decisões tomadas pelo techlead (modo autônomo; o usuário revisa no fim)
+- Ferramentas de varredura que exigem baixar binários ou Docker (gitleaks, OSV, Trivy, Syft, cargo audit) NÃO foram instaladas sem o usuário. Ficam para o gate O3-SE-02, com a autorização dele, ou como risco registrado.
 - As dúvidas D-1 a D-19 de métricas (docs/dados/qualidade.md §9) ficam como o lead-dados implementou, e METRICS_VERSION continua 1. Motivo: as métricas batem com as fixtures e com um oráculo independente.
 - D-05: o dedup_key continua TEXT.
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).
