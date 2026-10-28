@@ -18,6 +18,8 @@ function RadioGroup({
   );
 }
 
+// The circle is `control-size` (16 px), but the button around it is 24 x 24 px (WCAG 2.5.8 target size, QA-219): the extra
+// 4 px on each side are transparent and taken back with a negative margin, so the layout is the same as a 16 px control.
 function RadioGroupItem({
   className,
   ...props
@@ -26,20 +28,22 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        'aspect-square size-control-size shrink-0 rounded-pill border border-control-border bg-input-bg text-control-checked-bg transition-colors duration-(--esc-motion-duration-fast) disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-input-border-error data-[state=checked]:border-control-checked-bg',
+        'group/radio -m-1 inline-flex size-6 shrink-0 items-center justify-center rounded-pill disabled:cursor-not-allowed disabled:opacity-60',
         className,
       )}
       {...props}
     >
-      <RadioGroupPrimitive.Indicator
-        data-slot="radio-group-indicator"
-        className="relative flex items-center justify-center"
+      <span
+        aria-hidden="true"
+        className="relative aspect-square size-control-size shrink-0 rounded-pill border border-control-border bg-input-bg text-control-checked-bg transition-colors duration-(--esc-motion-duration-fast) group-aria-invalid/radio:border-input-border-error group-data-[state=checked]/radio:border-control-checked-bg"
       >
-        <CircleIcon
-          aria-hidden="true"
-          className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-current"
-        />
-      </RadioGroupPrimitive.Indicator>
+        <RadioGroupPrimitive.Indicator
+          data-slot="radio-group-indicator"
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          <CircleIcon aria-hidden="true" className="size-2 fill-current" />
+        </RadioGroupPrimitive.Indicator>
+      </span>
     </RadioGroupPrimitive.Item>
   );
 }

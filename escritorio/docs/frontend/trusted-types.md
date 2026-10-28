@@ -20,6 +20,7 @@ Dono: lead-frontend | Tarefa: O3-CORR-1 | Data: 2026-10-28 | Evidências: `docs/
 A política:
 
 - `createScriptURL`: só aceita URL do próprio app (mesmo protocolo e host, sem usuário/senha) com caminho em `/_next/static/`. `https://…`, `blob:`, `data:`, `javascript:`, `//host` e `..` que saia do prefixo lançam `TypeError`. Vale também para `new Worker(url)`.
+  - **A URL aceita volta exatamente como veio (QA-221, O3-CORR-2).** A primeira versão devolvia `url.href` (absoluta, `app://escritorio/_next/...`). O runtime do Turbopack registra cada chunk por `document.currentScript.getAttribute('src')` sem o prefixo `/_next/`; com a URL absoluta a chave não batia, o carregador do chunk esperava para sempre e **toda navegação por clique parava sem erro e sem violação de CSP**. A medição por tela (abaixo) não pegou porque abria cada tela com `page.goto` (a primeira carga usa os `<script>` do HTML). O relativo é resolvido contra `document.baseURI`, como o navegador faz para `script.src`. Regressão: `tests/e2e/specs/flows/nav-links.spec.ts` (clica todos os links da navegação e confere que nenhum `<script>` tem `src` absoluto) e o teste da chave em `default-policy.test.tsx`.
 - `createHTML`: só aceita texto **sem `<`**. Texto sem marcação só vira nós de texto, ou o texto CSS de um `<style>`; nunca um elemento. É o caso do Radix Select, que grava a regra de rolagem do Viewport com `innerHTML`.
 - Sem `createScript`: `eval`, `new Function` e `setTimeout("código")` continuam recusados (a CSP também os recusa).
 

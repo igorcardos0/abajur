@@ -259,7 +259,8 @@ export function parseInlines(src: string, depth = 0): Inline[] {
     if (ch === '!' && src[i + 1] === '[') {
       pairs ??= scanPairs(src);
       const close = pairs.bracket[i + 1] ?? -1;
-      const dest = close === -1 ? null : parseDestination(src, close + 1, pairs.paren[close + 1] ?? -1);
+      const dest =
+        close === -1 ? null : parseDestination(src, close + 1, pairs.paren[close + 1] ?? -1);
       if (close !== -1 && dest) {
         const alt = src.slice(i + 2, close);
         const link = safeHttpsLink(dest.url);
@@ -277,7 +278,8 @@ export function parseInlines(src: string, depth = 0): Inline[] {
     if (ch === '[') {
       pairs ??= scanPairs(src);
       const close = pairs.bracket[i] ?? -1;
-      const dest = close === -1 ? null : parseDestination(src, close + 1, pairs.paren[close + 1] ?? -1);
+      const dest =
+        close === -1 ? null : parseDestination(src, close + 1, pairs.paren[close + 1] ?? -1);
       if (close !== -1 && dest && depth < MAX_DEPTH) {
         const inner = parseInlines(src.slice(i + 1, close), depth + 1);
         const link = safeHttpsLink(dest.url);
@@ -317,7 +319,10 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       if (canOpen) {
         // First valid closer strictly after the content start; `i` only grows, so the cursor never moves back.
         const closers = closersOf(ch, size);
-        while (closers.cursor < closers.at.length && (closers.at[closers.cursor] ?? 0) <= i + size) {
+        while (
+          closers.cursor < closers.at.length &&
+          (closers.at[closers.cursor] ?? 0) <= i + size
+        ) {
           closers.cursor += 1;
         }
         const close = closers.at[closers.cursor] ?? -1;
@@ -365,7 +370,41 @@ export function parseInlines(src: string, depth = 0): Inline[] {
 // ------------------------------------------------------------------------------------------- blocks
 
 const HR = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
-const LIST_ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)(.*)$/;
+/**
+ * A list item line: `[whole, indent, marker, gap, rest]`, exactly what `/^( *)([-*+]|\d{1,9}[.)])( +|$)(.*)$/.exec(line)` gave,
+ * or `null`. A hand-written scanner (SEC-051): that expression backtracked in O(n^2) on `- ` + spaces + CR (or U+2028/U+2029),
+ * because `.` does not match those terminators and `( +)` gave its spaces back one at a time. Same rule here: a line with any
+ * of them never matches (the `(.*)$` could not reach the end).
+ */
+type ListItemMatch = readonly (string | undefined)[];
+
+function matchListItem(line: string): ListItemMatch | null {
+  if (LINE_TERMINATOR.test(line)) return null;
+  let i = 0;
+  while (line[i] === ' ') i += 1;
+  const indent = line.slice(0, i);
+  const markerStart = i;
+  const ch = line[i];
+  if (ch === '-' || ch === '*' || ch === '+') {
+    i += 1;
+  } else {
+    while (i - markerStart < 9 && (line[i] ?? '') >= '0' && (line[i] ?? '') <= '9') i += 1;
+    if (i === markerStart) return null;
+    const after = line[i];
+    if (after !== '.' && after !== ')') return null;
+    i += 1;
+  }
+  const marker = line.slice(markerStart, i);
+  const gapStart = i;
+  while (line[i] === ' ') i += 1;
+  if (i === gapStart && i < line.length) return null;
+  return [line, indent, marker, line.slice(gapStart, i), line.slice(i)];
+}
+
+const LIST_ITEM = {
+  test: (line: string): boolean => matchListItem(line) !== null,
+  exec: matchListItem,
+};
 
 const SPACE = /\s/;
 /** The line terminators that `.` does not match (CR, U+2028, U+2029; LF never reaches a line). */

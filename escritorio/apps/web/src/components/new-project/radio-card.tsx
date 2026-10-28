@@ -47,7 +47,7 @@ export function RadioCard({
           value={value}
           disabled={disabled}
           aria-describedby={help === undefined ? undefined : helpId}
-          className="mt-0.5"
+          className="-mt-0.5"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <label

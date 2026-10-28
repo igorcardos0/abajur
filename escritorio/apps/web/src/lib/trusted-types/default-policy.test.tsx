@@ -50,11 +50,12 @@ describe('default Trusted Types policy', () => {
   it('lets the chunks of the app load (script.src) and nothing else', () => {
     const rules = install().policies.get('default');
     const allow = rules?.createScriptURL;
-    expect(allow?.('/_next/static/chunks/abc.js')).toBe('app://escritorio/_next/static/chunks/abc.js');
+    // Accepted URLs come back exactly as given (QA-221: see the next test).
+    expect(allow?.('/_next/static/chunks/abc.js')).toBe('/_next/static/chunks/abc.js');
     expect(allow?.('app://escritorio/_next/static/chunks/abc.js?dpl=1')).toBe(
       'app://escritorio/_next/static/chunks/abc.js?dpl=1',
     );
-    expect(allow?.('../_next/static/chunks/abc.js')).toBe('app://escritorio/_next/static/chunks/abc.js');
+    expect(allow?.('../_next/static/chunks/abc.js')).toBe('../_next/static/chunks/abc.js');
     for (const hostile of [
       'https://evil.example/_next/static/x.js',
       '//evil.example/_next/static/x.js',
@@ -71,6 +72,43 @@ describe('default Trusted Types policy', () => {
     ]) {
       expect(() => allow?.(hostile), hostile).toThrow(TypeError);
     }
+  });
+
+  // QA-221: the Turbopack runtime (turbopack-*.js of the export) registers a chunk under
+  // `decodeURIComponent(currentScript.getAttribute('src'))` minus the "/_next/" base and resolves the loader of
+  // "static/chunks/<x>.js" only under that key. When the policy rewrote "/_next/static/chunks/x.js" into the absolute
+  // "app://escritorio/_next/static/chunks/x.js", the key never matched: the chunk ran, its loader waited forever, and every
+  // click on a link kept the URL and the <main> without one error. The value handed to `script.src` must be the input.
+  it('hands script.src the chunk path the Turbopack runtime registers (no rewrite to an absolute URL)', () => {
+    const allow = install().policies.get('default')?.createScriptURL;
+    const CHUNK_BASE_PATH = '/_next/';
+    const registeredKey = (src: string): string => {
+      const path = decodeURIComponent(src.replace(/[?#].*$/, ''));
+      return path.startsWith(CHUNK_BASE_PATH) ? path.slice(CHUNK_BASE_PATH.length) : path;
+    };
+    for (const chunk of ['static/chunks/21079z1gc_d-8.js', 'static/chunks/1opeqyn-o9yxd.js']) {
+      const requested = `${CHUNK_BASE_PATH}${chunk}`;
+      const src = allow?.(requested) ?? '';
+      expect(src).toBe(requested);
+      expect(registeredKey(src)).toBe(chunk);
+    }
+  });
+
+  it('resolves a relative URL against the base of the document, like the browser does for script.src', () => {
+    const policies = new Map<string, Rules>();
+    runPolicy({
+      trustedTypes: {
+        createPolicy(name: string, rules: Rules) {
+          policies.set(name, rules);
+          return rules;
+        },
+      },
+      location: { href: 'app://escritorio/historico/' },
+      document: { baseURI: 'app://escritorio/_next/static/' },
+    });
+    const allow = policies.get('default')?.createScriptURL;
+    expect(allow?.('chunks/a.js')).toBe('chunks/a.js');
+    expect(() => allow?.('../../evil.js')).toThrow(TypeError);
   });
 
   it('accepts text for innerHTML and refuses anything with markup', () => {
@@ -98,8 +136,10 @@ describe('default Trusted Types policy', () => {
   });
 
   it('follows the origin of the page (dev server)', () => {
-    const allow = install('http://127.0.0.1:3417', 'http://127.0.0.1:3417/').policies.get('default')?.createScriptURL;
-    expect(allow?.('/_next/static/chunks/a.js')).toBe('http://127.0.0.1:3417/_next/static/chunks/a.js');
+    const allow = install('http://127.0.0.1:3417', 'http://127.0.0.1:3417/').policies.get(
+      'default',
+    )?.createScriptURL;
+    expect(allow?.('/_next/static/chunks/a.js')).toBe('/_next/static/chunks/a.js');
     expect(() => allow?.('http://127.0.0.1:9999/_next/static/chunks/a.js')).toThrow(TypeError);
   });
 

@@ -337,6 +337,26 @@ describe('ReplayScreen layout and routing', () => {
     expect(sceneState.controller.clock.seek).toHaveBeenCalledWith(15 * MIN);
   });
 
+  // QA-202: an instant past the first page waits for the rest of the run instead of being clamped to what is loaded.
+  it('?t= past what is loaded waits for the rest of the run, then opens at that instant', () => {
+    nav.search = `id=sess-e&t=${encodeURIComponent(iso(STARTED + 34 * MIN + 18_000))}`;
+    setController({ progress: { loaded: 500, total: null } }, { durationMs: 15 * MIN + 1_000 });
+    const view = renderScreen(<ReplayScreen />);
+    expect(sceneState.controller.clock.seek).not.toHaveBeenCalled();
+    const seek = sceneState.controller.clock.seek;
+    setController({ progress: { loaded: 2_000, total: 2_000 } }, { durationMs: DURATION, seek });
+    view.rerender(<ReplayScreen />);
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(seek).toHaveBeenCalledWith(34 * MIN + 18_000);
+  });
+
+  it('?t= inside what is loaded opens at once, even while the rest is still arriving', () => {
+    nav.search = `id=sess-e&t=${encodeURIComponent(iso(STARTED + 5 * MIN))}`;
+    setController({ progress: { loaded: 500, total: null } }, { durationMs: 15 * MIN });
+    renderScreen(<ReplayScreen />);
+    expect(sceneState.controller.clock.seek).toHaveBeenCalledWith(5 * MIN);
+  });
+
   it('ignores an invalid ?t=', () => {
     nav.search = 'id=sess-e&t=nonsense';
     renderScreen(<ReplayScreen />);
@@ -614,6 +634,13 @@ describe('Replay states', () => {
     setController({ progress: { loaded: 100, total: null } });
     renderScreen(<ReplayScreen />);
     expect(screen.getByText('Carregando o resto da execução…')).toBeInTheDocument();
+  });
+
+  // QA-201: the store always reports a progress; once it knows the total the notice goes away.
+  it('the notice goes away when the whole run is loaded (progress with a known total)', () => {
+    setController({ progress: { loaded: 2_000, total: 2_000 } });
+    renderScreen(<ReplayScreen />);
+    expect(screen.queryByText('Carregando o resto da execução…')).toBeNull();
   });
 
   it('empty run', () => {

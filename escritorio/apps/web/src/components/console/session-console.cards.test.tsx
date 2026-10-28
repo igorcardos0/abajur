@@ -59,7 +59,7 @@ describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () =
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const { bash } = await atBash();
     expect(await within(bash).findByText(t('console.permission.unfocused'))).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    // How long it stays locked is pinned on a controlled clock in approve-guard.test.tsx (QA-111); here, the wiring.
     expect(
       within(bash).getByRole('button', { name: t('console.permission.allow-once') }),
     ).toHaveAttribute('aria-disabled', 'true');
@@ -101,11 +101,14 @@ describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () =
           }
         });
       };
+      // The timing (out of view before 700 ms restarts the count) is pinned on a controlled clock in approve-guard.test.tsx
+      // (QA-111); here, the wiring of the card to the observer, with no real waiting to race against.
       ratio(0.9);
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      ratio(0.2); // out of view before the 700 ms: the count restarts
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      expect(once).toHaveAttribute('aria-disabled', 'true');
+      await unlocked(once);
+      ratio(0.2);
+      await waitFor(() => {
+        expect(once).toHaveAttribute('aria-disabled', 'true');
+      });
       ratio(0.9);
       await unlocked(once);
     } finally {

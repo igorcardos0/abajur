@@ -104,7 +104,7 @@ export function DataTable<R>({
                     onClick={() => {
                       toggle(column.id);
                     }}
-                    className="inline-flex items-center gap-1 rounded-control font-medium hover:text-fg-strong"
+                    className="-my-1 inline-flex min-h-6 items-center gap-1 rounded-control font-medium hover:text-fg-strong"
                   >
                     {column.header}
                     <span aria-hidden="true">

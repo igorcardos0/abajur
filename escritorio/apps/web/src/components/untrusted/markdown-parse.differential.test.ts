@@ -47,6 +47,9 @@ const TOKENS = [
   '  \n',
   '\t',
   '\r',
+  // SEC-051: the other terminators `.` does not match.
+  ' ',
+  ' ',
   ' ',
   '-',
   '--',
@@ -129,6 +132,52 @@ describe('SEC-034: linear parser = previous parser (differential)', () => {
         expect(parseMarkdown(doc), JSON.stringify(doc)).toEqual(legacyParse(doc));
         expect(parseMarkdown(line), JSON.stringify(line)).toEqual(legacyParse(line));
       }
+    }
+  });
+
+  // SEC-051: list item lines built from their own alphabet, with the terminators that broke the old regular expression.
+  it('matches on list item lines with spaces, markers and CR / U+2028 / U+2029', () => {
+    const next = mulberry32(0x51051);
+    const alphabet = [
+      ' ',
+      ' ',
+      '  ',
+      '-',
+      '*',
+      '+',
+      '1',
+      '9',
+      '.',
+      ')',
+      '1.',
+      '2)',
+      '\r',
+      ' ',
+      ' ',
+      'x',
+      '\t',
+    ];
+    for (let n = 0; n < 20_000; n += 1) {
+      let line = '';
+      const length = 1 + Math.floor(next() * 12);
+      for (let k = 0; k < length; k += 1)
+        line += alphabet[Math.floor(next() * alphabet.length)] ?? '';
+      const doc = `${line}\n${line}\na\n${line}`;
+      expect(parseMarkdown(doc), JSON.stringify(doc)).toEqual(legacyParse(doc));
+      expect(parseMarkdown(line), JSON.stringify(line)).toEqual(legacyParse(line));
+    }
+    for (const line of [
+      '1234567890. a',
+      '123456789. a',
+      '- ',
+      '-',
+      '1.',
+      '  - a',
+      '-a',
+      '- a\r',
+      '-  ',
+    ]) {
+      expect(parseMarkdown(line), JSON.stringify(line)).toEqual(legacyParse(line));
     }
   });
 

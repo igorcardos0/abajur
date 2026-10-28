@@ -603,6 +603,27 @@ describe('Office: accessible list (RF-22)', () => {
     expect(document.activeElement?.tagName).toBe('SELECT');
   });
 
+  // QA-216 (WCAG 2.4.3): Esc from inside the panel used to drop the focus on <body>.
+  it('Esc inside the agent panel closes it and gives the focus back to that agent in the list', async () => {
+    const user = userEvent.setup();
+    renderScreen(<SessionScreen />);
+    const grid = screen.getByRole('grid', { name: 'Agentes da sessão' });
+    const row = must(
+      within(grid)
+        .getAllByRole('row')
+        .find((r) => r.dataset.agent === 'lead-frontend'),
+    );
+    row.focus();
+    await user.keyboard('{Enter}');
+    const panel = screen.getByTestId('agent-panel');
+    within(panel).getByRole('button', { name: 'fechar painel' }).focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('agent-panel')).toBeNull();
+    await waitFor(() => {
+      expect((document.activeElement as HTMLElement | null)?.dataset.agent).toBe('lead-frontend');
+    });
+  });
+
   it('marks the selected row with aria-selected and keeps one tab stop', () => {
     sceneState.controller = makeController({ selectedKey: 'frontend-ui' });
     renderScreen(<SessionScreen />);

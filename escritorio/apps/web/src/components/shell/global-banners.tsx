@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { Banner } from '@/components/feedback/banner';
 import { Button } from '@/components/ui/button';
 import { formatClock } from '@/lib/format';
+import { ingestCodeSeverity, ingestCodeText } from '@/lib/format/ingest-code';
 import { t } from '@/lib/i18n';
 import { useConnectionState, useIpcLink, useIpcQuery, type IpcLink } from '@/lib/ipc';
 import type { IpcOutput } from '@escritorio/contracts';
@@ -17,11 +18,15 @@ import type { IpcOutput } from '@escritorio/contracts';
 //    describe stale data, so only the link strip shows (G8, or "reconnecting" = `G8r`, a polite info strip).
 //  - G6 carries the number of unread events when the main sends it (`pendingEvents`, L-03).
 //  - G7 (`electronSupport: 'eol'`, L-14) is a warning.
+//  - `lastErrorCode` (contract v1.3, SR-126/SR-127): with the ingestion stopped, G1 says WHY (the sentence of the code) instead
+//    of the generic text; with it still running (the disk warnings, a write being retried) the sentence is its own strip, G9,
+//    right after G1/G2: a warning (disk low, backup retried) or danger (disk almost full, a write or the open failing).
+//    The code itself never reaches the screen (ingest-code.ts).
 type Connection = IpcOutput<'getConnectionState'>;
 type HooksState = Connection['hooks'];
 
 export interface GlobalBannerSpec {
-  readonly id: 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6' | 'G7' | 'G8' | 'G8r';
+  readonly id: 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6' | 'G7' | 'G8' | 'G8r' | 'G9';
   readonly tone: 'info' | 'warning' | 'danger';
   readonly text: string;
   readonly action?: { readonly label: string; readonly to: string };
@@ -67,17 +72,21 @@ export function computeBanners({ connection, hooksState, link }: BannerInput): G
   }
   const out: GlobalBannerSpec[] = [];
   const hooks = connection?.hooks ?? hooksState;
+  const code = connection?.lastErrorCode ?? null;
+  const codeText = ingestCodeText(code);
   if (connection?.ingest === 'stopped') {
     out.push({
       id: 'G1',
       tone: 'danger',
-      text: t('global.ingest-stopped.text', {
-        hora: connection.lastEventAt
-          ? formatClock(Date.parse(connection.lastEventAt))
-          : t('common.unavailable'),
-      }),
+      text:
+        codeText ??
+        t('global.ingest-stopped.text', {
+          hora: connection.lastEventAt
+            ? formatClock(Date.parse(connection.lastEventAt))
+            : t('common.unavailable'),
+        }),
       assertive: true,
-      signature: 'stopped',
+      signature: `stopped:${code ?? ''}`,
     });
   }
   if (hooks === 'broken') {
@@ -88,6 +97,22 @@ export function computeBanners({ connection, hooksState, link }: BannerInput): G
       action: { label: t('global.hooks-broken.action'), to: HOOKS_SETTINGS },
       assertive: true,
       signature: 'broken',
+    });
+  }
+  if (
+    connection !== null &&
+    connection.ingest !== 'stopped' &&
+    code !== null &&
+    codeText !== undefined
+  ) {
+    const severity = ingestCodeSeverity(code);
+    const danger = severity === 'danger' || severity === 'strong-warning';
+    out.push({
+      id: 'G9',
+      tone: danger ? 'danger' : 'warning',
+      text: codeText,
+      assertive: danger,
+      signature: `code:${code}`,
     });
   }
   if (connection?.controlServer === 'down') {

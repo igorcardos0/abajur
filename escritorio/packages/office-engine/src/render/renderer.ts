@@ -62,6 +62,7 @@ import { bakeLight, collectLights, lightIsOn, wallSegments, type LightInstance }
 import { emissiveTint, liftTint, mulTint, rgbToNumber } from './tint.ts';
 import type { AtlasEntry, Pixi } from './textures.ts';
 import { TextureStore } from './textures.ts';
+import { CharacterLooks } from './character-looks.ts';
 import { layoutBalloons, type BalloonBox } from './ui-layout.ts';
 
 export const LIGHT_BLEND = 'office-light';
@@ -258,6 +259,8 @@ export class OfficeRenderer {
   private actorSeq = 0;
   private frameNo = 0;
   private readonly composedAgents = new Set<string>();
+  /** Bounds the composed characters whatever the number of agent names (SEC-057). */
+  private readonly looks = new CharacterLooks();
 
   private readonly ringPool: PIXI.Sprite[] = [];
   private readonly uiPool: PIXI.Sprite[] = [];
@@ -592,10 +595,17 @@ export class OfficeRenderer {
     return states[w.id] ?? door ?? w.layoutState;
   }
 
-  private ensureAgent(name: string): void {
-    if (this.composedAgents.has(name)) return;
-    this.composedAgents.add(name);
-    for (const img of characterImages(name)) this.store.add(img.key, img.image, true);
+  /** Composes the frames this agent is drawn with, once; returns the atlas name to look them up with (SEC-057). */
+  private ensureAgent(name: string): string {
+    const drawn = this.looks.drawnAs(name);
+    if (this.composedAgents.has(drawn)) return drawn;
+    this.composedAgents.add(drawn);
+    try {
+      for (const img of characterImages(drawn)) this.store.add(img.key, img.image, true);
+    } catch {
+      // A composition that fails (an atlas that cannot grow) leaves this character undrawn; the frame goes on.
+    }
+    return drawn;
   }
 
   private uiEntry(key: string, make: () => PixelImage): AtlasEntry | null {
@@ -754,7 +764,7 @@ export class OfficeRenderer {
       b: Bounds;
     }[] = [];
     for (const a of frame.actors) {
-      this.ensureAgent(a.name);
+      const drawnAs = this.ensureAgent(a.name);
       let as = this.actors.get(a.id);
       if (!as) {
         const sprite = new this.pixi.Sprite(this.pixi.Texture.EMPTY);
@@ -778,7 +788,7 @@ export class OfficeRenderer {
         as.sprite.visible = false;
         continue;
       }
-      const ref = characterFrameRef(a.name, a.anim, a.dir, a.frame, a.posture, a.reducedMotion);
+      const ref = characterFrameRef(drawnAs, a.anim, a.dir, a.frame, a.posture, a.reducedMotion);
       const e = this.store.get(ref.key);
       if (!e) {
         as.sprite.visible = false;
@@ -904,8 +914,10 @@ export class OfficeRenderer {
       let tipY = headY - BALLOON_GAP * ui;
       if (d.a.badge) {
         const inst = d.a.instance;
-        const e = this.uiEntry(`badge|${d.a.name}|${String(inst)}`, () =>
-          composeBadge(d.a.name, inst),
+        // Keyed by the drawn character, not the raw name: every visitor badge is the same picture (SEC-057).
+        const badgeOf = this.looks.drawnAs(d.a.name);
+        const e = this.uiEntry(`badge|${badgeOf}|${String(inst)}`, () =>
+          composeBadge(badgeOf, inst),
         );
         if (e) {
           const s = this.takeUi(this.uiPool, this.uiScreen, ui0++);

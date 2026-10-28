@@ -21,6 +21,9 @@ export const DATA_TEXTS = {
   // Task timeline
   'metricas.chart.tasks.col.task': 'Tarefa',
   'metricas.chart.tasks.col.wave': 'Onda',
+  // Stale aggregate (QA-204): the figure is being derived, not missing
+  'metricas.unavailable.tokens.stale':
+    'Calculando: os tokens aparecem assim que a leitura terminar.',
   // Bottlenecks
   'metricas.bottlenecks.slowest.average': 'média de {tempo}',
   'metricas.bottlenecks.stuck.waiting': 'Esperando você por {tempo}',

@@ -138,7 +138,7 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
               id="main"
               ref={mainRef}
               data-region="content"
-              className="min-h-0 flex-1 overflow-auto bg-surface-app"
+              className="relative min-h-0 flex-1 overflow-auto bg-surface-app"
             >
               {children}
             </main>

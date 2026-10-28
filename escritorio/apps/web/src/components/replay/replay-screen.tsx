@@ -186,15 +186,23 @@ function ReplayAttempt({
   );
   const perform = useReplayActions(clock, enabledKinds, onJump);
 
-  // `?t=` opens the replay at that instant, once, when the run is ready.
+  // `?t=` opens the replay at that instant, once, when the run is ready. While the rest of the run is still arriving
+  // (`progress.total === null`) an instant past what is loaded waits for it instead of being clamped to the end of the
+  // first page (QA-202: 00:34:18 opened at 00:15:01).
   const opened = useRef(false);
+  const restLoading = controller.progress?.total === null;
   useEffect(() => {
     if (opened.current || at === null || controller.status !== 'ready') return;
-    opened.current = true;
     const instant = Date.parse(at);
-    if (Number.isNaN(instant)) return;
-    seek(Math.min(Math.max(0, instant - clock.startedAtMs), clock.durationMs));
-  }, [at, controller.status, seek, clock.startedAtMs, clock.durationMs]);
+    if (Number.isNaN(instant)) {
+      opened.current = true;
+      return;
+    }
+    const target = Math.max(0, instant - clock.startedAtMs);
+    if (target > clock.durationMs && restLoading) return;
+    opened.current = true;
+    seek(Math.min(target, clock.durationMs));
+  }, [at, controller.status, seek, clock.startedAtMs, clock.durationMs, restLoading]);
 
   const toggleKind = useCallback((kind: MarkerKind) => {
     setEnabledKinds((current) => {
@@ -223,7 +231,8 @@ function ReplayAttempt({
     return true;
   };
 
-  const stillLoading = controller.progress !== undefined;
+  // The store always reports a progress; the run is complete once it knows the total (QA-201).
+  const stillLoading = restLoading;
   const total = controller.progress?.total ?? null;
   const loaded = controller.progress?.loaded ?? controller.events.length;
   const atEnd =

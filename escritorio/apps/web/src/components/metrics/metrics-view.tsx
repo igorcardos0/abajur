@@ -38,6 +38,7 @@ import {
   agentRows,
   areaRows,
   categoryRows,
+  isStale,
   overviewOf,
   projectBottlenecks,
   sessionBottlenecks,
@@ -48,7 +49,7 @@ import {
   type SessionMetricsV1,
 } from './model';
 import { SegmentedControl } from './segmented-control';
-import { useRefreshEvery } from './use-metrics-data';
+import { STALE_REFRESH_MS, useRefreshEvery } from './use-metrics-data';
 
 export type MetricsViewProps =
   | {
@@ -180,7 +181,9 @@ function Charts({
 
 function MetricsBody({ metrics, sessionCount, live, toolbar, footer }: BodyProps) {
   const [view, setView] = useState<ChartView>('chart');
-  useRefreshEvery(metrics.refetch, live);
+  const stale = metrics.status === 'ready' && isStale(metrics.data);
+  useRefreshEvery(metrics.refetch, live && !stale);
+  useRefreshEvery(metrics.refetch, stale, STALE_REFRESH_MS);
   const slow = useDelayedFlag(metrics.status === 'loading');
 
   const controls = (
@@ -261,7 +264,9 @@ function MetricsBody({ metrics, sessionCount, live, toolbar, footer }: BodyProps
         <MetricTile
           label={t('metricas.tile.tokens')}
           value={tokens === null ? null : formatCompact(tokens.total)}
-          unavailableReason={t('metricas.unavailable.tokens')}
+          unavailableReason={t(
+            stale ? 'metricas.unavailable.tokens.stale' : 'metricas.unavailable.tokens',
+          )}
           details={
             tokens === null
               ? []
@@ -299,13 +304,19 @@ function MetricsBody({ metrics, sessionCount, live, toolbar, footer }: BodyProps
 // ------------------------------------------------------------------------------------------------ session scope
 
 function SessionMetrics({ sessionId }: { readonly sessionId: string }) {
-  const metrics = useIpcQuery('getMetricsV1', { scope: 'session', sessionId });
   const sessions = useIpcQuery('listSessions', { limit: 200 });
   const status =
     sessions.status === 'ready'
       ? sessions.data.items.find((s) => s.sessionId === sessionId)?.status
       : undefined;
   const live = status === 'active' || status === 'waiting_user' || status === 'idle';
+  // A session that is not live is re-read when the main says it changed (QA-204: the tokens of its transcripts arrive after
+  // the first aggregate). A live one is refreshed every 30 s instead, not at every batch of events.
+  const metrics = useIpcQuery(
+    'getMetricsV1',
+    { scope: 'session', sessionId },
+    live ? {} : { refetchOnSessionsChanged: [sessionId] },
+  );
   return <MetricsBody metrics={metrics} sessionCount={1} live={live} />;
 }
 
@@ -399,9 +410,14 @@ function ProjectMetrics({
       : activeFilter === 'all'
         ? ({ scope: 'project', projectId: selected } as const)
         : ({ scope: 'session', sessionId: activeFilter } as const);
-  const metrics = useIpcQuery('getMetricsV1', input);
   const anyActive = sessionItems.some(
     (s) => s.status === 'active' || s.status === 'waiting_user' || s.status === 'idle',
+  );
+  // Same rule as the session scope (QA-204): with nothing live, any change of a session of the project re-reads.
+  const metrics = useIpcQuery(
+    'getMetricsV1',
+    input,
+    anyActive ? {} : { refetchOnSessionsChanged: sessionItems.map((s) => s.sessionId) },
   );
   const slow = useDelayedFlag(projects.status === 'loading');
 

@@ -23,6 +23,16 @@ export function totalTokens(tokens: Tokens): number {
 
 // ---------------------------------------------------------------------------------------------- tiles
 
+/**
+ * The aggregate behind this result is behind the events (the main is still deriving it): the screen re-reads soon instead of
+ * waiting for the next live refresh, and a missing figure reads "calculando", not "not informed" (QA-204).
+ */
+export function isStale(metrics: MetricsV1): boolean {
+  if (metrics.scope === 'session') return metrics.freshness.stale;
+  if (metrics.scope === 'project') return metrics.staleSessions > 0;
+  return false;
+}
+
 export interface Overview {
   /** Session: from the first to the last event. Project: time worked (sum of the sessions). */
   readonly durationMs: number | null;

@@ -1,11 +1,7 @@
 import { problem, type EscritorioApi, type NormalizedEvent } from '@escritorio/contracts';
-import {
-  deriveSessionView,
-  OFFICE_STATE_VERSION,
-  reduceAll,
-} from '@escritorio/core';
+import { deriveSessionView, OFFICE_STATE_VERSION, reduceAll } from '@escritorio/core';
 import { trustRedacted } from '@escritorio/core/trusted';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createTestApi,
@@ -392,8 +388,10 @@ describe('states', () => {
     });
     store.start();
     await untilLoaded(store);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(store.getSnapshot().oldVersion).toBe(true);
+    // A state wait, not a fixed sleep (QA-111): the session read that carries the version settles after the timeline.
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().oldVersion).toBe(true);
+    });
     store.stop();
   });
 

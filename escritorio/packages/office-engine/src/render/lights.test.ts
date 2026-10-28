@@ -26,6 +26,9 @@ describe('lights (pixel-art.md §4.2, §11)', () => {
         if (!baked) throw new Error(`${light.owner} not baked in ${band.id}`);
         const { image, x, y } = baked;
         let lit = 0;
+        // Plain number comparisons and ONE assertion per image (QA-108): 88,816 `expect` calls took ~2 s of a 5 s budget for
+        // ~31 ms of work. Same pixels, and a mismatch still names the pixel and both values.
+        const mismatches: string[] = [];
         for (let py = 0; py < image.height; py++) {
           for (let px = 0; px < image.width; px++) {
             const want = lightAt(
@@ -36,12 +39,16 @@ describe('lights (pixel-art.md §4.2, §11)', () => {
             );
             const i = (py * image.width + px) * 4;
             const got = [image.data[i], image.data[i + 1], image.data[i + 2], image.data[i + 3]];
-            if (want) {
-              lit++;
-              expect(got).toEqual([want[0], want[1], want[2], 255]);
-            } else expect(got).toEqual([0, 0, 0, 0]);
+            const expected = want ? [want[0], want[1], want[2], 255] : [0, 0, 0, 0];
+            if (want) lit++;
+            if (got.some((v, k) => v !== expected[k]) && mismatches.length < 5) {
+              mismatches.push(
+                `(${String(px)},${String(py)}) got [${got.join(',')}] want [${expected.join(',')}]`,
+              );
+            }
           }
         }
+        expect(mismatches, `${light.owner} in ${band.id}`).toEqual([]);
         expect(lit).toBeGreaterThan(0);
       }
     }

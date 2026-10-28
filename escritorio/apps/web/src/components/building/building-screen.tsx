@@ -515,66 +515,68 @@ export function BuildingScreen() {
         trailing={newProject}
       />
 
-      {failedEmpty ? null : emptyState ?? (
-        <>
-          <section aria-labelledby="building-active" className="flex flex-col gap-stack-sm">
-            <h2 id="building-active" className="text-title-3 text-fg-strong">
-              {t('predio.section.active')}
-            </h2>
-            {grouped.active.length > 0 ? (
-              <ul className={grid}>{grouped.active.map(renderCard)}</ul>
-            ) : (
-              <p className="text-small text-fg-secondary">{t('predio.no-active')}</p>
-            )}
-          </section>
-
-          {grouped.recent.length > 0 ? (
-            <section aria-labelledby="building-recent" className="flex flex-col gap-stack-sm">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 id="building-recent" className="text-title-3 text-fg-strong">
-                  {t('predio.section.recent')}
+      {failedEmpty
+        ? null
+        : (emptyState ?? (
+            <>
+              <section aria-labelledby="building-active" className="flex flex-col gap-stack-sm">
+                <h2 id="building-active" className="text-title-3 text-fg-strong">
+                  {t('predio.section.active')}
                 </h2>
-                <Link
-                  href={ROUTES.history}
-                  className="text-small text-fg-link underline-offset-2 hover:text-fg-link-hover hover:underline"
-                >
-                  {t('predio.section.recent-all')} →
-                </Link>
-              </div>
-              <ul className={grid}>{recentShown.map(renderCard)}</ul>
-              {moreError ? (
-                <div
-                  className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text"
-                  role="alert"
-                >
-                  <span>{t('predio.error-more')}</span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      if (nextCursor !== null) void loadPage(nextCursor);
-                    }}
-                  >
-                    {t('common.retry')}
-                  </Button>
-                </div>
-              ) : canLoadMore ? (
-                <div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={loadingMore}
-                    onClick={onLoadMore}
-                  >
-                    {t('predio.load-more')}
-                  </Button>
-                </div>
+                {grouped.active.length > 0 ? (
+                  <ul className={grid}>{grouped.active.map(renderCard)}</ul>
+                ) : (
+                  <p className="text-small text-fg-secondary">{t('predio.no-active')}</p>
+                )}
+              </section>
+
+              {grouped.recent.length > 0 ? (
+                <section aria-labelledby="building-recent" className="flex flex-col gap-stack-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 id="building-recent" className="text-title-3 text-fg-strong">
+                      {t('predio.section.recent')}
+                    </h2>
+                    <Link
+                      href={ROUTES.history}
+                      className="text-small text-fg-link underline underline-offset-2 hover:text-fg-link-hover"
+                    >
+                      {t('predio.section.recent-all')} →
+                    </Link>
+                  </div>
+                  <ul className={grid}>{recentShown.map(renderCard)}</ul>
+                  {moreError ? (
+                    <div
+                      className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text"
+                      role="alert"
+                    >
+                      <span>{t('predio.error-more')}</span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          if (nextCursor !== null) void loadPage(nextCursor);
+                        }}
+                      >
+                        {t('common.retry')}
+                      </Button>
+                    </div>
+                  ) : canLoadMore ? (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={loadingMore}
+                        onClick={onLoadMore}
+                      >
+                        {t('predio.load-more')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
               ) : null}
-            </section>
-          ) : null}
-        </>
-      )}
+            </>
+          ))}
     </div>
   );
 }

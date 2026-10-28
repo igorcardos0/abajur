@@ -245,6 +245,11 @@ describe('session scope with the real fixtures', () => {
     ).toBeNull();
     const replayLinks = within(bottlenecks).getAllByRole('link', { name: 'Ver no replay' });
     expect(replayLinks.length).toBeGreaterThan(0);
+    // QA-213 (WCAG 1.4.1, axe link-in-text-block): a link inside a block of text is underlined, not told apart by colour only
+    for (const link of screen.getAllByRole('link')) {
+      if (link.closest('nav') !== null) continue;
+      expect(link.className.split(/\s+/u), link.textContent).toContain('underline');
+    }
     const href = replayLinks[0]?.getAttribute('href') ?? '';
     expect(href).toContain('/replay');
     expect(href).toContain(`id=${LANDING}`);
@@ -332,6 +337,12 @@ describe('session scope with the real fixtures', () => {
     expect(await seriousViolations(container)).toEqual([]);
     await user.click(screen.getByRole('radio', { name: 'Tabela' }));
     expect(await seriousViolations(container)).toEqual([]);
+    // QA-219 (WCAG 2.5.8): the sort buttons of the column headers are at least 24 px tall.
+    const sortButtons = screen
+      .getAllByRole('columnheader')
+      .flatMap((header) => within(header).queryAllByRole('button'));
+    expect(sortButtons.length).toBeGreaterThan(0);
+    for (const button of sortButtons) expect(button.className.split(/\s+/u)).toContain('min-h-6');
   });
 
   it('an active session says the figures are partial and refreshes them every 30 s', async () => {
@@ -353,6 +364,102 @@ describe('session scope with the real fixtures', () => {
     await waitFor(() => {
       expect(getMetricsV1.mock.calls.length).toBeGreaterThan(calls);
     });
+  });
+});
+
+// QA-204: a screen opened before the main derived the tokens got a stale aggregate and stayed "not informed" for good.
+describe('a stale aggregate is re-read until it is fresh', () => {
+  it('says "calculando" instead of "not informed", re-reads every 2 s and shows the tokens once they arrive', async () => {
+    const fresh = sessionV1({
+      totals: {
+        ...sessionV1().totals,
+        tokens: { input: 1_160, output: 300, cacheCreation: 0, cacheRead: 0, total: 1_460 },
+      },
+    });
+    const stale = sessionV1({
+      freshness: { metricsVersion: 1, computedMs: 0, throughSeq: 3, stale: true },
+    });
+    let reads = 0;
+    const api = stub(fixtureApi(), {
+      getMetricsV1: () => {
+        reads += 1;
+        return Promise.resolve({ ok: true, data: reads < 3 ? stale : fresh });
+      },
+    });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    render(
+      <Providers api={api}>
+        <MetricsView scope="session" sessionId={LANDING} />
+      </Providers>,
+    );
+    const reason = 'Calculando: os tokens aparecem assim que a leitura terminar.';
+    expect(
+      await within(await screen.findByRole('group', { name: 'Tokens' })).findByText(reason),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('O Claude Code não informou tokens deste agente.')).toBeNull();
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(2_000);
+        await Promise.resolve();
+      });
+    }
+    await waitFor(() => {
+      expect(within(tile('Tokens')).queryByText('indisponível')).toBeNull();
+    });
+    const settled = reads;
+    // Fresh now: no more fast re-reads (an ended session is not refreshed at all).
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+      await Promise.resolve();
+    });
+    expect(reads).toBe(settled);
+  });
+});
+
+describe('a session that is not live is re-read when the main says it changed (QA-204)', () => {
+  it('fresh but without tokens at first; the tokens of the transcripts arrive with onSessionsChanged', async () => {
+    const without = sessionV1();
+    const withTokens = sessionV1({
+      totals: {
+        ...sessionV1().totals,
+        tokens: { input: 1_160, output: 300, cacheCreation: 0, cacheRead: 0, total: 1_460 },
+      },
+    });
+    let reads = 0;
+    const listeners: ((payload: { sessionIds: string[] }) => void)[] = [];
+    const base = stub(fixtureApi(), {
+      getMetricsV1: () => {
+        reads += 1;
+        return Promise.resolve({ ok: true, data: reads === 1 ? without : withTokens });
+      },
+    });
+    const api = new Proxy(base, {
+      get(target, prop, receiver) {
+        if (prop === 'onSessionsChanged') {
+          return (listener: (payload: { sessionIds: string[] }) => void) => {
+            listeners.push(listener);
+            return () => undefined;
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+    render(
+      <Providers api={api}>
+        <MetricsView scope="session" sessionId={LANDING} />
+      </Providers>,
+    );
+    await waitFor(() => {
+      expect(within(tile('Tokens')).getByText('indisponível')).toBeInTheDocument();
+    });
+    expect(listeners.length).toBeGreaterThan(0);
+    act(() => {
+      for (const listener of listeners) listener({ sessionIds: [LANDING] });
+    });
+    await waitFor(() => {
+      expect(within(tile('Tokens')).queryByText('indisponível')).toBeNull();
+    });
+    expect(reads).toBeGreaterThanOrEqual(2);
   });
 });
 

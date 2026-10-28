@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRealtimeApi, first, renderTree } from '@/components/confirm/test-support';
 import { setViewportWidth } from '@/components/shell/test-support';
+import { systemClock, type FixtureClock } from '@/lib/fixtures/clock';
 import { t } from '@/lib/i18n';
 import { seriousViolations } from '@/test/axe';
 
@@ -32,7 +33,11 @@ afterEach(() => {
 
 describe('SessionConsole: the hosted TechLead script, end to end', { timeout: 90_000 }, () => {
   it('3 questions, a plan with a change request, then 3 permissions, with the audit trail of each answer', async () => {
-    const { api, sessionId } = await hostedWorld();
+    // The adapter's time runs with the real clock plus `skew`: the rate-limit window below is crossed by moving the clock
+    // forward, not by sleeping 10 real seconds (QA-111).
+    let skew = 0;
+    const clock: FixtureClock = { ...systemClock, now: () => Date.now() + skew };
+    const { api, sessionId } = await hostedWorld({ clock });
     renderTree(api, <SessionConsole sessionId={sessionId} />);
 
     // ---- the questions (one AskUserQuestion call with three questions)
@@ -115,8 +120,10 @@ describe('SessionConsole: the hosted TechLead script, end to end', { timeout: 90
     });
 
     // ---- permission 3: Write, denied with a reason (the contract allows 5 answers every 10 s per session)
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    skew += 10_000;
     const write = await card('O Write quer criar ou substituir um arquivo');
+    // ...and past the minimum age of the new card (SR-077 `CARD_TOO_RECENT`, 700 ms), which the sleep used to cover too.
+    skew += 1_000;
     await userEvent.click(
       within(write).getByRole('button', { name: t('console.permission.deny.reason') }),
     );

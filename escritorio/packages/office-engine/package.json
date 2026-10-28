@@ -10,6 +10,7 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "bench": "node test/perf/sim-cost.ts",
     "build": "vite build --config demo/vite.config.ts",
     "dev": "vite --config demo/vite.config.ts",
     "test:visual": "vite build --config demo/vite.config.ts && node test/visual/run.ts",

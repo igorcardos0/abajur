@@ -14,6 +14,11 @@ const CODES: Readonly<Record<string, IngestCodeEntry>> = {
   disk_critical: { key: 'ingest-code.disk-critical', severity: 'strong-warning' },
   db_integrity_failed: { key: 'ingest-code.db-integrity-failed', severity: 'danger' },
   db_backup_failed: { key: 'ingest-code.db-backup-failed', severity: 'warning' },
+  // Contract v1.3 (INGEST_ERROR_CODES): the rest of the closed list.
+  disk_full: { key: 'ingest-code.disk-full', severity: 'danger' },
+  io_error: { key: 'ingest-code.io-error', severity: 'danger' },
+  db_open_failed: { key: 'ingest-code.db-open-failed', severity: 'danger' },
+  worker_crashed: { key: 'ingest-code.worker-crashed', severity: 'danger' },
 };
 
 function entryOf(code: string | null | undefined): IngestCodeEntry | undefined {

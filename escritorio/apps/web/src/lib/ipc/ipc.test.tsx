@@ -318,11 +318,19 @@ describe('useIpcQuery', () => {
     await waitFor(() => {
       expect(result.current.status).toBe('ready');
     });
-    act(() => {
-      stub.fire('onSessionsChanged', { sessionIds: ['other-session-9'] });
-    });
-    await new Promise((r) => setTimeout(r, 160));
-    expect(stub.calls.filter((c) => c.method === 'listSessions')).toHaveLength(1);
+    // The coalescing window (100 ms) runs on a controlled clock (QA-111): past it, nothing was asked for another session.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      act(() => {
+        stub.fire('onSessionsChanged', { sessionIds: ['other-session-9'] });
+      });
+      act(() => {
+        vi.advanceTimersByTime(160);
+      });
+      expect(stub.calls.filter((c) => c.method === 'listSessions')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
     act(() => {
       stub.fire('onSessionsChanged', { sessionIds: ['abcdefgh-1'] });
       stub.fire('onSessionsChanged', { sessionIds: ['abcdefgh-1'] });

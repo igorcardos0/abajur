@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { IngestErrorCode } from '@escritorio/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetPrefsForTests } from '@/lib/prefs';
@@ -49,6 +50,7 @@ const connection = (
   patch: Partial<ReturnType<typeof base>> & {
     pendingEvents?: number;
     electronSupport?: 'supported' | 'eol';
+    lastErrorCode?: IngestErrorCode | null;
   } = {},
 ) => ({ ...base(), ...patch });
 function base() {
@@ -86,6 +88,62 @@ describe('computeBanners', () => {
     expect(specs.map((s) => s.id)).toEqual(['G1', 'G2', 'G3', 'G7']);
     expect(specs.map((s) => s.tone)).toEqual(['danger', 'danger', 'warning', 'warning']);
     expect(specs.filter((s) => s.assertive).map((s) => s.id)).toEqual(['G1', 'G2']);
+  });
+
+  // lastErrorCode (contract v1.3): the banners say what happened, never the code.
+  it('a stopped ingestion with a code says why in G1 (and a new code brings a dismissed strip back)', () => {
+    const [spec] = banners({
+      connection: connection({ ingest: 'stopped', lastErrorCode: 'db_integrity_failed' }),
+      hooksState: null,
+    });
+    expect(spec).toMatchObject({ id: 'G1', tone: 'danger', assertive: true });
+    expect(spec?.text).toContain('não volta sozinha');
+    expect(spec?.text).not.toMatch(/db_integrity_failed|_/);
+    const [other] = banners({
+      connection: connection({ ingest: 'stopped', lastErrorCode: 'worker_crashed' }),
+      hooksState: null,
+    });
+    expect(other?.signature).not.toBe(spec?.signature);
+  });
+
+  it('a stopped ingestion without a code (or a v1.2 producer) keeps the generic G1 text', () => {
+    for (const lastErrorCode of [null, undefined]) {
+      const [spec] = banners({
+        connection: connection({
+          ingest: 'stopped',
+          ...(lastErrorCode === undefined ? {} : { lastErrorCode }),
+        }),
+        hooksState: null,
+      });
+      expect(spec?.text).toMatch(/^A leitura de eventos parou/);
+    }
+  });
+
+  it.each([
+    ['disk_low', 'warning', false, 'menos de 2 GB'],
+    ['db_backup_failed', 'warning', false, 'nada foi atualizado'],
+    ['disk_critical', 'danger', true, 'sem o conteúdo'],
+    ['disk_full', 'danger', true, 'sem espaço'],
+  ] as const)(
+    'with the ingestion running, %s is its own strip G9 (%s)',
+    (code, tone, assertive, words) => {
+      const specs = banners({
+        connection: connection({ ingest: 'live', lastErrorCode: code, controlServer: 'down' }),
+        hooksState: null,
+      });
+      expect(specs.map((s) => s.id)).toEqual(['G9', 'G3']);
+      expect(specs[0]).toMatchObject({ tone, assertive });
+      expect(specs[0]?.text).toContain(words);
+    },
+  );
+
+  it('no G9 for a healthy state, and never twice when G1 already says it', () => {
+    expect(banners({ connection: connection({ lastErrorCode: null }) })).toEqual([]);
+    const specs = banners({
+      connection: connection({ ingest: 'stopped', lastErrorCode: 'disk_full' }),
+      hooksState: null,
+    });
+    expect(specs.map((s) => s.id)).toEqual(['G1']);
   });
 
   it.each([
@@ -347,6 +405,21 @@ describe('AppShell', () => {
     expect(within(crumbs).getByRole('link', { name: 'loja' })).toBeInTheDocument();
     expect(within(crumbs).getByText('hoje, 21:40')).toHaveAttribute('aria-current', 'page');
     expect(await seriousViolations(container)).toEqual([]);
+  });
+
+  // QA-219: <main> is the scroller and must also be the containing block of its absolutely positioned descendants (the
+  // hidden inputs of the radio cards, `sr-only` labels). Static, they escaped it, grew the document, the window got a
+  // vertical scrollbar and, at the 1024 px minimum width, 15 px of horizontal scroll (measured in the real app).
+  it('the content region contains its absolutely positioned descendants (no document scroll)', () => {
+    render(
+      <AppShell>
+        <Screen />
+      </AppShell>,
+    );
+    const main = screen.getByRole('main');
+    expect(main.className.split(/\s+/u)).toEqual(
+      expect.arrayContaining(['relative', 'overflow-auto']),
+    );
   });
 
   it('sets document.title with the pending count', () => {

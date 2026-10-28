@@ -151,9 +151,29 @@ export function SceneWorkspace({
     },
     [controller],
   );
+  // Closing the panel (Esc, the close button) unmounts what had the focus: it goes back to the agent's row in the list, or to
+  // the scene, never to <body> (WCAG 2.4.3, QA-216). A focus the user already moved elsewhere is left alone.
   const closePanel = useCallback(() => {
+    const key = controller.selectedKey;
     setPanelOpen(false);
     controller.select(null);
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      const root = rootRef.current;
+      const row =
+        key === null
+          ? null
+          : (Array.from(
+              root?.querySelectorAll<HTMLElement>('[data-list] [role="row"][data-agent]') ?? [],
+            ).find((r) => r.dataset.agent === key) ?? null);
+      const target =
+        row ??
+        root?.querySelector<HTMLElement>('[data-scene] [role="group"][tabindex="0"]') ??
+        root?.querySelector<HTMLElement>('[data-list] [role="row"][tabindex="0"]') ??
+        null;
+      target?.focus();
+    });
   }, [controller]);
 
   const focusList = () => {

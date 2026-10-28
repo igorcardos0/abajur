@@ -195,6 +195,19 @@ describe('fields', () => {
     expect(slider).toHaveAttribute('aria-valuetext', '60 %');
     expect(await seriousViolations(container)).toEqual([]);
   });
+
+  // QA-219 (WCAG 2.5.8): the radio is a 24 x 24 px target around the 16 px circle, with the layout of a 16 px control.
+  it('the radio button is a 24 px target whose circle stays the 16 px control', () => {
+    render(
+      <RadioGroup aria-label="Modo" defaultValue="a">
+        <RadioGroupItem value="a" aria-label="A" />
+      </RadioGroup>,
+    );
+    const radio = screen.getByRole('radio', { name: 'A' });
+    expect(radio.className.split(/\s+/u)).toEqual(expect.arrayContaining(['size-6', '-m-1']));
+    const circle = radio.querySelector('span[aria-hidden="true"]');
+    expect(circle?.className.split(/\s+/u)).toContain('size-control-size');
+  });
 });
 
 describe('SegmentedControl', () => {

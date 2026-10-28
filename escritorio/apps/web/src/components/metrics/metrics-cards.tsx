@@ -314,7 +314,7 @@ export function TasksCard({
             cell: (row: TaskBar) => (
               <Link
                 href={replayHref(sessionId, row.startIso)}
-                className="text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
+                className="text-fg-link underline underline-offset-4 hover:text-fg-link-hover"
               >
                 {t('metricas.bottlenecks.replay')}
               </Link>
@@ -421,7 +421,7 @@ function ReplayLink({ sessionId, at }: { sessionId: string | null; at: string | 
   return (
     <Link
       href={replayHref(sessionId, at ?? undefined)}
-      className="ml-3 text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
+      className="ml-3 text-fg-link underline underline-offset-4 hover:text-fg-link-hover"
     >
       {t('metricas.bottlenecks.replay')}
     </Link>
@@ -644,7 +644,7 @@ export function SessionsCard({ sessions }: { readonly sessions: readonly Session
       cell: (row) => (
         <Link
           href={replayHref(row.sessionId)}
-          className="text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
+          className="text-fg-link underline underline-offset-4 hover:text-fg-link-hover"
         >
           {t('metricas.bottlenecks.replay')}
         </Link>

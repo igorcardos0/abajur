@@ -35,6 +35,14 @@ export const SHELL_TEXTS = {
     'O arquivo do histórico do {app} está com defeito e não foi mexido. A leitura de eventos parou e não volta sozinha: feche e abra o {app}. Os eventos novos ficam guardados e não se perdem.',
   'ingest-code.db-backup-failed':
     'O {app} não conseguiu fazer a cópia de segurança antes de atualizar o histórico, então nada foi atualizado. Ele tenta de novo sozinho em alguns instantes.',
+  'ingest-code.disk-full':
+    'O disco ficou sem espaço e o {app} não consegue gravar os eventos. Libere espaço no disco: ele tenta de novo sozinho e os eventos guardados não se perdem.',
+  'ingest-code.io-error':
+    'O {app} não conseguiu gravar no disco. Ele tenta de novo sozinho; se continuar, feche e abra o {app}. Os eventos guardados não se perdem.',
+  'ingest-code.db-open-failed':
+    'O {app} não conseguiu abrir o arquivo do histórico. Ele tenta de novo sozinho; se continuar, feche e abra o {app}. Os eventos novos ficam guardados e não se perdem.',
+  'ingest-code.worker-crashed':
+    'A leitura de eventos falhou várias vezes seguidas e foi parada. Feche e abra o {app}. Os eventos novos ficam guardados e não se perdem.',
   // Links opened from agent text (SR-081, L-21): the main asks in a native dialog
   'link.copy': 'Copiar link',
   'link.copied': 'Link copiado.',

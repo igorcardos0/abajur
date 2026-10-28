@@ -10,7 +10,8 @@ const SIZE = 64 * 1024;
 const LIMIT_MS = 100;
 
 const BACKSLASH = String.fromCharCode(92);
-const fill = (unit: string, size = SIZE): string => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+const fill = (unit: string, size = SIZE): string =>
+  unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
 
 const CASES: Readonly<Record<string, string>> = {
   // The three from the security report (COD-G01).
@@ -34,7 +35,9 @@ const CASES: Readonly<Record<string, string>> = {
   // Code spans, autolinks, hard breaks.
   'backticks "`" x N': fill('`'),
   'backticks "` " x N': fill('` '),
-  'growing backtick runs': Array.from({ length: 400 }, (_, i) => `${'`'.repeat(i + 1)} `).join('').slice(0, SIZE),
+  'growing backtick runs': Array.from({ length: 400 }, (_, i) => `${'`'.repeat(i + 1)} `)
+    .join('')
+    .slice(0, SIZE),
   'autolink opener "<" x N': fill('<'),
   'autolink "<https://a" x N': fill('<https://a'),
   'a long run of spaces inside a paragraph': `a${' '.repeat(SIZE - 2)}b`,
@@ -58,6 +61,15 @@ const CASES: Readonly<Record<string, string>> = {
   'table with a very wide header and many short rows': `${'a|'.repeat(8000)}\n-|-\n${'x|\n'.repeat(15000)}`,
   'table with many rows': `a|b\n-|-\n${fill('x|y\n', SIZE - 10)}`,
   'ordinary text': fill('texto comum com palavras. '),
+  // SEC-051: a list item whose spaces end in a line terminator that `.` does not match (the old regex gave the spaces
+  // back one at a time: 64 KiB took 1.6-2.3 s).
+  'list item "- " + spaces + CR + text': `- ${' '.repeat(SIZE)}\rx`,
+  'list item "- " + spaces + U+2028 + text': `- ${' '.repeat(SIZE)}\u2028x`,
+  'list item "- " + spaces + U+2029 + text': `- ${' '.repeat(SIZE)}\u2029x`,
+  'ordered item "1. " + spaces + CR + text': `1. ${' '.repeat(SIZE)}\rx`,
+  'list item after a paragraph line': `a\n- ${' '.repeat(SIZE)}\rx`,
+  'indented list item + spaces + CR': `${' '.repeat(SIZE / 2)}- ${' '.repeat(SIZE / 2)}\rx`,
+  'many list items with spaces and CR': fill(`- ${' '.repeat(30)}\rx\n`),
 };
 
 function bestOfThree(source: string): number {
@@ -83,6 +95,15 @@ describe('SEC-034: the Markdown parser is linear', () => {
       const large = bestOfThree(fill(unit, SIZE * 4));
       // Linear gives about 4x; quadratic gives about 16x. 10x leaves room for noise on a loaded machine.
       expect(large, `unit ${unit}`).toBeLessThanOrEqual(small * 10 + 20);
+    }
+    // SEC-051: the list item with spaces and a line terminator.
+    for (const end of ['\r', '\u2028']) {
+      const item = (size: number) => `- ${' '.repeat(size)}${end}x`;
+      const small = Math.max(bestOfThree(item(SIZE)), 1);
+      const large = bestOfThree(item(SIZE * 4));
+      expect(large, `list item ending in ${JSON.stringify(end)}`).toBeLessThanOrEqual(
+        small * 10 + 20,
+      );
     }
   });
 

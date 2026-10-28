@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { INGEST_ERROR_CODES } from '@escritorio/contracts';
+
 import { ingestCodeSeverity, ingestCodeText } from './ingest-code';
 
 describe('ingestCodeText', () => {
-  it.each(['disk_low', 'disk_critical', 'db_integrity_failed', 'db_backup_failed'])(
+  // Every code of the closed list of contract v1.3 has a sentence (INGEST_ERROR_CODES).
+  it.each([...INGEST_ERROR_CODES])(
     'has a PT-BR sentence for %s, with the app name filled in and no code leaking',
     (code) => {
       const text = ingestCodeText(code);
@@ -25,7 +28,10 @@ describe('ingestCodeText', () => {
 
   it('answers undefined for null and for codes it does not know', () => {
     expect(ingestCodeText(null)).toBeUndefined();
-    expect(ingestCodeText('worker_crashed')).toBeUndefined();
-    expect(ingestCodeSeverity('worker_crashed')).toBeUndefined();
+    expect(ingestCodeText('codigo_novo')).toBeUndefined();
+    expect(ingestCodeSeverity('codigo_novo')).toBeUndefined();
+    expect(ingestCodeText('toString')).toBeUndefined();
+    expect(ingestCodeSeverity('disk_full')).toBe('danger');
+    expect(ingestCodeSeverity('worker_crashed')).toBe('danger');
   });
 });
