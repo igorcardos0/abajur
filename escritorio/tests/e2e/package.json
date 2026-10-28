@@ -9,7 +9,14 @@
     "test:update-snapshots": "playwright test specs/visual --update-snapshots",
     "test:list": "playwright test --list",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "window:all": "node real/window-all.ts",
+    "real:pre": "node real/pre-check.ts",
+    "real:post-install": "node real/post-install.ts",
+    "real:metrics": "node real/metrics.ts",
+    "real:post-uninstall": "node real/post-uninstall.ts",
+    "real:restore": "node real/restore.ts",
+    "test:real": "node --test real/lib.test.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
