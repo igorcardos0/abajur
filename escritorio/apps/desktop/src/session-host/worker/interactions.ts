@@ -32,6 +32,7 @@ import {
   type JsonValue,
   type Problem,
   type Result,
+  type SessionRuleScope,
 } from '@escritorio/contracts';
 import { redactEvent, redactText } from '@escritorio/core/redact';
 
@@ -42,6 +43,7 @@ import type {
   InteractionMessage,
   InteractionResolvedMessage,
 } from '../protocol.ts';
+import { buildReadSessionRule, type ReadRuleContext } from '../read-rules.ts';
 import { canonicalJson, sha256Hex } from './canonical.ts';
 
 export const DEFAULT_INTERACTION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -86,6 +88,11 @@ export interface InteractionBrokerDeps {
   readonly onRequest?: (request: PermissionRequestInfo) => void;
   /** Number of pending cards changed. */
   readonly onPendingChange?: (count: number) => void;
+  /**
+   * Context of the read rules of "aprovar para a sessão" (environment of the host, path probe). Without it, a read
+   * (`Read`/`Glob`/`Grep`) gets no session rule.
+   */
+  readonly readRules?: ReadRuleContext;
   readonly log: Logger;
 }
 
@@ -148,17 +155,29 @@ function hasControl(text: string): boolean {
   return false;
 }
 
+/** "Aprovar para a sessão" offered by a card: the rule and what it covers (`sessionRule.scope`, contract v1.4). */
+export interface SessionRuleOffer {
+  /** The rule `allow_session` applies (unmasked). */
+  readonly rule: PermissionRuleValue;
+  readonly scope: SessionRuleScope;
+  /** What it covers, for the card: the command, the domain or the Windows path (masked before it is shown). */
+  readonly target: string;
+}
+
 /**
- * Rule for "aprovar para a sessão", built by the host from the request itself (never from `suggestions`, SR-093):
+ * Rule for "aprovar para a sessão", built by the host from the request itself (never from `suggestions`, SR-093),
+ * whether or not the SDK sent any:
  * - Bash / PowerShell: the exact command (refused when it has `*`, which the rule matcher reads as a wildcard, or
  *   control characters);
  * - WebFetch: `domain:<host>` of an http(s) URL;
+ * - Read / Glob / Grep (with `read`): reading only, the exact file or the folder asked (read-rules.ts);
  * - anything else: no rule (the card offers only "allow once" / "deny").
  */
 export function buildSessionRule(
   toolName: string,
   input: JsonObject,
-): PermissionRuleValue | undefined {
+  read?: ReadRuleContext,
+): SessionRuleOffer | undefined {
   if (COMMAND_TOOLS.has(toolName)) {
     const command = input.command;
     if (typeof command !== 'string') return undefined;
@@ -171,7 +190,7 @@ export function buildSessionRule(
     ) {
       return undefined;
     }
-    return { toolName, ruleContent: trimmed };
+    return { rule: { toolName, ruleContent: trimmed }, scope: 'command', target: trimmed };
   }
   if (toolName === 'WebFetch') {
     const url = input.url;
@@ -180,12 +199,16 @@ export function buildSessionRule(
       const parsed = new URL(url);
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
       if (parsed.hostname.length === 0 || parsed.hostname.includes('*')) return undefined;
-      return { toolName, ruleContent: `domain:${parsed.hostname}` };
+      return {
+        rule: { toolName, ruleContent: `domain:${parsed.hostname}` },
+        scope: 'domain',
+        target: parsed.hostname,
+      };
     } catch {
       return undefined;
     }
   }
-  return undefined;
+  return read === undefined ? undefined : buildReadSessionRule(toolName, input, read);
 }
 
 interface ParsedQuestions {
@@ -335,10 +358,11 @@ export function createInteractionBroker(deps: InteractionBrokerDeps): Interactio
       typeof options.agentID === 'string' && AGENT_ID_PATTERN.test(options.agentID)
         ? options.agentID
         : null;
-    const rule =
+    const offer =
       kind === 'permission' && options.suppressAlwaysAllowRule !== true
-        ? buildSessionRule(toolName, original)
+        ? buildSessionRule(toolName, original, deps.readRules)
         : undefined;
+    const rule = offer?.rule;
     const createdAt = deps.now();
     const timeoutMs = Math.max(1, Math.min(deps.timeoutMs, 2_147_483_647));
 
@@ -359,11 +383,19 @@ export function createInteractionBroker(deps: InteractionBrokerDeps): Interactio
     if (title !== undefined) card.title = title;
     const reason = maskedText(options.decisionReason, MAX_REASON);
     if (reason !== undefined) card.decisionReason = reason;
-    if (rule !== undefined) {
+    if (offer !== undefined) {
+      // Present = the card offers "aprovar para a sessão" (the renderer shows the button only then, v1.4).
       const shownContent =
-        rule.ruleContent === undefined ? undefined : maskedText(rule.ruleContent, MAX_RULE_CONTENT);
-      card.sessionRule =
-        shownContent === undefined ? { toolName } : { toolName, ruleContent: shownContent };
+        offer.rule.ruleContent === undefined
+          ? undefined
+          : maskedText(offer.rule.ruleContent, MAX_RULE_CONTENT);
+      const shownTarget = maskedText(offer.target, MAX_RULE_CONTENT);
+      card.sessionRule = {
+        toolName: offer.rule.toolName,
+        ...(shownContent === undefined ? {} : { ruleContent: shownContent }),
+        scope: offer.scope,
+        ...(shownTarget === undefined ? {} : { target: shownTarget }),
+      };
     }
 
     return new Promise<PermissionResult>((resolve) => {

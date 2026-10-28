@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts';
 import { createRecordingLogger, validStartCommand, validStartInput } from '../test-support.ts';
 import { selectQueryFn } from './entry.ts';
-import { createSessionHostWorker } from './host.ts';
+import { createSessionHostWorker, type SessionHostWorkerDeps } from './host.ts';
 import { DENY_MESSAGES } from './interactions.ts';
 import { createScriptedQueryFn, parseTestSdkScript, type TestSdkScript } from './scripted-sdk.ts';
 import {
@@ -111,7 +111,7 @@ function f4Script(): TestSdkScript {
   });
 }
 
-function setupWorker(script: TestSdkScript) {
+function setupWorker(script: TestSdkScript, extra: Partial<SessionHostWorkerDeps> = {}) {
   const port = createMemoryPort();
   const exit = vi.fn<(code: number) => void>();
   const worker = createSessionHostWorker({
@@ -128,6 +128,7 @@ function setupWorker(script: TestSdkScript) {
     controlTimeoutMs: 1_000,
     sessionIdWaitMs: 1_000,
     closeWaitMs: 100,
+    ...extra,
   });
   return { port, exit, worker };
 }
@@ -237,7 +238,12 @@ describe('host core with the scripted SDK', () => {
     await until(() => cards(port).length === 4);
     const once = cards(port)[3];
     expect(once).toMatchObject({ toolName: 'Bash', toolUseId: 'toolu_f4_once' });
-    expect(once?.sessionRule).toEqual({ toolName: 'Bash', ruleContent: 'npm --version' });
+    expect(once?.sessionRule).toEqual({
+      toolName: 'Bash',
+      ruleContent: 'npm --version',
+      scope: 'command',
+      target: 'npm --version',
+    });
     await answerAck(port, permission(once, 'allow_once'));
     await until(() => cards(port).length === 5);
     const sessao = cards(port)[4];
@@ -297,6 +303,100 @@ describe('host core with the scripted SDK', () => {
     for (const m of port.sent) expect(parseHostMessage(m).ok).toBe(true);
     // The deny that reached the "model" for the expired card is the broker's fixed text.
     expect(JSON.stringify(port.of('event'))).toContain(DENY_MESSAGES.expired);
+  });
+
+  it('reads: the team folders without a card; another file approved for the session is not asked again (hosted-perms)', async () => {
+    // FAKE_ENV: USERPROFILE C:\Users\tester. The probe is fake: nothing on disk, nothing of the real ~/.claude.
+    const team = 'C:\\Users\\tester\\.claude\\time-dev\\PROTOCOLO.md';
+    const skill = 'C:/Users/tester/.claude/skills/techlead/questionario.md';
+    const outside = 'C:\\Users\\tester\\Projetos\\outro\\README.md';
+    const script = parseTestSdkScript({
+      version: 1,
+      sessionId: SESSION,
+      steps: [
+        { type: 'wait_input' },
+        { type: 'init' },
+        {
+          type: 'permission',
+          toolUseId: 'toolu_le_time',
+          toolName: 'Read',
+          input: { file_path: team },
+          afterAllow: 'Protocolo lido sem cartão.',
+        },
+        {
+          type: 'permission',
+          toolUseId: 'toolu_le_skill',
+          toolName: 'Read',
+          input: { file_path: skill },
+          afterAllow: 'Questionário lido sem cartão.',
+        },
+        {
+          type: 'permission',
+          toolUseId: 'toolu_le_fora',
+          toolName: 'Read',
+          input: { file_path: outside },
+        },
+        {
+          type: 'permission',
+          toolUseId: 'toolu_le_fora_2',
+          toolName: 'Read',
+          input: { file_path: outside },
+          afterAllow: 'Lido de novo pela regra da sessão.',
+        },
+        {
+          type: 'permission',
+          toolUseId: 'toolu_settings',
+          toolName: 'Read',
+          input: { file_path: 'C:\\Users\\tester\\.claude\\settings.json' },
+        },
+        {
+          type: 'permission',
+          toolUseId: 'toolu_grava_time',
+          toolName: 'Write',
+          input: { file_path: team, content: 'x' },
+          afterDeny: 'Não gravei.',
+        },
+      ],
+    });
+    const { port, exit } = setupWorker(script, { pathKind: () => 'file' });
+    port.deliver(validStartCommand({ cwd: FAKE_CWD }));
+    await until(() => port.of('started').length === 1);
+
+    // The two team reads produced no card; the read outside the project is the first card.
+    await until(() => cards(port).length === 1);
+    expect(assistantTexts(port)).toEqual(
+      expect.arrayContaining(['Protocolo lido sem cartão.', 'Questionário lido sem cartão.']),
+    );
+    const fora = cards(port)[0];
+    expect(fora).toMatchObject({ toolName: 'Read', toolUseId: 'toolu_le_fora' });
+    expect(fora?.sessionRule).toEqual({
+      toolName: 'Read',
+      ruleContent: '//c/Users/tester/Projetos/outro/README.md',
+      scope: 'read_file',
+      target: outside,
+    });
+    await answerAck(port, permission(fora, 'allow_session', { sessionRuleConfirmedByMain: true }));
+
+    // The same read again: no card (rule of the session). settings.json: a card without a session rule.
+    await until(() => cards(port).length === 2);
+    expect(assistantTexts(port)).toContain('Lido de novo pela regra da sessão.');
+    const settings = cards(port)[1];
+    expect(settings?.toolUseId).toBe('toolu_settings');
+    expect(settings?.sessionRule).toBeUndefined();
+    await answerAck(port, permission(settings, 'deny'));
+
+    // A write to a team folder still asks, and offers no session rule.
+    await until(() => cards(port).length === 3);
+    const grava = cards(port)[2];
+    expect(grava).toMatchObject({ toolName: 'Write', toolUseId: 'toolu_grava_time' });
+    expect(grava?.sessionRule).toBeUndefined();
+    await answerAck(port, permission(grava, 'deny'));
+    await until(() => assistantTexts(port).includes('Não gravei.'));
+
+    port.deliver(command('stop', {}));
+    await until(() => port.of('status').at(-1)?.state === 'stopped');
+    expect(exit).toHaveBeenCalledWith(0);
+    for (const m of port.sent) expect(parseHostMessage(m).ok).toBe(true);
   });
 
   it('an invalid script fails the start with the generic problem, without the path', async () => {

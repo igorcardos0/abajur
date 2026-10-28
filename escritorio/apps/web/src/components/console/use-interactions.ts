@@ -31,7 +31,9 @@ type Action =
       readonly nowMs: number;
     }
   | { readonly type: 'replace'; readonly interaction: PendingInteraction }
-  | { readonly type: 'restart-guard'; readonly requestId: string };
+  | { readonly type: 'restart-guard'; readonly requestId: string }
+  /** The host has no session rule for this request after all: the card stops offering "Aprovar para esta sessão". */
+  | { readonly type: 'drop-session-rule'; readonly requestId: string };
 
 function byCreation(a: ThreadInteraction, b: ThreadInteraction): number {
   return a.interaction.createdAt < b.interaction.createdAt
@@ -91,6 +93,14 @@ export function threadReducer(state: ThreadState, action: Action): ThreadState {
             : item,
         ),
       };
+    case 'drop-session-rule':
+      return {
+        items: state.items.map((item) => {
+          if (item.interaction.requestId !== action.requestId) return item;
+          const { sessionRule: _dropped, ...interaction } = item.interaction;
+          return { ...item, interaction };
+        }),
+      };
   }
 }
 
@@ -104,6 +114,8 @@ export type AnswerResult =
   | 'changed'
   /** The request is no longer open (answered, expired): the card shows the real state. */
   | 'closed'
+  /** "Aprovar para esta sessão" refused because the host has no rule for it (`CONFLICT`): the card keeps the other two. */
+  | 'no-session-rule'
   /** Anything else: a toast was shown and the card stays pending when it can be tried again. */
   | 'error';
 
@@ -185,7 +197,9 @@ export function useInteractions(sessionId: string): Interactions {
    *   - `REQUEST_ALREADY_ANSWERED`, `REQUEST_EXPIRED`, `REQUEST_NOT_FOUND`: the card ends as what it really is;
    *   - `CARD_TOO_RECENT`, `WINDOW_NOT_FOCUSED`: the main refused but did NOT consume the request: the card stays, the guard
    *     counts again and the button comes back;
-   *   - `CONFLICT`: with "Aprovar para a sessão" it means the request has no session rule to confirm; the card stays;
+   *   - `CONFLICT`: with "Aprovar para esta sessão" it means the host has no session rule for the request. The toast says
+   *     so in words (never the catalog title "Conflito com o estado atual") and the card keeps only "Aprovar só desta vez"
+   *     and "Negar";
    *   - anything else: a toast with the title and the next step, and the card stays when it can be tried again.
    */
   const settle = useCallback(
@@ -237,10 +251,11 @@ export function useInteractions(sessionId: string): Interactions {
           if (decision === 'allow_session') {
             toast.show({
               kind: 'error',
-              title: problemText(error).title,
+              title: t('console.permission.no-rule.title'),
               description: t('console.permission.no-rule'),
             });
-            return 'error';
+            dispatch({ type: 'drop-session-rule', requestId });
+            return 'no-session-rule';
           }
           showProblem(error);
           return 'error';

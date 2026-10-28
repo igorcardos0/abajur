@@ -280,6 +280,10 @@ export function createHostedHandlers(rt: Runtime): HandlerGroup<HostedMethods> {
         contentSha256: input.inputSha256,
       } as const;
       if (input.decision === 'allow_session') {
+        // Like the main: no rule built for the request, nothing to approve for the session (no dialog either).
+        if (found.interaction.sessionRule === undefined) {
+          return fail('CONFLICT', 'Este pedido não tem uma regra de sessão.');
+        }
         // The dialog shows the rule the main built; cancelling leaves the request pending.
         if (!(await rt.confirm('answerPermission', input))) {
           return ok({ outcome: 'cancelled' as const });

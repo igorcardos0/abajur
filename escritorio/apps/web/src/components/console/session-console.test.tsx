@@ -89,12 +89,15 @@ describe('SessionConsole: the hosted TechLead script, end to end', { timeout: 90
       expect(bash).toHaveTextContent(/Pedido de UI · frontend-ui/);
     });
     expect(within(bash).getByText('pnpm add react-hook-form@7.66.0')).toBeInTheDocument();
-    expect(bash).toHaveTextContent('Vale para: Bash(pnpm add:*) nesta sessão');
+    // The rule `Bash(pnpm add:*)` in words, next to its button.
+    expect(bash).toHaveTextContent(
+      'Aprovar para esta sessão permite rodar comandos que começam com pnpm add sem perguntar de novo, até a sessão terminar.',
+    );
     expect(bash).toHaveTextContent(t('console.permission.reason'));
     expect(
       within(bash).getByText('O comando altera o package.json').closest('figure'),
     ).toHaveAttribute('data-untrusted');
-    const once = within(bash).getByRole('button', { name: t('console.permission.allow-once') });
+    const once = within(bash).getByRole('button', { name: t('console.permission.approve-once') });
     await unlocked(once);
     await userEvent.click(once);
     await waitFor(() => {
@@ -106,7 +109,7 @@ describe('SessionConsole: the hosted TechLead script, end to end', { timeout: 90
     expect(edit).toHaveTextContent('- <h1>Loja</h1>');
     expect(edit).toHaveTextContent('+ <h1>Loja da Aurora</h1>');
     const forSession = within(edit).getByRole('button', {
-      name: t('console.permission.allow-session'),
+      name: t('console.permission.approve-session'),
     });
     await unlocked(forSession);
     await userEvent.click(forSession);
@@ -114,14 +117,25 @@ describe('SessionConsole: the hosted TechLead script, end to end', { timeout: 90
     expect(
       within(dialog).getByText(t('confirm.c1.message', { ferramenta: 'Edit' })),
     ).toBeInTheDocument();
+    // The Windows dialog (the main's) shows the exact rule; the card summary keeps it in words.
+    expect(within(dialog).getByText(/Regra: Edit\(src\/app\/\*\*\)/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: t('confirm.c1.action') }));
     await waitFor(() => {
-      expect(edit).toHaveTextContent(/Aprovado para a sessão às \d{2}:\d{2} · Edit/);
+      expect(edit).toHaveTextContent(
+        /Aprovado para a sessão às \d{2}:\d{2} · editar arquivos em src\/app/,
+      );
     });
 
-    // ---- permission 3: Write, denied with a reason (the contract allows 5 answers every 10 s per session)
+    // ---- permission 3: Write, denied with a reason (the contract allows 5 answers every 10 s per session). The host has
+    // no session rule for it: only "Aprovar só desta vez" and "Negar".
     skew += 10_000;
     const write = await card('O Write quer criar ou substituir um arquivo');
+    expect(
+      within(write).queryByRole('button', { name: t('console.permission.approve-session') }),
+    ).toBeNull();
+    expect(
+      within(write).getByRole('button', { name: t('console.permission.approve-once') }),
+    ).toBeInTheDocument();
     // ...and past the minimum age of the new card (SR-077 `CARD_TOO_RECENT`, 700 ms), which the sleep used to cover too.
     skew += 1_000;
     await userEvent.click(
@@ -166,7 +180,7 @@ describe(
       renderTree(api, <SessionConsole sessionId={sessionId} />);
       const bash = await card('O Bash quer rodar um comando');
       const forSession = within(bash).getByRole('button', {
-        name: t('console.permission.allow-session'),
+        name: t('console.permission.approve-session'),
       });
       await unlocked(forSession);
       await userEvent.click(forSession);

@@ -174,11 +174,61 @@ describe('describeQueryOptions (SR-052: no env in what is serialised)', () => {
       strictMcpConfig: true,
       persistSession: true,
       hasEnv: true,
+      allowedTools: 2,
       pathToClaudeCodeExecutable: EXE,
       model: 'haiku',
     });
     expect(JSON.stringify(summary)).not.toContain('CANARIO');
     expect(JSON.stringify(summary)).not.toContain('SCRUB');
+    expect(JSON.stringify(summary)).not.toContain('.claude');
+  });
+});
+
+describe('team folders: read without a card (hosted-perms)', () => {
+  it('allows only reading time-dev and skills of %USERPROFILE%\\.claude', () => {
+    const options = build(config());
+    expect(options.allowedTools).toEqual([
+      'Read(//c/Users/igord/.claude/time-dev/**)',
+      'Read(//c/Users/igord/.claude/skills/**)',
+    ]);
+    // Never a write, never a bare tool name, never another folder of the configuration.
+    for (const rule of options.allowedTools ?? []) {
+      expect(rule.startsWith('Read(')).toBe(true);
+      expect(rule).not.toMatch(/settings|credentials|agents|projects/);
+    }
+    expect(options.additionalDirectories).toBeUndefined();
+    expect(options.disallowedTools).toBeUndefined();
+  });
+
+  it('is the same in every permission mode and in both access modes', () => {
+    for (const permissionMode of ['default', 'plan', 'dontAsk', 'acceptEdits', 'auto'] as const) {
+      expect(
+        build(config({ permissionMode, permissiveConfirmedByMain: true })).allowedTools,
+      ).toHaveLength(2);
+    }
+    expect(build(config({ access: 'api-key', apiKey: KEY_CANARY })).allowedTools).toHaveLength(2);
+  });
+
+  it('follows CLAUDE_CONFIG_DIR (the folder the CLI uses)', () => {
+    const options = build(
+      config(),
+      deps({ sourceEnv: { ...SOURCE_ENV, CLAUDE_CONFIG_DIR: 'D:\\cfg\\.claude' } }),
+    );
+    expect(options.allowedTools).toEqual([
+      'Read(//d/cfg/.claude/time-dev/**)',
+      'Read(//d/cfg/.claude/skills/**)',
+    ]);
+  });
+
+  it('adds no rule when the profile is unknown or cannot be named literally', () => {
+    const noProfile = Object.fromEntries(
+      Object.entries(SOURCE_ENV).filter(([k]) => k !== 'USERPROFILE'),
+    );
+    expect(build(config(), deps({ sourceEnv: noProfile })).allowedTools).toBeUndefined();
+    expect(
+      build(config(), deps({ sourceEnv: { ...SOURCE_ENV, USERPROFILE: 'C:\\Users\\A (B)' } }))
+        .allowedTools,
+    ).toBeUndefined();
   });
 });
 

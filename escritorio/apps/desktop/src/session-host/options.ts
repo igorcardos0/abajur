@@ -14,6 +14,7 @@ import { folderNotAllowed, hostUnavailable, internalError } from './errors.ts';
 import { assessSessionFolder } from './folder-policy.ts';
 import { validatePermissionMode } from './permission-mode.ts';
 import type { StartCommand } from './protocol.ts';
+import { buildTeamReadRules } from './read-rules.ts';
 
 export { validatePermissionMode } from './permission-mode.ts';
 
@@ -164,7 +165,11 @@ export interface QueryOptionsDeps {
  * - `permissionMode` always explicit (omitted, the SDK may start in `auto`), never `bypassPermissions`, and
  *   `allowDangerouslySkipPermissions` is never set;
  * - `toolConfig.askUserQuestion.previewFormat: "markdown"` (never `"html"`, SR-094);
- * - `pathToClaudeCodeExecutable` absolute, `cwd` checked by the folder policy, `env` from the allowlist.
+ * - `pathToClaudeCodeExecutable` absolute, `cwd` checked by the folder policy, `env` from the allowlist;
+ * - `allowedTools` = only the READ rules of the team folders of the Claude Code configuration (`time-dev`, `skills`;
+ *   read-rules.ts): never a bare tool name (it would skip `canUseTool` for the whole tool), never a write, never the
+ *   configuration root (`settings.json`, credentials). Not `additionalDirectories`: a working directory is also
+ *   writable without a card in `acceptEdits`/`auto`.
  * The result holds the API key (inside `env`) in api-key mode: never serialise or log it; use
  * {@link describeQueryOptions} for diagnostics.
  */
@@ -205,6 +210,8 @@ export function buildQueryOptions(
     toolConfig: { askUserQuestion: { previewFormat: 'markdown' } },
     persistSession: config.persistSession ?? true,
   };
+  const teamReads = buildTeamReadRules(deps.sourceEnv);
+  if (teamReads.length > 0) options.allowedTools = teamReads;
   if (config.model !== undefined) options.model = config.model;
   if (config.maxTurns !== undefined) options.maxTurns = config.maxTurns;
   if (config.tools !== undefined) options.tools = [...config.tools];
@@ -213,8 +220,9 @@ export function buildQueryOptions(
 }
 
 /**
- * Loggable summary of the options (SR-052: the serialised options never include `env`). Only names, flags
- * and the executable path registered for the session (SR-097).
+ * Loggable summary of the options (SR-052: the serialised options never include `env`). Only names, flags,
+ * counts and the executable path registered for the session (SR-097); the read rules are counted, not listed (their
+ * paths carry the user name).
  */
 export function describeQueryOptions(options: Options): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {
@@ -223,6 +231,7 @@ export function describeQueryOptions(options: Options): Record<string, string | 
     strictMcpConfig: options.strictMcpConfig === true,
     persistSession: options.persistSession !== false,
     hasEnv: options.env !== undefined,
+    allowedTools: (options.allowedTools ?? []).length,
   };
   if (options.pathToClaudeCodeExecutable !== undefined) {
     out.pathToClaudeCodeExecutable = options.pathToClaudeCodeExecutable;

@@ -40,6 +40,7 @@ export function PlanCard({
 }: PlanCardProps) {
   const { interaction } = item;
   const wrapper = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   const answeredHere = useRef(false);
@@ -51,7 +52,8 @@ export function PlanCard({
 
   const pending = resolution === null;
   const frozen = closedReason !== null;
-  const guard = useApproveGuard(wrapper, pending && !frozen, item.epoch);
+  // A long plan (plus the field of the changes) can be taller than the console: the button row counts too.
+  const guard = useApproveGuard({ card: wrapper, actions }, pending && !frozen, item.epoch);
   const locked = !pending || frozen || busy !== null || guard !== 'ready';
   const changesBlank = changes.trim() === '';
 
@@ -122,7 +124,7 @@ export function PlanCard({
                 {guardText}
               </p>
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div ref={actions} className="flex flex-wrap items-center justify-end gap-2">
               {changesOpen ? (
                 <Button
                   type="button"

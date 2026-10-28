@@ -189,7 +189,8 @@ Cada ação deixa um `user_action` na linha do tempo da sessão (com `content_sh
 
 `pickProjectFolder` → `createHostedSession` → roteiro determinístico do TechLead (`hosted-script.ts`): uma chamada `AskUserQuestion` com 3 perguntas (uma de múltipla escolha),
 aprovação do plano (`ExitPlanMode`; "Pedir mudanças" = `deny` com mensagem e o plano volta revisado), depois permissões de `Bash`, `Edit` e `Write` pedidas pelo subagente
-`frontend-ui` (com `sessionRule`). O modo de permissão decide quem pergunta (`acceptEdits` dispensa Edit/Write; `auto` dispensa tudo; `dontAsk` e `plan` negam).
+`frontend-ui`: `Bash` e `Edit` com `sessionRule` (`Bash(pnpm add:*)`, `Edit(src/app/**)`), `Write` sem regra (o cartão só oferece "Aprovar só desta vez" e "Negar";
+`allow_session` sem regra devolve `CONFLICT`, como o main). O modo de permissão decide quem pergunta (`acceptEdits` dispensa Edit/Write; `auto` dispensa tudo; `dontAsk` e `plan` negam).
 `answerQuestion`/`answerPermission` conferem `requestId`, `toolUseId`, `inputSha256` (`INPUT_HASH_MISMATCH`), expiração em 30 min (`REQUEST_EXPIRED`), resposta repetida
 (`REQUEST_ALREADY_ANSWERED`), foco da janela e idade do cartão; a confirmação nativa cancelada deixa o pedido pendente. `stopSession` fecha o que estava pendente
 (`session_closed`).

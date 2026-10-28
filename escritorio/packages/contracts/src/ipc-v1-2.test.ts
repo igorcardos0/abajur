@@ -31,8 +31,8 @@ const TS = '2026-10-27T21:00:00.000Z';
 const SHA = 'b'.repeat(64);
 
 describe('version', () => {
-  it('exports IPC_CONTRACT_VERSION 1.3 (1.2 plus compatible additions, see ipc-v1-3.test.ts)', () => {
-    expect(IPC_CONTRACT_VERSION).toBe('1.3');
+  it('exports IPC_CONTRACT_VERSION 1.4 (1.2 plus compatible additions, see ipc-v1-3/ipc-v1-4.test.ts)', () => {
+    expect(IPC_CONTRACT_VERSION).toBe('1.4');
   });
 });
 

@@ -419,7 +419,8 @@ export function runHostedScript(
     await sleep(deps.stepDelayMs);
     if (cancelled()) return;
 
-    // 4. Three permission requests.
+    // 4. Three permission requests: a command and a folder the host can turn into a session rule, and a file write it
+    // cannot (the card then offers only "Aprovar só desta vez" and "Negar").
     await permissionStep(
       'Bash',
       BASH_INPUT,
@@ -430,11 +431,14 @@ export function runHostedScript(
     if (cancelled()) return;
     await sleep(deps.stepDelayMs);
     if (cancelled()) return;
-    await permissionStep('Edit', EDIT_INPUT, EDIT_INPUT.file_path, { toolName: 'Edit' });
+    await permissionStep('Edit', EDIT_INPUT, EDIT_INPUT.file_path, {
+      toolName: 'Edit',
+      ruleContent: 'src/app/**',
+    });
     if (cancelled()) return;
     await sleep(deps.stepDelayMs);
     if (cancelled()) return;
-    await permissionStep('Write', WRITE_INPUT, WRITE_INPUT.file_path, { toolName: 'Write' });
+    await permissionStep('Write', WRITE_INPUT, WRITE_INPUT.file_path, undefined);
     if (cancelled()) return;
     await sleep(deps.stepDelayMs);
     if (cancelled()) return;

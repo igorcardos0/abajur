@@ -53,11 +53,17 @@ export async function card(name: string | RegExp, index = 0): Promise<HTMLElemen
   );
 }
 
-/** Waits until a guarded button is enabled (the guard of 700 ms passed). */
+/**
+ * Waits until a guarded button is enabled (the guard of 700 ms passed). Up to 3 s: the 700 ms run on the real clock, and a
+ * busy machine (4 test workers) can fire the timer late; the exact 700 is pinned on a controlled clock in approve-guard.test.
+ */
 export async function unlocked(button: HTMLElement): Promise<void> {
-  await waitFor(() => {
-    if (button.getAttribute('aria-disabled') !== null) throw new Error('still locked');
-  });
+  await waitFor(
+    () => {
+      if (button.getAttribute('aria-disabled') !== null) throw new Error('still locked');
+    },
+    { timeout: 3_000 },
+  );
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

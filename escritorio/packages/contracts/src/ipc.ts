@@ -19,9 +19,10 @@ import { MetricsV1Schema } from './metrics-v1.ts';
 
 /**
  * Version of this contract (docs/contratos/ipc.md). v1.2 only added methods and optional output fields; v1.3 adds
- * `ConnectionState.lastErrorCode` (optional) and the `HOOKS_BINARIES_TAMPERED` problem.
+ * `ConnectionState.lastErrorCode` (optional) and the `HOOKS_BINARIES_TAMPERED` problem; v1.4 adds
+ * `PendingInteraction.sessionRule.scope` and `.target` (optional, hosted-perms).
  */
-export const IPC_CONTRACT_VERSION = '1.3';
+export const IPC_CONTRACT_VERSION = '1.4';
 
 // ------------------------------------------------------------------------------------------- limits
 
@@ -358,6 +359,15 @@ export const QuestionSchema = z.strictObject({
   options: list(QuestionOptionSchema, 4),
 });
 
+/**
+ * v1.4 (hosted-perms): what "aprovar para a sessão" covers, for the card text. `command` = this exact command (Bash,
+ * PowerShell); `domain` = this domain (WebFetch); `read_file` = reading this file only; `read_folder` = reading this
+ * folder and what is inside it. Reads never become a write rule.
+ */
+export const SESSION_RULE_SCOPES = ['command', 'domain', 'read_file', 'read_folder'] as const;
+export type SessionRuleScope = (typeof SESSION_RULE_SCOPES)[number];
+export const SessionRuleScopeSchema = z.enum(SESSION_RULE_SCOPES);
+
 export const PendingInteractionSchema = z.strictObject({
   requestId: InteractionRequestIdSchema,
   toolUseId: ToolUseIdSchema,
@@ -372,9 +382,19 @@ export const PendingInteractionSchema = z.strictObject({
   questions: list(QuestionSchema, 4).optional(),
   title: text(500).optional(),
   decisionReason: text(1000).optional(),
-  /** Rule the main would apply for "aprovar para a sessão" (built by the main, never from `suggestions`). */
+  /**
+   * Rule "aprovar para a sessão" would apply, built by the host from the request (never from `suggestions`, SR-093).
+   * Present = the card offers it: the renderer shows the button only then (absent -> only "allow once" / "deny").
+   * v1.4: `scope` (what it covers) and `target` (the command, the domain or the Windows path, masked); both optional,
+   * absent from a v1.3 producer.
+   */
   sessionRule: z
-    .strictObject({ toolName: text(256), ruleContent: text(4096).optional() })
+    .strictObject({
+      toolName: text(256),
+      ruleContent: text(4096).optional(),
+      scope: SessionRuleScopeSchema.optional(),
+      target: text(4096).optional(),
+    })
     .optional(),
   createdAt: Timestamp,
   expiresAt: Timestamp,

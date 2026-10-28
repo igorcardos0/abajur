@@ -347,11 +347,24 @@ describe('the TechLead script', () => {
 
     await clock.advance(1100);
     const [edit] = await pending(api, sessionId);
-    expect(edit).toMatchObject({ toolName: 'Edit' });
+    expect(edit).toMatchObject({
+      toolName: 'Edit',
+      sessionRule: { toolName: 'Edit', ruleContent: 'src/app/**' },
+    });
     expect(await ok(allow(api, clock, must(edit), 'deny'))).toEqual({ outcome: 'applied' });
     await clock.advance(1100);
     const [write] = await pending(api, sessionId);
     expect(write).toMatchObject({ toolName: 'Write' });
+    // The host built no session rule for the Write: "aprovar para a sessão" is refused with CONFLICT, like the main does,
+    // before any dialog, and the request stays pending (a fresh rate-limit window first, SR-039).
+    expect(write).not.toHaveProperty('sessionRule');
+    await clock.advance(10_000);
+    expect(await allow(api, clock, must(write), 'allow_session')).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    expect(confirmations.filter((c) => c.method === 'answerPermission')).toHaveLength(2);
+    expect(await pending(api, sessionId)).toHaveLength(1);
     expect(await ok(allow(api, clock, must(write)))).toEqual({ outcome: 'applied' });
     await clock.advance(10_000);
     expect(await allow(api, clock, must(write))).toMatchObject({

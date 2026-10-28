@@ -77,8 +77,43 @@ export const CONTROL_TEXTS = {
   'console.permission.domain': 'Domínio',
   'console.permission.diff-heading': 'Mudança',
   'console.permission.content': 'Conteúdo',
+  // The three answers of a permission card and the session rule in words (hosted-perms, 2026-10-28: the user found
+  // "Aprovar uma vez" / "Aprovar para a sessão" and the "Conflito com o estado atual" toast confusing). They replace
+  // `console.permission.allow-once` / `.allow-session` of the microcopy until the design adopts them.
+  'console.permission.approve-once': 'Aprovar só desta vez',
+  'console.permission.approve-session': 'Aprovar para esta sessão',
+  'console.permission.session-rule':
+    'Aprovar para esta sessão permite {regra} sem perguntar de novo, até a sessão terminar.',
+  'console.permission.no-rule.title': 'Não deu para aprovar para esta sessão',
   'console.permission.no-rule':
-    'Este pedido não tem uma regra para a sessão. Aprove só desta vez ou negue.',
+    'Este pedido não pode valer para a sessão inteira. Aprove só desta vez ou negue.',
+  // The rule in words: what "Aprovar para esta sessão" lets the agents do (session-rule.ts). Verb in the infinitive, to fit
+  // `console.permission.session-rule` and the line of the answered card.
+  'console.permission.rule.command': 'rodar o comando {comando}',
+  'console.permission.rule.command-prefix': 'rodar comandos que começam com {comando}',
+  'console.permission.rule.command-any': 'rodar qualquer comando',
+  // Reads say "só leitura" (docs/techlead/pedidos/hosted-session-approve.md: a read rule never lets the agents write).
+  'console.permission.rule.read-folder': 'ler arquivos em {caminho} e nas subpastas (só leitura)',
+  'console.permission.rule.read-file': 'ler o arquivo {caminho} (só leitura)',
+  'console.permission.rule.read': 'ler {caminho} (só leitura)',
+  'console.permission.rule.read-any': 'ler qualquer arquivo (só leitura)',
+  'console.permission.rule.search-folder': 'procurar arquivos em {caminho} e nas subpastas',
+  'console.permission.rule.search': 'procurar em {caminho}',
+  'console.permission.rule.search-any': 'procurar em qualquer pasta',
+  'console.permission.rule.edit-folder': 'editar arquivos em {caminho} e nas subpastas',
+  'console.permission.rule.edit': 'editar {caminho}',
+  'console.permission.rule.edit-any': 'editar qualquer arquivo',
+  'console.permission.rule.write-folder':
+    'criar ou substituir arquivos em {caminho} e nas subpastas',
+  'console.permission.rule.write': 'criar ou substituir {caminho}',
+  'console.permission.rule.write-any': 'criar ou substituir qualquer arquivo',
+  'console.permission.rule.fetch-domain': 'abrir páginas de {dominio}',
+  'console.permission.rule.fetch-any': 'abrir qualquer página',
+  'console.permission.rule.web-search': 'pesquisar na web',
+  'console.permission.rule.mcp': 'usar {ferramenta} do conector {servidor}',
+  'console.permission.rule.mcp-server': 'usar o conector {servidor}',
+  'console.permission.rule.tool': 'usar o {ferramenta}',
+  'console.permission.rule.other': 'usar {regra}',
   'console.announce.question': 'Nova pergunta do TechLead.',
   'console.announce.plan': 'O TechLead propôs um plano.',
   'console.announce.permission': 'Nova permissão: {titulo}',

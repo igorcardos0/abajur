@@ -40,9 +40,9 @@ async function atBash(options: Parameters<typeof hostedWorld>[0] = {}) {
 describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () => {
   it('locks the two approvals for 700 ms, says why, and keeps "Negar" available', async () => {
     const { bash } = await atBash();
-    const once = within(bash).getByRole('button', { name: t('console.permission.allow-once') });
+    const once = within(bash).getByRole('button', { name: t('console.permission.approve-once') });
     const session = within(bash).getByRole('button', {
-      name: t('console.permission.allow-session'),
+      name: t('console.permission.approve-session'),
     });
     expect(once).toHaveAttribute('aria-disabled', 'true');
     expect(session).toHaveAttribute('aria-disabled', 'true');
@@ -61,14 +61,16 @@ describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () =
     expect(await within(bash).findByText(t('console.permission.unfocused'))).toBeInTheDocument();
     // How long it stays locked is pinned on a controlled clock in approve-guard.test.tsx (QA-111); here, the wiring.
     expect(
-      within(bash).getByRole('button', { name: t('console.permission.allow-once') }),
+      within(bash).getByRole('button', { name: t('console.permission.approve-once') }),
     ).toHaveAttribute('aria-disabled', 'true');
     // Back in the window: the count starts again.
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
-    await unlocked(within(bash).getByRole('button', { name: t('console.permission.allow-once') }));
+    await unlocked(
+      within(bash).getByRole('button', { name: t('console.permission.approve-once') }),
+    );
   });
 
   it('scrolling the card out of view restarts the count', async () => {
@@ -90,7 +92,7 @@ describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () =
     vi.stubGlobal('IntersectionObserver', FakeObserver);
     try {
       const { bash } = await atBash();
-      const once = within(bash).getByRole('button', { name: t('console.permission.allow-once') });
+      const once = within(bash).getByRole('button', { name: t('console.permission.approve-once') });
       const ratio = (value: number) => {
         act(() => {
           for (const { callback } of observers) {
@@ -119,7 +121,7 @@ describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () =
   it('no keyboard shortcut approves; Enter only activates the button that has the focus', async () => {
     const { api, bash } = await atBash();
     const answer = vi.spyOn(api, 'answerPermission');
-    const once = within(bash).getByRole('button', { name: t('console.permission.allow-once') });
+    const once = within(bash).getByRole('button', { name: t('console.permission.approve-once') });
     await unlocked(once);
     // The card title takes the focus when it is opened from the pending list, never an approve button.
     await userEvent.click(screen.getByRole('button', { name: /Bash · UI/ }));
@@ -148,7 +150,7 @@ describe('PermissionCard: the guard (SR-077, REC-13)', { timeout: 40_000 }, () =
     const answer = vi.spyOn(api, 'answerPermission');
     const pending = await api.listPendingInteractions({ sessionId });
     const item = pending.ok ? pending.data.items[0] : undefined;
-    const once = within(bash).getByRole('button', { name: t('console.permission.allow-once') });
+    const once = within(bash).getByRole('button', { name: t('console.permission.approve-once') });
     await unlocked(once);
     await userEvent.click(once);
     await waitFor(() => {
@@ -174,7 +176,7 @@ describe('PermissionCard: what the main process refuses', { timeout: 40_000 }, (
       error: problem(code),
     });
     const once = within(world.bash).getByRole('button', {
-      name: t('console.permission.allow-once'),
+      name: t('console.permission.approve-once'),
     });
     await unlocked(once);
     await userEvent.click(once);
@@ -187,41 +189,59 @@ describe('PermissionCard: what the main process refuses', { timeout: 40_000 }, (
     expect(bash).toHaveAttribute('data-state', 'pending');
     await waitFor(() => {
       expect(
-        within(bash).getByRole('button', { name: t('console.permission.allow-once') }),
+        within(bash).getByRole('button', { name: t('console.permission.approve-once') }),
       ).toHaveAttribute('aria-disabled', 'true');
     });
-    await unlocked(within(bash).getByRole('button', { name: t('console.permission.allow-once') }));
+    await unlocked(
+      within(bash).getByRole('button', { name: t('console.permission.approve-once') }),
+    );
   });
 
   it('WINDOW_NOT_FOCUSED: tells the user to come back to the window, the request is not consumed and the button comes back', async () => {
     const { bash } = await refuse('WINDOW_NOT_FOCUSED');
     expect(await screen.findByText(t('errors.window-not-focused'))).toBeInTheDocument();
     expect(bash).toHaveAttribute('data-state', 'pending');
-    await unlocked(within(bash).getByRole('button', { name: t('console.permission.allow-once') }));
+    await unlocked(
+      within(bash).getByRole('button', { name: t('console.permission.approve-once') }),
+    );
     expect(
       within(bash).getByRole('button', { name: t('console.permission.deny') }),
     ).not.toHaveAttribute('aria-disabled');
   });
 
-  it('CONFLICT on "Aprovar para a sessão" (the request has no session rule): says so and keeps the card', async () => {
+  it('CONFLICT on "Aprovar para esta sessão" (the host has no rule after all): says so in words, never "Conflito com o estado atual", and keeps the other two answers', async () => {
     const world = await atBash();
     vi.spyOn(world.api, 'answerPermission').mockResolvedValueOnce({
       ok: false,
       error: problem('CONFLICT'),
     });
     const forSession = within(world.bash).getByRole('button', {
-      name: t('console.permission.allow-session'),
+      name: t('console.permission.approve-session'),
     });
     await unlocked(forSession);
     await userEvent.click(forSession);
-    expect(await screen.findByText(t('console.permission.no-rule'))).toBeInTheDocument();
+    expect(await screen.findByText(t('console.permission.no-rule.title'))).toBeInTheDocument();
+    expect(screen.getByText(t('console.permission.no-rule'))).toBeInTheDocument();
+    expect(screen.queryByText(problem('CONFLICT').title)).toBeNull();
+    expect(screen.queryByText(/Conflito/)).toBeNull();
     expect(world.bash).toHaveAttribute('data-state', 'pending');
     expect(screen.queryByRole('dialog')).toBeNull();
-    // "Aprovar uma vez" and "Negar" are still there for the user to decide.
-    await unlocked(forSession);
+    // The card stops offering the session: "Aprovar só desta vez" and "Negar" are there for the user to decide, and the
+    // focus goes back to the title (never to the other approval).
+    await waitFor(() => {
+      expect(
+        within(world.bash).queryByRole('button', { name: t('console.permission.approve-session') }),
+      ).toBeNull();
+    });
+    expect(within(world.bash).queryByText(/sem perguntar de novo/)).toBeNull();
+    expect(within(world.bash).getByRole('heading', { name: BASH })).toHaveFocus();
+    const once = within(world.bash).getByRole('button', {
+      name: t('console.permission.approve-once'),
+    });
+    await unlocked(once);
     expect(
-      within(world.bash).getByRole('button', { name: t('console.permission.allow-once') }),
-    ).toBeInTheDocument();
+      within(world.bash).getByRole('button', { name: t('console.permission.deny') }),
+    ).not.toHaveAttribute('aria-disabled');
   });
 
   it('CONFLICT on another answer is the generic "algo mudou" and keeps the card too', async () => {
@@ -242,7 +262,7 @@ describe('PermissionCard: what the main process refuses', { timeout: 40_000 }, (
     expect(await within(bash).findByText(t('console.permission.changed'))).toBeInTheDocument();
     expect(bash).toHaveAttribute('data-state', 'pending');
     expect(
-      within(bash).getByRole('button', { name: t('console.permission.allow-once') }),
+      within(bash).getByRole('button', { name: t('console.permission.approve-once') }),
     ).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -260,7 +280,7 @@ describe('PermissionCard: what the main process refuses', { timeout: 40_000 }, (
       expect(bash).toHaveTextContent(t('console.permission.expired'));
     });
     expect(
-      within(bash).queryByRole('button', { name: t('console.permission.allow-once') }),
+      within(bash).queryByRole('button', { name: t('console.permission.approve-once') }),
     ).toBeNull();
   });
 });

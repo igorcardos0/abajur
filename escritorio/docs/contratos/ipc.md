@@ -2,9 +2,23 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.3 | 2026-10-28 | lead-backend (backend-api, O3-CORR-2.2) | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `IPC_CONTRACT_VERSION`, `EscritorioApi`), `metrics-v1.ts` (`MetricsV1Schema`) |
+| 1.4 | 2026-10-28 | lead-backend (hosted-perms) | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `IPC_CONTRACT_VERSION`, `EscritorioApi`, `SESSION_RULE_SCOPES`), `metrics-v1.ts` (`MetricsV1Schema`) |
 
 ## Changelog
+- **1.4 (2026-10-28, lead-backend, hosted-perms)** — mudança **compatível** (só acréscimos: dois campos opcionais numa
+  saída; nenhuma entrada mudou; `answerPermission` intocado). Exporta `IPC_CONTRACT_VERSION = '1.4'`.
+  - **`PendingInteraction.sessionRule.scope`** (opcional, `SESSION_RULE_SCOPES`): o que "aprovar para a sessão" cobre —
+    `command` (este comando exato: Bash/PowerShell), `domain` (este domínio: WebFetch), `read_file` (ler só este
+    arquivo), `read_folder` (ler esta pasta e o que está dentro dela). Leitura nunca vira regra de escrita.
+  - **`PendingInteraction.sessionRule.target`** (opcional, até 4.096): o comando, o domínio ou o caminho Windows
+    (`C:\...`) que a regra cobre, mascarado pelo host. Texto não confiável: exibir como texto puro.
+  - **Semântica fixada** (vale para produtor 1.3 também): `sessionRule` presente = o cartão oferece "aprovar para a
+    sessão"; ausente = só "aprovar só desta vez" e "negar" (o renderer **não mostra** o botão). `allow_session` num
+    cartão sem regra continua `CONFLICT`.
+  - **Só comportamento do host** (sem mudança de schema): leituras (`Read` de arquivo, `Glob`/`Grep` com `path`) passam a
+    ter regra de sessão de leitura (`Read(//c/...)` ou `Read(//c/.../**)`), montada pelo host com ou sem `suggestions`
+    do SDK; e as pastas do time da configuração do Claude Code (`time-dev`, `skills`) são lidas sem cartão (SR-174/175 do
+    threat model).
 - **1.3 (2026-10-28, backend-api, O3-CORR-2.2)** — mudança **compatível** (só acréscimos: um campo opcional numa saída e
   um código de erro novo; nenhuma entrada mudou). Exporta `IPC_CONTRACT_VERSION = '1.3'`. Sobe a versão (em vez de entrar
   na 1.2, como o `HOOKS_BINARIES_MISSING`) porque a 1.2 já foi consumida e auditada pelo gate O3-QA-01 (renderer, adaptador
@@ -168,11 +182,15 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 - `loadProjectSettings: false` (padrão) = `settingSources: ["user"]` + `strictMcpConfig: true` (REC-08, spike g1/g2).
 - `answerQuestion` → `canUseTool` devolve `{ behavior: "allow", updatedInput: { questions: <idênticas>, answers } }` (spike g5).
   `answerPermission` → `allow_once`: `{ behavior: "allow", updatedInput: <idêntico ao exibido> }`; `deny`: `{ behavior: "deny",
-  message }`; `allow_session`: o main acrescenta `updatedPermissions: [{ type: "addRules", rules: [PendingInteraction.sessionRule],
+  message }`; `allow_session`: o host acrescenta `updatedPermissions: [{ type: "addRules", rules: [{ toolName, ruleContent } de PendingInteraction.sessionRule, sem mascarar e sem scope/target],
   behavior: "allow", destination: "session" }]` (literal `"session"` confirmado no `sdk.d.ts`, spike g6). **O renderer nunca
   envia `updatedPermissions` nem `suggestions`** (SR-093).
 - `PendingInteraction` = `{ requestId, toolUseId, sessionId, agentId, kind: permission|question, toolName, input (mascarado),
-  inputSha256, questions?, title?, decisionReason?, sessionRule?, createdAt, expiresAt }`.
+  inputSha256, questions?, title?, decisionReason?, sessionRule?, createdAt, expiresAt }`; `sessionRule` = `{ toolName,
+  ruleContent?, scope? (v1.4: command|domain|read_file|read_folder), target? (v1.4) }`, presente só quando o cartão oferece
+  "aprovar para a sessão" (sem ele, o renderer não mostra o botão). Regras montadas pelo host: Bash/PowerShell = o comando
+  exato; WebFetch = `domain:<host>`; Read = o arquivo exato, `Read(//c/...)`; Glob/Grep com `path` = a pasta,
+  `Read(//c/.../**)` (só leitura). Edit/Write e demais ferramentas: sem regra.
 
 ### Configurações
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
@@ -238,8 +256,8 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
   texto do plano em `input.plan`. Aprovar = `answerPermission` `allow_once`; **"pedir mudanças" = `deny` + `message`** (o
   texto vai ao agente).
 - `answerPermission` com `allow_session`: o main mostra C1 com a regra **montada pelo main/host** (`sessionRule`); sem
-  regra → `CONFLICT`. Confirmado, repassa `sessionRuleConfirmedByMain: true`; se o pedido expirou com o diálogo aberto →
-  `REQUEST_EXPIRED`.
+  regra → `CONFLICT` (o renderer 1.4 nem mostra o botão nesse caso). Confirmado, repassa `sessionRuleConfirmedByMain:
+  true`; se o pedido expirou com o diálogo aberto → `REQUEST_EXPIRED`.
 - `setSessionPermissionMode` para um modo permissivo (`acceptEdits`/`auto`) repassa `permissiveConfirmedByMain: true`
   quando houve confirmação agora ou quando é uma descida a partir de um modo ainda mais permissivo já confirmado
   (`auto` → `acceptEdits`).

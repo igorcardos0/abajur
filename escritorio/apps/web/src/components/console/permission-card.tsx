@@ -3,7 +3,6 @@
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { sessionRuleText } from '@/components/confirm/confirm-context';
 import { formatExpiry } from '@/components/agent-panel/countdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,12 +20,16 @@ import {
   type Resolution,
   type ThreadInteraction,
 } from './interaction-model';
+import { sessionRuleOf } from './session-rule';
 import type { AnswerResult, PermissionAnswer } from './use-interactions';
 
 // PermissionCard (docs/design/ux/console-sessao.md section 9; SR-077, SR-107, SR-110; REC-13). The title is fixed text built
-// from the structural tool name; the command, diff, path or URL is the untrusted body, inside `UntrustedContent`. "Negar" is
-// always available; the two approvals unlock with the guard (card half visible for 700 ms, window focused). No keyboard
-// shortcut approves anything: `Enter` only activates the button that has the focus, and the initial focus is the title.
+// from the structural tool name; the command, diff, path or URL is the untrusted body, inside `UntrustedContent`. Three
+// answers: "Negar" (always available), "Aprovar só desta vez" and "Aprovar para esta sessão"; the approvals unlock with the
+// guard (card or button row half visible for 700 ms, window focused). "Aprovar para esta sessão" exists only when the host
+// built a rule for the request, and the card says the rule in words ("ler arquivos em ~/.claude/time-dev"); the main then
+// opens its Windows dialog with the exact rule. No keyboard shortcut approves anything: `Enter` only activates the button
+// that has the focus, and the initial focus is the title.
 export interface PermissionCardProps {
   readonly item: ThreadInteraction;
   /** The effective end of the card (the answer, an expiry, a closed session...), or `null` while it is pending. */
@@ -81,9 +84,7 @@ function Body({ body, tool, agent }: { body: PermissionBody; tool: string; agent
               <CommandBlock kind="command" text={body.path} copyable={false} />
             </>
           )}
-          <p className="text-caption text-untrusted-meta-text">
-            {t('console.permission.content')}
-          </p>
+          <p className="text-caption text-untrusted-meta-text">{t('console.permission.content')}</p>
           <CommandBlock kind="output" text={body.content} />
         </UntrustedContent>
       );
@@ -126,20 +127,24 @@ export function PermissionCard({
 }: PermissionCardProps) {
   const { interaction } = item;
   const wrapper = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   const sessionButton = useRef<HTMLButtonElement>(null);
   const answeredHere = useRef(false);
   const guardId = useId();
   const reasonId = useId();
+  const ruleId = useId();
   const [busy, setBusy] = useState<Choice | null>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [reasonText, setReasonText] = useState('');
 
   const pending = resolution === null;
   const frozen = closedReason !== null;
-  const guard = useApproveGuard(wrapper, pending && !frozen, item.epoch);
+  const guard = useApproveGuard({ card: wrapper, actions }, pending && !frozen, item.epoch);
   const locked = !pending || frozen || busy !== null || guard !== 'ready';
+  // No rule from the host (or the main refused it): only "Aprovar só desta vez" and "Negar".
+  const rule = sessionRuleOf(interaction);
 
   // After this card is answered here, the focus goes to its summary line (not to the end of the page).
   useEffect(() => {
@@ -149,16 +154,9 @@ export function PermissionCard({
     }
   }, [resolution]);
 
-  const rule =
-    interaction.sessionRule === undefined
-      ? null
-      : toSafeLabel(
-          sessionRuleText(interaction.sessionRule.toolName, interaction.sessionRule.ruleContent),
-          120,
-        );
-
   const send = async (choice: Choice): Promise<void> => {
     if (choice !== 'deny' && locked) return;
+    if (choice === 'session' && rule === null) return;
     if (busy !== null || frozen || !pending) return;
     setBusy(choice);
     answeredHere.current = true;
@@ -167,11 +165,13 @@ export function PermissionCard({
       decision: choice === 'deny' ? 'deny' : choice === 'once' ? 'allow_once' : 'allow_session',
       ...(choice === 'deny' && message !== '' ? { message } : {}),
       report: choice === 'deny' ? 'deny' : choice === 'once' ? 'allow-once' : 'allow-session',
-      rule,
+      rule: choice === 'session' ? (rule?.readable ?? null) : null,
     });
     setBusy(null);
     if (result !== 'done') answeredHere.current = false;
     if (result === 'cancelled') sessionButton.current?.focus();
+    // The session button is gone: the focus goes back to the title, never to the other approval.
+    if (result === 'no-session-rule') titleRef.current?.focus();
   };
 
   const quiet = guard === 'ready' && !frozen;
@@ -180,6 +180,10 @@ export function PermissionCard({
     : guard === 'unfocused'
       ? t('console.permission.unfocused')
       : t('console.permission.guard');
+  const described = (...ids: readonly (string | null)[]): string | undefined => {
+    const joined = ids.filter((id) => id !== null).join(' ');
+    return joined === '' ? undefined : joined;
+  };
 
   return (
     <div ref={wrapper}>
@@ -197,8 +201,11 @@ export function PermissionCard({
         footer={
           <div className="flex flex-col gap-2">
             {rule !== null ? (
-              <p className="w-fit rounded-chip border border-permission-card-rule-border bg-permission-card-rule-bg px-2 py-1 text-small text-permission-card-rule-text">
-                {t('console.permission.allow-session.rule', { regra: rule })}
+              <p
+                id={ruleId}
+                className="w-fit rounded-chip border border-permission-card-rule-border bg-permission-card-rule-bg px-2 py-1 text-small text-permission-card-rule-text"
+              >
+                {t('console.permission.session-rule', { regra: rule.readable })}
               </p>
             ) : null}
             {reasonOpen ? (
@@ -227,7 +234,7 @@ export function PermissionCard({
                 {t('console.permission.confirming')}
               </p>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2">
+            <div ref={actions} className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -254,22 +261,24 @@ export function PermissionCard({
                 {t('console.permission.deny.reason')}
               </Button>
               <span className="grow" />
-              <Button
-                ref={sessionButton}
-                type="button"
-                size="sm"
-                variant="secondary"
-                aria-disabled={locked ? true : undefined}
-                aria-describedby={quiet ? undefined : guardId}
-                onClick={() => {
-                  void send('session');
-                }}
-              >
-                {busy === 'session' ? (
-                  <LoaderCircle aria-hidden="true" className="motion-safe-anim animate-spin" />
-                ) : null}
-                {t('console.permission.allow-session')}
-              </Button>
+              {rule === null ? null : (
+                <Button
+                  ref={sessionButton}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  aria-disabled={locked ? true : undefined}
+                  aria-describedby={described(quiet ? null : guardId, ruleId)}
+                  onClick={() => {
+                    void send('session');
+                  }}
+                >
+                  {busy === 'session' ? (
+                    <LoaderCircle aria-hidden="true" className="motion-safe-anim animate-spin" />
+                  ) : null}
+                  {t('console.permission.approve-session')}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -282,7 +291,7 @@ export function PermissionCard({
                 {busy === 'once' ? (
                   <LoaderCircle aria-hidden="true" className="motion-safe-anim animate-spin" />
                 ) : null}
-                {t('console.permission.allow-once')}
+                {t('console.permission.approve-once')}
               </Button>
             </div>
           </div>

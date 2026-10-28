@@ -27,6 +27,14 @@ const TU_1 = 'toolu_01AAAAAAAAAAAAAAAAAAAAA1';
 const TU_2 = 'toolu_01AAAAAAAAAAAAAAAAAAAAA2';
 const TU_3 = 'toolu_01AAAAAAAAAAAAAAAAAAAAA3';
 const T0 = Date.parse('2026-10-28T12:00:00.000Z');
+// Read rules: fake profile and a fake probe (nothing here touches the disk or the real ~/.claude).
+const READ_ENV = { USERPROFILE: 'C:\\Users\\tester' };
+const READ_FILE = 'C:\\Users\\tester\\Projetos\\outro\\README.md';
+const READ_DIR = 'C:\\Users\\tester\\Projetos\\outro';
+const READ_CONTEXT = {
+  env: READ_ENV,
+  pathKind: (p: string) => (p === READ_FILE ? 'file' : p === READ_DIR ? 'directory' : 'missing'),
+} as const;
 
 type Sent = InteractionMessage | InteractionResolvedMessage;
 
@@ -240,7 +248,12 @@ describe('permission cards', () => {
     });
     const card = cards()[0];
     if (card === undefined) throw new Error('no card');
-    expect(card.sessionRule).toEqual({ toolName: 'Bash', ruleContent: 'node -e "console.log(1)"' });
+    expect(card.sessionRule).toEqual({
+      toolName: 'Bash',
+      ruleContent: 'node -e "console.log(1)"',
+      scope: 'command',
+      target: 'node -e "console.log(1)"',
+    });
     broker.answerPermission(permission(card, 'allow_session'));
     const r = await result;
     expect(r).toEqual({
@@ -589,11 +602,19 @@ describe('robustness', () => {
 
 describe('buildSessionRule', () => {
   it.each([
-    ['Bash', { command: 'npm test' }, { toolName: 'Bash', ruleContent: 'npm test' }],
+    [
+      'Bash',
+      { command: ' npm test ' },
+      { rule: { toolName: 'Bash', ruleContent: 'npm test' }, scope: 'command', target: 'npm test' },
+    ],
     [
       'PowerShell',
       { command: 'Get-ChildItem' },
-      { toolName: 'PowerShell', ruleContent: 'Get-ChildItem' },
+      {
+        rule: { toolName: 'PowerShell', ruleContent: 'Get-ChildItem' },
+        scope: 'command',
+        target: 'Get-ChildItem',
+      },
     ],
     ['Bash', { command: 'rm -rf *' }, undefined],
     ['Bash', { command: 'echo a\necho b' }, undefined],
@@ -602,13 +623,116 @@ describe('buildSessionRule', () => {
     [
       'WebFetch',
       { url: 'https://docs.example.com/x?y=1' },
-      { toolName: 'WebFetch', ruleContent: 'domain:docs.example.com' },
+      {
+        rule: { toolName: 'WebFetch', ruleContent: 'domain:docs.example.com' },
+        scope: 'domain',
+        target: 'docs.example.com',
+      },
     ],
     ['WebFetch', { url: 'file:///C:/x' }, undefined],
     ['WebFetch', { url: 'não é url' }, undefined],
     ['Write', { file_path: 'C:\\x' }, undefined],
+    ['Edit', { file_path: 'C:\\x', old_string: 'a', new_string: 'b' }, undefined],
     ['mcp__srv__tool', {}, undefined],
   ] as const)('%s %j', (tool, input, expected) => {
-    expect(buildSessionRule(tool, input as never)).toEqual(expected);
+    expect(buildSessionRule(tool, input as never, READ_CONTEXT)).toEqual(expected);
+  });
+
+  it('a read gets a rule only with the read context (and then only for reading)', () => {
+    const input = { file_path: READ_FILE };
+    expect(buildSessionRule('Read', input)).toBeUndefined();
+    expect(buildSessionRule('Read', input, READ_CONTEXT)).toEqual({
+      rule: { toolName: 'Read', ruleContent: '//c/Users/tester/Projetos/outro/README.md' },
+      scope: 'read_file',
+      target: READ_FILE,
+    });
+    expect(buildSessionRule('Write', { ...input, content: 'x' }, READ_CONTEXT)).toBeUndefined();
+  });
+});
+
+describe('"aprovar para a sessão" of a read (hosted-perms)', () => {
+  it('a Read outside the project offers the exact file; allow_session sends that read rule only', async () => {
+    const { broker, ask, cards } = setup({ readRules: READ_CONTEXT });
+    const input = { file_path: READ_FILE };
+    // No suggestions from the SDK (as for the reads of ~/.claude): the host builds the rule itself.
+    const { result } = ask('Read', input);
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(1);
+    });
+    const card = cards()[0];
+    if (card === undefined) throw new Error('no card');
+    expect(PendingInteractionSchema.safeParse(card).success).toBe(true);
+    expect(card.sessionRule).toEqual({
+      toolName: 'Read',
+      ruleContent: '//c/Users/tester/Projetos/outro/README.md',
+      scope: 'read_file',
+      target: READ_FILE,
+    });
+    broker.answerPermission(permission(card, 'allow_session'));
+    await expect(result).resolves.toEqual({
+      behavior: 'allow',
+      updatedInput: input,
+      updatedPermissions: [
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Read', ruleContent: '//c/Users/tester/Projetos/outro/README.md' }],
+          behavior: 'allow',
+          destination: 'session',
+        },
+      ],
+    });
+  });
+
+  it('Glob and Grep on a folder offer that folder, as a Read rule', async () => {
+    const { ask, cards } = setup({ readRules: READ_CONTEXT });
+    void ask('Glob', { pattern: '**/*.md', path: READ_DIR }).result;
+    void ask(
+      'Grep',
+      { pattern: 'TODO', path: READ_DIR },
+      { requestId: REQ_2, toolUseID: TU_2 },
+    ).result;
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(2);
+    });
+    for (const card of cards()) {
+      expect(card.sessionRule).toEqual({
+        toolName: 'Read',
+        ruleContent: '//c/Users/tester/Projetos/outro/**',
+        scope: 'read_folder',
+        target: READ_DIR,
+      });
+    }
+  });
+
+  it('settings.json, a folder above the profile and a write get no rule (allow_session -> CONFLICT)', async () => {
+    const { broker, ask, cards } = setup({
+      readRules: { env: READ_ENV, pathKind: (p) => (p.endsWith('.json') ? 'file' : 'directory') },
+    });
+    void ask('Read', { file_path: 'C:\\Users\\tester\\.claude\\settings.json' }).result;
+    void ask('Glob', { pattern: '*', path: 'C:\\Users' }, { requestId: REQ_2, toolUseID: TU_2 })
+      .result;
+    void ask(
+      'Write',
+      { file_path: 'C:\\Users\\tester\\Projetos\\outro\\x.json', content: '{}' },
+      { requestId: REQ_3, toolUseID: TU_3 },
+    ).result;
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(3);
+    });
+    for (const card of cards()) {
+      expect(card.sessionRule, card.toolName).toBeUndefined();
+      const r = broker.answerPermission(permission(card, 'allow_session'));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.code).toBe('CONFLICT');
+    }
+  });
+
+  it('suppressAlwaysAllowRule still removes the read rule', async () => {
+    const { ask, cards } = setup({ readRules: READ_CONTEXT });
+    void ask('Read', { file_path: READ_FILE }, { suppressAlwaysAllowRule: true }).result;
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(1);
+    });
+    expect(cards()[0]?.sessionRule).toBeUndefined();
   });
 });

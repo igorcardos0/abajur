@@ -264,6 +264,7 @@ export function QuestionCard({
   const { interaction } = item;
   const questions = interaction.questions ?? [];
   const wrapper = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   const answeredHere = useRef(false);
@@ -275,7 +276,8 @@ export function QuestionCard({
 
   const pending = resolution === null;
   const frozen = closedReason !== null;
-  const guard = useApproveGuard(wrapper, pending && !frozen, item.epoch);
+  // Four questions rarely fit on screen: the guard also counts the row of "Enviar respostas" (approve-guard.ts).
+  const guard = useApproveGuard({ card: wrapper, actions }, pending && !frozen, item.epoch);
   const complete = formComplete(questions, drafts);
   const locked = !pending || frozen || busy || guard !== 'ready' || !complete;
 
@@ -328,7 +330,7 @@ export function QuestionCard({
           ) : null
         }
         footer={
-          <div className="flex flex-col items-end gap-2">
+          <div ref={actions} className="flex flex-col items-end gap-2">
             {reasonText === null ? null : (
               <p id={incompleteId} className="self-start text-small text-fg-secondary">
                 {reasonText}

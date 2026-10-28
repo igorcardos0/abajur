@@ -1,0 +1,49 @@
+{
+  "title": "Pre-install check",
+  "at": "2026-10-28T22:16:58.829Z",
+  "facts": {
+    "claudeVersion": "2.1.304 (Claude Code)",
+    "snapshot": {
+      "takenAt": "2026-10-28T22:16:58.829Z",
+      "settingsPath": "C:\\Users\\igord\\.claude\\settings.json",
+      "existed": true,
+      "sha256": "971508891a1fb23cb4b16f10bf7ff5eb9da526368094fb35e3946a42cfdce9c0",
+      "bytes": 1938,
+      "strippedSha256": "a61ee8b0f5c90cd929ee91a0ce69f75caafe97f070452e38d490eb11ff142342",
+      "ourEntriesBefore": 0,
+      "backupFilesBefore": []
+    }
+  },
+  "lines": [
+    {
+      "id": "P1",
+      "label": "Claude Code installed",
+      "status": "PASS",
+      "detail": "2.1.304 (Claude Code)"
+    },
+    {
+      "id": "P2",
+      "label": "no Electron / Escritório process open",
+      "status": "FAIL",
+      "detail": "5 open: Abajur.exe (close them; `pnpm electron:lock status` tells who holds the lock)"
+    },
+    {
+      "id": "P3",
+      "label": "settings.json readable",
+      "status": "PASS",
+      "detail": "sha256 971508891a1fb23cb4b16f10bf7ff5eb9da526368094fb35e3946a42cfdce9c0, 1938 bytes"
+    },
+    {
+      "id": "P4",
+      "label": "no hook of ours installed yet",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "P5",
+      "label": "dated backups already present",
+      "status": "INFO",
+      "detail": "0 file(s)"
+    }
+  ]
+}

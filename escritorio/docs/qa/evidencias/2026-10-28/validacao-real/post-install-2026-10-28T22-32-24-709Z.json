@@ -1,0 +1,76 @@
+{
+  "title": "Post-install check",
+  "at": "2026-10-28T22:32:24.709Z",
+  "facts": {
+    "spool": {
+      "before": {
+        "files": 1,
+        "lines": 0,
+        "malformed": 0,
+        "secretHits": 0
+      },
+      "after": {
+        "files": 1,
+        "lines": 0,
+        "malformed": 0,
+        "secretHits": 0
+      }
+    }
+  },
+  "lines": [
+    {
+      "id": "I0",
+      "label": "snapshot from real:pre",
+      "status": "WARN",
+      "detail": "C:\\Users\\igord\\AppData\\Local\\Temp\\abajur-validacao\\pre.json not found: the backup and \"unchanged\" checks are skipped"
+    },
+    {
+      "id": "I1",
+      "label": "observation hook on the 13 events",
+      "status": "PASS",
+      "detail": "14 entries of ours"
+    },
+    {
+      "id": "I2",
+      "label": "control hook (pause/stop) only on PreToolUse",
+      "status": "PASS",
+      "detail": "1 control entries: PreToolUse"
+    },
+    {
+      "id": "I3",
+      "label": "all entries point to the same executable folder",
+      "status": "PASS",
+      "detail": "c:\\users\\igord\\appdata\\local\\programs\\abajur\\resources\\hooks"
+    },
+    {
+      "id": "I6",
+      "label": "manifest.json matches the executables (sha256 + size)",
+      "status": "PASS",
+      "detail": "3 files"
+    },
+    {
+      "id": "I7",
+      "label": "hooks run from the installed app folder",
+      "status": "PASS",
+      "detail": "hook folder C:\\Users\\igord\\AppData\\Local\\Programs\\Abajur\\resources\\hooks; app folder C:\\Users\\igord\\AppData\\Local\\Programs\\Abajur"
+    },
+    {
+      "id": "I9",
+      "label": "spool is being written",
+      "status": "WARN",
+      "detail": "0 lines in 1 files"
+    },
+    {
+      "id": "I10",
+      "label": "spool lines well formed",
+      "status": "PASS",
+      "detail": "0 malformed of 0"
+    },
+    {
+      "id": "I11",
+      "label": "no credential shape in the spool",
+      "status": "PASS",
+      "detail": "0 line(s) match a known credential format (redaction failed; do NOT paste them anywhere)"
+    }
+  ]
+}

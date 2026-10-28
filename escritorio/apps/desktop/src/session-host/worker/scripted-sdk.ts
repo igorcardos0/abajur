@@ -6,7 +6,8 @@
 // and not bundled): it pulls the streaming input eagerly, emits `system/init`, assistant messages (text and
 // `tool_use`), `user` tool results and `result`; calls `canUseTool` for `AskUserQuestion`, `ExitPlanMode` and any
 // other tool, and waits for the decision; applies a session rule returned by "aprovar para a sessão" (rule C1: the
-// same call is not asked again); answers `interrupt()` with a receipt (with `cancel_queued` it drops what it had not
+// same call is not asked again) and the `Read(...)` rules of `options.allowedTools` (the team folders: a covered
+// Read/Glob/Grep is not asked); answers `interrupt()` with a receipt (with `cancel_queued` it drops what it had not
 // started); ends its stream when the input ends (the CLI exits on stdin EOF), on `close()` and on the abort signal.
 //
 // It NEVER runs a tool: an approved `Bash` only produces a tool result saying so. The script file is read by the host
@@ -25,6 +26,7 @@ import { SESSION_ID_PATTERN, TOOL_NAME_PATTERN } from '@escritorio/contracts';
 import { z } from 'zod';
 
 import { TestSdkAttachSchema } from '../protocol.ts';
+import { READ_RULE_TOOL, readPathOf, readRuleContentOf, readRuleCovers } from '../read-rules.ts';
 import { CANCEL_QUEUED_CAPABILITY, type QueryFn, type QueryLike } from './sdk-adapter.ts';
 
 // ------------------------------------------------------------------------------------------ format
@@ -639,6 +641,22 @@ export class ScriptedQuery implements QueryLike {
     toolName: string,
     input: Readonly<Record<string, unknown>>,
   ): boolean {
+    // A whole-tool rule of the session covers every call of that tool.
+    if (this.rules.some((rule) => rule.toolName === toolName && rule.ruleContent === undefined)) {
+      return true;
+    }
+    const readPath = readPathOf(toolName, input);
+    if (readPath !== undefined) {
+      // Read / Glob / Grep: `Read` rules of the session and the `Read(<path>)` entries of `allowedTools` (the team
+      // folders), matched like the CLI matches an allow rule (the path or anything below it).
+      const reads = this.rules.filter((rule) => rule.toolName === READ_RULE_TOOL);
+      if (reads.some((rule) => rule.ruleContent === undefined)) return true;
+      const contents = [
+        ...reads.map((rule) => rule.ruleContent),
+        ...(this.options.allowedTools ?? []).map(readRuleContentOf),
+      ];
+      return contents.some((c) => c !== undefined && readRuleCovers(c, readPath));
+    }
     const content = ruleContentOf(toolName, input);
     return this.rules.some(
       (rule) =>

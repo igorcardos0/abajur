@@ -40,6 +40,7 @@ import { createSafeLogger, type Logger } from '../logger.ts';
 import type { HostPort } from '../manager.ts';
 import { buildQueryOptions, resolveClaudeExecutable } from '../options.ts';
 import { validatePermissionMode } from '../permission-mode.ts';
+import type { PathKind } from '../read-rules.ts';
 import {
   ackFail,
   ackOk,
@@ -97,6 +98,8 @@ export interface SessionHostWorkerDeps {
   readonly executableExists?: (file: string) => boolean;
   /** Registers the API key as a known secret (default `registerKnownSecret`). */
   readonly registerSecret?: (value: string) => void;
+  /** What is at a path, for the read rules of "aprovar para a sessão" (default `probePathKind`). */
+  readonly pathKind?: (file: string) => PathKind;
   readonly controlTimeoutMs?: number;
   readonly sessionIdWaitMs?: number;
   readonly closeWaitMs?: number;
@@ -430,6 +433,10 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       },
       onPendingChange: () => {
         refreshStatus();
+      },
+      readRules: {
+        env: deps.sourceEnv,
+        ...(deps.pathKind === undefined ? {} : { pathKind: deps.pathKind }),
       },
       log,
     });
