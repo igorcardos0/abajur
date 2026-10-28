@@ -1,0 +1,107 @@
+// Conformance vectors for the Rust hook (packages/hooks/native): __fixtures__/conformidade.jsonl holds synthetic
+// inputs and the exact `redactText` output of this engine. The Rust side must produce the same bytes (contract §9.5).
+// Regenerate with REDACT_WRITE_CONFORMANCE=1 after a rules.json or engine change; otherwise the file is verified.
+// Only synthetic values: rule vectors of rules.json and hand-written edge cases (never the corpus).
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { RedactRulesFileSchema } from '@escritorio/contracts';
+import { describe, expect, it } from 'vitest';
+import { REDACT_VERSION, RULES_FILE, redactText } from './index.ts';
+import { loadCorpus } from './test-utils/corpus.ts';
+
+const PATH = fileURLToPath(new URL('./__fixtures__/conformidade.jsonl', import.meta.url));
+const file = RedactRulesFileSchema.parse(RULES_FILE);
+
+const GH = 'ghp_EXEMPLOFALSO000000000000000000000000';
+const edge: [string, string][] = [
+  ['vazio', ''],
+  ['sem_segredo', 'texto comum sem nada'],
+  ['fullwidth_nfkc', 'token: ｇｈｐ＿EXEMPLOFALSO000000000000000000000000'],
+  ['kelvin_ci', 'PASSWORD\u212a=EXEMPLOFALSO-kelvin'],
+  ['kelvin_na_palavra_chave', 'TO\u212aEN=EXEMPLOFALSO-kelvin2'],
+  ['s_longo_ci', '\u017fecret=EXEMPLOFALSO-slongo'],
+  ['ansi_em_volta', `\u001b[1m${GH}\u001b[22m`],
+  ['ansi_osc', `\u001b]0;titulo\u0007${GH}`],
+  ['zero_width_meio', `${GH.slice(0, 16)}\u200b${GH.slice(16)}`],
+  ['soft_hyphen', `${GH.slice(0, 10)}\u00ad${GH.slice(10)}`],
+  ['nbsp_bearer', 'Authorization: Bearer\u00a0EXEMPLOFALSOtoken000000'],
+  ['crlf_env', 'DB_PASSWORD=EXEMPLOFALSO-1\r\nAPP_PORT=3000'],
+  ['cr_solto', 'DB_PASSWORD=EXEMPLOFALSO-2\rAPP=1'],
+  ['json_1x', JSON.stringify({ cmd: `export GITHUB_TOKEN="${GH}"` })],
+  ['json_2x', JSON.stringify(JSON.stringify({ cmd: "PGPASSWORD='EXEMPLO\"FALSO\\0000' psql" }))],
+  ['unicode_escape', 'senha\\u003dEXEMPLOFALSO-unicode'],
+  ['percent_utf8', 'https://x.example.test/?q=DB_PASSWORD%3DEXEMPLOFALSO%C3%A9%2B1&y=2'],
+  ['percent_invalido', 'a=%ZZ%E0%A4 token=%41EXEMPLOFALSO-pct'],
+  [
+    'base64_env',
+    `echo ${Buffer.from(`GITHUB_TOKEN=${GH}\nNODE_ENV=dev\n`).toString('base64')} | base64 -d`,
+  ],
+  [
+    'base64_binario',
+    `x ${Buffer.from(Array.from({ length: 48 }, (_, i) => (i * 37) % 256)).toString('base64')} y`,
+  ],
+  ['base64url', Buffer.from('password=EXEMPLOFALSO-b64url-000').toString('base64url')],
+  [
+    'continuacao',
+    'Value : sk-proj-EXEMPLOFALSO0000000000000000AAAA\n        Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe\nfim',
+  ],
+  ['pem_truncado', '-----BEGIN PRIVATE KEY-----\nRVhFTVBMT0ZBTFNPLVRSVU5DQURPLTAwMDAwMDAwMDA='],
+  ['marcador_existente', 'GITHUB_TOKEN=[REDACTED:github_pat] e [REDACTED:jwt]'],
+  ['adjacentes', `AKIAEXEMPLOFALSO2345${GH}`],
+  ['propagacao', 'export API_TOKEN=EXEMPLOFALSO-propaga-01 ; echo EXEMPLOFALSO-propaga-01'],
+  ['imagem_grande', `<img src="data:image/png;base64,${'A'.repeat(20_000)}">`],
+  ['astral', `😀 ${GH} 😀`],
+  ['surrogate_solto', `\ud800 token: ${GH} \udc00`],
+  ['url_usuario_vazio', 'redis://:EXEMPLOFALSO-redis@localhost:6379'],
+  ['url_percent', 'postgres://app:EXEMPLO%40FALSO%23x@db.example.test/app'],
+];
+
+function cases(): { id: string; input: string }[] {
+  const out: { id: string; input: string }[] = [];
+  for (const r of file.rules) {
+    r.tests.positive.forEach((v, i) =>
+      out.push({ id: `${r.id}:pos:${String(i)}`, input: v.input }),
+    );
+    r.tests.negative.forEach((v, i) => out.push({ id: `${r.id}:neg:${String(i)}`, input: v }));
+  }
+  for (const e of [...file.identifier_exclusions, ...file.reference_exclusions]) {
+    e.tests.match.forEach((v, i) =>
+      out.push({ id: `${e.id}:match:${String(i)}`, input: `token: ${v}` }),
+    );
+  }
+  for (const [id, input] of edge) out.push({ id: `borda:${id}`, input });
+  return out;
+}
+
+describe('conformance vectors (TS × Rust)', () => {
+  const current = cases().map((c) => ({ ...c, output: redactText(c.input) }));
+
+  if (process.env.REDACT_WRITE_CONFORMANCE === '1') {
+    it('writes __fixtures__/conformidade.jsonl', () => {
+      const meta = { meta: true, redact_version: REDACT_VERSION, casos: current.length };
+      writeFileSync(PATH, `${[meta, ...current].map((l) => JSON.stringify(l)).join('\n')}\n`);
+      expect(current.length).toBeGreaterThan(100);
+    });
+    return;
+  }
+
+  it('the file matches this engine and this rules.json byte for byte', () => {
+    const lines = readFileSync(PATH, 'utf8')
+      .split('\n')
+      .filter((l) => l !== '');
+    const [metaLine, ...rest] = lines;
+    const meta = JSON.parse(metaLine ?? '{}') as { redact_version?: string };
+    expect(meta.redact_version).toBe(REDACT_VERSION);
+    const stored = rest.map((l) => JSON.parse(l) as { id: string; input: string; output: string });
+    expect(stored.map((s) => s.id)).toEqual(current.map((c) => c.id));
+    for (const [i, s] of stored.entries()) expect(s.output, s.id).toBe(current[i]?.output);
+  });
+
+  it('contains no value of the secrets corpus', () => {
+    const text = readFileSync(PATH, 'utf8');
+    const leaked = loadCorpus().flatMap((c) =>
+      c.mascarar.filter((m) => text.includes(m)).map(() => c.id),
+    );
+    expect(leaked).toEqual([]);
+  });
+});

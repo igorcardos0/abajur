@@ -4,17 +4,28 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./redact": "./src/redact/index.ts",
+    "./redact/rules.json": "./redact/rules.json"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "bench": "vitest bench --run"
+  },
+  "dependencies": {
+    "@escritorio/contracts": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",
     "@types/node": "catalog:",
+    "@vitest/coverage-v8": "5.0.5",
     "eslint": "catalog:",
+    "fast-check": "4.10.2",
+    "recheck": "4.5.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
