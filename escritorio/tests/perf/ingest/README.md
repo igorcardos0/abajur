@@ -1,1 +1,1 @@
-Reserved for the ingestion load tests (RNF-03 no lost or duplicated events, idempotent by event_id; RNF-07 >= 500 events/s sustained). Not implemented yet.
+RNF-03 integrity is implemented in `src/verify-integrity.ts` (`pnpm --filter @escritorio/perf verify:integrity`); the database-level ingestion bench (RNF-07, >= 500 events/s) is `packages/db/bench/ingest.ts`, run through `pnpm --filter @escritorio/perf bench:db`.

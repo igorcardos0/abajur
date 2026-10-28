@@ -399,6 +399,15 @@ export interface OfficeSnapshot {
   readonly state: OfficeState;
 }
 
+declare const REDACTED_STATE: unique symbol;
+
+/**
+ * SR-129 (O3-CORR ciclo 1, pedido O3-CORR-1-dados): a snapshot made by `createSnapshot`. Its state can only come from
+ * the reducer, which accepts only `RedactedEvent` (SR-066), so it holds no unmasked text. A type brand (no runtime
+ * mark): the write API of packages/db can require it for `saveSnapshot`, and a hand-built object does not compile.
+ */
+export type RedactedState = OfficeSnapshot & { readonly [REDACTED_STATE]: true };
+
 /** Checkpoints of a stream for the replay seek (state after `i * every` events). */
 export interface SeekIndex {
   readonly every: number;

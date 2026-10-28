@@ -1,1 +1,1 @@
-Reserved for the replay benchmarks (RNF-05 open a 20k-event run in <= 2 s, seek <= 200 ms). Not implemented yet.
+RNF-05 is judged from the benches of `packages/db/bench/replay.ts`, run through `pnpm --filter @escritorio/perf bench:db` (database layer only: seek through the UI is not measured, see finding QA-307 in the O3-QA-01.3 report).

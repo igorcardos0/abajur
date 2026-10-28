@@ -7,7 +7,7 @@ import * as core from './index.ts';
 import { computeSessionMetrics, deriveSessionView, reduceAll } from './index.ts';
 import type { RedactedEvent } from './ports.ts';
 import { redactNormalizedEvent } from './redact/index.ts';
-import { isRedacted, trustRedacted } from './trusted.ts';
+import { assumeRedacted, isRedacted, trustRedacted } from './trusted.ts';
 
 const RAW_TEXT = 'deploy --senha EXEMPLOFALSO-nao-pode-aparecer-0001';
 const SID = 'sess-forja-0001';
@@ -90,13 +90,13 @@ describe('RedactedEvent is not forgeable (SEC-009)', () => {
     expect(Object.isFrozen(a)).toBe(true);
     expect(Object.isFrozen(input)).toBe(false);
     expect(trustRedacted(a, 'store')).toBe(a);
-    expect(core.assumeRedacted(input)).toBe(a);
+    expect(assumeRedacted(input)).toBe(a);
   });
 
-  it('the main entry exports no way to register an event besides the legacy assumeRedacted', () => {
+  it('the main entry exports no way to register an event (SEC-044: not even the legacy assumeRedacted)', () => {
     const names = Object.keys(core);
     expect(names).toContain('isRedacted');
-    for (const hidden of ['markRedacted', 'trustRedacted', 'verifiedEvent']) {
+    for (const hidden of ['assumeRedacted', 'markRedacted', 'trustRedacted', 'verifiedEvent']) {
       expect(names).not.toContain(hidden);
     }
   });

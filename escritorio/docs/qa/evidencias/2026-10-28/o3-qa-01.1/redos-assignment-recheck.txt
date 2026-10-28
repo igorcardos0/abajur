@@ -1,0 +1,20 @@
+{"rule":"assignment_double_quoted","rep":1,"seed":20261028,"status":"safe","complexity":"safe","ms":13342}
+{"rule":"assignment_double_quoted","rep":1,"seed":1,"status":"safe","complexity":"safe","ms":12530}
+{"rule":"assignment_double_quoted","rep":1,"seed":42,"status":"safe","complexity":"safe","ms":10644}
+{"rule":"assignment_double_quoted","rep":2,"seed":20261028,"status":"safe","complexity":"safe","ms":12164}
+{"rule":"assignment_double_quoted","rep":2,"seed":1,"status":"safe","complexity":"safe","ms":11541}
+{"rule":"assignment_double_quoted","rep":2,"seed":42,"status":"safe","complexity":"safe","ms":11070}
+{"rule":"assignment_single_quoted","rep":1,"seed":20261028,"status":"safe","complexity":"safe","ms":10997}
+{"rule":"assignment_single_quoted","rep":1,"seed":1,"status":"safe","complexity":"safe","ms":10788}
+{"rule":"assignment_single_quoted","rep":1,"seed":42,"status":"safe","complexity":"safe","ms":11702}
+{"rule":"assignment_single_quoted","rep":2,"seed":20261028,"status":"safe","complexity":"safe","ms":9766}
+{"rule":"assignment_single_quoted","rep":2,"seed":1,"status":"safe","complexity":"safe","ms":11435}
+{"rule":"assignment_single_quoted","rep":2,"seed":42,"status":"safe","complexity":"safe","ms":12223}
+{"rule":"assignment_keyword","rep":1,"seed":20261028,"status":"safe","complexity":"safe","ms":9051}
+{"rule":"assignment_keyword","rep":1,"seed":1,"status":"safe","complexity":"safe","ms":11105}
+{"rule":"assignment_keyword","rep":1,"seed":42,"status":"safe","complexity":"safe","ms":9982}
+{"rule":"assignment_keyword","rep":2,"seed":20261028,"status":"safe","complexity":"safe","ms":9793}
+{"rule":"assignment_keyword","rep":2,"seed":1,"status":"safe","complexity":"safe","ms":9998}
+{"rule":"assignment_keyword","rep":2,"seed":42,"status":"safe","complexity":"safe","ms":9756}
+summary: 18/18 safe; not safe: none
+RECHECKDONE

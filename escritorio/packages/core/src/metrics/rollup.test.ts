@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { NormalizedEvent } from '@escritorio/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { assumeRedacted } from '../ports.ts';
+import { assumeRedacted } from '../trusted.ts';
 import {
   averageTokensPerMessage,
   computeSessionMetrics,

@@ -9,7 +9,8 @@ import {
 } from '@escritorio/contracts';
 import { describe, expect, it } from 'vitest';
 import { balloonFor } from '../balloon/index.ts';
-import { assumeRedacted, BALLOON_PHASES, type RedactedEvent } from '../ports.ts';
+import { BALLOON_PHASES, type RedactedEvent } from '../ports.ts';
+import { assumeRedacted } from '../trusted.ts';
 import { redactNormalizedEvent } from '../redact/index.ts';
 import { loadCorpus, loadRegression, type CorpusCase } from '../redact/test-utils/corpus.ts';
 import { createSnapshot, deriveAgentView, deriveSessionView, reduceAll } from './index.ts';

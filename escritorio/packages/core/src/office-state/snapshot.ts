@@ -20,6 +20,7 @@ import {
   type OfficeOptions,
   type OfficeSnapshot,
   type OfficeState,
+  type RedactedState,
   type SeekIndex,
 } from './types.ts';
 
@@ -48,14 +49,18 @@ function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** Pure-JSON copy of `state` with the format version (equal to `JSON.parse(JSON.stringify(...))`). */
-export function createSnapshot(state: OfficeState): OfficeSnapshot {
-  return {
+/**
+ * Pure-JSON copy of `state` with the format version (equal to `JSON.parse(JSON.stringify(...))`). Branded
+ * {@link RedactedState} (SR-129): the only producer of the type.
+ */
+export function createSnapshot(state: OfficeState): RedactedState {
+  const snapshot: OfficeSnapshot = {
     format: OFFICE_SNAPSHOT_FORMAT,
     version: OFFICE_STATE_VERSION,
     position: state.events + state.duplicates,
     state: cloneJson(state),
   };
+  return snapshot as RedactedState;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

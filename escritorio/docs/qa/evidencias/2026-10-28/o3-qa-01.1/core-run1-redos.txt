@@ -1,0 +1,13 @@
+107:recheck: 204/207 safe; n├úo seguras: rule:assignment_keyword@1 (vulnerable, polynomial), rule:assignment_single_quoted@42 (vulnerable, polynomial), rule:assignment_keyword@42 (vulnerable, polynomial)
+109:pior regra (SR-071): stripe_key 31.5 ms CPU / 25.0 ms parede "rk_test_AAAAAAAAAAAAAAA "; slack_token 27.5 ms CPU / 22.5 ms parede "xoxe-AAAAAAAAAAAAAAA "; entropy_near_keyword 27.3 ms CPU / 26.0 ms parede "tokenAAAAAAAAAAAAAAA "; markdown_table_cell 15.8 m
+111:pior engine completo: 422 ms CPU "x-amz-security-token="
+160:ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ» Failed Tests 2 ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»
+162: FAIL  src/redact/redos.test.ts > ReDoS - static analysis (recheck 4.5.0) > all 69 regexes are safe (3 seeds)
+163:AssertionError: expected [ { ÔÇª(3) }, { ÔÇª(3) }, { ÔÇª(3) } ] to deeply equal []
+192: FAIL  src/redact/redos.test.ts > ReDoS - adversarial 1 MiB per rule (Ôëñ 50 ms) > the full engine handles every adversarial input within the worst-case budget (Ôëñ 200 ms)
+193:AssertionError: pior engine completo: "x-amz-security-token=": expected 422 to be less than or equal to 200
+195:    218|         `pior engine completo: ${max.toFixed(0)} ms CPU ${JSON.stringiÔÇª
+197:    220|     expect(max, `pior engine completo: ${JSON.stringify(which)}`).toBeÔÇª
+205: Test Files  1 failed | 21 passed (22)
+206:      Tests  2 failed | 792 passed (794)
+208:   Duration  613.99s (tests 97%, import 3%)

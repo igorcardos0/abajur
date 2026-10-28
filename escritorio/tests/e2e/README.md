@@ -6,6 +6,7 @@ Testes de ponta a ponta, de regressão visual e de acessibilidade do app desktop
 
 ```bash
 pnpm build                          # na raiz: gera apps/desktop/dist e apps/web/out (pré-requisito)
+# As janelas ficam OCULTAS por padrão (ESCRITORIO_TEST_HIDE_WINDOW=1); E2E_VISIBLE=1 mostra.
 pnpm --filter @escritorio/e2e test  # abre janelas reais do Electron, uma por teste
 ```
 
@@ -25,20 +26,23 @@ pnpm --filter @escritorio/e2e test  # abre janelas reais do Electron, uma por te
 
 ## Estrutura
 
-| Caminho                        | O quê                                                                                                     |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `helpers/fixtures.ts`          | `test`/`expect` com a fixture `desktop`: um app novo por teste, trace e logs em falha, fecha no teardown  |
-| `helpers/launch.ts`            | `launchApp()`, `waitForHydration()`                                                                       |
-| `helpers/main-log.ts`          | coleta do stdout/stderr do main (`[security] blocked ...`)                                                |
-| `helpers/csp.ts`               | gravador de violações de CSP e `expectNoCspViolations()`                                                  |
-| `helpers/a11y.ts`              | `expectNoSeriousViolations(page, { include, exclude })` (axe, WCAG 2.2 AA, falha em serious/critical)     |
-| `helpers/feed.ts`              | `feedFixture()`: stub que alimentará o app com `tests/fixtures/events/*.jsonl` (hoje faz skip com motivo) |
-| `helpers/window.ts`            | tamanho de conteúdo fixo para screenshots                                                                 |
-| `specs/smoke.spec.ts`          | janela, título, h1, lang, hidratação, preload, sem Node no renderer                                       |
-| `specs/security/*.spec.ts`     | CSP, navegação/janelas, permissões, protocolo `app://` (gate O3, `docs/seguranca/gate-o3.md`)             |
-| `specs/a11y/*.spec.ts`         | axe + teclado + estrutura                                                                                 |
-| `specs/visual/*.spec.ts`       | `toHaveScreenshot`; a cena está `fixme` até o motor ter modo determinístico                               |
-| `specs/flows/f1..f7-*.spec.ts` | os 7 fluxos críticos do PLANO §13 (`fixme`, com os passos em comentário)                                  |
+| Caminho                                                  | O quê                                                                                                                               |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `helpers/fixtures.ts`                                    | `test`/`expect` com a fixture `desktop`: um app novo por teste, trace e logs em falha, fecha no teardown                            |
+| `helpers/launch.ts`                                      | `launchApp()`, `waitForHydration()`                                                                                                 |
+| `helpers/main-log.ts`                                    | coleta do stdout/stderr do main (`[security] blocked ...`)                                                                          |
+| `helpers/csp.ts`                                         | gravador de violações de CSP e `expectNoCspViolations()`                                                                            |
+| `helpers/a11y.ts`                                        | `expectNoSeriousViolations(page, { include, exclude })` (axe, WCAG 2.2 AA, falha em serious/critical)                               |
+| `helpers/feed.ts`                                        | `feedFixture()`/`createFeeder()`: grava as fixtures como linhas de spool (`tests/fixtures/qa/to-spool.ts`) lidas pelo ingestor real |
+| `helpers/sandbox.ts`                                     | sandbox por teste, trava `assertSandboxEnv` e carimbo do `~/.claude/settings.json` real                                             |
+| `helpers/ctl.ts`, `hooks-bin.ts`, `dialogs.ts`, `app.ts` | hook de controle de produção, binários copiados no sandbox, stub de diálogos do Windows, helpers de IPC e de lista                  |
+| `helpers/window.ts`                                      | tamanho de conteúdo fixo para screenshots                                                                                           |
+| `specs/smoke.spec.ts`                                    | janela, título, h1, lang, hidratação, preload, sem Node no renderer                                                                 |
+| `specs/security/*.spec.ts`                               | CSP, navegação/janelas, permissões, protocolo `app://` (gate O3, `docs/seguranca/gate-o3.md`)                                       |
+| `specs/a11y/*.spec.ts`                                   | axe + teclado + estrutura                                                                                                           |
+| `specs/visual/*.spec.ts`                                 | `toHaveScreenshot` das telas em DOM; a cena (canvas) está `fixme` por QA-220                                                        |
+| `specs/flows/f1..f7-*.spec.ts`                           | os 7 fluxos críticos do PLANO §13 contra o app real (F4: passos 8 a 17 `fixme`, QA-211)                                             |
+| `specs/zz-isolation-guard.spec.ts`                       | guarda de isolamento (roda por último)                                                                                              |
 
 ## Como adicionar um spec
 

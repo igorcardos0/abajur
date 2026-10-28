@@ -38,6 +38,7 @@ export {
   type MovementKind,
   type OfficeOptions,
   type OfficeSnapshot,
+  type RedactedState,
   type OfficeState,
   type OfficeTiming,
   type ParentLink,

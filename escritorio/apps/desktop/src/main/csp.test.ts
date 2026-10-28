@@ -32,19 +32,31 @@ describe('buildProductionCsp', () => {
     expect(map.get('style-src-attr')).toEqual(["'unsafe-hashes'", "'sha256-attr='"]);
   });
 
+  it('SR-120: enforces Trusted Types with only the default policy (production only)', () => {
+    const map = directives(buildProductionCsp());
+    expect(map.get('require-trusted-types-for')).toEqual(["'script'"]);
+    expect(map.get('trusted-types')).toEqual(['default']);
+    const dev = directives(buildDevelopmentCsp('http://127.0.0.1:3417'));
+    expect(dev.has('require-trusted-types-for')).toBe(false);
+    expect(dev.has('trusted-types')).toBe(false);
+  });
+
   it('omits style-src-attr when the document has no style attributes (falls back to style-src)', () => {
     expect(directives(buildProductionCsp()).has('style-src-attr')).toBe(false);
   });
 
   it('locks everything else to the app origin and disables plugins, frames, forms and base', () => {
     const map = directives(buildProductionCsp());
-    expect(map.get('default-src')).toEqual(["'self'"]);
+    // SEC-027 (§4.12): nothing falls back to 'self'; fonts without data:, no media, workers or manifest.
+    expect(map.get('default-src')).toEqual(["'none'"]);
     expect(map.get('script-src')).toEqual(["'self'"]);
     expect(map.get('connect-src')).toEqual(["'self'"]);
     expect(map.get('img-src')).toEqual(["'self'", 'data:', 'blob:']);
-    expect(map.get('font-src')).toEqual(["'self'", 'data:']);
-    expect(map.get('worker-src')).toEqual(["'self'", 'blob:']);
+    expect(map.get('font-src')).toEqual(["'self'"]);
     for (const name of [
+      'media-src',
+      'worker-src',
+      'manifest-src',
       'object-src',
       'base-uri',
       'form-action',

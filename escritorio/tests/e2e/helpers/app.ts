@@ -24,10 +24,11 @@ export async function callIpc<T = unknown>(
 ): Promise<IpcResult<T>> {
   return page.evaluate(
     async ([name, payload]) => {
-      const api = (window as unknown as { escritorio?: Record<string, (...args: unknown[]) => unknown> })
-        .escritorio;
-      const fn = api?.[name as string];
-      if (typeof fn !== 'function') throw new Error(`window.escritorio.${String(name)} is not a function`);
+      const api = (
+        window as unknown as { escritorio?: Record<string, (...args: unknown[]) => unknown> }
+      ).escritorio;
+      const fn = api?.[name];
+      if (typeof fn !== 'function') throw new Error(`window.escritorio.${name} is not a function`);
       return (await (payload === undefined ? fn() : fn(payload))) as IpcResult<T>;
     },
     [method, input] as const,
@@ -58,7 +59,10 @@ export interface RuntimeExpectation {
  * Waits for the runtime to be ready: the ingestor `live` and, when asked, the control server `up`. Polls
  * `getConnectionState` (the preload API) with the web-first poller.
  */
-export async function waitForRuntime(page: Page, expectation: RuntimeExpectation = {}): Promise<void> {
+export async function waitForRuntime(
+  page: Page,
+  expectation: RuntimeExpectation = {},
+): Promise<void> {
   await expect
     .poll(
       async () => {
@@ -118,7 +122,8 @@ export async function ingestTrail(page: Page): Promise<string[]> {
 
 export interface SessionSummaryLite {
   readonly sessionId: string;
-  readonly status: 'active' | 'ended' | string;
+  readonly projectId: string;
+  readonly status: string;
   readonly eventCount?: number;
   readonly activeAgentTypes?: readonly string[];
   readonly needsAttention: boolean;
@@ -130,4 +135,42 @@ export interface SessionSummaryLite {
 export async function listSessions(page: Page): Promise<SessionSummaryLite[]> {
   const data = await callIpcOk<{ items: SessionSummaryLite[] }>(page, 'listSessions', {});
   return data.items;
+}
+
+/** The timeline slider of the replay. */
+export function replaySlider(page: Page): Locator {
+  return page.getByRole('slider', { name: 'Linha do tempo da execução' });
+}
+
+/**
+ * The "elapsed / total" label of the replay transport (`00:34:18 / 01:26:19`), by its elapsed part. Pass `total` (a
+ * regular expression source) to also require the whole run to be loaded: the total grows while the pages arrive.
+ */
+export function replayTime(
+  page: Page,
+  elapsed: string | RegExp,
+  total = String.raw`\d\d:\d\d:\d\d`,
+): Locator {
+  const head = typeof elapsed === 'string' ? escapeRegExp(elapsed) : elapsed.source;
+  return page.getByText(new RegExp(`^${head} / ${total}`));
+}
+
+/** Plain-text rows (collapsed whitespace) of the accessible agent list, header included. */
+export async function agentRows(page: Page): Promise<string[]> {
+  const rows = await agentList(page).getByRole('row').allInnerTexts();
+  return rows.map((row) => row.replace(/\s+/g, ' ').trim());
+}
+
+/** From the history screen to the replay of a project, with the whole run loaded (the label shows the final total). */
+export async function openReplayFromHistory(
+  page: Page,
+  project: string,
+  total: string,
+): Promise<void> {
+  await page.keyboard.press('Control+2');
+  await expect(page.getByRole('heading', { level: 1, name: 'Histórico' })).toBeVisible();
+  await page.getByRole('link', { name: new RegExp(`^Rever ${escapeRegExp(project)},`) }).click();
+  await expect(page.getByRole('toolbar', { name: 'Controles do replay' })).toBeVisible();
+  await expect(replayTime(page, '00:00:00', escapeRegExp(total))).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tocar' })).toBeEnabled();
 }

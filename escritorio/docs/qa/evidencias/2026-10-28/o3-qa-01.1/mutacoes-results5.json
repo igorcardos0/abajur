@@ -1,0 +1,68 @@
+{
+ "M07:clientwait@desktop-nobail": {
+  "id": "M07",
+  "rule": "pausa maxima (CLIENT_MAX_WAIT_MS 570_000 -> 600_000)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline 23596ms",
+   "RNF-02: append in the spool -> onIngested, p95 <= 1 s and p99 <= 2 s (5 sessions, real worker) 29012ms",
+   "listSessions / getSession / getSessionTimeline valid by the contract, onEvents pushed, foreign senders rejected 33118ms",
+   "RNF-02: append in the spool -> onEvents push on the webContents, p95 <= 1 s and p99 <= 2 s 28043ms",
+   "RNF-11: with the app closed the hook writes and exits 0; the next opening ingests everything 10332ms",
+   "API key canary on the mounted runtime: set through the IPC, absent from logs, pushes, responses, database and spool 21507ms"
+  ],
+  "summary": "Tests 7 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  3 failed | 91 passed | 2 skipped (96)",
+  "ms": 199705,
+  "tail": "     98|   }\n ❯ src/main/ipc/e2e/runtime.e2e.test.ts:470:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯\n\n\n Test Files  3 failed | 91 passed | 2 skipped (96)\n      Tests  7 failed | 1670 passed | 2 skipped (1679)\n   Start at  11:55:17\n   Duration  198.49s (tests 91%, import 8%, transform 1%)\n\n"
+ },
+ "M08:@desktop-nobail": {
+  "id": "M08",
+  "rule": "pedido de interacao expira em 30 min (30 -> 31)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline 24217ms",
+   "RNF-02: append in the spool -> onIngested, p95 <= 1 s and p99 <= 2 s (5 sessions, real worker) 28355ms",
+   "the REAL hook (escritorio-hook.exe observe) still writes into the protected spool, and it is ingested 1204ms",
+   "listSessions / getSession / getSessionTimeline valid by the contract, onEvents pushed, foreign senders rejected 34661ms",
+   "RNF-02: append in the spool -> onEvents push on the webContents, p95 <= 1 s and p99 <= 2 s 26749ms",
+   "RNF-11: with the app closed the hook writes and exits 0; the next opening ingests everything 4715ms"
+  ],
+  "summary": "Tests 7 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  3 failed | 91 passed | 2 skipped (96)",
+  "ms": 202318,
+  "tail": "     98|   }\n ❯ src/main/ipc/e2e/runtime.e2e.test.ts:470:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯\n\n\n Test Files  3 failed | 91 passed | 2 skipped (96)\n      Tests  7 failed | 1670 passed | 2 skipped (1679)\n   Start at  11:58:37\n   Duration  201.61s (tests 90%, import 9%, transform 1%)\n\n"
+ },
+ "M10:@desktop-nobail": {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline 22301ms",
+   "RNF-02: append in the spool -> onIngested, p95 <= 1 s and p99 <= 2 s (5 sessions, real worker) 28051ms",
+   "the REAL hook (escritorio-hook.exe observe) still writes into the protected spool, and it is ingested 1275ms",
+   "listSessions / getSession / getSessionTimeline valid by the contract, onEvents pushed, foreign senders rejected 32282ms",
+   "RNF-02: append in the spool -> onEvents push on the webContents, p95 <= 1 s and p99 <= 2 s 27355ms",
+   "RNF-11: with the app closed the hook writes and exits 0; the next opening ingests everything 4477ms"
+  ],
+  "summary": "Tests 7 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  3 failed | 91 passed | 2 skipped (96)",
+  "ms": 166138,
+  "tail": "     98|   }\n ❯ src/main/ipc/e2e/runtime.e2e.test.ts:470:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯\n\n\n Test Files  3 failed | 91 passed | 2 skipped (96)\n      Tests  7 failed | 1670 passed | 2 skipped (1679)\n   Start at  12:01:59\n   Duration  165.58s (tests 91%, import 7%, transform 1%)\n\n"
+ }
+}

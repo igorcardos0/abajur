@@ -1,0 +1,1566 @@
+[
+ {
+  "name": "listProjects",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:68",
+   "files": 1,
+   "hits": 2
+  },
+  "preload": {
+   "first": "apps/desktop/src/preload/api.test.ts:68",
+   "files": 1,
+   "hits": 2
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:58",
+   "files": 2,
+   "hits": 19
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/queries.test.ts:68",
+   "files": 14,
+   "hits": 35
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "listSessions",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:54",
+   "files": 2,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/runtime.e2e.test.ts:4",
+   "files": 4,
+   "hits": 15
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:215",
+   "files": 20,
+   "hits": 84
+  },
+  "e2e": {
+   "first": "tests/e2e/specs/flows/f1-evento-externo.spec.ts:167",
+   "files": 3,
+   "hits": 15
+  }
+ },
+ {
+  "name": "getSessionTimeline",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:103",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:134",
+   "files": 4,
+   "hits": 11
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:47",
+   "files": 13,
+   "hits": 39
+  },
+  "e2e": {
+   "first": "tests/e2e/specs/flows/f1b-pipeline-real.spec.ts:127",
+   "files": 1,
+   "hits": 2
+  }
+ },
+ {
+  "name": "getReplaySnapshots",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:114",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:92",
+   "files": 1,
+   "hits": 2
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/queries.test.ts:193",
+   "files": 3,
+   "hits": 6
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getSession",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:56",
+   "files": 2,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:123",
+   "files": 5,
+   "hits": 14
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12-complete.test.ts:267",
+   "files": 6,
+   "hits": 25
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getMetrics",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:105",
+   "files": 2,
+   "hits": 6
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:99",
+   "files": 2,
+   "hits": 7
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/queries.test.ts:177",
+   "files": 4,
+   "hits": 11
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getMetricsV1",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:388",
+   "files": 2,
+   "hits": 6
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:112",
+   "files": 1,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12-complete.test.ts:119",
+   "files": 6,
+   "hits": 26
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getSessionBoard",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:65",
+   "files": 2,
+   "hits": 7
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:120",
+   "files": 1,
+   "hits": 2
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/queries.test.ts:300",
+   "files": 5,
+   "hits": 12
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getAgentReport",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:178",
+   "files": 2,
+   "hits": 4
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:128",
+   "files": 1,
+   "hits": 2
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/queries.test.ts:317",
+   "files": 3,
+   "hits": 5
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "sendMessage",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:176",
+   "files": 1,
+   "hits": 6
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:136",
+   "files": 2,
+   "hits": 12
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:87",
+   "files": 6,
+   "hits": 32
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getMessageStatus",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:180",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:160",
+   "files": 1,
+   "hits": 4
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:92",
+   "files": 4,
+   "hits": 11
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "pauseAgent",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:184",
+   "files": 1,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:191",
+   "files": 2,
+   "hits": 5
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:179",
+   "files": 6,
+   "hits": 8
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "resumeAgent",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:188",
+   "files": 1,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:200",
+   "files": 2,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:198",
+   "files": 3,
+   "hits": 6
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "stopAgent",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:189",
+   "files": 1,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:210",
+   "files": 1,
+   "hits": 4
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:211",
+   "files": 7,
+   "hits": 18
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "stopSession",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:190",
+   "files": 1,
+   "hits": 4
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:6",
+   "files": 11,
+   "hits": 60
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:242",
+   "files": 8,
+   "hits": 20
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getControlState",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:298",
+   "files": 2,
+   "hits": 5
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:261",
+   "files": 2,
+   "hits": 5
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12.test.ts:165",
+   "files": 3,
+   "hits": 17
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "pickProjectFolder",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:227",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:6",
+   "files": 2,
+   "hits": 8
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:57",
+   "files": 6,
+   "hits": 20
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "inspectProjectFolder",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:493",
+   "files": 2,
+   "hits": 4
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:337",
+   "files": 1,
+   "hits": 4
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12.test.ts:78",
+   "files": 3,
+   "hits": 9
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "createHostedSession",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:236",
+   "files": 1,
+   "hits": 8
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:6",
+   "files": 2,
+   "hits": 16
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:55",
+   "files": 7,
+   "hits": 30
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "setSessionPermissionMode",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:246",
+   "files": 1,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:422",
+   "files": 1,
+   "hits": 5
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:459",
+   "files": 3,
+   "hits": 7
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getHostedSessionInfo",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:439",
+   "files": 2,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:159",
+   "files": 3,
+   "hits": 6
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12.test.ts:112",
+   "files": 5,
+   "hits": 17
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "interruptSession",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:455",
+   "files": 2,
+   "hits": 5
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:472",
+   "files": 1,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12-complete.test.ts:418",
+   "files": 4,
+   "hits": 10
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "listPendingInteractions",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:250",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:484",
+   "files": 2,
+   "hits": 5
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:11",
+   "files": 7,
+   "hits": 13
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "answerQuestion",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:122",
+   "files": 2,
+   "hits": 8
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:493",
+   "files": 3,
+   "hits": 8
+  },
+  "hosted": {
+   "first": "apps/desktop/src/session-host/api.test.ts:61",
+   "files": 4,
+   "hits": 15
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:267",
+   "files": 5,
+   "hits": 16
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "answerPermission",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:122",
+   "files": 2,
+   "hits": 7
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:525",
+   "files": 2,
+   "hits": 15
+  },
+  "hosted": {
+   "first": "apps/desktop/src/session-host/api.test.ts:61",
+   "files": 5,
+   "hits": 30
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:97",
+   "files": 4,
+   "hits": 12
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getHooksStatus",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:272",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:547",
+   "files": 2,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:64",
+   "files": 6,
+   "hits": 26
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "installHooks",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:94",
+   "files": 2,
+   "hits": 6
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:561",
+   "files": 2,
+   "hits": 11
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:73",
+   "files": 5,
+   "hits": 12
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "uninstallHooks",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:94",
+   "files": 2,
+   "hits": 4
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:589",
+   "files": 2,
+   "hits": 5
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:88",
+   "files": 4,
+   "hits": 7
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getApiKeyStatus",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:275",
+   "files": 1,
+   "hits": 7
+  },
+  "preload": {
+   "first": "apps/desktop/src/preload/api.test.ts:56",
+   "files": 1,
+   "hits": 7
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/api-key-canary.test.ts:66",
+   "files": 5,
+   "hits": 12
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/base.test.ts:160",
+   "files": 6,
+   "hits": 30
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "setApiKey",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:276",
+   "files": 1,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/api-key-canary.test.ts:1",
+   "files": 3,
+   "hits": 10
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:123",
+   "files": 5,
+   "hits": 13
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "removeApiKey",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:280",
+   "files": 1,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/api-key-canary.test.ts:92",
+   "files": 3,
+   "hits": 5
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:157",
+   "files": 5,
+   "hits": 9
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getSoundSettings",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:79",
+   "files": 2,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:640",
+   "files": 1,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:172",
+   "files": 7,
+   "hits": 15
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "setSoundSettings",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:78",
+   "files": 2,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:645",
+   "files": 1,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:174",
+   "files": 4,
+   "hits": 19
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "deleteProject",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:286",
+   "files": 1,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:660",
+   "files": 2,
+   "hits": 9
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:207",
+   "files": 5,
+   "hits": 10
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "getConnectionState",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:61",
+   "files": 2,
+   "hits": 3
+  },
+  "preload": {
+   "first": "apps/desktop/src/preload/api.test.ts:84",
+   "files": 1,
+   "hits": 4
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers.test.ts:558",
+   "files": 1,
+   "hits": 4
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:65",
+   "files": 6,
+   "hits": 24
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "openExternal",
+  "kind": "invoke",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:521",
+   "files": 2,
+   "hits": 8
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/external-allowlist.test.ts:1",
+   "files": 2,
+   "hits": 27
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12.test.ts:142",
+   "files": 5,
+   "hits": 19
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onEvents",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:292",
+   "files": 1,
+   "hits": 5
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/runtime.e2e.test.ts:4",
+   "files": 2,
+   "hits": 12
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/live.test.ts:35",
+   "files": 4,
+   "hits": 6
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onConnectionState",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:62",
+   "files": 2,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/push.test.ts:90",
+   "files": 1,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:71",
+   "files": 4,
+   "hits": 8
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onSessionsChanged",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:294",
+   "files": 1,
+   "hits": 3
+  },
+  "preload": {
+   "first": "apps/desktop/src/preload/api.test.ts:160",
+   "files": 1,
+   "hits": 5
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/e2e/hosted-session-end.e2e.test.ts:7",
+   "files": 2,
+   "hits": 6
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:541",
+   "files": 8,
+   "hits": 29
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onMessageStatus",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:295",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/push.test.ts:161",
+   "files": 1,
+   "hits": 1
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/control.test.ts:93",
+   "files": 4,
+   "hits": 11
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onInteractionRequest",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:296",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/interactions.test.ts:240",
+   "files": 1,
+   "hits": 1
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:232",
+   "files": 2,
+   "hits": 3
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onInteractionResolved",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:297",
+   "files": 1,
+   "hits": 1
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/interactions.test.ts:108",
+   "files": 1,
+   "hits": 2
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:230",
+   "files": 2,
+   "hits": 5
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onNotification",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:91",
+   "files": 2,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/push.test.ts:186",
+   "files": 2,
+   "hits": 3
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/hosted.test.ts:539",
+   "files": 5,
+   "hits": 18
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onOpenSession",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc.test.ts:306",
+   "files": 1,
+   "hits": 2
+  },
+  "preload": {
+   "first": "apps/desktop/src/preload/api.test.ts:141",
+   "files": 1,
+   "hits": 7
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/push.test.ts:40",
+   "files": 1,
+   "hits": 9
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/settings.test.ts:252",
+   "files": 2,
+   "hits": 8
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onControlNotice",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:257",
+   "files": 2,
+   "hits": 2
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/push.test.ts:109",
+   "files": 1,
+   "hits": 2
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12-complete.test.ts:464",
+   "files": 2,
+   "hits": 5
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ },
+ {
+  "name": "onControlState",
+  "kind": "subscribe",
+  "contratos": {
+   "first": "packages/contracts/src/ipc-v1-2.test.ts:313",
+   "files": 2,
+   "hits": 3
+  },
+  "preload": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "main": {
+   "first": "apps/desktop/src/main/ipc/handlers-control-stop.test.ts:44",
+   "files": 3,
+   "hits": 10
+  },
+  "hosted": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  },
+  "web": {
+   "first": "apps/web/src/lib/fixtures/v12-complete.test.ts:459",
+   "files": 3,
+   "hits": 10
+  },
+  "e2e": {
+   "first": null,
+   "files": 0,
+   "hits": 0
+  }
+ }
+]

@@ -92,6 +92,34 @@ export function redactNormalizedEvent(
   return markRedacted(out);
 }
 
+/**
+ * Private redactor of {@link detectSecrets}: its counters never mix with the ones of the default redactor. Built on
+ * the first call (dev/test tripwire only), so importing the module costs nothing extra.
+ */
+let detector: Redactor | null | undefined;
+
+/** Id returned by {@link detectSecrets} when the text would change but no catalog rule names why (known secret...). */
+export const UNNAMED_DETECTION = 'indeterminada';
+
+/**
+ * Detection only (SR-116, pedido P-2 of lead-frontend): the ids of the catalog rules that would mask something in
+ * `text`, sorted; empty when nothing would change. Never returns the text nor the matched part. A text the engine
+ * cannot finish (time budget, size) fails closed in the redact, but here it is not evidence of a secret: empty.
+ * For the tripwire of the renderer adapters (dev and test builds only).
+ */
+export function detectSecrets(text: string, options?: RedactOptions): readonly string[] {
+  if (text.length === 0) return [];
+  detector ??= loadDefault();
+  if (detector === null) return [];
+  detector.resetStats();
+  const masked = detector.redactText(text, options);
+  if (masked === text) return [];
+  const ids = Object.keys(detector.stats.rules).sort();
+  if (ids.length > 0) return ids;
+  const failedClosed = Object.values(detector.stats.failClosed).some((n) => n > 0);
+  return failedClosed ? [] : [UNNAMED_DETECTION];
+}
+
 /** Counters of the default redactor (rule ids and reasons only, never values). */
 export function getRedactStats(): RedactStats {
   return engine ? structuredClone(engine.stats) : structuredCloneEmpty();

@@ -1,0 +1,422 @@
+[
+ {
+  "id": "M01",
+  "rule": "8.000 caracteres por mensagem (contrato IPC) 8_000 -> 9_000",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_MESSAGE_CHARS = 8_000;",
+  "to": "export const MAX_MESSAGE_CHARS = 9_000;",
+  "variant": "@contracts"
+ },
+ {
+  "id": "M01",
+  "rule": "8.000 caracteres por mensagem (contrato IPC) 8_000 -> 9_000",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_MESSAGE_CHARS = 8_000;",
+  "to": "export const MAX_MESSAGE_CHARS = 9_000;",
+  "variant": "@desktop",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M01",
+  "rule": "8.000 caracteres por mensagem (contrato IPC) 8_000 -> 9_000",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_MESSAGE_CHARS = 8_000;",
+  "to": "export const MAX_MESSAGE_CHARS = 9_000;",
+  "variant": "@web",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M02",
+  "rule": "10 mensagens/min por agente (MESSAGE_LIMIT.max 10 -> 11)",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const MESSAGE_LIMIT: RateLimit = { max: 10,",
+  "to": "const MESSAGE_LIMIT: RateLimit = { max: 11,",
+  "variant": "@contracts"
+ },
+ {
+  "id": "M02",
+  "rule": "10 mensagens/min por agente (MESSAGE_LIMIT.max 10 -> 11)",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const MESSAGE_LIMIT: RateLimit = { max: 10,",
+  "to": "const MESSAGE_LIMIT: RateLimit = { max: 11,",
+  "variant": "@desktop",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M02",
+  "rule": "10 mensagens/min por agente (MESSAGE_LIMIT.max 10 -> 11)",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const MESSAGE_LIMIT: RateLimit = { max: 10,",
+  "to": "const MESSAGE_LIMIT: RateLimit = { max: 11,",
+  "variant": "@web",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M03",
+  "rule": "30 acoes/min (CONTROL_LIMIT.max 30 -> 31)",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const CONTROL_LIMIT: RateLimit = { max: 30,",
+  "to": "const CONTROL_LIMIT: RateLimit = { max: 31,",
+  "variant": "@contracts"
+ },
+ {
+  "id": "M03",
+  "rule": "30 acoes/min (CONTROL_LIMIT.max 30 -> 31)",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const CONTROL_LIMIT: RateLimit = { max: 30,",
+  "to": "const CONTROL_LIMIT: RateLimit = { max: 31,",
+  "variant": "@desktop",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M03",
+  "rule": "30 acoes/min (CONTROL_LIMIT.max 30 -> 31)",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const CONTROL_LIMIT: RateLimit = { max: 30,",
+  "to": "const CONTROL_LIMIT: RateLimit = { max: 31,",
+  "variant": "@web",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M04",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.max 5 -> 6)",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000,",
+  "to": "const APPROVAL_LIMIT: RateLimit = { max: 6, windowMs: 10_000,",
+  "variant": "@contracts"
+ },
+ {
+  "id": "M04",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.max 5 -> 6)",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000,",
+  "to": "const APPROVAL_LIMIT: RateLimit = { max: 6, windowMs: 10_000,",
+  "variant": "@desktop",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M04",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.max 5 -> 6)",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000,",
+  "to": "const APPROVAL_LIMIT: RateLimit = { max: 6, windowMs: 10_000,",
+  "variant": "@web",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M04",
+  "variant": "janela@contracts",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.windowMs 10_000 -> 20_000)",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000,",
+  "to": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 20_000,"
+ },
+ {
+  "id": "M04",
+  "variant": "janela@desktop",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.windowMs 10_000 -> 20_000)",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000,",
+  "to": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 20_000,",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M04",
+  "variant": "janela@web",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.windowMs 10_000 -> 20_000)",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000,",
+  "to": "const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 20_000,",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M05",
+  "rule": "trava de 700 ms no main (CARD_MIN_AGE_MS 700 -> 600)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/ipc/handlers-hosted.ts",
+  "from": "export const CARD_MIN_AGE_MS = 700;",
+  "to": "export const CARD_MIN_AGE_MS = 600;",
+  "filters": [
+   "src/main/ipc"
+  ]
+ },
+ {
+  "id": "M06",
+  "rule": "trava de 700 ms na UI (APPROVE_DELAY_MS 700 -> 600)",
+  "pkg": "apps/web",
+  "file": "apps/web/src/components/console/approve-guard.ts",
+  "from": "export const APPROVE_DELAY_MS = 700;",
+  "to": "export const APPROVE_DELAY_MS = 600;"
+ },
+ {
+  "id": "M07",
+  "rule": "pausa maxima (RELEASE_MARGIN_MS 5_000 -> 0 => MAX_PAUSE_MS 565_000 -> 570_000)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const RELEASE_MARGIN_MS = 5_000;",
+  "to": "export const RELEASE_MARGIN_MS = 0;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M07",
+  "variant": "clientwait",
+  "rule": "pausa maxima (CLIENT_MAX_WAIT_MS 570_000 -> 600_000)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const CLIENT_MAX_WAIT_MS = 570_000;",
+  "to": "export const CLIENT_MAX_WAIT_MS = 600_000;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M08",
+  "rule": "pedido de interacao expira em 30 min (30 -> 31)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/session-host/worker/interactions.ts",
+  "from": "export const DEFAULT_INTERACTION_TIMEOUT_MS = 30 * 60 * 1000;",
+  "to": "export const DEFAULT_INTERACTION_TIMEOUT_MS = 31 * 60 * 1000;",
+  "filters": [
+   "src/session-host"
+  ]
+ },
+ {
+  "id": "M09",
+  "rule": "teto de 64 KB por string (MAX_STRING_LENGTH 65_536 -> 70_000)",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_STRING_LENGTH = 65_536;",
+  "to": "export const MAX_STRING_LENGTH = 70_000;",
+  "variant": "@contracts"
+ },
+ {
+  "id": "M09",
+  "rule": "teto de 64 KB por string (MAX_STRING_LENGTH 65_536 -> 70_000)",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_STRING_LENGTH = 65_536;",
+  "to": "export const MAX_STRING_LENGTH = 70_000;",
+  "variant": "@desktop",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M09",
+  "rule": "teto de 64 KB por string (MAX_STRING_LENGTH 65_536 -> 70_000)",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_STRING_LENGTH = 65_536;",
+  "to": "export const MAX_STRING_LENGTH = 70_000;",
+  "variant": "@web",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M09",
+  "variant": "pipe",
+  "rule": "teto de 64 KB da requisicao do pipe (MAX_REQUEST_BYTES 64 KiB -> 65 KiB)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const MAX_REQUEST_BYTES = 64 * 1024;",
+  "to": "export const MAX_REQUEST_BYTES = 65 * 1024;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "packages/contracts",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_PAGE_LIMIT = 200;",
+  "to": "export const MAX_PAGE_LIMIT = 201;",
+  "variant": "@contracts"
+ },
+ {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "apps/desktop",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_PAGE_LIMIT = 200;",
+  "to": "export const MAX_PAGE_LIMIT = 201;",
+  "variant": "@desktop",
+  "filters": [
+   "src/main/ipc",
+   "src/preload",
+   "src/main/control"
+  ]
+ },
+ {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "apps/web",
+  "file": "packages/contracts/src/ipc.ts",
+  "from": "export const MAX_PAGE_LIMIT = 200;",
+  "to": "export const MAX_PAGE_LIMIT = 201;",
+  "variant": "@web",
+  "filters": [
+   "src/lib",
+   "src/components/agent-panel",
+   "src/components/console"
+  ]
+ },
+ {
+  "id": "M11",
+  "rule": "queue_full por alvo (MAX_QUEUED_PER_TARGET 100 -> 101)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const MAX_QUEUED_PER_TARGET = 100;",
+  "to": "export const MAX_QUEUED_PER_TARGET = 101;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M11",
+  "variant": "total",
+  "rule": "queue_full total (MAX_QUEUED_TOTAL 1_000 -> 1_001)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const MAX_QUEUED_TOTAL = 1_000;",
+  "to": "export const MAX_QUEUED_TOTAL = 1_001;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M12",
+  "rule": "texto do usuario 8.000 unidades no controle (MAX_USER_TEXT_UNITS 8_000 -> 8_001)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const MAX_USER_TEXT_UNITS = 8_000;",
+  "to": "export const MAX_USER_TEXT_UNITS = 8_001;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M13",
+  "rule": "bloco entregue ao agente <= 9.000 unidades (MAX_CONTEXT_UNITS 9_000 -> 9_001)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const MAX_CONTEXT_UNITS = 9_000;",
+  "to": "export const MAX_CONTEXT_UNITS = 9_001;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M14",
+  "rule": "chamadas retidas por sessao (MAX_HELD_PER_SESSION 64 -> 65)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const MAX_HELD_PER_SESSION = 64;",
+  "to": "export const MAX_HELD_PER_SESSION = 65;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ },
+ {
+  "id": "M15",
+  "rule": "6 notificacoes/min (perWindow 6 -> 7)",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/notifications/notifier.ts",
+  "from": "  perWindow: 6,",
+  "to": "  perWindow: 7,",
+  "filters": [
+   "src/main/notifications"
+  ]
+ },
+ {
+  "id": "M16",
+  "rule": "timeout do hook de controle 600_000 ms -> 660_000",
+  "pkg": "apps/desktop",
+  "file": "apps/desktop/src/main/control/shared/ports.ts",
+  "from": "export const HOOK_TIMEOUT_MS = 600_000;",
+  "to": "export const HOOK_TIMEOUT_MS = 660_000;",
+  "filters": [
+   "src/main/control",
+   "src/main/ipc",
+   "src/preload"
+  ]
+ }
+]

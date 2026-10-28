@@ -92,7 +92,9 @@ export async function stubDialogs(
       };
 
       const mutable = dialog as unknown as Record<string, unknown>;
-      mutable.showMessageBox = (...args: unknown[]): Promise<{ response: number; checkboxChecked: boolean }> => {
+      mutable.showMessageBox = (
+        ...args: unknown[]
+      ): Promise<{ response: number; checkboxChecked: boolean }> => {
         const { hasParent, options: opts } = split(args);
         const buttons = asStrings(opts.buttons);
         const cancelId = asNumber(opts.cancelId);
@@ -130,7 +132,9 @@ export async function stubDialogs(
         return Promise.resolve({ response: index, checkboxChecked: false });
       };
 
-      mutable.showOpenDialog = (...args: unknown[]): Promise<{ canceled: boolean; filePaths: string[] }> => {
+      mutable.showOpenDialog = (
+        ...args: unknown[]
+      ): Promise<{ canceled: boolean; filePaths: string[] }> => {
         const { hasParent, options: opts } = split(args);
         const folder = state.openDirectory;
         state.calls.push({
@@ -149,7 +153,9 @@ export async function stubDialogs(
           answer: folder ?? 'cancelled',
         });
         return Promise.resolve(
-          folder === null ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [folder] },
+          folder === null
+            ? { canceled: true, filePaths: [] }
+            : { canceled: false, filePaths: [folder] },
         );
       };
     },

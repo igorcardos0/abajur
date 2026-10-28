@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NormalizedEventSchema, type EventKind, type UserAction } from '@escritorio/contracts';
-import { assumeRedacted, type RedactedEvent } from '../../ports.ts';
+import type { RedactedEvent } from '../../ports.ts';
+import { assumeRedacted } from '../../trusted.ts';
 
 export const SID = 'sess-test-0001';
 export const PROJECT = 'C:\\Users\\usuario\\projetos\\loja';

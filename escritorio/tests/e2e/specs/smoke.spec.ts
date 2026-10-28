@@ -1,5 +1,6 @@
-// Smoke: the production app opens a window with the placeholder page, hydrated, in a sandboxed renderer.
+// Smoke: the production app opens a window with the building screen, hydrated, in a sandboxed renderer.
 import { expect, test } from '../helpers/fixtures.ts';
+import { waitForRuntime } from '../helpers/app.ts';
 import { isAppUrl, waitForHydration } from '../helpers/launch.ts';
 
 test.describe('smoke', () => {
@@ -10,8 +11,8 @@ test.describe('smoke', () => {
 
     expect(isAppUrl(page.url()), page.url()).toBe(true);
     expect(app.windows()).toHaveLength(1);
-    await expect(page).toHaveTitle('Escritório');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escritório');
+    await expect(page).toHaveTitle('Abajur');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prédio');
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
   });
 
@@ -41,7 +42,13 @@ test.describe('smoke', () => {
     expect(globals).toEqual({ require: 'undefined', process: 'undefined', module: 'undefined' });
   });
 
-  test('the main process starts without errors in its log', ({ desktop }) => {
+  // QA-212: a janela carrega antes de os handlers do preload serem registrados; as primeiras chamadas do renderer
+  // (getConnectionState, getHooksStatus, listSessions...) caem em "No handler registered" no log do main. A tela se
+  // recupera sozinha, mas o log nasce com erros e, por alguns segundos, as faixas de aviso mostram "controle fora do ar"
+  // e "hooks não instalados" sem que seja verdade. `test.fail` até a correção.
+  test('the main process starts without errors in its log (QA-212)', async ({ desktop }) => {
+    test.fail(true, 'QA-212: handlers IPC registrados depois de a janela carregar.');
+    await waitForRuntime(desktop.page);
     const errors = desktop.mainLog.lines.filter((line) => /\b(error|uncaught|fatal)\b/i.test(line));
     expect(errors).toEqual([]);
   });

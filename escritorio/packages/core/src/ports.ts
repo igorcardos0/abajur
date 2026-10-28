@@ -6,7 +6,6 @@
  * Pure module: no `node:*` import, no I/O, safe for the renderer.
  */
 import type { NormalizedEvent } from '@escritorio/contracts';
-import { trustRedacted } from './redacted.ts';
 
 declare const REDACTED: unique symbol;
 
@@ -19,16 +18,7 @@ declare const REDACTED: unique symbol;
  */
 export type RedactedEvent = NormalizedEvent & { readonly [REDACTED]: true };
 
-/**
- * Legacy name of `trustRedacted(event, 'store')` (`@escritorio/core/trusted`), kept in the main entry while the
- * renderer migrates (pedido O1-BE-02a). Marks an event as already masked WITHOUT running redact. Only for events read
- * back from a store that holds masked data exclusively (SQLite of packages/db, the IPC of the main process, the
- * versioned fixtures in tests/fixtures/events). Never use it on an event that came from the spool, the SDK or a
- * transcript. Returns a frozen shallow copy.
- */
-export function assumeRedacted(event: NormalizedEvent): RedactedEvent {
-  return trustRedacted(event, 'store');
-}
+// SEC-044 (O3-CORR ciclo 1): the legacy `assumeRedacted` left the main entry; it lives in `@escritorio/core/trusted`.
 
 /** Visual status of an agent, ids of the design (brand-assets `status-*.svg`, docs/design/ux/escritorio.md). */
 export const AGENT_STATUSES = [

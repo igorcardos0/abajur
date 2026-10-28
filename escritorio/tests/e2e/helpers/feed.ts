@@ -41,6 +41,12 @@ export interface FeedOptions {
    */
   readonly rebase?: 'original' | 'now';
   readonly endedAgoMs?: number;
+  /**
+   * With `rebase: 'now'`: the event that lands `endedAgoMs` before the test starts (default: the last of the fixture).
+   * A scene played only up to the middle of a long session anchors here, so its agents are not "an hour old" when the
+   * user acts (an action is stamped with the real time).
+   */
+  readonly anchorIndex?: number;
 }
 
 export interface Feeder {
@@ -68,12 +74,12 @@ export interface Feeder {
 export function createFeeder(
   sandbox: Sandbox,
   name: EventFixtureName,
-  options: Pick<FeedOptions, 'rebase' | 'endedAgoMs'> = {},
+  options: Pick<FeedOptions, 'rebase' | 'endedAgoMs' | 'anchorIndex'> = {},
 ): Feeder {
   const fixture = loadFixture(name);
   const shiftMs =
     options.rebase === 'now'
-      ? rebaseShiftMs(fixture, Date.now(), options.endedAgoMs ?? 120_000)
+      ? rebaseShiftMs(fixture, Date.now(), options.endedAgoMs ?? 120_000, options.anchorIndex)
       : 0;
   const spoolFile = spoolFileFor(sandbox.dataDir, fixture, shiftMs);
   let position = -1;
@@ -88,7 +94,13 @@ export function createFeeder(
     async playTo(index) {
       const last = Math.min(index, fixture.events.length - 1);
       if (last <= position) return 0;
-      const lines = spoolLinesBetween(fixture, sandbox.claudeConfigDir, position + 1, last, shiftMs);
+      const lines = spoolLinesBetween(
+        fixture,
+        sandbox.claudeConfigDir,
+        position + 1,
+        last,
+        shiftMs,
+      );
       await appendSpool(spoolFile, lines);
       position = last;
       return lines.length;
@@ -106,7 +118,8 @@ export function createFeeder(
     },
     eventId(index) {
       const event = fixture.events[index];
-      if (event === undefined) throw new RangeError(`fixture ${name} has no event ${String(index)}`);
+      if (event === undefined)
+        throw new RangeError(`fixture ${name} has no event ${String(index)}`);
       return event.event_id;
     },
   };
@@ -156,7 +169,10 @@ export interface SpoolErrorOptions {
  * A metadata-only spool line (`SpoolErrorLineSchema`, contract eventos.md v1.1): `payload: null`, the error code and the size
  * of the stdin, never its content. This is what the native hook writes when it cannot redact or parse the payload.
  */
-export function spoolErrorLine(feeder: Feeder, options: SpoolErrorOptions): Record<string, unknown> {
+export function spoolErrorLine(
+  feeder: Feeder,
+  options: SpoolErrorOptions,
+): Record<string, unknown> {
   const at = options.at ?? Date.now();
   return {
     schema_version: 1,

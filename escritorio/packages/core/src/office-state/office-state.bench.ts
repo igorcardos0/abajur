@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 import { produtoMedio } from '../../../../tests/fixtures/generator/scenarios/produto-medio.ts';
 import { generate } from '../../../../tests/fixtures/generator/run.ts';
 import type { NormalizedEvent } from '@escritorio/contracts';
-import { assumeRedacted } from '../ports.ts';
+import { assumeRedacted } from '../trusted.ts';
 
 type RedactedEventBase = NormalizedEvent;
 import { buildSeekIndex, deriveSessionView, reduceAll, seek } from './index.ts';

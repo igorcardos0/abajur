@@ -20,6 +20,8 @@
 //!   JSON number or `true`/`false`/`null` fails the event closed (never a silent drop). The walker values are
 //!   searched in collection order: a value span is absorbed by whatever overlaps it, so the order no longer matters
 //!   for what is masked.
+//! - 1.1.5 (SEC-049): a number ≥ 1000 under a key with context is masked as `"key":"<digits>"` and becomes the
+//!   masked string when that changes it (`{"password":12345678901234}` → `{"password":"[REDACTED:segredo]"}`).
 //!
 //! The top-level event arrives as a `serde_json::Value` (keys already sorted) and leaves as one.
 
@@ -38,6 +40,8 @@ const FORBIDDEN_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 /// Recursion bound of the JSON parser for reopened strings (deeper text is not reopened).
 const MAX_PARSE_DEPTH: usize = 1024;
 const MEMO_MAX_CHARS: usize = 512;
+/// SEC-049 (1.1.5): a number under a key is examined from this magnitude on (`MIN_SECRET_NUMBER` of the TS).
+pub const MIN_SECRET_NUMBER: f64 = 1000.0;
 
 pub static WALKER_MISSES: AtomicU64 = AtomicU64::new(0);
 
@@ -431,6 +435,24 @@ impl Walker<'_, '_> {
         Ok((self.mask(key)?, self.mask(&value)?))
     }
 
+    /// SEC-049 (1.1.5), `maskNumberUnderKey` of the TS: a number ≥ [`MIN_SECRET_NUMBER`] under a key that passes the
+    /// literal pre-filter is masked as `"key":"<digits>"` (digits as `JSON.stringify` prints them) and becomes the
+    /// masked string when that changes it; otherwise the number and the key masked alone stay as before.
+    fn mask_number(&self, key: &str, num: Num) -> Result<(String, Node), Fail> {
+        let magnitude = match &num {
+            Num::Js(f) => Some(*f),
+            Num::Serde(n) => n.as_f64(),
+        };
+        let examined = magnitude.is_some_and(|f| f.is_finite() && f.abs() >= MIN_SECRET_NUMBER);
+        if !examined || !self.has_literal(key) {
+            return Ok((self.mask(key)?, Node::Num(num)));
+        }
+        let node = Node::Num(num);
+        let rendered = to_json(&node);
+        let (k, v) = self.mask_pair(key, &rendered)?;
+        Ok(if v == rendered { (self.mask(key)?, node) } else { (k, Node::Str(v)) })
+    }
+
     fn image_block(entries: &[(String, Node)]) -> Option<Node> {
         let get = |list: &[(String, Node)], k: &str| list.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
         if get(entries, "type") != Some(Node::Str("image".to_owned())) {
@@ -501,6 +523,10 @@ impl Walker<'_, '_> {
                             let r = self.reopen(&s, reopen)?;
                             let (k, v) = self.mask_pair(&key, &r)?;
                             (k, Node::Str(v))
+                        }
+                        Node::Num(num) => {
+                            self.ctx.check()?;
+                            self.mask_number(&key, num)?
                         }
                         other => {
                             let v = self.walk(other, depth + 1, reopen)?;

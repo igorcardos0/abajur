@@ -1,6 +1,8 @@
 // Pushes (ipc/push.ts and their wiring in register.ts): validated payloads, only to the main window, chunked events,
 // grouped session ids, connection changes, control notices/state, message statuses, notifications.
 import { ipcChannel } from '@escritorio/contracts';
+import type { RedactedEvent } from '@escritorio/core';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createPusher } from './push.ts';
@@ -24,9 +26,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function events(n: number) {
+/** Masked events as the ingestion hands them over (SR-051: the push accepts only `RedactedEvent`). */
+function events(n: number): RedactedEvent[] {
   return Array.from({ length: n }, (_, i) =>
-    event({ event_id: `019a2b3c-4d5e-7f60-8a1b-${i.toString(16).padStart(12, '0')}` }),
+    trustRedacted(
+      event({ event_id: `019a2b3c-4d5e-7f60-8a1b-${i.toString(16).padStart(12, '0')}` }),
+      'fixture',
+    ),
   );
 }
 
@@ -65,6 +71,10 @@ describe('pusher', () => {
     const pusher = createPusher({ getMainWindow: () => main.window, count: (c) => counts.push(c) });
     const list = events(2_500);
     list[1_500] = { ...list[1_500], kind: 'nope' } as never;
+    // @ts-expect-error SR-051: a raw NormalizedEvent never reaches the IPC push
+    pusher.pushEvents([event()]);
+    main.sent.length = 0;
+    counts.length = 0;
     pusher.pushEvents(list);
     const sizes = main.sent.map((s) => (s.payload as { events: unknown[] }).events.length);
     expect(sizes).toEqual([1_000, 999, 500]);

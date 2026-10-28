@@ -11,6 +11,8 @@ import {
 } from '@escritorio/contracts';
 import type { z } from 'zod';
 
+import type { RedactedEvent } from '@escritorio/core';
+
 import type { BrowserWindowLike } from './types.ts';
 
 export type PushPayload<K extends SubscribeMethodName> = z.input<
@@ -22,7 +24,8 @@ export interface Pusher {
   /** Same as `push`, for payloads typed by another module (e.g. the notifier port): validated all the same. */
   pushUntrusted(name: SubscribeMethodName, payload: unknown): boolean;
   /** `onEvents` in pieces of at most 1 000 events; invalid events are dropped one by one. */
-  pushEvents(events: readonly NormalizedEvent[]): void;
+  /** SR-051: only events masked by the main (`RedactedEvent`); a raw `NormalizedEvent` does not compile. */
+  pushEvents(events: readonly RedactedEvent[]): void;
 }
 
 export function createPusher(deps: {

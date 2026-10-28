@@ -6,6 +6,7 @@ import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 
 import { problem, toSafeJson, type Result, type Unsubscribe } from '@escritorio/contracts';
 import { z } from 'zod';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { ensureDataDirs } from '@escritorio/hooks';
 
 import {
@@ -157,7 +158,9 @@ function defaultWarn(code: string): void {
 
 /** Extra knobs of the inline engine (tests only). */
 export interface InlineInternals {
-  readonly engine?: Partial<Pick<EngineConfig, 'tuning' | 'beforeBatch' | 'watch' | 'quarantine'>>;
+  readonly engine?: Partial<
+    Pick<EngineConfig, 'tuning' | 'beforeBatch' | 'watch' | 'quarantine' | 'diskFreeBytes'>
+  >;
   /** SR-012 guard of the data folders (default: the real one; `null` skips it). */
   readonly dataAcl?: DataAclGuard | null;
 }
@@ -421,7 +424,12 @@ export class WorkerIngestService implements IngestService {
         this.listeners.emitState(message.state);
         return;
       case 'ingested':
-        this.listeners.emitIngested({ events: message.events, sessionIds: message.sessionIds });
+        // SR-051: the worker masked these events (engine.ts); the brand of `@escritorio/core` does not survive the thread
+        // hop (a WeakSet per thread), so they are marked again at this boundary, as rows of the store.
+        this.listeners.emitIngested({
+          events: message.events.map((e) => trustRedacted(e, 'store')),
+          sessionIds: message.sessionIds,
+        });
         return;
       case 'ended':
         this.listeners.emitEnded(message.targets);

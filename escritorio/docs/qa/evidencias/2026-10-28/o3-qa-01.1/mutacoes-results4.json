@@ -1,0 +1,76 @@
+{
+ "M07:clientwait@desktop-full-sem-portowner": {
+  "id": "M07",
+  "rule": "pausa maxima (CLIENT_MAX_WAIT_MS 570_000 -> 600_000)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": false,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [
+   "real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline 25420ms",
+   "|@escritorio/desktop| src/main/ingest/race.test.ts > SR-048: spool cleanup racing a continuous writer > 1000 events in 20 s, cleanup every second: 0 lost, 0 duplicated, files gone",
+   "|@escritorio/desktop| src/main/ingest/worker.test.ts > worker mode > real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline"
+  ],
+  "summary": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed (97)",
+  "ms": 42765,
+  "tail": "     98|   }\n ❯ src/main/ingest/worker.test.ts:110:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n Test Files  1 failed (97)\n      Tests  2 failed | 1 passed (10)\n   Start at  11:52:03\n   Duration  40.70s (tests 62%, transform 22%, import 17%)\n\n"
+ },
+ "M08:@desktop-full-sem-portowner": {
+  "id": "M08",
+  "rule": "pedido de interacao expira em 30 min (30 -> 31)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": false,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [
+   "real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline 22854ms",
+   "|@escritorio/desktop| src/main/ingest/race.test.ts > SR-048: spool cleanup racing a continuous writer > 1000 events in 20 s, cleanup every second: 0 lost, 0 duplicated, files gone",
+   "|@escritorio/desktop| src/main/ingest/worker.test.ts > worker mode > real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline"
+  ],
+  "summary": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed (97)",
+  "ms": 36386,
+  "tail": "     98|   }\n ❯ src/main/ingest/worker.test.ts:110:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n Test Files  1 failed (97)\n      Tests  2 failed | 1 passed (10)\n   Start at  11:52:45\n   Duration  35.77s (tests 66%, import 21%, transform 12%)\n\n"
+ },
+ "M10:@desktop-full-sem-portowner": {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline 22329ms",
+   "|@escritorio/desktop| src/main/ingest/race.test.ts > SR-048: spool cleanup racing a continuous writer > 1000 events in 20 s, cleanup every second: 0 lost, 0 duplicated, files gone",
+   "|@escritorio/desktop| src/main/ingest/worker.test.ts > worker mode > real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline"
+  ],
+  "summary": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed (97)",
+  "ms": 33035,
+  "tail": "     98|   }\n ❯ src/main/ingest/worker.test.ts:110:5\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n Test Files  1 failed (97)\n      Tests  2 failed | 1 passed (10)\n   Start at  11:53:21\n   Duration  32.41s (tests 78%, import 16%, transform 6%)\n\n"
+ },
+ "M06:@web-cards": {
+  "id": "M06",
+  "rule": "trava de 700 ms na UI (APPROVE_DELAY_MS 700 -> 600)",
+  "pkg": "apps/web",
+  "filters": [
+   "src/components/console/session-console.cards.test.tsx"
+  ],
+  "exit": 0,
+  "applied": true,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [],
+  "summary": "Tests  20 passed (20)",
+  "files": "Test Files  1 passed (1)",
+  "ms": 53991,
+  "tail": "     ✓ raising the mode asks the Windows dialog (C3); cancelling keeps the mode, confirming marks it permissive 1255ms\n     ✓ lowering the mode applies at once, with no dialog 651ms\n   ✓ Console: errors and axe (2)\n     ✓ HOST_UNAVAILABLE on the pending list shows the host-down error with \"Tentar de novo\" 304ms\n     ✓ has no serious or critical axe violations with the permission card open 2219ms\n\n Test Files  1 passed (1)\n      Tests  20 passed (20)\n   Start at  11:53:54\n   Duration  53.13s (tests 85%, import 7%, transform 3%, environment 2%, setup 2%)\n\n"
+ }
+}

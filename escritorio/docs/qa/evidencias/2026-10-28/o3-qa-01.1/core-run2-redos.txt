@@ -1,0 +1,15 @@
+127:recheck: 207/207 safe
+129:pior regra (SR-071): slack_token 51.0 ms CPU / 50.3 ms parede "xoxa-AAAAAAAAAAAAAAA "; stripe_key 39.3 ms CPU / 34.2 ms parede "sk_test_AAAAAAAAAAAAAAA "; entropy_near_keyword 31.3 ms CPU / 31.0 ms parede "senha"; markdown_table_cell 23.5 ms CPU / 20.5 ms 
+131:pior engine completo: 735 ms CPU "-Token="
+180:ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ» Failed Tests 3 ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»ÔÄ»
+182: FAIL  src/office-state/cardinality.test.ts > office-state cardinality (SEC-006) > grows at most n log n: 4├ù the agents costs < 8├ù the time
+183:AssertionError: expected 50.523899999999685 to be less than 49.66240000000107
+194: FAIL  src/redact/redos.test.ts > ReDoS - adversarial 1 MiB per rule (Ôëñ 50 ms) > rule slack_token
+195:AssertionError: slack_token "xoxa-AAAAAAAAAAAAAAA ": expected 51 to be less than or equal to 50
+206: FAIL  src/redact/redos.test.ts > ReDoS - adversarial 1 MiB per rule (Ôëñ 50 ms) > the full engine handles every adversarial input within the worst-case budget (Ôëñ 200 ms)
+207:AssertionError: pior engine completo: "-Token=": expected 735 to be less than or equal to 200
+209:    218|         `pior engine completo: ${max.toFixed(0)} ms CPU ${JSON.stringiÔÇª
+211:    220|     expect(max, `pior engine completo: ${JSON.stringify(which)}`).toBeÔÇª
+219: Test Files  2 failed | 20 passed (22)
+220:      Tests  3 failed | 791 passed (794)
+222:   Duration  635.82s (tests 98%, import 2%)

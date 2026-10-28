@@ -1,10 +1,9 @@
-// Accessibility of the current placeholder page: axe-core (WCAG 2.2 A/AA) plus the structural basics that
-// axe cannot judge alone (language, title, landmarks, keyboard order). Extend with one test per screen/state
-// as the real UI arrives (ondas 3 e 4).
+// Structure of the building screen (the first screen): axe-core (WCAG 2.2 A/AA) plus the basics axe cannot judge alone
+// (language, title, landmarks, keyboard order). One test per screen and state lives in screens.spec.ts and keyboard.spec.ts.
 import { expectNoSeriousViolations, scanWithAxe } from '../../helpers/a11y.ts';
 import { expect, test } from '../../helpers/fixtures.ts';
 
-test.describe('a11y: placeholder page', () => {
+test.describe('a11y: structure of the building screen', () => {
   test('axe finds no serious or critical violation (WCAG 2.2 AA)', async ({
     desktop,
   }, testInfo) => {
@@ -39,22 +38,36 @@ test.describe('a11y: placeholder page', () => {
   test('language, title and landmarks are present', async ({ desktop }) => {
     const { page } = desktop;
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
-    await expect(page).toHaveTitle('Escritório');
+    await expect(page).toHaveTitle('Abajur');
+    await expect(page.getByRole('banner')).toHaveCount(1);
+    await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(1);
     await expect(page.getByRole('main')).toHaveCount(1);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   });
 
-  test('keyboard: the page has no trap and no focusable element it should not have', async ({
+  test('keyboard: Tab starts at the skip link, never gets trapped and Shift+Tab walks back', async ({
     desktop,
   }) => {
     const { page } = desktop;
-    // The placeholder has nothing interactive: Tab must leave the document without ever landing on a
-    // non-interactive element, and Shift+Tab must come back the same way.
+    await expect(page.getByRole('heading', { level: 1, name: 'Prédio' })).toBeVisible();
+    const focusedName = (): Promise<string> =>
+      page.evaluate(() => {
+        const element = document.activeElement;
+        return element === null || element === document.body
+          ? '(body)'
+          : (element.getAttribute('aria-label') ?? element.textContent.trim().slice(0, 40));
+      });
     await page.keyboard.press('Tab');
-    const focused = await page.evaluate(() => document.activeElement?.tagName ?? null);
-    expect(['BODY', 'HTML', null]).toContain(focused);
-    await page.keyboard.press('Shift+Tab');
-    const back = await page.evaluate(() => document.activeElement?.tagName ?? null);
-    expect(['BODY', 'HTML', null]).toContain(back);
+    expect(await focusedName()).toBe('Ir para o conteúdo');
+    const forward = new Set<string>();
+    for (let step = 0; step < 30; step += 1) {
+      await page.keyboard.press('Tab');
+      forward.add(await focusedName());
+    }
+    // Many distinct stops (a trap would repeat one element) and focus never falls back to the body.
+    expect(forward.size).toBeGreaterThan(5);
+    expect(forward.has('(body)')).toBe(false);
+    for (let step = 0; step < 3; step += 1) await page.keyboard.press('Shift+Tab');
+    expect(await focusedName()).not.toBe('(body)');
   });
 });

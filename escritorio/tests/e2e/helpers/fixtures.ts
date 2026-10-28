@@ -6,6 +6,7 @@
 //   launched through it gets the same failure artifacts and is closed (and its sandbox removed) in the teardown.
 import { expect, test as base, type TestInfo } from '@playwright/test';
 
+import { killAllCtl } from './ctl.ts';
 import { launchApp, type AppHandle, type LaunchOptions } from './launch.ts';
 
 export { expect };
@@ -31,7 +32,9 @@ async function finishTrace(handle: AppHandle, testInfo: TestInfo, label: string)
   await handle.app
     .context()
     .tracing.stop({ path: tracePath })
-    .then(() => testInfo.attach(`trace-${label}`, { path: tracePath, contentType: 'application/zip' }))
+    .then(() =>
+      testInfo.attach(`trace-${label}`, { path: tracePath, contentType: 'application/zip' }),
+    )
     .catch(() => undefined);
 }
 
@@ -75,6 +78,8 @@ export const test = base.extend<{ desktop: AppHandle; launch: LaunchFunction }>(
     try {
       await use(launch);
     } finally {
+      // A hook client held by a pause must never outlive its test.
+      killAllCtl();
       // Last launched first: a reopened app releases the data before the app that owns the sandbox removes it.
       for (const [index, handle] of [...handles.entries()].reverse()) {
         const label = String(index + 1);

@@ -180,11 +180,14 @@ test.describe('CSP', () => {
   }) => {
     const { page } = desktop;
     await page.goto('app://escritorio/nao-existe/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('404');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Não encontrado');
     expect(await readCspViolations(page)).toEqual([]);
-    const display = await page
-      .getByRole('heading', { level: 1 })
-      .evaluate((heading) => getComputedStyle(heading).display);
-    expect(display).toBe('inline-block');
+    // Os estilos foram aplicados (por hash, sem violação): o título saiu do estilo padrão do navegador (32 px, serifa).
+    const style = await page.getByRole('heading', { level: 1 }).evaluate((heading) => ({
+      fontSize: getComputedStyle(heading).fontSize,
+      fontFamily: getComputedStyle(heading).fontFamily,
+    }));
+    expect(style.fontFamily).not.toMatch(/^"?Times New Roman"?$/);
+    expect(style.fontSize).not.toBe('32px');
   });
 });

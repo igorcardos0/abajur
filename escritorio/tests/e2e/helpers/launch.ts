@@ -33,10 +33,10 @@ declare global {
 async function installIngestTrail(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.__e2eIngestTrail = [];
-    type Api = {
+    interface Api {
       getConnectionState?: () => Promise<{ ok: boolean; data?: { ingest?: string } }>;
       onConnectionState?: (listener: (state: { ingest?: string }) => void) => unknown;
-    };
+    }
     const note = (value: string | undefined): void => {
       const trail = window.__e2eIngestTrail;
       if (value !== undefined && trail !== undefined && trail.at(-1) !== value) trail.push(value);
@@ -94,10 +94,14 @@ export interface LaunchOptions {
 
 /**
  * Environment of the Electron child: the current environment minus variables that change its behaviour
- * (ELECTRON_RUN_AS_NODE would turn it into plain Node; ESCRITORIO_RENDERER_URL would select the dev renderer), plus the
+ * (ELECTRON_RUN_AS_NODE would turn it into plain Node; ESCRITORIO_RENDERER_URL would select the dev renderer), plus the hidden-window
+ * switch (default; `E2E_VISIBLE=1` shows the window), plus the
  * sandbox variables, plus the test's own extras (which cannot override the isolation: `assertSandboxEnv` checks the result).
  */
-function buildEnv(sandbox: Sandbox, extra: Readonly<Record<string, string>>): Record<string, string> {
+function buildEnv(
+  sandbox: Sandbox,
+  extra: Readonly<Record<string, string>>,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
@@ -106,6 +110,14 @@ function buildEnv(sandbox: Sandbox, extra: Readonly<Record<string, string>>): Re
   delete env.ESCRITORIO_RENDERER_URL;
   delete env.ESCRITORIO_TEST_HIDE_WINDOW;
   delete env.ESCRITORIO_PERF;
+  // No credential of this machine ever reaches the app under test (a hosted session would otherwise be able to use it).
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_'))
+      Reflect.deleteProperty(env, key);
+  }
+  // The window is created hidden (`show: false`, never shown) unless a human asks to watch with E2E_VISIBLE=1:
+  // the machine is shared, and a window stealing focus while someone works is a cost the suite should not impose.
+  if (process.env.E2E_VISIBLE !== '1') env.ESCRITORIO_TEST_HIDE_WINDOW = '1';
   return { ...env, ...sandboxEnv(sandbox), ...extra };
 }
 

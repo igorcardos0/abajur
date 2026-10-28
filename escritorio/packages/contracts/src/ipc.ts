@@ -8,7 +8,7 @@ import {
   UtcTimestampSchema,
 } from './events.ts';
 import { uuidV7 } from './ids.ts';
-import { JsonObjectSchema } from './json.ts';
+import { JsonObjectSchema, JsonValueSchema } from './json.ts';
 import { MetricsV1Schema } from './metrics-v1.ts';
 
 /**
@@ -238,7 +238,8 @@ export const ReplaySnapshotSchema = z.strictObject({
   ts: Timestamp,
   eventId: uuidV7,
   stateVersion: z.int().positive(),
-  state: z.unknown(),
+  /** SEC-039: JSON only, bounded (depth, nodes, string units); the shape belongs to packages/core. */
+  state: JsonValueSchema,
 });
 
 const TokensSchema = z.strictObject({

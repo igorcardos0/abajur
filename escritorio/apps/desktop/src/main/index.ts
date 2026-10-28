@@ -13,6 +13,7 @@ import { APP_SCHEME, APP_SCHEME_PRIVILEGES } from './app-protocol.ts';
 import { getControlApi, registerControl, resolveControlDataDir } from './control/index.ts';
 import { watchControlUp } from './control-up-log.ts';
 import { guardDevTools, refusedSwitches } from './debug-switches.ts';
+import { resolveDevRuntime } from './dev-runtime.ts';
 import { parseCspManifest, type CspManifest } from './csp-manifest.ts';
 import { resolveRendererTarget, resolveUserDataOverride, type RendererTarget } from './env.ts';
 import { isUninstallHooksMode, runUninstallHooksMode } from './hooks-config/index.ts';
@@ -194,6 +195,10 @@ function main(target: RendererTarget): void {
     .whenReady()
     .then(() => {
       const window = start(target);
+      // SEC-037 / SR-080: with the dev renderer, the real runtime only with ESCRITORIO_DEV_RUNTIME=1.
+      const runtime = resolveDevRuntime(process.env, target.mode);
+      if (runtime.warning !== undefined) console.warn(`[main] ${runtime.warning}`);
+      if (!runtime.enabled) return;
       registerControl();
       // `[control] server up` once the control server is listening (src/main/control-up-log.ts).
       watchControlUp({

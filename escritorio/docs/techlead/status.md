@@ -48,6 +48,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - P-8: a duração de um agente aberto aparece parcial, como "em andamento" (METRICS_VERSION 2).
 - SEC-049 (segredo em número JSON): a segurança não aceitou deixar como está; vai ser corrigido no ciclo 1.
 - Ferramentas que exigem download (gitleaks, OSV, Syft, Trivy, cargo audit): não foram rodadas. A compensação está registrada e o aceite fica com o usuário.
+- Select do Radix viola o style-src ao abrir: trocar por <select> nativo (segurança acima de aparência). Vai numa correção futura do frontend.
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).

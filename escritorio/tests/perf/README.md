@@ -1,8 +1,30 @@
 # @escritorio/perf
 
-Performance measurements of Escritório. Today it contains the **RNF-04 frame meter**: 33 animated agents at 1080p must
-hold fps p50 >= 55, fps p5 >= 45 and p95 of the frame interval <= 16 ms (PLANO section 6, milestone M6). The folders
-`hooks/`, `ingest/` and `replay/` are reserved for RNF-01/03/05/07 (one line each, nothing implemented).
+Performance measurements of Escritório (O3-QA-01.3). It holds the **RNF-04 frame meter** (33 animated agents at 1080p must
+hold fps p50 >= 55, fps p5 >= 45 and p95 of the frame interval <= 16 ms, PLANO section 6, milestone M6) and one scenario per
+other requirement. Every scenario runs the REAL app (spool, ingestor, SQLite, IPC, scene) inside a sandbox: a temporary
+folder for the Electron profile, LOCALAPPDATA, APPDATA, USERPROFILE and CLAUDE_CONFIG_DIR, with a guard that refuses to start
+the app if one of them points outside it. The real `~/.claude` is never read or written.
+
+| Requirement                                                 | Command (from the repository root)                                        | Needs a quiet machine       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------- |
+| RNF-04 frame rate, 33 and 9 agents                          | `pnpm --filter @escritorio/perf measure:fps --app --agents 33 --repeat 3` | yes, visible window, GPU    |
+| RNF-01 hook overhead                                        | `pnpm --filter @escritorio/perf measure:hooks`                            | yes                         |
+| RNF-02 event to screen                                      | `pnpm --filter @escritorio/perf measure:latency`                          | yes, visible window         |
+| RNF-03 integrity                                            | `pnpm --filter @escritorio/perf verify:integrity`                         | no (a count; hidden window) |
+| RNF-06 resources and cold start                             | `pnpm --filter @escritorio/perf measure:resources`                        | yes, visible window         |
+| RNF-05 / RNF-07 database benches                            | `pnpm --filter @escritorio/perf bench:db`                                 | yes                         |
+| everything pending, in order, then the report               | `pnpm --filter @escritorio/perf window` (`--dry-run` first)               | yes                         |
+| report `docs/qa/relatorio-carga-<date>.md` from the results | `pnpm --filter @escritorio/perf report`                                   | no                          |
+
+Each scenario takes `--smoke` (a few seconds, hidden window): it proves the scenario runs and writes its JSON to
+`results/smoke/` with the verdict `NAO_VERIFICADO`. A smoke number is never a result. `measure:fps --app --scene-check` is the
+frame-rate equivalent: hidden window, measures nothing, proves the scene reaches `ready` with `agentCount === 33`.
+The scenarios refuse to measure when another Electron, a compiler, a test runner or a bench is running (`--allow-busy` records
+the run as taken under load). Layout of the new code: `team-spool.ts` (the 33-agent spool), `sandbox.ts`, `app-scene.ts`,
+`rnf.ts` (limits and verdicts), `latency.ts`, `integrity.ts`, `resources.ts`, `results.ts`, `window-plan.ts`,
+`report-data.ts`, `report-render.ts`; `scripts/read-db.mjs` reads the database read-only, `scripts/reduce-scene.mjs` runs a
+spool through the real normalizer and reducer.
 
 The meter was built before the scene exists (O1-FE-01a), so it is validated on its own test page, in a light variant that
 must pass and a heavy variant that must fail.
@@ -16,11 +38,11 @@ pnpm --filter @escritorio/perf test                       # unit tests of the st
 pnpm --filter @escritorio/perf measure:fps                # light test page: expected to pass
 pnpm --filter @escritorio/perf measure:fps --mode heavy   # heavy test page: expected to FAIL (negative control)
 pnpm --filter @escritorio/perf measure:fps --self-test    # both; exit 0 only if light passes and heavy fails
-pnpm build && pnpm --filter @escritorio/perf measure:fps --app   # the real app, needs the hook (see below)
+pnpm build && pnpm --filter @escritorio/perf measure:fps --app   # the real app, sandboxed, 33 agents (see above)
 ```
 
 Options: `--duration <s>` (10), `--warmup <s>` (2), `--n`, `--burn`, `--fx` (test page knobs), `--out <dir>`,
-`--ready-timeout <s>` (30), `--help`. Do not close or cover the window while it runs and keep the machine idle.
+`--ready-timeout <s>` (60), `--agents`, `--churn`, `--arrival`, `--settle`, `--repeat`, `--scene-check`, `--allow-busy`, `--help`. Do not close or cover the window while it runs and keep the machine idle.
 
 Exit code (call `node src/measure-fps.ts` from `tests/perf` to see it; `pnpm` turns every non-zero code into 1):
 
@@ -144,5 +166,5 @@ src/measure-fps.ts      CLI
 pages/canvas-benchmark.html   test page (light / heavy)
 harness/main.mjs        Electron main of the test page
 results/                JSON outputs (git-ignored)
-hooks/ ingest/ replay/  reserved (RNF-01 / RNF-03,07 / RNF-05)
+hooks/                  RNF-01 notes (ingest/ and replay/ keep their READMEs: the benches live in packages/db)
 ```

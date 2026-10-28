@@ -10,6 +10,11 @@ De: lead-backend | Para: techlead (repassar) | Ciclo 1 do gate O3-SE-02
 - SEC-050: o teste de corrida do SR-048 existe (`apps/desktop/src/main/ingest/race.test.ts`, 20 s no `pnpm test`; a
   rodada de 10 min/10 000 eventos é `ESCRITORIO_RACE_MS=600000 ESCRITORIO_RACE_EVENTS=10000`).
 
+- SR-120 / SEC-027 (pedido P-1 do frontend, feito no `csp.ts`): Trusted Types agora é **imposto** na CSP de produção.
+  `tests/e2e/specs/security/csp.spec.ts:99` injeta `<script>` por `script.textContent = ...`: com Trusted Types imposto
+  a atribuição lança `TypeError` (bloqueio mais cedo, o esperado). O teste precisa tratar o `TypeError` como "bloqueado".
+  O `csp.spec.ts:53` (cabeçalho report-only literal) continua valendo: o report-only não mudou.
+
 ## 2. lead-frontend
 - SEC-044 (a sua metade): restringir `assumeRedacted` no `apps/web/eslint.config.mjs` como já se faz com
   `@escritorio/core/trusted`. A entrada principal já não o exporta, então um import de `@escritorio/core` não compila mais.
@@ -35,6 +40,16 @@ De: lead-backend | Para: techlead (repassar) | Ciclo 1 do gate O3-SE-02
 - O commit `227c23b` levou junto arquivos meus em andamento (`index.ts`, `window.ts`, `webcontents-guard.test.ts`,
   `debug-switches.test.ts`) sem o `webcontents-guard.ts`, o `debug-switches.ts` e o `build-mode.ts`, que ficaram fora:
   o HEAD sozinho não compila. O próximo commit do techlead fecha isso.
+
+- SR-120 / SEC-027: `scripts/smoke.ts` precisa de dois ajustes com o Trusted Types imposto em produção:
+  - `:895` injeção de `<script>` por `textContent`: envolver em `try` e tratar o `TypeError` como bloqueado (hoje o
+    erro derruba o smoke: 18/20);
+  - `:888` `eval("1")`: o `EvalError` continua, mas o `securitypolicyviolation` com `blocked: 'eval'` não chega (o
+    Trusted Types barra antes). Aceitar `EvalError` com violação `eval` **ou** `trusted-types`.
+  - Com esses dois ajustes numa cópia temporária do smoke (apagada), o app passou 50/53; as 3 falhas eram do servidor de
+    controle porque outra instância do app (Electron de 12:06, de outro lead) segurava o pipe `escritorio-ctl-<SID>`.
+    Uma rodada de controle sem o Trusted Types teve as mesmas 3 falhas (independem dele); antes da contenção o smoke
+    original passou 53/53.
 
 ## 4. lead-dados
 - Feito o seu pedido `O3-CORR-1-dados.md`: tipos `RedactedEvent` no engine, `trustRedacted(..., 'fixture')` no teste do

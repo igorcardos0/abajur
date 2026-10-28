@@ -7,7 +7,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { NormalizedEventSchema, uuidv7, type NormalizedEvent } from '@escritorio/contracts';
 import { REDACT_VERSION } from '@escritorio/core/redact';
-import { ingestBatch, openDatabase, type EscritorioDb } from '@escritorio/db';
+import { trustRedacted } from '@escritorio/core/trusted';
+import {
+  DEFAULT_MIGRATIONS_DIR,
+  decodePayload,
+  ingestBatch,
+  listBackups,
+  migrateUp,
+  openDatabase,
+  type EscritorioDb,
+} from '@escritorio/db';
 
 import type { EngineTuning, QuarantineRange } from './engine.ts';
 import type { EndedTarget, IngestedBatch } from './ports.ts';
@@ -50,6 +59,7 @@ function createService(
     tuning?: Partial<EngineTuning>;
     beforeBatch?: (db: EscritorioDb) => void;
     quarantine?: readonly QuarantineRange[];
+    diskFreeBytes?: () => number;
   } = {},
   onTargetEnded?: (t: EndedTarget) => void,
 ) {
@@ -68,6 +78,9 @@ function createService(
         watch: false,
         ...(internals.beforeBatch === undefined ? {} : { beforeBatch: internals.beforeBatch }),
         ...(internals.quarantine === undefined ? {} : { quarantine: internals.quarantine }),
+        ...(internals.diskFreeBytes === undefined
+          ? {}
+          : { diskFreeBytes: internals.diskFreeBytes }),
       },
     },
   );
@@ -191,6 +204,112 @@ describe('inline ingestion', () => {
     expect(ckpt).not.toBe(
       fs.readFileSync(path.join(env.dataDir, 'ingest', 'checkpoints.json'), 'utf8'),
     );
+  });
+
+  it('SR-126: with the disk critical the events are stored without payloads; low only warns', async () => {
+    const env = setup();
+    const MiB = 1024 * 1024;
+    let free = 100 * MiB;
+    const { service } = createService(env, {
+      tuning: { diskCheckEveryMs: 0 },
+      diskFreeBytes: () => free,
+    });
+    await service.start();
+    const file = path.join(dayDir(env.dataDir), `${sessionId(6)}.jsonl`);
+    const marker = (n: number): Record<string, unknown> => ({
+      ...toolPayload(sessionId(6), n),
+      tool_input: { command: `echo MARCADOR-DISCO-${String(n)}` },
+    });
+    fs.appendFileSync(file, spoolLine(marker(0)));
+    await until(() => dbCounts(env.databasePath).events === 1);
+    expect(service.getState().lastErrorCode).toBe('disk_critical');
+    expect(service.getState().ingest).not.toBe('stopped');
+    free = 1024 * MiB;
+    fs.appendFileSync(file, spoolLine(marker(1)));
+    await until(() => dbCounts(env.databasePath).events === 2);
+    expect(service.getState().lastErrorCode).toBe('disk_low');
+    free = 10 * 1024 * MiB;
+    fs.appendFileSync(file, spoolLine(marker(2)));
+    await until(() => dbCounts(env.databasePath).events === 3);
+    expect(service.getState().lastErrorCode).toBeNull();
+    await stopService(service);
+    const db = openDatabase({ path: env.databasePath, readonly: true });
+    try {
+      const rows = db.sqlite
+        .prepare('SELECT p.enc AS enc, p.data AS data FROM event_payloads p ORDER BY p.seq')
+        .all() as { enc: number; data: Uint8Array }[];
+      const texts = rows.map((r) => JSON.stringify(decodePayload(r.enc, r.data)));
+      expect(texts[0]).not.toContain('MARCADOR-DISCO-0');
+      expect(texts[1]).toContain('MARCADOR-DISCO-1');
+      expect(texts[2]).toContain('MARCADOR-DISCO-2');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('SR-127: a database that fails quick_check puts the ingestion in recovery mode, untouched', async () => {
+    const env = setup();
+    const seed = openDatabase({ path: env.databasePath });
+    ingestBatch(
+      seed,
+      Array.from({ length: 300 }, (_, i) =>
+        trustRedacted(
+          {
+            event_id: uuidv7(),
+            schema_version: 1,
+            source: 'hook',
+            kind: 'tool_start',
+            session_id: sessionId(7),
+            project_dir: null,
+            ts: new Date(Date.UTC(2026, 9, 28, 0, 0, i)).toISOString(),
+            redact_version: REDACT_VERSION,
+            tool: 'Bash',
+            payload: { tool_input: { command: `echo valor-${String(i * 7919)}` } },
+          },
+          'fixture',
+        ),
+      ),
+    );
+    seed.sqlite.pragma('wal_checkpoint(TRUNCATE)');
+    seed.close();
+    const bytes = fs.readFileSync(env.databasePath);
+    for (let i = 8192; i < 8192 + 2048; i += 1) bytes[i] = 0xab;
+    fs.writeFileSync(env.databasePath, bytes);
+    const before = fs.readFileSync(env.databasePath);
+    const { service, warnings } = createService(env);
+    await service.start();
+    await until(() => service.getState().lastErrorCode === 'db_integrity_failed');
+    expect(service.getState().ingest).toBe('stopped');
+    expect(warnings).toContain('db_integrity_failed');
+    fs.appendFileSync(
+      path.join(dayDir(env.dataDir), `${sessionId(7)}.jsonl`),
+      spoolLine(toolPayload(sessionId(7), 1)),
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    expect(service.getState().lastErrorCode).toBe('db_integrity_failed');
+    await stopService(service);
+    expect(fs.readFileSync(env.databasePath).equals(before)).toBe(true);
+  });
+
+  it('SR-127: with the migrations shipped with the app, a verified backup precedes a pending migration', async () => {
+    const env = setup();
+    const old = openDatabase({ path: env.databasePath, migrate: false });
+    migrateUp(old, { to: 1 });
+    old.close();
+    const service = new InlineIngestService(
+      {
+        dataDir: env.dataDir,
+        databasePath: env.databasePath,
+        migrationsDir: DEFAULT_MIGRATIONS_DIR,
+        mode: 'inline',
+        warn: () => undefined,
+      },
+      { engine: { tuning: FAST, watch: false }, dataAcl: null },
+    );
+    services.push(service);
+    await service.start();
+    await until(() => listBackups(env.databasePath).length === 1);
+    expect(service.getState().lastErrorCode).toBeNull();
   });
 
   it('a corrupt checkpoint means reading again: same rows, zero duplicates', async () => {
@@ -445,7 +564,8 @@ describe('inline ingestion', () => {
         tool_input: { command: `export ANTHROPIC_API_KEY=sk-ant-api03-${'Q'.repeat(90)}` },
       },
     };
-    ingestBatch(db, [old]);
+    // An event stored by an older redact (REC-23): written as a fixture, the trust boundary says so (SR-129).
+    ingestBatch(db, [trustRedacted(old, 'fixture')]);
     db.close();
     const { service } = createService(env);
     await service.start();

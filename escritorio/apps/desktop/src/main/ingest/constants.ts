@@ -25,6 +25,8 @@ export const AGGREGATE_REFRESH_EVERY_MS = 1000;
 /** Backoff of a failed write (disk full, I/O, busy): from the first to the last value, doubling. */
 export const RETRY_FIRST_MS = 500;
 export const RETRY_MAX_MS = 30_000;
+/** SR-126: how often the free disk of the database volume is read (`diskSpaceLevel`, one `statfs`). */
+export const DISK_CHECK_EVERY_MS = 30_000;
 /** Events accepted through `submit` while they wait for a batch (back-pressure: the overflow is dropped and counted). */
 export const SUBMIT_QUEUE_MAX = 10_000;
 /** Lines of the quarantine log kept (metadata only: file, offsets, code). */

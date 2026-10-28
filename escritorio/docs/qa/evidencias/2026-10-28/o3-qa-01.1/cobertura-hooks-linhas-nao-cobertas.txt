@@ -1,0 +1,31 @@
+== C:/Users/igord/Desktop/AGENTES/escritorio/packages/hooks/src/backup.ts: 23 uncovered lines
+  48-51: throw new HooksInstallError('BACKUP_FAILED', 'could not create the backup folder', {
+  75-79: if (!exists) await fs.unlink(backupPath).catch(() => undefined);
+  88: await fs.unlink(backupPath).catch(() => undefined);
+  96: await fs.unlink(backupPath).catch(() => undefined);
+  120: if (name !== undefined) await fs.unlink(join(backupDir, name)).catch(() => undefined);
+  132-133: if (errnoCode(error) === 'ENOENT') return [];
+  164-168: throw new HooksInstallError('RESTORE_FAILED', 'the restored file could not be read back', {
+  171-174: throw new HooksInstallError('RESTORE_FAILED', 'the restored file differs from the backup', {
+== C:/Users/igord/Desktop/AGENTES/escritorio/packages/hooks/src/installer.ts: 60 uncovered lines
+  177-183: if (isHooksInstallError(error) && error.path === undefined) {
+  234: if (!after.exists) return 'the file disappeared after the write';
+  239-241: return isHooksInstallError(error)
+  243: if (parsed.state !== 'content') return 'the written file is empty';
+  250: return 'protected keys changed';
+  255: return 'the rest of the file is not equal to the previous one';
+  270: if (!current.exists) return 'the file no longer exists';
+  275: return 'the current content cannot be parsed, so it was left alone';
+  277: if (parsed.state !== 'content') return 'the current file is empty';
+  306: throw withPath(error, settingsPath);
+  323: if (backupPath !== null) await fs.unlink(backupPath).catch(() => undefined);
+  331-338: throw new HooksInstallError(
+  360-381: try {
+  411-418: throw new HooksInstallError(
+  493: now: options.now ?? (() => new Date()),
+  536: throw withPath(error, options.settingsPath);
+  633: throw error;
+== C:/Users/igord/Desktop/AGENTES/escritorio/packages/hooks/src/mask.ts: 5 uncovered lines
+  19-21: out.push(maskNext ? MASK : maskSecrets(arg));
+  42: if (Array.isArray(value)) return value.map((item) => maskSecrets(item));
+  53: out[key] = MASK;

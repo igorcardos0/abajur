@@ -2,7 +2,8 @@ import type { NormalizedEvent } from '@escritorio/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { assumeRedacted, type RedactedEvent } from '../ports.ts';
+import type { RedactedEvent } from '../ports.ts';
+import { assumeRedacted } from '../trusted.ts';
 import {
   computeMetricsBySession,
   computeSessionMetrics,

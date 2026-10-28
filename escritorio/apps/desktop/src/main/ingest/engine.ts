@@ -12,16 +12,24 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { problem, type JsonObject, type NormalizedEvent, type Result } from '@escritorio/contracts';
+import { problem, type JsonObject, type Result } from '@escritorio/contracts';
+import type { RedactedEvent } from '@escritorio/core';
 import { REDACT_VERSION, redactEvent, redactText } from '@escritorio/core/redact';
 import {
+  BackupError,
+  DatabaseOpenError,
   IngestError,
+  backupDatabase,
   countPendingRedaction,
+  currentVersion,
+  diskSpaceLevel,
   ingestBatch,
+  loadMigrationFiles,
   migrateUp,
   openDatabase,
   refreshDirtyAggregates,
   reprocessRedaction,
+  type DiskLevel,
   type EscritorioDb,
   type IngestResult,
   type RedactFn,
@@ -39,6 +47,7 @@ import {
   CHECKPOINTS_FILE_NAME,
   CLEANUP_EVERY_MS,
   CLEANUP_IDLE_MS,
+  DISK_CHECK_EVERY_MS,
   IDLE_JOB_DELAY_MS,
   INGEST_DIR_NAME,
   MAX_LINE_BYTES,
@@ -99,6 +108,8 @@ export interface EngineTuning {
   readonly retryFirstMs: number;
   readonly retryMaxMs: number;
   readonly submitQueueMax: number;
+  /** SR-126: spacing of the free-disk reads. */
+  readonly diskCheckEveryMs: number;
 }
 
 const DEFAULT_TUNING: EngineTuning = {
@@ -115,6 +126,7 @@ const DEFAULT_TUNING: EngineTuning = {
   retryFirstMs: RETRY_FIRST_MS,
   retryMaxMs: RETRY_MAX_MS,
   submitQueueMax: SUBMIT_QUEUE_MAX,
+  diskCheckEveryMs: DISK_CHECK_EVERY_MS,
 };
 
 export interface EngineConfig {
@@ -133,7 +145,18 @@ export interface EngineConfig {
    * there the main-thread facade applies it before spawning (one pass per start, on the thread that reports it).
    */
   readonly dataAcl?: DataAclGuard | null;
+  /** Test seam (inline engine only): free bytes of the database volume instead of the real `statfs` (SR-126). */
+  readonly diskFreeBytes?: () => number;
 }
+
+/**
+ * `lastErrorCode` values that are warnings, not failures: the ingestion goes on (SR-126). `disk_low` (< 2 GiB free):
+ * the UI warns; `disk_critical` (< 500 MiB): events are stored without payloads (`metadataOnly`) and the UI notifies.
+ */
+const DISK_CODES: ReadonlySet<string> = new Set(['disk_low', 'disk_critical']);
+
+/** `lastErrorCode` of a database that failed `quick_check` on open (SR-127): recovery mode, never reopened alone. */
+export const DB_INTEGRITY_FAILED = 'db_integrity_failed';
 
 /** The data folders the ingestor owns, in the order the SR-012 guard must see them (root first). */
 export function dataAclTargets(dataDir: string): readonly DataDirTarget[] {
@@ -189,7 +212,7 @@ interface FileState {
 
 type Item =
   | { readonly kind: 'line'; readonly key: string; readonly unit: LineUnit; readonly bytes: number }
-  | { readonly kind: 'submit'; readonly seq: number; readonly event: NormalizedEvent };
+  | { readonly kind: 'submit'; readonly seq: number; readonly event: RedactedEvent };
 
 /** A spool file renamed by the cleanup is deleted only after this delay, so a write of a hook that opened it just
  * before the rename (Windows share-delete) lands in a file we still read. */
@@ -206,6 +229,26 @@ export function writeFailureCode(error: unknown): 'disk_full' | 'io_error' {
   const code = error instanceof IngestError ? error.sqliteCode : errnoOf(error);
   if (code === null) return 'io_error';
   return code.startsWith('SQLITE_FULL') || code === 'ENOSPC' ? 'disk_full' : 'io_error';
+}
+
+/**
+ * SR-127 for the migrations shipped with the app (`migrationsDir`, which `openDatabase` does not see): a verified
+ * backup (max 3 kept) before migrating an existing database. A failed backup stops the open (`BACKUP_FAILED`).
+ */
+function backupBeforeMigrations(
+  db: EscritorioDb,
+  databasePath: string,
+  migrationsDir: string,
+): void {
+  const version = currentVersion(db);
+  const newest = loadMigrationFiles(migrationsDir).at(-1)?.version ?? 0;
+  if (version === 0 || newest <= version || databasePath === ':memory:') return;
+  try {
+    backupDatabase(db.sqlite, databasePath, version);
+  } catch (error) {
+    if (error instanceof BackupError) throw new DatabaseOpenError('BACKUP_FAILED', error.message);
+    throw error;
+  }
 }
 
 const reprocessRedact: RedactFn = (input) => {
@@ -282,6 +325,10 @@ class IngestEngine implements Engine {
   private retryAt = 0;
   private retryDelay = 0;
   private openDelay = 0;
+  /** SR-127: the database failed `quick_check`; the file is not touched again until the app restarts. */
+  private dbRecovery = false;
+  private diskLevel: DiskLevel = 'ok';
+  private nextDiskCheckAt = 0;
   private lastWorkAt = 0;
   private nextCleanupAt = 0;
   private nextRefreshAt = 0;
@@ -365,6 +412,7 @@ class IngestEngine implements Engine {
   }
 
   private openDb(): boolean {
+    if (this.dbRecovery) return false;
     try {
       const migrationsDir = this.config.migrationsDir;
       const db = openDatabase({
@@ -372,7 +420,10 @@ class IngestEngine implements Engine {
         migrate: migrationsDir === undefined,
       });
       try {
-        if (migrationsDir !== undefined) migrateUp(db, { migrationsDir });
+        if (migrationsDir !== undefined) {
+          backupBeforeMigrations(db, this.config.databasePath, migrationsDir);
+          migrateUp(db, { migrationsDir });
+        }
         const last = db.sqlite.prepare('SELECT max(last_event_ms) FROM sessions').pluck().get() as
           number | null;
         this.lastEventMs = last;
@@ -382,12 +433,26 @@ class IngestEngine implements Engine {
         throw error;
       }
       this.db = db;
-      if (this.lastErrorCode === 'db_open_failed') this.lastErrorCode = null;
+      if (this.lastErrorCode === 'db_open_failed' || this.lastErrorCode === 'db_backup_failed')
+        this.lastErrorCode = null;
       this.openDelay = 0;
       return true;
-    } catch {
-      this.count('db_open_failed');
-      this.lastErrorCode = 'db_open_failed';
+    } catch (error) {
+      if (error instanceof DatabaseOpenError && error.code === 'INTEGRITY_CHECK_FAILED') {
+        // SR-127: damaged file. Recovery mode: stop here (the spool keeps every line), the UI offers the recovery.
+        this.dbRecovery = true;
+        this.count(DB_INTEGRITY_FAILED);
+        this.lastErrorCode = DB_INTEGRITY_FAILED;
+        this.live = 'stopped';
+        this.emitState(true);
+        return false;
+      }
+      const code =
+        error instanceof DatabaseOpenError && error.code === 'BACKUP_FAILED'
+          ? 'db_backup_failed'
+          : 'db_open_failed';
+      this.count(code);
+      this.lastErrorCode = code;
       this.openDelay = Math.min(
         this.tuning.retryMaxMs,
         this.openDelay === 0 ? this.tuning.retryFirstMs : this.openDelay * 2,
@@ -690,22 +755,15 @@ class IngestEngine implements Engine {
       this.count('line_fail_closed');
       const text = unit.text ?? '';
       const head = unit.oversize?.head ?? text.slice(0, 65_536);
-      const tail = unit.oversize?.tail ?? text.slice(-65_536);
       return processMetadataOnly(
         head,
-        tail,
         unit.oversize?.bytes ?? Buffer.byteLength(text),
         'redact_failed',
       );
     }
     if (unit.oversize !== null) {
       this.count('line_too_big');
-      return processMetadataOnly(
-        unit.oversize.head,
-        unit.oversize.tail,
-        unit.oversize.bytes,
-        'too_big',
-      );
+      return processMetadataOnly(unit.oversize.head, unit.oversize.bytes, 'too_big');
     }
     return processSpoolText(unit.text ?? '');
   }
@@ -739,7 +797,7 @@ class IngestEngine implements Engine {
         return first?.kind === 'line' ? this.strikesOf(key, first.unit) : 0;
       }),
     );
-    const events: NormalizedEvent[] = [];
+    const events: RedactedEvent[] = [];
     for (const item of take) {
       if (item.kind === 'submit') {
         if (!this.rejectedIds.has(item.event.event_id)) events.push(item.event);
@@ -757,7 +815,7 @@ class IngestEngine implements Engine {
     let result: IngestResult;
     try {
       this.config.beforeBatch?.(db);
-      result = ingestBatch(db, events, { validate: true });
+      result = ingestBatch(db, events, { validate: true, metadataOnly: this.diskCritical() });
     } catch (error) {
       this.requeue(take);
       this.onWriteError(error, events);
@@ -770,6 +828,32 @@ class IngestEngine implements Engine {
     return true;
   }
 
+  /**
+   * SR-126: level of the free disk of the database volume, read at most every `diskCheckEveryMs`. `true` when it is
+   * critical: the batch is stored without payloads. A change of level shows in `lastErrorCode` (`disk_low`,
+   * `disk_critical`) unless a failure is already there.
+   */
+  private diskCritical(): boolean {
+    const now = this.now();
+    if (now >= this.nextDiskCheckAt) {
+      this.nextDiskCheckAt = now + this.tuning.diskCheckEveryMs;
+      const seam = this.config.diskFreeBytes;
+      const { level } = diskSpaceLevel(
+        this.config.databasePath,
+        seam === undefined ? {} : { freeBytes: seam },
+      );
+      if (level !== this.diskLevel) {
+        this.diskLevel = level;
+        if (level !== 'ok') this.count(`disk_${level}`);
+        if (this.lastErrorCode === null || DISK_CODES.has(this.lastErrorCode)) {
+          this.lastErrorCode = level === 'ok' ? null : `disk_${level}`;
+          this.emitState(true);
+        }
+      }
+    }
+    return this.diskLevel === 'critical';
+  }
+
   private requeue(take: readonly Item[]): void {
     this.items.unshift(...take);
     for (const item of take) {
@@ -778,17 +862,20 @@ class IngestEngine implements Engine {
     if (this.items.length > 0) this.firstItemAt = Math.min(this.firstItemAt, this.now());
   }
 
-  private onWriteError(error: unknown, events: readonly NormalizedEvent[]): void {
+  private onWriteError(error: unknown, events: readonly RedactedEvent[]): void {
     if (
       error instanceof IngestError &&
-      (error.code === 'REJECTED_EVENT' || error.code === 'INVALID_EVENT') &&
+      (error.code === 'REJECTED_EVENT' ||
+        error.code === 'INVALID_EVENT' ||
+        error.code === 'NOT_REDACTED') &&
       error.index !== null
     ) {
-      // Poison event (a CHECK of the database): set it aside and write the rest at once.
+      // Poison event (a CHECK of the database), or one that is not a verified RedactedEvent (SR-129: a bug of this
+      // caller, never retried): set it aside and write the rest at once.
       const poison = events[error.index];
       if (poison !== undefined) {
         this.rejectedIds.add(poison.event_id);
-        this.count('event_rejected');
+        this.count(error.code === 'NOT_REDACTED' ? 'event_not_redacted' : 'event_rejected');
         return;
       }
     }
@@ -815,7 +902,7 @@ class IngestEngine implements Engine {
 
   private afterCommit(
     take: readonly Item[],
-    events: readonly NormalizedEvent[],
+    events: readonly RedactedEvent[],
     result: IngestResult,
   ): void {
     this.batches += 1;
@@ -823,7 +910,11 @@ class IngestEngine implements Engine {
     this.duplicates += result.duplicate_event_id + result.duplicate_dedup_key;
     this.retryDelay = 0;
     this.retryAt = 0;
-    if (this.lastErrorCode !== null && this.lastErrorCode !== 'db_open_failed') {
+    if (
+      this.lastErrorCode !== null &&
+      this.lastErrorCode !== 'db_open_failed' &&
+      !DISK_CODES.has(this.lastErrorCode)
+    ) {
       this.lastErrorCode = null;
       this.live = 'catching_up';
       this.emitState(true);
@@ -1088,7 +1179,9 @@ class IngestEngine implements Engine {
     const avg =
       this.consumedLines === 0 ? 1024 : Math.max(1, this.consumedBytes / this.consumedLines);
     const pending = Math.round(unread / avg) + this.items.length;
-    const ingest: IngestLiveState = this.lastErrorCode !== null ? 'stopped' : this.live;
+    // A disk warning (SR-126) is not a stop: the ingestion goes on (metadata only when critical).
+    const failed = this.lastErrorCode !== null && !DISK_CODES.has(this.lastErrorCode);
+    const ingest: IngestLiveState = failed ? 'stopped' : this.live;
     return {
       ingest,
       pendingEvents: ingest === 'live' && pending === 0 ? 0 : pending,

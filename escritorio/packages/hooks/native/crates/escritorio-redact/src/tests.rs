@@ -1082,3 +1082,69 @@ fn corr04_item3_the_final_json_pass_never_drops_a_span_in_silence() {
     let err = crate::redact_event(ev, Duration::from_secs(10)).err();
     assert_eq!(err.map(|e| (e.reason, e.bytes)), Some((crate::FailReason::Exception, 52)));
 }
+
+// ------------------------------------------------------------------------- O3-CORR ciclo 1 (catalog 1.1.5)
+// Twin of packages/core/src/redact/o3-corr1.test.ts: each case leaked with the 1.1.4 catalog/walker.
+
+const O3_V: &str = "Kq8Zr2Vx7Lm4";
+
+#[test]
+fn o3corr1_sec035_the_seven_password_forms_are_masked() {
+    let v = O3_V;
+    for (input, kept) in [
+        (format!("<password type=\"plain\">{v}</password>"), "<password type=\"plain\">"),
+        (format!("<entry key=\"db.password\">{v}</entry>"), "<entry key=\"db.password\">"),
+        (format!("password: &pw {v}"), "password: &pw "),
+        (format!("net use \\\\srv\\share {v} /user:app"), "net use \\\\srv\\share "),
+        (format!("net use \\srvshare {v} /user:app"), " /user:app"),
+        (format!("redis-cli -h db -a {v} ping"), "redis-cli -h db -a "),
+        (format!("sshpass -p {v} ssh app@h"), "sshpass -p "),
+        (format!("db.local:5432:app:appuser:{v}"), "db.local:5432:app:appuser:"),
+    ] {
+        let out = masked(&input);
+        assert!(!out.contains(v), "vazou: {out}");
+        assert!(out.contains(kept) && out.contains("[REDACTED:"), "{out}");
+    }
+    for s in [
+        "sshpass -f ~/.senha ssh -p 2222 deploy@h.example.test",
+        "net use Z: /delete",
+        "net use \\\\srv\\share * /user:app",
+        "redis-cli -h db ping",
+        "<secret name=\"x\"/>texto comum</p>",
+        "12:30:45 build ok",
+    ] {
+        assert_eq!(masked(s), s);
+    }
+}
+
+#[test]
+fn o3corr1_sec049_a_number_under_a_sensitive_key_is_masked_like_a_string() {
+    assert_eq!(
+        event(serde_json::json!({ "password": 12_345_678_901_234u64 })),
+        serde_json::json!({ "password": "[REDACTED:segredo]" })
+    );
+    assert_eq!(
+        event(serde_json::json!({ "tool_input": { "db_password": 48_213_377 } })),
+        serde_json::json!({ "tool_input": { "db_password": "[REDACTED:segredo]" } })
+    );
+    // Beyond 2^53 and as a float: same decision as the TS (which reads the number as an f64).
+    assert_eq!(
+        event(serde_json::from_str(r#"{"secret":12345678901234567890,"token":1e21}"#).unwrap_or_else(|e| panic!("{e}"))),
+        serde_json::json!({ "secret": "[REDACTED:segredo]", "token": "[REDACTED:segredo]" })
+    );
+    // Counters, small values, keys without context and array elements stay numbers.
+    let ev = serde_json::json!({
+        "usage": { "input_tokens": 12345, "output_tokens": 678, "cache_read_input_tokens": 99999 },
+        "max_tokens": 4096, "pin": 4821, "password_min_length": 12000, "password": 7, "pid": 31337,
+        "arr": [12_345_678_901_234u64]
+    });
+    assert_eq!(event(ev.clone()), ev);
+    // A masked number that comes back elsewhere as a number fails closed (CORR-04 item 3).
+    let ev: Value = serde_json::from_str(r#"{"password":123456789012345,"n":123456789012345}"#)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(crate::redact_event(ev, Duration::from_secs(10)).err().map(|e| e.reason), Some(crate::FailReason::Exception));
+    // Idempotent.
+    let once = event(serde_json::json!({ "secret": 987_654_321, "ok": 1 }));
+    assert_eq!(once, serde_json::json!({ "secret": "[REDACTED:segredo]", "ok": 1 }));
+    assert_eq!(event(once.clone()), once);
+}

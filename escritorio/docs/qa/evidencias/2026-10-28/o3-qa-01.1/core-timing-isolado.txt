@@ -1,0 +1,2 @@
+# core: testes de orcamento de tempo, reexecucao isolada (maquina em uso, BelowNormal, 1 worker) - 2026-10-28
+## run 1 : redos.test.ts -t adversarial + cardinality.test.ts

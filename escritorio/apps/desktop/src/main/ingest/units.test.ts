@@ -93,7 +93,7 @@ describe('spool line pipeline', () => {
     expect(processSpoolText('   ')).toEqual({ kind: 'skip' });
   });
 
-  it('builds the metadata-only line of an oversized line from its head and tail', () => {
+  it('builds the metadata-only line of an oversized line from the level-1 pairs of its head', () => {
     const id = uuidv7();
     const big = spoolLine(
       {
@@ -106,7 +106,7 @@ describe('spool line pipeline', () => {
       },
       { eventId: id },
     ).trimEnd();
-    const line = metadataOnlyLine(big.slice(0, 600), big.slice(-200), 9_000_000, 'too_big');
+    const line = metadataOnlyLine(big.slice(0, 600), 9_000_000, 'too_big');
     expect(line).toMatchObject({
       event_id: id,
       payload: null,
@@ -115,12 +115,18 @@ describe('spool line pipeline', () => {
       meta: {
         session_id: sessionId(4),
         hook_event_name: 'PostToolUse',
-        tool_name: 'Write',
-        tool_use_id: 'toolu_big',
         agent_id: 'abc123',
       },
     });
-    const out = processMetadataOnly(big.slice(0, 600), big.slice(-200), 9_000_000, 'too_big');
+    // The ids after the huge value are past the head: absent, as in the Rust hook (never read from the tail).
+    expect(line?.meta).not.toHaveProperty('tool_use_id');
+    expect(line?.meta).not.toHaveProperty('tool_name');
+    // A whole line in the head (quarantined line): every level-1 id is there.
+    expect(metadataOnlyLine(big, big.length, 'redact_failed')?.meta).toMatchObject({
+      tool_name: 'Write',
+      tool_use_id: 'toolu_big',
+    });
+    const out = processMetadataOnly(big.slice(0, 600), 9_000_000, 'too_big');
     expect(out.kind).toBe('event');
     if (out.kind === 'event') {
       expect(out.event.payload).toEqual({
@@ -130,10 +136,42 @@ describe('spool line pipeline', () => {
       });
       expect(JSON.stringify(out.event)).not.toContain('zzzz');
     }
-    expect(processMetadataOnly('garbage', '', 10, 'too_big')).toEqual({
+    expect(processMetadataOnly('garbage', 10, 'too_big')).toEqual({
       kind: 'invalid',
       code: 'ENVELOPE_NOT_SALVAGED',
     });
+  });
+
+  it('SEC-043: a nested key that ends in "agent_id" never becomes the agent_id of a salvaged line', () => {
+    const forged = 'a0123456789abcdef';
+    const payload = {
+      hook_event_name: 'PostToolUse',
+      session_id: sessionId(5),
+      tool_input: {
+        'x"agent_id': forged,
+        inner: { agent_id: forged, tool_use_id: 'toolu_forjado' },
+      },
+      tool_response: `fim "agent_id":"${forged}" ${'y'.repeat(2000)}`,
+    };
+    const big = spoolLine(payload).trimEnd();
+    for (const head of [big.slice(0, 400), big]) {
+      const line = metadataOnlyLine(head, 9_000_000, 'too_big');
+      expect(line?.meta).toMatchObject({
+        session_id: sessionId(5),
+        hook_event_name: 'PostToolUse',
+      });
+      expect(line?.meta).not.toHaveProperty('agent_id');
+      expect(line?.meta).not.toHaveProperty('tool_use_id');
+      expect(JSON.stringify(line)).not.toContain(forged);
+    }
+    // A real level-1 agent_id is kept.
+    const real = spoolLine({ agent_id: 'abc123', ...payload }).trimEnd();
+    expect(metadataOnlyLine(real.slice(0, 400), 9_000_000, 'too_big')?.meta).toMatchObject({
+      agent_id: 'abc123',
+    });
+    // A level-1 key whose value is not a string is not an id.
+    const odd = spoolLine({ ...payload, agent_id: { agent_id: forged } }).trimEnd();
+    expect(metadataOnlyLine(odd, odd.length, 'redact_failed')?.meta).not.toHaveProperty('agent_id');
   });
 });
 

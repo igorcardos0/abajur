@@ -19,7 +19,6 @@ import { readFileSync } from 'node:fs';
 import { mkdir, writeFile, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 
-
 /**
  * The fields of a fixture event this module reads (a subset of `NormalizedEvent` of @escritorio/contracts; this file
  * does not import the contracts so the e2e package type-checks it with its own, DOM-enabled, compiler options. The
@@ -163,12 +162,9 @@ export function rewriteClaudePath(original: string, claudeConfigDir: string): st
  * `shiftMs` moves `spool_ts` (the `ts` of a hook event) by a constant: the whole timeline keeps its intervals and only
  * its place on the clock changes ("rebase to now", see `rebaseShiftMs`).
  */
-export function toSpoolLine(
-  event: FixtureEvent,
-  claudeConfigDir: string,
-  shiftMs = 0,
-): SpoolLine {
-  if (event.source !== 'hook') throw new Error(`only hook events become spool lines (${event.kind})`);
+export function toSpoolLine(event: FixtureEvent, claudeConfigDir: string, shiftMs = 0): SpoolLine {
+  if (event.source !== 'hook')
+    throw new Error(`only hook events become spool lines (${event.kind})`);
   const payload: Record<string, unknown> = { ...event.payload };
   for (const key of ['transcript_path', 'agent_transcript_path']) {
     const value = payload[key];
@@ -203,14 +199,19 @@ export function spoolLinesBetween(
 }
 
 /**
- * Shift that puts the LAST event of the fixture `endedAgoMs` before `now`. The fixtures are dated 2026-10-19/20: the
+ * Shift that puts the event at `anchorIndex` (default: the LAST one) `endedAgoMs` before `now`. The fixtures are dated 2026-10-19/20: the
  * building lists as "Recentes" only sessions of the last 7 days, and a live scene anchors on the last event, so tests
  * that need a coherent "now" (a user action is stamped with the real time) rebase the timeline.
  */
-export function rebaseShiftMs(fixture: LoadedFixture, now: number, endedAgoMs: number): number {
-  const last = fixture.events[fixture.events.length - 1];
-  if (last === undefined) return 0;
-  return now - endedAgoMs - Date.parse(last.ts);
+export function rebaseShiftMs(
+  fixture: LoadedFixture,
+  now: number,
+  endedAgoMs: number,
+  anchorIndex = fixture.events.length - 1,
+): number {
+  const anchor = fixture.events[anchorIndex];
+  if (anchor === undefined) return 0;
+  return now - endedAgoMs - Date.parse(anchor.ts);
 }
 
 /** `<dataDir>\spool\<AAAA-MM-DD>\<session>.jsonl`; the day is the UTC day of the first event, kept for the whole session. */
@@ -291,7 +292,8 @@ export function transcriptFiles(
       continue;
     }
     const file = path.win32.join(stem, 'subagents', `agent-${agentId}.jsonl`);
-    const metaBody = bucket.parent === undefined ? '{}' : JSON.stringify({ parentAgentId: bucket.parent });
+    const metaBody =
+      bucket.parent === undefined ? '{}' : JSON.stringify({ parentAgentId: bucket.parent });
     files.push({
       file,
       lines: bucket.lines,
@@ -310,7 +312,8 @@ export async function writeTranscripts(
   const files = transcriptFiles(fixture, claudeConfigDir, shiftMs);
   for (const transcript of files) {
     await mkdir(path.dirname(transcript.file), { recursive: true });
-    if (transcript.meta !== null) await writeFile(transcript.meta.file, transcript.meta.body, 'utf8');
+    if (transcript.meta !== null)
+      await writeFile(transcript.meta.file, transcript.meta.body, 'utf8');
     await writeFile(transcript.file, transcript.lines.map((line) => `${line}\n`).join(''), 'utf8');
   }
   return files.length;

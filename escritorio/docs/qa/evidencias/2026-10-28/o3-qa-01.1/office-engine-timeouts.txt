@@ -1,0 +1,72 @@
+# office-engine: diagnóstico dos 2 timeouts (2026-10-28, O3-QA-01.1)
+# comandos: node scratchpad/oe-measure.mjs ; OE_ONLY=lights node scratchpad/oe-measure.mjs ; node scratchpad/oe-suite.mjs (carga sintética = 10 processos node 'for(;;){}' em BelowNormal; módulo cache desligado)
+
+## testes reais (src/index.test.ts + src/render/lights.test.ts) e probes de import, 1 worker, isolado e sob carga
+isolated #1 real                       wall=  3452 ms  2173ms passed, 1ms passed, 389ms passed, 0ms passed, 1ms passed, 0ms passed 
+isolated #1 lights.original.test.ts    wall=   584 ms   
+isolated #1 lights.fixed.test.ts       wall=   580 ms   
+isolated #1 index.dynamic.test.ts      wall=  2562 ms  1953ms passed 
+isolated #1 index.static.test.ts       wall=  2343 ms  2ms passed 
+isolated #2 real                       wall=  4569 ms  3150ms passed, 2ms passed, 470ms passed, 0ms passed, 0ms passed, 0ms passed 
+isolated #2 lights.original.test.ts    wall=   633 ms   
+isolated #2 lights.fixed.test.ts       wall=   567 ms   
+isolated #2 index.dynamic.test.ts      wall=  2361 ms  1781ms passed 
+isolated #2 index.static.test.ts       wall=  2326 ms  1ms passed 
+isolated #3 real                       wall=  2800 ms  1677ms passed, 2ms passed, 376ms passed, 1ms passed, 1ms passed, 0ms passed 
+isolated #3 lights.original.test.ts    wall=   612 ms   
+isolated #3 lights.fixed.test.ts       wall=   689 ms   
+isolated #3 index.dynamic.test.ts      wall=  3264 ms  1721ms passed 
+isolated #3 index.static.test.ts       wall=  2272 ms  1ms passed 
+load     #1 real                       wall=  3430 ms  1472ms passed, 2ms passed, 683ms passed, 1ms passed, 1ms passed, 0ms passed 
+load     #1 lights.original.test.ts    wall=   831 ms   
+load     #1 lights.fixed.test.ts       wall=   833 ms   
+load     #1 index.dynamic.test.ts      wall=  2674 ms  1727ms passed 
+load     #1 index.static.test.ts       wall=  3869 ms  2ms passed 
+load     #2 real                       wall=  3660 ms  1686ms passed, 3ms passed, 755ms passed, 1ms passed, 1ms passed, 0ms passed 
+load     #2 lights.original.test.ts    wall=  1011 ms   
+load     #2 lights.fixed.test.ts       wall=  1065 ms   
+load     #2 index.dynamic.test.ts      wall=  2893 ms  1882ms passed 
+load     #2 index.static.test.ts       wall=  2849 ms  2ms passed 
+load     #3 real                       wall=  4486 ms  1890ms passed, 2ms passed, 709ms passed, 1ms passed, 1ms passed, 0ms passed 
+load     #3 lights.original.test.ts    wall=   896 ms   
+load     #3 lights.fixed.test.ts       wall=   907 ms   
+load     #3 index.dynamic.test.ts      wall=  2694 ms  1770ms passed 
+load     #3 index.static.test.ts       wall=  2552 ms  2ms passed 
+OEDONE
+
+## probes de lights (formato original x proposto)
+isolated #1 lights.original.test.ts    wall=  2903 ms  906ms passed 
+isolated #1 lights.fixed.test.ts       wall=  2610 ms  71ms passed 
+isolated #2 lights.original.test.ts    wall=  2224 ms  492ms passed 
+isolated #2 lights.fixed.test.ts       wall=  1613 ms  34ms passed 
+isolated #3 lights.original.test.ts    wall=  1961 ms  480ms passed 
+isolated #3 lights.fixed.test.ts       wall=  1661 ms  58ms passed 
+load     #1 lights.original.test.ts    wall=  3768 ms  795ms passed 
+load     #1 lights.fixed.test.ts       wall=  2428 ms  74ms passed 
+load     #2 lights.original.test.ts    wall=  3105 ms  715ms passed 
+load     #2 lights.fixed.test.ts       wall=  3337 ms  50ms passed 
+load     #3 lights.original.test.ts    wall=  3247 ms  845ms passed 
+load     #3 lights.fixed.test.ts       wall=  3005 ms  58ms passed 
+OEDONE
+
+## suíte inteira do pacote, maxWorkers=2, cache frio
+isolated wall=  6931 ms  passed=251 failed=0  index.test=1993 ms (passed)  lights.test=689 ms (passed)
+isolated wall=  7412 ms  passed=251 failed=0  index.test=1907 ms (passed)  lights.test=898 ms (passed)
+isolated wall=  5064 ms  passed=251 failed=0  index.test=1684 ms (passed)  lights.test=531 ms (passed)
+load     wall=  9345 ms  passed=251 failed=0  index.test=2587 ms (passed)  lights.test=923 ms (passed)
+load     wall=  6482 ms  passed=251 failed=0  index.test=1606 ms (passed)  lights.test=741 ms (passed)
+load     wall=  7083 ms  passed=251 failed=0  index.test=1567 ms (passed)  lights.test=728 ms (passed)
+OEDONE
+
+## tempo do import() dinâmico dentro do teste (ms), 6 amostras
+1951 1779 1720 1724 1879 1768 
+
+## contagem de pixels do teste lights (lights-cost.mjs)
+{"bands":7,"images":28,"pixels":88816,"lit":66752,"bakeMs":10.7,"plainLoopWithLightAtMs":7.1}
+
+## execuções do plano (minhas, suíte inteira)
+4: ÔØ» src/index.test.ts (1 test | 1 failed) 5025ms
+37: FAIL  src/index.test.ts > @escritorio/office-engine > exposes the public entry points of API.md
+38:Error: Test timed out in 5000ms.
+40: ÔØ» src/index.test.ts:4:3
+60:Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL

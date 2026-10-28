@@ -7,6 +7,8 @@
  * counts as `walkerMiss` and the final version wins when it is still valid JSON; otherwise fail closed (SR-061).
  * 1.1.4 (CORR-04): in that pass a span is fitted to its string literal (whole escape sequences, token tail inside the
  * literal) and a value found over a JSON number or `true`/`false`/`null` fails the event closed (never a silent drop).
+ * 1.1.5 (SEC-049): a number ≥ 1000 under a key with context is masked as `"key":"<digits>"` and becomes the masked
+ * string when that changes it (`{"password":12345678901234}` → `{"password":"[REDACTED:segredo]"}`).
  * The output is always `JSON.parse`-able.
  */
 import { FORBIDDEN_KEYS, MAX_JSON_DEPTH } from '@escritorio/contracts';
@@ -116,6 +118,24 @@ function maskPair(key: string, rawValue: string, ctx: WalkCtx): [string, string]
   return [mask(ctx, key), mask(ctx, value)];
 }
 
+/** SEC-049 (1.1.5): a number under a key is examined from this magnitude on (4 digits: PINs, numeric passwords). */
+export const MIN_SECRET_NUMBER = 1000;
+
+/**
+ * SEC-049 (1.1.5): a JSON number under a key that gives context (`{"password": 12345678901234}`) is masked like the
+ * same value in a string: the pair `"key":"<digits>"` goes through `maskPair`, and when the value changes the
+ * number becomes the masked string (the type change is accepted, as in a fail-closed payload). Numbers below
+ * {@link MIN_SECRET_NUMBER} and keys without a literal of the catalog keep the old path (`input_tokens`, `pid`).
+ */
+function maskNumberUnderKey(key: string, n: number, ctx: WalkCtx): [string, Json] {
+  if (!Number.isFinite(n) || Math.abs(n) < MIN_SECRET_NUMBER || !ctx.r.hasLiteral(key)) {
+    return [mask(ctx, key), Number.isFinite(n) ? n : null];
+  }
+  const rendered = String(n);
+  const [k, v] = maskPair(key, rendered, ctx);
+  return v === rendered ? [mask(ctx, key), n] : [k, v];
+}
+
 function imageBlock(obj: Record<string, unknown>): Json | null {
   if (obj.type !== 'image') return null;
   const src = obj.source;
@@ -166,6 +186,8 @@ function walk(value: unknown, ctx: WalkCtx, depth: number, reopenDepth: number):
       let v: Json | undefined;
       if (typeof raw === 'string') {
         [k, v] = maskPair(key, reopenJson(raw, ctx, reopenDepth), ctx);
+      } else if (typeof raw === 'number') {
+        [k, v] = maskNumberUnderKey(key, raw, ctx);
       } else {
         v = walk(raw, ctx, depth + 1, reopenDepth);
         if (v === undefined) continue;

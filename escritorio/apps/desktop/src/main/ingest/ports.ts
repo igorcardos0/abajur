@@ -7,6 +7,7 @@
 // projects, sessions, timeline and snapshots; snake_case `MetricsV1` for metrics). The IPC layer converts metrics to the
 // camelCase contract schema and validates every output with the contract before it leaves the main.
 import type { NormalizedEvent, Result, Unsubscribe } from '@escritorio/contracts';
+import type { RedactedEvent } from '@escritorio/core';
 import type {
   AgentSummary,
   MetricsV1 as DbMetricsV1,
@@ -39,8 +40,12 @@ export interface SessionContextRow {
 
 /** Batch of events persisted for the first time (duplicates are never re-broadcast). Already masked. */
 export interface IngestedBatch {
-  /** In ingestion order; every item passes `NormalizedEventSchema` and carries the current `redact_version`. */
-  readonly events: readonly NormalizedEvent[];
+  /**
+   * In ingestion order; every item passes `NormalizedEventSchema` and carries the current `redact_version`. SR-051:
+   * typed `RedactedEvent` (masked by the engine; the worker facade re-marks them with `trustRedacted(e, 'store')`
+   * after the thread hop), so the IPC push accepts nothing else.
+   */
+  readonly events: readonly RedactedEvent[];
   /** Sessions touched by the batch, in order of first new event. */
   readonly sessionIds: readonly string[];
 }

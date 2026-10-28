@@ -3,12 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Performance measurements of Escritório (RNF-04 frame rate today; hooks, ingestion and replay reserved).",
+  "description": "Performance measurements of Escritório: frame rate (RNF-04), event latency (RNF-02), integrity (RNF-03), resources (RNF-06), hooks (RNF-01), database benches (RNF-05/07).",
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "measure:fps": "node src/measure-fps.ts"
+    "measure:fps": "node src/measure-fps.ts",
+    "measure:latency": "node src/measure-latency.ts",
+    "verify:integrity": "node src/verify-integrity.ts",
+    "measure:resources": "node src/measure-resources.ts",
+    "measure:hooks": "node src/measure-hooks.ts",
+    "bench:db": "node src/run-db-bench.ts",
+    "report": "node src/report.ts",
+    "window": "node src/run-window.ts"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",

@@ -1,0 +1,189 @@
+{
+ "M04:@web-console": {
+  "id": "M04",
+  "rule": "5 respostas/10 s (APPROVAL_LIMIT.windowMs 10_000 -> 20_000)",
+  "pkg": "apps/web",
+  "filters": [
+   "src/components/console"
+  ],
+  "exit": 0,
+  "applied": true,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [],
+  "summary": "Tests  95 passed (95)",
+  "files": "Test Files  5 passed (5)",
+  "ms": 128890,
+  "tail": "     ✓ shows an edit as a diff with signs, a fetch with its domain, and an unknown tool as JSON 342ms\n\n Test Files  5 passed (5)\n      Tests  95 passed (95)\n   Start at  11:25:23\n   Duration  128.07s (tests 41%, environment 33%, setup 13%, import 10%, transform 2%)\n\nEnvironment  |@escritorio/web| jsdom was created 5 times · 80.92s total, 33% of tracked time\n             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)\n             learn more: https://vitest.dev/guide/improving-performance#test-environments\n\n"
+ },
+ "M06:@web-console": {
+  "id": "M06",
+  "rule": "trava de 700 ms na UI (APPROVE_DELAY_MS 700 -> 600)",
+  "pkg": "apps/web",
+  "filters": [
+   "src/components/console"
+  ],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "3 questions, a plan with a change request, then 3 permissions, with the audit trail of each answer 2846ms",
+   "|@escritorio/web| src/components/console/session-console.test.tsx > SessionConsole: the hosted TechLead script, end to end > 3 questions, a plan with a change request, then 3 permissions, with the audit trail of each answer"
+  ],
+  "summary": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed | 1 passed (5)",
+  "ms": 16814,
+  "tail": " ❯ checkCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:124:77\n ❯ Timeout.checkRealTimersCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:118:16\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 1 passed (5)\n      Tests  1 failed | 20 skipped (30)\n   Start at  11:27:35\n   Duration  12.38s (import 35%, tests 26%, transform 16%, environment 13%, setup 10%)\n\n"
+ },
+ "M07:@desktop-full": {
+  "id": "M07",
+  "rule": "pausa maxima (CLIENT_MAX_WAIT_MS 570_000 -> 600_000)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "finds the listener by PID and refuses a Node server that is not Next.js 1824ms",
+   "|@escritorio/desktop| src/main/port-owner.test.ts > with the real system (Windows) > finds the listener by PID and refuses a Node server that is not Next.js"
+  ],
+  "summary": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed | 10 passed (96)",
+  "ms": 117857,
+  "tail": " ❯ readSnapshot scripts/lib/port-owner.ts:147:10\n ❯ src/main/port-owner.test.ts:200:18\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 10 passed (96)\n      Tests  1 failed | 148 passed (151)\n   Start at  11:30:30\n   Duration  116.85s (tests 93%, import 5%, transform 2%)\n\n"
+ },
+ "M08:@desktop-full": {
+  "id": "M08",
+  "rule": "pedido de interacao expira em 30 min (30 -> 31)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": false,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [
+   "finds the listener by PID and refuses a Node server that is not Next.js 1285ms",
+   "|@escritorio/desktop| src/main/port-owner.test.ts > with the real system (Windows) > finds the listener by PID and refuses a Node server that is not Next.js"
+  ],
+  "summary": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed | 1 skipped (96)",
+  "ms": 4018,
+  "tail": " ❯ readSnapshot scripts/lib/port-owner.ts:147:10\n ❯ src/main/port-owner.test.ts:200:18\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 1 skipped (96)\n      Tests  1 failed | 13 passed (24)\n   Start at  11:32:28\n   Duration  3.28s (import 55%, tests 29%, transform 16%)\n\n"
+ },
+ "M10:@desktop-full": {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "finds the listener by PID and refuses a Node server that is not Next.js 1804ms",
+   "|@escritorio/desktop| src/main/port-owner.test.ts > with the real system (Windows) > finds the listener by PID and refuses a Node server that is not Next.js"
+  ],
+  "summary": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed | 1 skipped (96)",
+  "ms": 4196,
+  "tail": " ❯ readSnapshot scripts/lib/port-owner.ts:147:10\n ❯ src/main/port-owner.test.ts:200:18\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 1 skipped (96)\n      Tests  1 failed | 13 passed (24)\n   Start at  11:32:31\n   Duration  3.62s (import 48%, tests 34%, transform 18%)\n\n"
+ },
+ "M13:@desktop-full": {
+  "id": "M13",
+  "rule": "bloco entregue ao agente <= 9.000 unidades (MAX_CONTEXT_UNITS 9_000 -> 9_001)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 0,
+  "applied": true,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [],
+  "summary": "Tests  1688 passed | 2 skipped (1690)",
+  "files": "Test Files  94 passed | 2 skipped (96)",
+  "ms": 140444,
+  "tail": " ↓ |@escritorio/desktop| src/main/control/integration/latency.test.ts (1 test | 1 skipped)\n ↓ |@escritorio/desktop| src/session-host/worker/host.real.test.ts (1 test | 1 skipped)\n\n Test Files  94 passed | 2 skipped (96)\n      Tests  1688 passed | 2 skipped (1690)\n   Start at  11:32:36\n   Duration  139.86s (tests 87%, import 11%, transform 1%)\n\n    Isolate  96 workers spawned · ~189ms startup each (spawn + environment, per file)\n             at least ~8.86s faster with isolate: false — reuses workers across files instead of one per file\n\n"
+ },
+ "M14:@desktop-full": {
+  "id": "M14",
+  "rule": "chamadas retidas por sessao (MAX_HELD_PER_SESSION 64 -> 65)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 0,
+  "applied": true,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [],
+  "summary": "Tests  1691 passed | 2 skipped (1693)",
+  "files": "Test Files  95 passed | 2 skipped (97)",
+  "ms": 134985,
+  "tail": " ✓ |@escritorio/desktop| src/main/dev-runtime.test.ts (3 tests) 8ms\n ↓ |@escritorio/desktop| src/main/control/integration/latency.test.ts (1 test | 1 skipped)\n\n Test Files  95 passed | 2 skipped (97)\n      Tests  1691 passed | 2 skipped (1693)\n   Start at  11:34:56\n   Duration  134.43s (tests 85%, import 13%, transform 1%)\n\n    Isolate  97 workers spawned · ~212ms startup each (spawn + environment, per file)\n             at least ~10.09s faster with isolate: false — reuses workers across files instead of one per file\n\n"
+ },
+ "M16:@desktop-full": {
+  "id": "M16",
+  "rule": "timeout do hook de controle 600_000 ms -> 660_000",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 0,
+  "applied": true,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [],
+  "summary": "Tests  1693 passed | 2 skipped (1695)",
+  "files": "Test Files  96 passed | 2 skipped (98)",
+  "ms": 168309,
+  "tail": "   ✓ SR-048: spool cleanup racing a continuous writer (2)\n     ✓ 1000 events in 20 s, cleanup every second: 0 lost, 0 duplicated, files gone 29576ms\n\n Test Files  96 passed | 2 skipped (98)\n      Tests  1693 passed | 2 skipped (1695)\n   Start at  11:37:11\n   Duration  167.66s (tests 88%, import 10%, transform 2%)\n\n    Isolate  98 workers spawned · ~191ms startup each (spawn + environment, per file)\n             at least ~9.15s faster with isolate: false — reuses workers across files instead of one per file\n\n"
+ },
+ "M09:@desktop-full": {
+  "id": "M09",
+  "rule": "teto de 64 KB por string (MAX_STRING_LENGTH 65_536 -> 70_000)",
+  "pkg": "apps/desktop",
+  "filters": [],
+  "exit": 0,
+  "applied": true,
+  "anchorErr": false,
+  "killed": false,
+  "fails": [],
+  "summary": "Tests  1693 passed | 2 skipped (1695)",
+  "files": "Test Files  96 passed | 2 skipped (98)",
+  "ms": 207352,
+  "tail": " ↓ |@escritorio/desktop| src/main/control/integration/latency.test.ts (1 test | 1 skipped)\n ↓ |@escritorio/desktop| src/session-host/worker/host.real.test.ts (1 test | 1 skipped)\n\n Test Files  96 passed | 2 skipped (98)\n      Tests  1693 passed | 2 skipped (1695)\n   Start at  11:40:00\n   Duration  206.68s (tests 89%, import 10%, transform 1%)\n\n    Isolate  98 workers spawned · ~244ms startup each (spawn + environment, per file)\n             at least ~11.69s faster with isolate: false — reuses workers across files instead of one per file\n\n"
+ },
+ "M09:@web-full": {
+  "id": "M09",
+  "rule": "teto de 64 KB por string (MAX_STRING_LENGTH 65_536 -> 70_000)",
+  "pkg": "apps/web",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "opens in at most 2 s and seeks in at most 200 ms 4864ms",
+   "|@escritorio/web| src/lib/scene/perf.test.ts > RNF-05, a session of 20 thousand events > opens in at most 2 s and seeks in at most 200 ms"
+  ],
+  "summary": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed | 30 passed (68)",
+  "ms": 325232,
+  "tail": "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 30 passed (68)\n      Tests  1 failed | 640 passed | 1 skipped (642)\n   Start at  11:43:27\n   Duration  324.29s (tests 75%, environment 11%, import 9%, setup 5%, transform 1%)\n\n    Isolate  31 workers spawned · ~2.47s startup each (spawn + environment, per file)\n             at least ~35.78s faster with isolate: false — reuses workers across files instead of one per file\n\n"
+ },
+ "M10:@web-full": {
+  "id": "M10",
+  "rule": "pagina de 200 (MAX_PAGE_LIMIT 200 -> 201)",
+  "pkg": "apps/web",
+  "filters": [],
+  "exit": 1,
+  "applied": true,
+  "anchorErr": false,
+  "killed": true,
+  "fails": [
+   "shows the figures of the expected.json, the four charts with their tables, and the bottlenecks 5521ms",
+   "|@escritorio/web| src/components/metrics/metrics.test.tsx > session scope with the real fixtures > shows the figures of the expected.json, the four charts with their tables, and the bottlenecks"
+  ],
+  "summary": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+  "files": "Test Files  1 failed | 12 passed | 1 skipped (68)",
+  "ms": 185959,
+  "tail": "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 12 passed | 1 skipped (68)\n      Tests  1 failed | 327 passed | 1 skipped (372)\n   Start at  11:48:56\n   Duration  181.26s (tests 73%, environment 9%, import 9%, setup 5%, transform 3%)\n\n    Isolate  14 workers spawned · ~2.73s startup each (spawn + environment, per file)\n             at least ~16.36s faster with isolate: false — reuses workers across files instead of one per file\n\n"
+ }
+}
