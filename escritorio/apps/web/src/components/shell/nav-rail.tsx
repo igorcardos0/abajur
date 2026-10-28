@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { t, type MessageKey } from '@/lib/i18n';
 import { useExplicitPrefs, usePrefs } from '@/lib/prefs';
 
+import { useReadOnly } from './read-only';
 import { ROUTES } from './routes';
 import { useBand } from './use-band';
 
@@ -63,19 +64,45 @@ function NavLink({
 }) {
   const Icon = item.icon;
   const primary = item.id === 'new';
+  const { reason } = useReadOnly();
+  const itemClass = cn(
+    'relative flex h-nav-rail-item-height items-center gap-3 rounded-control px-3.5 text-small font-medium transition-colors duration-(--esc-motion-duration-fast)',
+    primary
+      ? 'bg-button-primary-bg text-button-primary-text hover:bg-button-primary-bg-hover'
+      : active
+        ? 'bg-nav-rail-item-active text-nav-rail-item-text-active'
+        : 'text-nav-rail-item-text hover:bg-nav-rail-item-hover',
+  );
+  // "Novo projeto" calls the main: while the window is not connected it stays on screen, focusable, and says why.
+  if (primary && reason !== null) {
+    return (
+      <>
+        <button
+          type="button"
+          aria-disabled="true"
+          aria-describedby="nav-new-reason"
+          aria-label={expanded ? undefined : t(item.label)}
+          title={reason}
+          className={cn(
+            itemClass,
+            'w-full cursor-not-allowed bg-button-disabled-bg text-button-disabled-text hover:bg-button-disabled-bg',
+          )}
+        >
+          <Icon aria-hidden="true" className="size-icon-md shrink-0" />
+          {expanded ? <span className="truncate">{t(item.label)}</span> : null}
+        </button>
+        <span id="nav-new-reason" className="sr-only">
+          {reason}
+        </span>
+      </>
+    );
+  }
   const link = (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
       aria-label={expanded ? undefined : t(item.label)}
-      className={cn(
-        'relative flex h-nav-rail-item-height items-center gap-3 rounded-control px-3.5 text-small font-medium transition-colors duration-(--esc-motion-duration-fast)',
-        primary
-          ? 'bg-button-primary-bg text-button-primary-text hover:bg-button-primary-bg-hover'
-          : active
-            ? 'bg-nav-rail-item-active text-nav-rail-item-text-active'
-            : 'text-nav-rail-item-text hover:bg-nav-rail-item-hover',
-      )}
+      className={itemClass}
     >
       {active && !primary ? (
         <span

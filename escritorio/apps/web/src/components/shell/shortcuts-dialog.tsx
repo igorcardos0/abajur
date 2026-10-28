@@ -4,7 +4,6 @@ import { Keyboard } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
-import { tp } from '@/lib/format/pending-texts';
 import { t, type MessageKey } from '@/lib/i18n';
 import { SHORTCUTS, spokenKeys, type ShortcutContext } from '@/lib/shortcuts';
 
@@ -61,7 +60,7 @@ export function ShortcutsDialog({
                           scope="row"
                           className="py-1.5 pr-3 text-left font-normal text-fg-primary"
                         >
-                          {tp(row.action)}
+                          {t(row.action)}
                         </th>
                         <td className="py-1.5 text-right">
                           <Kbd keys={row.keys} spoken={spokenKeys(row.keys)} />

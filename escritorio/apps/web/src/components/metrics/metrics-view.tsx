@@ -3,9 +3,11 @@
 // SEAM: owner sub B (metrics screen body, docs/design/ux/metricas.md). Sub A mounts it in the "Metricas" tab of the
 // session page; the route /metricas/ (sub B) renders it with scope "project" or the project picker.
 //
-// Scope `session`: figures of one session (`getMetrics({ scope: 'session' })`) plus the charts built from its events.
-// Scope `project`: the sessions added up, or one of them chosen in "Sessões". A value the contract does not have is
-// "indisponível", never 0 (premise P8).
+// Everything comes from `getMetricsV1` (contract v1.2; docs/dados/metricas.md): no `getMetrics` (v0) and no paging of the
+// timeline any more (the L-13 workaround is gone).
+// Scope `session`: the figures of one session, its agents, tasks (Gantt by wave), M-07 categories and bottlenecks.
+// Scope `project`: the project aggregate (by agent type, by area, the sessions list), or one session chosen in "Sessões".
+// A value the contract does not have is "indisponível", never 0 (premise P8).
 import { BarChart3 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -26,19 +28,33 @@ import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery, type QueryResult } from '@/lib/ipc';
 
+import { AREA_NAMES } from './area-shape';
 import { formatCompact, formatDuration, formatInteger, formatPercent } from './format';
 import {
   ActionsCard,
   BottlenecksCard,
   DurationCard,
+  SessionsCard,
   TasksCard,
   TokensCard,
   type ChartView,
 } from './metrics-cards';
 import { MetricTile } from './metric-tile';
-import type { MetricsV0 } from './model';
+import {
+  agentRows,
+  areaRows,
+  categoryRows,
+  overviewOf,
+  projectBottlenecks,
+  sessionBottlenecks,
+  taskBars,
+  typeRows,
+  type MetricsV1,
+  type ProjectMetricsV1,
+  type SessionMetricsV1,
+} from './model';
 import { SegmentedControl } from './segmented-control';
-import { useChartEvents, useRefreshEvery } from './use-metrics-data';
+import { useRefreshEvery } from './use-metrics-data';
 
 export type MetricsViewProps =
   | {
@@ -103,23 +119,74 @@ function QueryProblem({
 // ------------------------------------------------------------------------------------------------ body
 
 interface BodyProps {
-  readonly metrics: QueryResult<MetricsV0>;
+  readonly metrics: QueryResult<MetricsV1>;
   /** Number for the "Sessões" tile. */
   readonly sessionCount: number | null;
-  /** Session whose events feed the task and category charts; `null` = project scope. */
-  readonly chartSessionId: string | null;
   readonly live: boolean;
   readonly toolbar?: ReactNode;
   readonly footer?: ReactNode;
 }
 
-function MetricsBody({ metrics, sessionCount, chartSessionId, live, toolbar, footer }: BodyProps) {
+function Charts({
+  data,
+  view,
+  noTools,
+}: {
+  readonly data: SessionMetricsV1 | ProjectMetricsV1;
+  readonly view: ChartView;
+  readonly noTools: boolean;
+}) {
+  if (data.scope === 'project') {
+    return (
+      <>
+        <div className="grid gap-stack-md wide:grid-cols-2">
+          <DurationCard
+            title={t('metricas.chart.duration.by-type')}
+            rows={typeRows(data)}
+            view={view}
+            noTools={noTools}
+          />
+          <TokensCard
+            title={t('metricas.chart.tokens.by-area')}
+            rows={areaRows(data, (area) => AREA_NAMES[area])}
+            view={view}
+            groupable={false}
+          />
+          <TasksCard bars={null} totalMs={0} view={view} sessionId={null} />
+          <ActionsCard rows={null} view={view} />
+        </div>
+        <BottlenecksCard data={projectBottlenecks(data)} sessionId={null} />
+        {data.sessionsList.length > 0 ? <SessionsCard sessions={data.sessionsList} /> : null}
+      </>
+    );
+  }
+  const agents = agentRows(data);
+  return (
+    <>
+      <div className="grid gap-stack-md wide:grid-cols-2">
+        <DurationCard
+          title={t('metricas.chart.duration')}
+          rows={agents}
+          view={view}
+          noTools={noTools}
+        />
+        <TokensCard title={t('metricas.chart.tokens')} rows={agents} view={view} groupable />
+        <TasksCard
+          bars={taskBars(data)}
+          totalMs={data.durationMs}
+          view={view}
+          sessionId={data.sessionId}
+        />
+        <ActionsCard rows={categoryRows(data)} view={view} />
+      </div>
+      <BottlenecksCard data={sessionBottlenecks(data)} sessionId={data.sessionId} />
+    </>
+  );
+}
+
+function MetricsBody({ metrics, sessionCount, live, toolbar, footer }: BodyProps) {
   const [view, setView] = useState<ChartView>('chart');
-  const chart = useChartEvents(chartSessionId);
-  useRefreshEvery(() => {
-    metrics.refetch();
-    chart.refetch();
-  }, live);
+  useRefreshEvery(metrics.refetch, live);
   const slow = useDelayedFlag(metrics.status === 'loading');
 
   const controls = (
@@ -153,12 +220,11 @@ function MetricsBody({ metrics, sessionCount, chartSessionId, live, toolbar, foo
       </div>
     );
   }
-
   const data = metrics.data;
-  const allUnavailable = data.durationMs === null && data.tokens === null && data.toolCalls === 0;
-  const events = chartSessionId === null ? null : chart.events;
-  const startOf = (key: string): string | null =>
-    chart.events.find((e) => e.kind === 'agent_start' && e.agent_id === key)?.ts ?? null;
+  // The screen never asks for the agent scope (that is the agent panel, front C).
+  if (data.scope === 'agent') return null;
+  const overview = overviewOf(data);
+  const tokens = overview.tokens;
 
   return (
     <div className="flex flex-col gap-stack-md">
@@ -171,7 +237,7 @@ function MetricsBody({ metrics, sessionCount, chartSessionId, live, toolbar, foo
           {t('metricas.live')}
         </p>
       ) : null}
-      {allUnavailable ? (
+      {overview.allUnavailable ? (
         <p
           role="status"
           className="rounded-card border border-line-component bg-surface-inset p-inset-card text-small text-fg-secondary"
@@ -186,7 +252,7 @@ function MetricsBody({ metrics, sessionCount, chartSessionId, live, toolbar, foo
       >
         <MetricTile
           label={t('metricas.tile.duration')}
-          value={data.durationMs === null ? null : formatDuration(data.durationMs)}
+          value={overview.durationMs === null ? null : formatDuration(overview.durationMs)}
           unavailableReason={t('metricas.unavailable.duration')}
         />
         <MetricTile
@@ -195,57 +261,37 @@ function MetricsBody({ metrics, sessionCount, chartSessionId, live, toolbar, foo
         />
         <MetricTile
           label={t('metricas.tile.tokens')}
-          value={
-            data.tokens === null
-              ? null
-              : formatCompact(
-                  data.tokens.input +
-                    data.tokens.output +
-                    data.tokens.cacheCreation +
-                    data.tokens.cacheRead,
-                )
-          }
+          value={tokens === null ? null : formatCompact(tokens.total)}
           unavailableReason={t('metricas.unavailable.tokens')}
           details={
-            data.tokens === null
+            tokens === null
               ? []
               : [
-                  t('metricas.tile.tokens.in', { n: formatCompact(data.tokens.input) }),
-                  t('metricas.tile.tokens.out', { n: formatCompact(data.tokens.output) }),
+                  t('metricas.tile.tokens.in', { n: formatCompact(tokens.input) }),
+                  t('metricas.tile.tokens.out', { n: formatCompact(tokens.output) }),
                   t('metricas.tile.tokens.cache', {
-                    n: formatCompact(data.tokens.cacheCreation + data.tokens.cacheRead),
+                    n: formatCompact(tokens.cacheCreation + tokens.cacheRead),
                   }),
                 ]
           }
         />
-        <MetricTile label={t('metricas.tile.actions')} value={formatInteger(data.toolCalls)} />
+        <MetricTile label={t('metricas.tile.actions')} value={formatInteger(overview.toolCalls)} />
         <MetricTile
           label={t('metricas.tile.errors')}
-          value={formatInteger(data.errors)}
+          value={formatInteger(overview.errors)}
           details={
-            data.toolCalls > 0
-              ? [t('metricas.tile.errors.rate', { p: formatPercent(data.errors / data.toolCalls) })]
+            overview.toolCalls > 0
+              ? [
+                  t('metricas.tile.errors.rate', {
+                    p: formatPercent(overview.errors / overview.toolCalls),
+                  }),
+                ]
               : []
           }
         />
       </section>
 
-      <div className="grid gap-stack-md wide:grid-cols-2">
-        <DurationCard metrics={data} view={view} />
-        <TokensCard metrics={data} view={view} />
-        <TasksCard
-          metrics={data}
-          view={view}
-          events={events}
-          loading={chart.status === 'loading' || !chart.complete}
-        />
-        <ActionsCard
-          view={view}
-          events={events}
-          loading={chart.status === 'loading' || !chart.complete}
-        />
-      </div>
-      <BottlenecksCard metrics={data} sessionId={chartSessionId} startOf={startOf} />
+      <Charts data={data} view={view} noTools={overview.toolCalls === 0} />
       {footer}
     </div>
   );
@@ -254,14 +300,14 @@ function MetricsBody({ metrics, sessionCount, chartSessionId, live, toolbar, foo
 // ------------------------------------------------------------------------------------------------ session scope
 
 function SessionMetrics({ sessionId }: { readonly sessionId: string }) {
-  const metrics = useIpcQuery('getMetrics', { scope: 'session', sessionId });
+  const metrics = useIpcQuery('getMetricsV1', { scope: 'session', sessionId });
   const sessions = useIpcQuery('listSessions', { limit: 200 });
   const status =
     sessions.status === 'ready'
       ? sessions.data.items.find((s) => s.sessionId === sessionId)?.status
       : undefined;
   const live = status === 'active' || status === 'waiting_user' || status === 'idle';
-  return <MetricsBody metrics={metrics} sessionCount={1} chartSessionId={sessionId} live={live} />;
+  return <MetricsBody metrics={metrics} sessionCount={1} live={live} />;
 }
 
 // ------------------------------------------------------------------------------------------------ project scope
@@ -354,7 +400,7 @@ function ProjectMetrics({
       : activeFilter === 'all'
         ? ({ scope: 'project', projectId: selected } as const)
         : ({ scope: 'session', sessionId: activeFilter } as const);
-  const metrics = useIpcQuery('getMetrics', input);
+  const metrics = useIpcQuery('getMetricsV1', input);
   const anyActive = sessionItems.some(
     (s) => s.status === 'active' || s.status === 'waiting_user' || s.status === 'idle',
   );
@@ -429,7 +475,6 @@ function ProjectMetrics({
     <MetricsBody
       metrics={metrics}
       sessionCount={activeFilter === 'all' ? sessionItems.length : 1}
-      chartSessionId={activeFilter === 'all' ? null : activeFilter}
       live={anyActive}
       toolbar={toolbar}
       footer={

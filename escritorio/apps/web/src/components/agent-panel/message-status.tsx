@@ -1,4 +1,4 @@
-import { CheckCheck, CircleHelp, CircleX, Clock } from 'lucide-react';
+import { Ban, Check, CheckCheck, CircleHelp, CircleX, Clock } from 'lucide-react';
 import { cn } from 'cn';
 
 import { formatClock } from '@/lib/format';
@@ -8,6 +8,8 @@ import type { MessageEntry } from './control-store';
 
 // MessageStatus (docs/design/ux/componentes.md section 5): the delivery status of one message, always icon + text.
 // Props: the status and, for `delivered`, the time it changed. `failed` carries the reason of the contract.
+// Contract v1.2: `sent` (handed to the hosted session's streaming input, not read yet) and `cancelled` (withdrawn before
+// delivery, by an interrupt or a stop). The switch is exhaustive: a new status in the contract breaks the typecheck here.
 export interface MessageStatusProps {
   readonly status: MessageEntry['status'];
   readonly reason: MessageEntry['reason'] | undefined;
@@ -23,6 +25,10 @@ export function messageStatusText(
   switch (status) {
     case 'queued':
       return t('painel.message.queued');
+    case 'sent':
+      return t('painel.message.sent');
+    case 'cancelled':
+      return t('painel.message.failed.cancelled');
     case 'delivered':
       return t('painel.message.delivered', { hora: formatClock(updatedAtMs) });
     case 'unconfirmed':
@@ -43,17 +49,21 @@ export function messageStatusText(
 
 const TONE: Record<MessageEntry['status'], string> = {
   queued: 'text-message-status-queued',
+  sent: 'text-message-status-queued',
+  cancelled: 'text-message-status-failed',
   delivered: 'text-message-status-delivered',
   unconfirmed: 'text-message-status-unconfirmed',
   failed: 'text-message-status-failed',
 };
 
-const ICON = {
+const ICON: Record<MessageEntry['status'], typeof Clock> = {
   queued: Clock,
+  sent: Check,
   delivered: CheckCheck,
   unconfirmed: CircleHelp,
   failed: CircleX,
-} as const;
+  cancelled: Ban,
+};
 
 export function MessageStatus({ status, reason, updatedAtMs, className }: MessageStatusProps) {
   const Icon = ICON[status];

@@ -25,7 +25,6 @@ import { registerNativeConfirmHandler } from '@/lib/ipc/native-confirm';
 
 import { loadConfirmContext } from './confirm-context';
 import { buildConfirmContent, type ConfirmContent } from './confirm-content';
-import { tpc } from './pending-texts';
 
 interface QueuedDialog {
   readonly id: number;
@@ -122,7 +121,7 @@ function SimulatedDialog({
       >
         <DialogHeader>
           <p className="w-fit rounded-chip border border-dashed border-untrusted-border bg-untrusted-label-bg px-1.5 py-0.5 text-caption text-untrusted-label-text">
-            {tpc('confirm.sim.badge')}
+            {t('confirm.sim.badge')}
           </p>
           <p className="text-caption text-fg-secondary">{APP_NAME}</p>
           <div className="flex items-start gap-3">
@@ -141,10 +140,10 @@ function SimulatedDialog({
               </DialogDescription>
             </div>
           </div>
-          <p className="text-caption text-fg-tertiary">{tpc('confirm.sim.note')}</p>
+          <p className="text-caption text-fg-tertiary">{t('confirm.sim.note')}</p>
           {behind > 0 ? (
             <p className="text-caption text-fg-tertiary">
-              {tpc('confirm.sim.queue', { n: behind })}
+              {t('confirm.sim.queue', { n: behind })}
             </p>
           ) : null}
         </DialogHeader>

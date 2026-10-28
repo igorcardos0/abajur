@@ -1,11 +1,10 @@
 import {
   IPC_METHOD_NAMES,
+  MetricsV1Schema,
   problem,
   type EscritorioApi,
   type InvokeMethodName,
-  type IpcOutput,
   type Result,
-  type SubscribeMethodName,
 } from '@escritorio/contracts';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ToastProvider } from '@/components/feedback/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { createTestApi, expectedOf, loadFixtureEvents, must } from '@/lib/fixtures/testing';
+import { createTestApi, expectedOf, must } from '@/lib/fixtures/testing';
 import type { FixtureApi } from '@/lib/fixtures/types';
 import { EscritorioProvider } from '@/lib/ipc';
 import { registerNativeConfirmHandler } from '@/lib/ipc/native-confirm';
@@ -24,12 +23,16 @@ import { formatCompact, formatDuration, formatInteger, formatPercent, niceMax } 
 import { MetricsView } from './metrics-view';
 import {
   agentRows,
+  categoryOfTool,
   categoryRows,
   groupByLead,
+  sessionBottlenecks,
   sortDescending,
   taskBars,
   totalTokens,
-  type MetricsV0,
+  type AgentMetricsV1,
+  type SessionMetricsV1,
+  type Tokens,
 } from './model';
 
 // The fixture adapter parses megabytes on first use; a loaded machine needs more than the 1 s default.
@@ -74,19 +77,108 @@ function stub(base: EscritorioApi, overrides: Overrides): EscritorioApi {
   });
 }
 
-const EMPTY_METRICS: MetricsV0 = {
-  version: 0,
-  scope: 'session',
-  id: 'x',
-  from: null,
-  to: null,
-  durationMs: null,
-  tokens: null,
-  toolCalls: 0,
-  errors: 0,
-  agents: [],
-};
-const LANDING = expectedOf('landing-pequena').sessions[0] ?? '';
+const LANDING = must(expectedOf('landing-pequena').sessions[0]);
+const FROM = '2026-10-28T10:00:00.000Z';
+const TO = '2026-10-28T10:30:00.000Z';
+
+const tokens = (n: number): Tokens => ({
+  input: n,
+  output: n,
+  cacheCreation: 0,
+  cacheRead: 0,
+  total: 2 * n,
+});
+
+function agentV1(over: Partial<AgentMetricsV1> & Pick<AgentMetricsV1, 'agentKey'>): AgentMetricsV1 {
+  return {
+    agentId: over.agentKey === 'main' ? null : over.agentKey,
+    agentType: null,
+    name: over.agentKey,
+    role: 'sub',
+    area: null,
+    parent: over.agentKey === 'main' ? null : 'main',
+    start: FROM,
+    startInferred: false,
+    end: TO,
+    open: false,
+    durationMs: 1_800_000,
+    elapsedMs: null,
+    toolCalls: 0,
+    toolErrors: 0,
+    errorRate: null,
+    interrupts: 0,
+    messages: 0,
+    tokens: null,
+    tokensSubtree: null,
+    toolMs: null,
+    userWaitMs: 0,
+    userWaits: 0,
+    openWaits: 0,
+    pausedMs: 0,
+    stoppedByUser: false,
+    maxGapMs: null,
+    maxGapStart: null,
+    maxGapEnd: null,
+    filesWritten: [],
+    filesRead: 0,
+    correctionFiles: 0,
+    correctionEdits: 0,
+    byTool: {},
+    byCategory: {},
+    byModel: {},
+    ...over,
+  };
+}
+
+function sessionV1(over: Partial<SessionMetricsV1> = {}): SessionMetricsV1 {
+  return {
+    version: 1,
+    scope: 'session',
+    sessionId: LANDING,
+    projectDir: null,
+    from: FROM,
+    to: TO,
+    durationMs: 1_800_000,
+    active: false,
+    asOf: TO,
+    events: 40,
+    eventsByKind: {},
+    eventsBySource: {},
+    agents: {},
+    tasks: [],
+    waves: [],
+    corrections: [],
+    reverifications: [],
+    internalAgents: [],
+    unfinishedToolCalls: 0,
+    userActions: {},
+    messagesDeliveredRatio: null,
+    totals: {
+      agents: 0,
+      teamAgents: 0,
+      visitors: 0,
+      toolCalls: 0,
+      toolErrors: 0,
+      tokens: null,
+      tokensCoverage: null,
+      userWaitMs: 0,
+    },
+    byModel: {},
+    bottlenecks: {
+      slowestAgents: [],
+      slowestTasks: [],
+      mostCorrected: [],
+      mostErrors: [],
+      mostWaiting: [],
+      largestGaps: [],
+      slowestTools: [],
+    },
+    freshness: { metricsVersion: 1, computedMs: 0, throughSeq: 40, stale: false },
+    ...over,
+  };
+}
+
+const EMPTY_SESSION = sessionV1({ events: 0, durationMs: 0, to: FROM });
 
 function tile(label: string): HTMLElement {
   return screen.getByRole('group', { name: label });
@@ -95,8 +187,11 @@ function tile(label: string): HTMLElement {
 describe('session scope with the real fixtures', () => {
   it('shows the figures of the expected.json, the four charts with their tables, and the bottlenecks', async () => {
     const expected = expectedOf('landing-pequena');
+    const api = fixtureApi();
+    const v0 = vi.spyOn(api, 'getMetrics');
+    const timeline = vi.spyOn(api, 'getSessionTimeline');
     const { container } = render(
-      <Providers api={fixtureApi()}>
+      <Providers api={api}>
         <MetricsView scope="session" sessionId={LANDING} />
       </Providers>,
     );
@@ -119,12 +214,12 @@ describe('session scope with the real fixtures', () => {
       ),
     ).toBeInTheDocument();
     expect(within(tile('Sessões')).getByText('1')).toBeInTheDocument();
-    const tokens = expected.totals.tokens;
+    const total = expected.totals.tokens;
     expect(
-      within(tile('Tokens')).getByText(`${formatCompact(tokens?.input ?? 0)} entrada`),
+      within(tile('Tokens')).getByText(`${formatCompact(total?.input ?? 0)} entrada`),
     ).toBeInTheDocument();
     expect(
-      within(tile('Tokens')).getByText(`${formatCompact(tokens?.output ?? 0)} saída`),
+      within(tile('Tokens')).getByText(`${formatCompact(total?.output ?? 0)} saída`),
     ).toBeInTheDocument();
 
     for (const title of [
@@ -140,44 +235,62 @@ describe('session scope with the real fixtures', () => {
       container.querySelectorAll('figure svg[aria-hidden="true"]').length,
     ).toBeGreaterThanOrEqual(4);
     expect(screen.getAllByRole('table').length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByRole('heading', { name: 'Gargalos' })).toBeInTheDocument();
+    // the bottlenecks come from the v1 metrics now: the lists have items, each with its replay link
+    const bottlenecks = screen.getByRole('region', { name: 'Gargalos' });
+    expect(within(bottlenecks).getByRole('list', { name: 'Mais lentos' })).toBeInTheDocument();
     expect(
-      screen.getAllByText(
+      within(bottlenecks).queryByText(
         'Os gargalos aparecem quando as métricas detalhadas estiverem disponíveis.',
-      ).length,
-    ).toBeGreaterThanOrEqual(2);
-    const replayLinks = screen.getAllByRole('link', { name: 'Ver no replay' });
+      ),
+    ).toBeNull();
+    const replayLinks = within(bottlenecks).getAllByRole('link', { name: 'Ver no replay' });
     expect(replayLinks.length).toBeGreaterThan(0);
     const href = replayLinks[0]?.getAttribute('href') ?? '';
     expect(href).toContain('/replay');
     expect(href).toContain(`id=${LANDING}`);
+    // the screen no longer reads the obsolete v0 metrics nor pages the timeline for the charts (L-13 is gone)
+    expect(v0).not.toHaveBeenCalled();
+    expect(timeline).not.toHaveBeenCalled();
   });
 
-  it('the legend names the areas with their shape, and the categories chart gets its events from the timeline', async () => {
+  it('the task timeline groups by wave and the categories add up to the actions', async () => {
+    const expected = expectedOf('com-erro-e-correcao');
     render(
       <Providers api={fixtureApi()}>
-        <MetricsView scope="session" sessionId={LANDING} />
+        <MetricsView scope="session" sessionId={must(expected.sessions[0])} />
       </Providers>,
     );
-    const duration = await screen.findByRole('figure', { name: 'Duração por agente' });
-    const legend = within(duration).getByRole('list', { name: 'Áreas' });
+    const tasks = await screen.findByRole('figure', { name: 'Linha do tempo das tarefas' });
+    const table = within(tasks).getByRole('table');
+    expect(within(table).getByRole('columnheader', { name: /Onda/ })).toBeInTheDocument();
+    expected.waves.forEach((_wave, index) => {
+      expect(within(table).getAllByText(`Onda ${String(index + 1)}`).length).toBeGreaterThan(0);
+    });
+    expect(tasks.querySelector('svg')?.textContent).toContain('Onda 1');
+    const legend = within(screen.getByRole('figure', { name: 'Duração por agente' })).getByRole(
+      'list',
+      { name: 'Áreas' },
+    );
     expect(within(legend).getByText('TechLead')).toBeInTheDocument();
     expect(legend.querySelectorAll('svg path').length).toBe(
       within(legend).getAllByRole('listitem').length,
     );
-    const categories = await screen.findByRole('figure', { name: 'Ações e erros por categoria' });
-    await waitFor(() => {
-      expect(within(categories).getAllByRole('row').length).toBeGreaterThan(3);
-    });
-    const events = await loadFixtureEvents('landing-pequena');
-    const calls = events.filter((e) => e.kind === 'tool_start' || e.kind === 'question').length;
+
+    const categories = screen.getByRole('figure', { name: 'Ações e erros por categoria' });
     const rows = within(categories).getAllByRole('row').slice(1);
-    const total = rows.reduce(
-      (sum, row) =>
-        sum + Number(within(row).getAllByRole('cell')[0]?.textContent.replace(/\./g, '') ?? 0),
-      0,
-    );
-    expect(total).toBe(calls);
+    const sum = (column: number) =>
+      rows.reduce(
+        (s, row) =>
+          s + Number(within(row).getAllByRole('cell')[column]?.textContent.replace(/\./g, '') ?? 0),
+        0,
+      );
+    expect(sum(0)).toBe(expected.totals.tool_calls);
+    expect(sum(1)).toBe(expected.totals.tool_errors);
+    expect(
+      within(categories)
+        .getAllByRole('rowheader')
+        .map((h) => h.textContent),
+    ).toContain('Leitura');
   });
 
   it('switches to the tables and sorts a column; the choice is a radio group with arrow keys', async () => {
@@ -203,7 +316,6 @@ describe('session scope with the real fixtures', () => {
       .slice(1)
       .map((r) => within(r).getAllByRole('cell').at(-1)?.textContent ?? '');
     expect(durations.length).toBeGreaterThan(5);
-    // keyboard: arrows move the choice
     within(group).getByRole('radio', { name: 'Tabela' }).focus();
     await user.keyboard('{ArrowLeft}');
     expect(within(group).getByRole('radio', { name: 'Gráfico' })).toBeChecked();
@@ -217,13 +329,6 @@ describe('session scope with the real fixtures', () => {
       </Providers>,
     );
     await screen.findByRole('figure', { name: 'Duração por agente' });
-    await waitFor(() => {
-      expect(
-        within(screen.getByRole('figure', { name: 'Ações e erros por categoria' })).getAllByRole(
-          'row',
-        ).length,
-      ).toBeGreaterThan(3);
-    });
     expect(await seriousViolations(container)).toEqual([]);
     await user.click(screen.getByRole('radio', { name: 'Tabela' }));
     expect(await seriousViolations(container)).toEqual([]);
@@ -231,8 +336,8 @@ describe('session scope with the real fixtures', () => {
 
   it('an active session says the figures are partial and refreshes them every 30 s', async () => {
     const api = fixtureApi({ speed: 30 });
-    const live = expectedOf('produto-medio').sessions[0] ?? '';
-    const getMetrics = vi.spyOn(api, 'getMetrics');
+    const live = must(expectedOf('produto-medio').sessions[0]);
+    const getMetricsV1 = vi.spyOn(api, 'getMetricsV1');
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     render(
       <Providers api={api}>
@@ -240,48 +345,35 @@ describe('session scope with the real fixtures', () => {
       </Providers>,
     );
     expect(await screen.findByText('Parcial · atualiza a cada 30 s')).toBeInTheDocument();
-    const calls = getMetrics.mock.calls.length;
+    const calls = getMetricsV1.mock.calls.length;
     await act(async () => {
       vi.advanceTimersByTime(30_100);
       await Promise.resolve();
     });
     await waitFor(() => {
-      expect(getMetrics.mock.calls.length).toBeGreaterThan(calls);
+      expect(getMetricsV1.mock.calls.length).toBeGreaterThan(calls);
     });
   });
 });
 
 describe('what is not there is "indisponível", never 0', () => {
   it('a tile and a bar without a value say so, with the reason', async () => {
-    const metrics: MetricsV0 = {
-      ...EMPTY_METRICS,
-      scope: 'session',
-      from: '2026-10-28T10:00:00.000Z',
-      to: '2026-10-28T10:30:00.000Z',
-      durationMs: 1_800_000,
-      toolCalls: 12,
-      errors: 0,
-      agents: [
-        {
-          agentId: null,
-          agentType: 'techlead',
-          durationMs: 1_800_000,
-          tokens: null,
-          toolCalls: 12,
-          errors: 0,
-        },
-        {
-          agentId: 'a1',
+    const metrics = sessionV1({
+      agents: {
+        main: agentV1({ agentKey: 'main', role: 'techlead', toolCalls: 12 }),
+        a1: agentV1({
+          agentKey: 'a1',
           agentType: 'frontend-ui',
           durationMs: null,
-          tokens: null,
-          toolCalls: 0,
-          errors: 0,
-        },
-      ],
-    };
+          end: null,
+          open: true,
+        }),
+      },
+      totals: { ...sessionV1().totals, agents: 2, teamAgents: 2, toolCalls: 12 },
+    });
+    expect(MetricsV1Schema.safeParse(metrics).success).toBe(true);
     const api = stub(fixtureApi(), {
-      getMetrics: () => Promise.resolve({ ok: true, data: metrics }),
+      getMetricsV1: () => Promise.resolve({ ok: true, data: metrics }),
     });
     const { container } = render(
       <Providers api={api}>
@@ -291,18 +383,16 @@ describe('what is not there is "indisponível", never 0', () => {
     await waitFor(() => {
       expect(within(tile('Duração')).getByText('30 min')).toBeInTheDocument();
     });
-    const tokens = tile('Tokens');
-    expect(within(tokens).getByText('indisponível')).toBeInTheDocument();
-    expect(tokens).not.toHaveTextContent(/\b0\b/);
-    // the reason is available to assistive technology and on hover
+    const tokensTile = tile('Tokens');
+    expect(within(tokensTile).getByText('indisponível')).toBeInTheDocument();
+    expect(tokensTile).not.toHaveTextContent(/\b0\b/);
     expect(
-      within(tokens).getByText('O Claude Code não informou tokens deste agente.'),
+      within(tokensTile).getByText('O Claude Code não informou tokens deste agente.'),
     ).toBeInTheDocument();
-    expect(within(tokens).getByText('indisponível')).toHaveAttribute(
+    expect(within(tokensTile).getByText('indisponível')).toHaveAttribute(
       'title',
       'O Claude Code não informou tokens deste agente.',
     );
-    // hatched bars with the word, not a bar of length zero
     expect(container.querySelectorAll('figure svg pattern').length).toBeGreaterThan(0);
     expect(
       within(screen.getByRole('figure', { name: 'Tokens por agente' })).getAllByText('indisponível')
@@ -316,7 +406,7 @@ describe('what is not there is "indisponível", never 0', () => {
 
   it('everything unavailable gets the local notice, and a session without tools says so in the charts', async () => {
     const api = stub(fixtureApi(), {
-      getMetrics: () => Promise.resolve({ ok: true, data: EMPTY_METRICS }),
+      getMetricsV1: () => Promise.resolve({ ok: true, data: EMPTY_SESSION }),
     });
     render(
       <Providers api={api}>
@@ -338,7 +428,7 @@ describe('states', () => {
     let calls = 0;
     const gate: { release: () => void } = { release: () => undefined };
     const api = stub(fixtureApi(), {
-      getMetrics: () => {
+      getMetricsV1: () => {
         calls += 1;
         if (calls === 1) {
           return new Promise<Result<unknown>>((resolve) => {
@@ -347,7 +437,7 @@ describe('states', () => {
             };
           });
         }
-        return Promise.resolve({ ok: true, data: EMPTY_METRICS });
+        return Promise.resolve({ ok: true, data: EMPTY_SESSION });
       },
     });
     const { container } = render(
@@ -377,7 +467,7 @@ describe('states', () => {
 
   it('NOT_FOUND is its own message', async () => {
     const api = stub(fixtureApi(), {
-      getMetrics: () => Promise.resolve({ ok: false, error: problem('NOT_FOUND') }),
+      getMetricsV1: () => Promise.resolve({ ok: false, error: problem('NOT_FOUND') }),
     });
     render(
       <Providers api={api}>
@@ -389,7 +479,7 @@ describe('states', () => {
 });
 
 describe('project scope', () => {
-  it('opens on the most recent project, adds its sessions up, and tells the route when the project changes', async () => {
+  it('opens on the most recent project, shows the project aggregate, and tells the route when the project changes', async () => {
     const onProjectChange = vi.fn();
     const user = userEvent.setup();
     render(
@@ -406,12 +496,19 @@ describe('project scope', () => {
       ).toBeInTheDocument();
     });
     expect(within(tile('Sessões')).getByText('1')).toBeInTheDocument();
-    // the project-level charts that need per-task data say they are not there yet
+    expect(screen.getByRole('figure', { name: 'Duração por tipo de agente' })).toBeInTheDocument();
+    const byArea = screen.getByRole('figure', { name: 'Tokens por área' });
+    expect(within(byArea).getAllByText('Backend').length).toBeGreaterThan(0);
+    // what needs one session says how to get it
     expect(
-      screen.getAllByText(
-        'Os gargalos aparecem quando as métricas detalhadas estiverem disponíveis.',
-      ).length,
-    ).toBeGreaterThanOrEqual(3);
+      screen.getAllByText('Escolha uma sessão em "Sessões" para ver este gráfico.'),
+    ).toHaveLength(2);
+    const sessions = screen.getByRole('region', { name: 'Sessões do projeto' });
+    expect(within(sessions).getAllByRole('row')).toHaveLength(2);
+    expect(within(sessions).getByRole('link', { name: 'Ver no replay' })).toHaveAttribute(
+      'href',
+      expect.stringContaining(must(expected.sessions[0])),
+    );
 
     await user.click(projectSelect);
     await user.click(await screen.findByRole('option', { name: 'Café Aurora' }));
@@ -450,15 +547,12 @@ describe('project scope', () => {
     ]);
     await user.click(must(options[1]));
     // one session: the task chart now has data
-    expect(
-      await screen.findByRole('figure', { name: 'Linha do tempo das tarefas' }),
-    ).toBeInTheDocument();
     await waitFor(() => {
       expect(
         within(screen.getByRole('figure', { name: 'Linha do tempo das tarefas' })).getAllByRole(
           'row',
         ).length,
-      ).toBeGreaterThan(5);
+      ).toBeGreaterThan(3);
     });
   });
 
@@ -553,52 +647,46 @@ describe('formatting and derivations', () => {
   });
 
   it('groups the tokens of a lead with its subagents and keeps unavailable rows last', () => {
-    const t = (n: number) => ({ input: n, output: n, cacheCreation: 0, cacheRead: 0 });
-    const metrics: MetricsV0 = {
-      ...EMPTY_METRICS,
-      agents: [
-        {
-          agentId: null,
-          agentType: 'techlead',
+    const metrics = sessionV1({
+      agents: {
+        main: agentV1({
+          agentKey: 'main',
+          role: 'techlead',
           durationMs: 100,
-          tokens: t(1),
+          tokens: tokens(1),
           toolCalls: 1,
-          errors: 0,
-        },
-        {
-          agentId: 'l',
+        }),
+        l: agentV1({
+          agentKey: 'l',
           agentType: 'lead-frontend',
+          role: 'lead',
           durationMs: 50,
-          tokens: t(2),
+          tokens: tokens(2),
           toolCalls: 1,
-          errors: 0,
-        },
-        {
-          agentId: 's1',
+        }),
+        s1: agentV1({
+          agentKey: 's1',
           agentType: 'frontend-ui',
           durationMs: 20,
-          tokens: t(3),
+          tokens: tokens(3),
           toolCalls: 1,
-          errors: 1,
-        },
-        {
-          agentId: 's2',
+          toolErrors: 1,
+        }),
+        s2: agentV1({
+          agentKey: 's2',
           agentType: 'frontend-cro-analytics',
           durationMs: null,
           tokens: null,
-          toolCalls: 0,
-          errors: 0,
-        },
-        {
-          agentId: 'v',
+        }),
+        v: agentV1({
+          agentKey: 'v',
           agentType: 'general-purpose',
+          role: 'visitor',
           durationMs: 5,
           tokens: null,
-          toolCalls: 0,
-          errors: 0,
-        },
-      ],
-    };
+        }),
+      },
+    });
     const rows = agentRows(metrics);
     expect(rows.map((r) => r.label)).toEqual([
       'TechLead',
@@ -616,39 +704,117 @@ describe('formatting and derivations', () => {
     expect(sorted.map((r) => r.name)).toEqual([
       'frontend-ui',
       'lead-frontend',
-      'techlead',
+      null,
       'frontend-cro-analytics',
       'general-purpose',
     ]);
   });
 
-  it('builds the categories and the task bars from the events of a fixture', async () => {
-    const events = await loadFixtureEvents('com-erro-e-correcao');
-    const categories = categoryRows(events);
-    const calls = events.filter((e) => e.kind === 'tool_start' || e.kind === 'question').length;
-    expect(categories.reduce((s, c) => s + c.actions, 0)).toBe(calls);
-    expect(categories.reduce((s, c) => s + c.errors, 0)).toBe(
-      events.filter((e) => e.kind === 'tool_error').length,
-    );
-    expect(categories.every((c) => c.label.length > 0)).toBe(true);
-    const expected = expectedOf('com-erro-e-correcao');
-    const bars = taskBars(events, expected.first_ts, expected.last_ts);
-    expect(bars[0]).toMatchObject({ key: 'main', startMs: 0, area: 'techlead' });
-    expect(bars.length).toBe(Object.keys(expected.agents).length);
-    expect(bars.every((b) => b.endMs === null || b.endMs >= b.startMs)).toBe(true);
-    expect(taskBars(events, null, null)).toEqual([]);
+  it('builds the categories from byCategory and the errors from byTool with the M-07 table', () => {
+    expect(
+      [
+        'Read',
+        'Edit',
+        'Bash',
+        'WebFetch',
+        'Agent',
+        'AskUserQuestion',
+        'TodoWrite',
+        'mcp__x__y',
+        'Skill',
+      ].map(categoryOfTool),
+    ).toEqual([
+      'leitura',
+      'escrita',
+      'comando',
+      'web',
+      'delegacao',
+      'interacao',
+      'planejamento',
+      'mcp',
+      'outras',
+    ]);
+    const metrics = sessionV1({
+      agents: {
+        main: agentV1({
+          agentKey: 'main',
+          byCategory: { leitura: 5, comando: 2 },
+          byTool: {
+            Read: { calls: 5, errors: 0, totalMs: null, maxMs: null },
+            Bash: { calls: 2, errors: 1, totalMs: null, maxMs: null },
+          },
+        }),
+        a: agentV1({
+          agentKey: 'a',
+          byCategory: { comando: 4 },
+          byTool: { Bash: { calls: 4, errors: 2, totalMs: null, maxMs: null } },
+        }),
+      },
+    });
+    expect(categoryRows(metrics)).toEqual([
+      { id: 'comando', actions: 6, errors: 3 },
+      { id: 'leitura', actions: 5, errors: 0 },
+    ]);
   });
 
-  it('exports every hook-free method of the contract the screen needs (guard against renamed methods)', () => {
-    const used: (InvokeMethodName | SubscribeMethodName)[] = [
-      'getMetrics',
-      'listProjects',
-      'listSessions',
-      'getSessionTimeline',
-      'deleteProject',
-    ];
-    for (const name of used) expect(IPC_METHOD_NAMES).toContain(name);
-    const output: IpcOutput<'getMetrics'> = EMPTY_METRICS;
-    expect(output.version).toBe(0);
+  it('orders the task bars by wave then start, the main thread first, and names the stuck reasons', () => {
+    const task = (key: string, wave: number | null, start: string) => ({
+      taskKey: key,
+      taskId: null,
+      description: `Tarefa ${key}`,
+      level: 'lead' as const,
+      subagentType: null,
+      caller: 'main',
+      executor: null,
+      executorType: 'lead-backend',
+      start,
+      end: null,
+      status: 'open' as const,
+      durationMs: null,
+      executorDurationMs: null,
+      waveNumber: wave,
+      toolCalls: 0,
+      toolErrors: 0,
+      tokensSubtree: null,
+      correctionFiles: 0,
+      correctionEdits: 0,
+    });
+    const metrics = sessionV1({
+      agents: { main: agentV1({ agentKey: 'main', role: 'techlead' }) },
+      tasks: [
+        task('c', null, '2026-10-28T10:01:00.000Z'),
+        task('b', 2, '2026-10-28T10:05:00.000Z'),
+        task('a', 1, '2026-10-28T10:10:00.000Z'),
+      ],
+      bottlenecks: {
+        ...sessionV1().bottlenecks,
+        mostWaiting: [
+          {
+            key: 'main',
+            label: 'techlead',
+            value: 60_000,
+            detail: { userWaitMs: 10_000, pausedMs: 50_000 },
+          },
+        ],
+        largestGaps: [
+          { key: 'main', label: 'techlead', value: 90_000, detail: { from: FROM, to: TO } },
+        ],
+      },
+    });
+    const bars = taskBars(metrics);
+    expect(bars.map((b) => b.key)).toEqual(['main', 'a', 'b', 'c']);
+    expect(bars.map((b) => b.wave)).toEqual([null, 1, 2, null]);
+    expect(bars[1]).toMatchObject({ task: 'Tarefa a', label: 'Lead de Backend', endMs: null });
+    const b = sessionBottlenecks(metrics);
+    expect(b.stuck.map((s) => [s.reason, s.valueMs, s.at])).toEqual([
+      ['gap', 90_000, FROM],
+      ['pause', 60_000, FROM],
+    ]);
+    expect(taskBars(EMPTY_SESSION)).toEqual([]);
+  });
+
+  it('uses only methods the contract has', () => {
+    for (const name of ['getMetricsV1', 'listProjects', 'listSessions', 'deleteProject'] as const)
+      expect(IPC_METHOD_NAMES).toContain(name);
   });
 });

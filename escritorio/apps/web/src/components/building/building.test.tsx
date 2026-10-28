@@ -2,6 +2,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { t } from '@/lib/i18n';
+
 import {
   NOW,
   PROJECT_B_ID,
@@ -258,6 +260,14 @@ describe('BuildingScreen states', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(ipcState.refetch).toHaveBeenCalled();
+  });
+
+  it('a first read that fails shows the error only, never the "filtered out" empty state', () => {
+    setQuery('listSessions', failed());
+    renderScreen(<BuildingScreen />);
+    expect(screen.getByText(/Não deu para carregar as sessões/)).toBeInTheDocument();
+    expect(screen.queryByText(t('predio.empty-filtered.title'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('predio.filter.clear') })).toBeNull();
   });
 
   it('shows the reading chip while catching up and "Sem novidades desde" when stopped', () => {

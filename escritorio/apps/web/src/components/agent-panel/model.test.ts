@@ -1,5 +1,9 @@
-import type { NormalizedEvent } from '@escritorio/contracts';
+import { MessageStatusSchema, type NormalizedEvent } from '@escritorio/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+
+import { t } from '@/lib/i18n';
+
+import { messageStatusText } from './message-status';
 
 import { formatCountdown, formatExpiry } from './countdown';
 import {
@@ -7,7 +11,9 @@ import {
   MESSAGE_LIMIT,
   addMessage,
   applyMessageStatus,
+  applyRemoteControl,
   controlKey,
+  readControl,
   resetControlStore,
   retryAfterMs,
   updateControl,
@@ -285,6 +291,20 @@ describe('messages list rules', () => {
     expect(canResend({ ...base, status: 'failed', reason: 'agent_ended' }, false)).toBe(false);
     expect(canResend({ ...base, status: 'delivered' }, false)).toBe(false);
     expect(canResend({ ...base, status: 'unconfirmed', text: null }, false)).toBe(false);
+    // Contract v1.2: a withdrawn message can be sent again; one handed to the session cannot (it will be read).
+    expect(canResend({ ...base, status: 'cancelled' }, false)).toBe(true);
+    expect(canResend({ ...base, status: 'sent' }, false)).toBe(false);
+  });
+
+  it('describes every status of the contract, including the v1.2 sent and cancelled', () => {
+    const statuses = MessageStatusSchema.options;
+    for (const status of statuses) {
+      const text = messageStatusText(status, undefined, Date.UTC(2026, 9, 20, 13, 5));
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toMatch(/^painel\./);
+    }
+    expect(messageStatusText('cancelled', undefined, 0)).toBe(t('painel.message.failed.cancelled'));
+    expect(messageStatusText('sent', undefined, 0)).not.toBe(messageStatusText('queued', undefined, 0));
   });
 
   it('remembers messages from the trail with only their size (the trail never stores the text)', () => {
@@ -345,5 +365,103 @@ describe('controlGate', () => {
       }).kind,
     ).toBe('open');
     expect(controlGate({ ...open, sessionStatus: 'stopping' }).kind).toBe('blocked');
+  });
+
+  it('without contact with the app (global strip G8) everything is blocked with the reason, even for hosted sessions', () => {
+    for (const link of ['reconnecting', 'unavailable'] as const) {
+      for (const origin of ['external', 'hosted'] as const) {
+        const gate = controlGate({ ...open, origin, link });
+        expect(gate.kind).toBe('blocked');
+        expect(gate.kind === 'blocked' ? gate.reason : '').toBe(
+          link === 'reconnecting' ? t('ipc.readonly.reconnecting') : t('ipc.readonly.unavailable'),
+        );
+      }
+    }
+    expect(controlGate({ ...open, link: 'connected' }).kind).toBe('open');
+    // An agent that ended, and a replay, are what they are whatever the link says.
+    expect(controlGate({ ...open, link: 'unavailable', agentEnded: true }).kind).toBe('closed');
+    expect(controlGate({ ...open, link: 'unavailable', mode: 'replay' }).kind).toBe('readonly');
+  });
+});
+
+describe('applyRemoteControl: what the main says about a target', () => {
+  const KEY = 'sessao|agente';
+  const NOW = Date.UTC(2026, 9, 28, 12, 0, 0);
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  beforeEach(() => {
+    resetControlStore();
+  });
+
+  it('a pause with a future end becomes the counter, with the bar sized by maxPauseMs', () => {
+    applyRemoteControl(
+      KEY,
+      { state: 'paused', pausedUntil: iso(NOW + 300_000) },
+      { nowMs: NOW, maxPauseMs: 570_000 },
+    );
+    expect(readControl(KEY).pause).toEqual({
+      startedAtMs: NOW + 300_000 - 570_000,
+      expiresAtMs: NOW + 300_000,
+      maxPauseMs: 570_000,
+    });
+    expect(readControl(KEY).lastMaxPauseMs).toBe(570_000);
+  });
+
+  it('a pause that already ended, running, or no date at all, is running: no counter', () => {
+    applyRemoteControl(KEY, { state: 'paused', pausedUntil: iso(NOW - 1_000) }, { nowMs: NOW });
+    expect(readControl(KEY).pause).toBeNull();
+    applyRemoteControl(KEY, { state: 'paused', pausedUntil: null }, { nowMs: NOW });
+    expect(readControl(KEY).pause).toBeNull();
+    applyRemoteControl(KEY, { state: 'paused', pausedUntil: iso(NOW + 60_000) }, { nowMs: NOW });
+    expect(readControl(KEY).pause).not.toBeNull();
+    applyRemoteControl(KEY, { state: 'running', pausedUntil: null }, { nowMs: NOW });
+    expect(readControl(KEY).pause).toBeNull();
+  });
+
+  it('stopped wins: no pause, stopped, not "stopping"', () => {
+    updateControl(KEY, (current) => ({ ...current, stopping: true }));
+    applyRemoteControl(KEY, { state: 'stopped', pausedUntil: null }, { nowMs: NOW });
+    expect(readControl(KEY)).toMatchObject({ stopped: true, stopping: false, pause: null });
+  });
+
+  it('an answer asked BEFORE an action of this window does not overwrite it', () => {
+    updateControl(KEY, (current) => ({
+      ...current,
+      touchedAtMs: NOW,
+      pause: { startedAtMs: NOW, expiresAtMs: NOW + 570_000, maxPauseMs: 570_000 },
+    }));
+    // The read started 1 s before the click on "Pausar": it knows nothing of the pause.
+    applyRemoteControl(
+      KEY,
+      { state: 'running', pausedUntil: null },
+      { nowMs: NOW + 500, askedAtMs: NOW - 1_000 },
+    );
+    expect(readControl(KEY).pause).not.toBeNull();
+    // A push (no askedAtMs) is the main speaking now: it wins.
+    applyRemoteControl(KEY, { state: 'running', pausedUntil: null }, { nowMs: NOW + 600 });
+    expect(readControl(KEY).pause).toBeNull();
+  });
+
+  it('a withdrawn message of the trail is "cancelled", and a local "sent" stays "sent"', () => {
+    const trail = trailRows([
+      ev({
+        kind: 'user_action',
+        ts: '2026-10-20T10:00:00.000Z',
+        action: 'message',
+        outcome: 'cancelled',
+        confirmation: 'none',
+        source: 'app',
+        payload: { message_ref: 'r9', chars: 10 },
+      } as never),
+    ]);
+    expect(mergeMessages([], trail, false)[0]).toMatchObject({ status: 'cancelled', chars: 10 });
+    const local = {
+      messageId: 'm1',
+      text: 'oi',
+      sentAtMs: 1,
+      status: 'sent' as const,
+      updatedAtMs: 1,
+    };
+    expect(mergeMessages([local], [], false)[0]).toMatchObject({ status: 'sent' });
   });
 });

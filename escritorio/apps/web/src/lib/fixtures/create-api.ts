@@ -23,7 +23,8 @@ import type { EventContext } from './event-factory';
 import { createControlHandlers } from './handlers-control';
 import { createHostedHandlers, startHostedSession } from './handlers-hosted';
 import { createQueryHandlers } from './handlers-queries';
-import { createSettingsHandlers, initialHooks } from './handlers-settings';
+import { connectionState } from './connection';
+import { createSettingsHandlers, defaultSound, initialHooks } from './handlers-settings';
 import { createV12Handlers } from './handlers-v12';
 import { createInteractionRegistry } from './interactions';
 import { createNotifier, type Notifier } from './notifier';
@@ -37,6 +38,8 @@ import type { FixtureApi, FixtureApiOptions, FixtureSpeed } from './types';
 import { createWorld } from './world';
 
 export const DEFAULT_SPEED = 30;
+/** Spool lines "still to read" shown while the scenario is `catching_up` (L-03). */
+const DEFAULT_PENDING_EVENTS = 1840;
 
 /** Methods that still work when the fixtures are missing (settings and connection). */
 const WORKS_WITHOUT_FIXTURES: ReadonlySet<InvokeMethodName> = new Set([
@@ -144,7 +147,13 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
     projectIdFor: stableUuidV7,
     liveSpeed: speed,
   });
-  notifier = createNotifier(bus, clock, newId, () => world);
+  notifier = createNotifier(
+    bus,
+    clock,
+    newId,
+    () => world,
+    () => scenario.windowFocused === false,
+  );
 
   const eventContext: EventContext = {
     newId,
@@ -170,10 +179,14 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
     store: {
       ingest: scenario.connection ?? 'live',
       controlServer: scenario.controlServer ?? 'up',
+      pendingEvents: scenario.pendingEvents ?? DEFAULT_PENDING_EVENTS,
+      electronSupport: scenario.electronSupport ?? 'supported',
+      link: scenario.link ?? 'up',
       hooks: initialHooks(scenario.hooks ?? 'installed'),
       apiKey: scenario.apiKeyConfigured === true ? 'sk-ant-fixture-not-a-real-key' : null,
-      sound: { muted: false, volume: 0.7 },
+      sound: defaultSound(),
       messages: new Map(),
+      hostedQueue: new Map(),
       pauses: new Map(),
       stoppedAgents: new Set(),
       folders: new Map(),
@@ -202,6 +215,7 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
   };
 
   const calls = new Map<string, number>();
+  const linkListeners = new Set<() => void>();
   let initError: unknown = null;
   const ready = world
     .init()
@@ -240,6 +254,9 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
         : (scenario.latencyMs?.[method] ?? 0);
     if (latency > 0) await delay(latency);
 
+    // The link is down (`setLink('down')`): the preload's `ipcRenderer.invoke` rejects and it answers INTERNAL_ERROR.
+    if (rt.store.link === 'down') return { ok: false, error: problem('INTERNAL_ERROR') };
+
     const parsed = (spec.input as z.ZodType).safeParse(raw ?? {});
     if (!parsed.success) return { ok: false, error: validationProblem(parsed.error) };
 
@@ -253,7 +270,9 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
       if (seen > after && seen <= after + times) return fail(failSpec.code, failSpec.detail);
     }
 
-    await ready;
+    // The connection state is the heartbeat of the link (src/lib/ipc/link-monitor.ts): it answers before the fixtures are
+    // parsed, as the main answers before the ingestor has caught up.
+    if (method !== 'getConnectionState') await ready;
     if (initError !== null && !WORKS_WITHOUT_FIXTURES.has(method)) {
       return fail(
         'HOST_UNAVAILABLE',
@@ -305,9 +324,24 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
     setConnection(next) {
       if (next.ingest !== undefined) rt.store.ingest = next.ingest;
       if (next.controlServer !== undefined) rt.store.controlServer = next.controlServer;
-      void handlers.getConnectionState({}).then((state) => {
-        if (state.ok) bus.emit('onConnectionState', state.data);
-      });
+      if (next.pendingEvents !== undefined)
+        rt.store.pendingEvents = Math.max(0, Math.floor(next.pendingEvents));
+      if (next.electronSupport !== undefined) rt.store.electronSupport = next.electronSupport;
+      bus.emit('onConnectionState', connectionState(rt));
+    },
+    setLink(next) {
+      if (rt.store.link === next) return;
+      rt.store.link = next;
+      for (const listener of [...linkListeners]) listener();
+    },
+    get link() {
+      return rt.store.link;
+    },
+    onLinkChange(listener) {
+      linkListeners.add(listener);
+      return () => {
+        linkListeners.delete(listener);
+      };
     },
     dispose() {
       disposed = true;

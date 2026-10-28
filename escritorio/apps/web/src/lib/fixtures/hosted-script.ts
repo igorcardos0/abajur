@@ -100,6 +100,32 @@ const PLAN_MARKDOWN = [
   '```',
 ].join('\n');
 
+/** The wall board the TechLead writes after the plan (L-02: the strict "Onda N de M" header). */
+const BOARD_MARKDOWN = [
+  '# Status da loja',
+  '',
+  '**Onda 1 de 2**: frontend.',
+  '',
+  '| Tarefa | Quem | Estado |',
+  '|---|---|---|',
+  '| Telas principais | frontend-ui | em andamento |',
+  '| Testes | qa | na fila |',
+].join('\n');
+
+/**
+ * Text of the end of the turn (`payload.result` of the `stop`), shaped like the masked text the main hands over: Markdown,
+ * a relative path, and a value replaced by the `redact` marker.
+ */
+export const TURN_RESULT = [
+  'Pronto: a primeira versão da loja está no ar no ambiente local.',
+  '',
+  '- Tela inicial com o catálogo e o formulário de contato (`src/components/contact-form.tsx`).',
+  '- Dependência nova: `react-hook-form@7.66.0`.',
+  '- A chave do serviço de e-mail ficou fora do código: `CONTACT_API_KEY=[REDACTED:generic-api-key]`.',
+  '',
+  'Quer que eu siga para os testes de acessibilidade?',
+].join('\n');
+
 const BASH_INPUT = {
   command: 'pnpm add react-hook-form@7.66.0',
   description: 'Instala a biblioteca de formulários',
@@ -340,6 +366,27 @@ export function runHostedScript(
     await sleep(deps.stepDelayMs);
     if (cancelled()) return;
 
+    // The TechLead writes the wall board (getSessionBoard reads the last `Write` of it; `wave` comes from "Onda N de M").
+    const board = {
+      file_path: 'docs/techlead/status.md',
+      content: BOARD_MARKDOWN,
+    } satisfies JsonObject;
+    emit({
+      kind: 'tool_start',
+      toolUseId: 'toolu_fx_board',
+      tool: 'Write',
+      target: board.file_path,
+      payload: { tool_input: board },
+    });
+    emit({
+      kind: 'tool_end',
+      toolUseId: 'toolu_fx_board',
+      tool: 'Write',
+      target: board.file_path,
+      durationMs: 40,
+      payload: { tool_input: board },
+    });
+
     // 3. The TechLead calls the frontend lead, which calls the UI sub-agent (hierarchy for the scene).
     emit({
       kind: 'tool_start',
@@ -425,7 +472,9 @@ export function runHostedScript(
       target: 'lead-frontend',
       spawnedAgentId: LEAD_AGENT_ID,
     });
-    emit({ kind: 'stop', payload: {} });
+    // End of the turn: the SDK `result` message becomes a `stop` with `payload.result` (the TechLead's last words, already
+    // masked by `redact` in the main). The chat shows it as an approximation of L-09 (pedido P-3, O2-FE-02).
+    emit({ kind: 'stop', payload: { subtype: 'success', result: TURN_RESULT } });
     setStatus('idle');
     world.append(session, []);
   }

@@ -278,6 +278,7 @@ describe('ReplayScreen layout and routing', () => {
     expect(screen.getByRole('link', { name: 'Voltar ao histórico' })).toBeInTheDocument();
     view.unmount();
     nav.search = 'id=ghost';
+    setQuery('getSession', failed('SESSION_NOT_FOUND'));
     renderScreen(<ReplayScreen />);
     expect(
       screen.getByText('Ela pode ter sido apagada com o histórico do projeto.'),

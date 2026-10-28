@@ -4,8 +4,11 @@ import { Ellipsis } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from 'cn';
 
+import { resolveAgent } from '@escritorio/contracts';
+
 import { AgentPortrait } from '@/components/agent/agent-portrait';
 import { OriginChip } from '@/components/agent/origin-chip';
+import { PortraitStack, type PortraitStackItem } from '@/components/agent/portrait-stack';
 import { StatusChip } from '@/components/agent/status-chip';
 import { BrandIcon } from '@/components/ui/brand-icon';
 import { Button } from '@/components/ui/button';
@@ -17,10 +20,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
+import { useReadOnly } from '@/components/shell/read-only';
 import { projectMetricsHref, replayHref, sessionHref } from '@/components/shell/routes';
 import type { NeedsReason, SessionItem } from '@/components/shell/use-overview';
 import { formatDuration, formatRelative, sessionTitle } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
 import { t, type MessageKey } from '@/lib/i18n';
 import type { AgentUiStatus } from '@/lib/scene/types';
 
@@ -31,13 +34,16 @@ import { isActive } from './building-model';
 //  - Texts: the project name is the user's own and the session title comes from Claude Code, so both are shown as
 //    plain text, escaped and cut with an ellipsis (title attribute with the full text). Never Markdown.
 //  - State is never colour alone: chip with icon + text; the needs-you border comes with the "Precisa de você" strip.
-//  - Agents: the contract only has the number (lacuna L-01), so the card shows the TechLead portrait and the count.
-//    The wave line (lacuna L-02) is left out until the data exists.
+//  - Agents: `activeAgentTypes` (contract v1.2, L-01) becomes a stack of portraits (up to 6 + "+N"); a visitor shows a
+//    generic portrait and never its raw type. Without the field the card keeps the TechLead portrait and the count.
+//    The wave line (lacuna L-02) is not on the card.
 export interface SessionCardProps {
   readonly session: SessionItem;
   readonly projectName: string;
   readonly now: number;
   readonly reason: NeedsReason | null;
+  /** The window is not `connected` to the app: actions that call the main are disabled with the reason. */
+  readonly readOnly?: boolean;
   /** G3: the control server is down (external sessions cannot be stopped). */
   readonly controlDown: boolean;
   /** G2: the hooks are broken (same effect). */
@@ -95,6 +101,22 @@ function alertAction(
   return { label: t(label), href: sessionHref(session.sessionId, 'console') };
 }
 
+/** The portraits for `activeAgentTypes`: team agents by their catalog name and label; anything else is a generic visitor. */
+export function portraitItems(types: readonly string[] | undefined): PortraitStackItem[] {
+  if (!types) return [];
+  return types.map((type, index) => {
+    const resolved = resolveAgent(type);
+    return resolved.kind === 'team'
+      ? { key: resolved.name, agentName: resolved.name, label: resolved.label }
+      : // The raw type is untrusted text: only the fixed visitor look and label are shown.
+        {
+          key: `visitor-${String(index)}`,
+          agentName: 'general-purpose',
+          label: t('predio.card.visitor'),
+        };
+  });
+}
+
 export function SessionCard({
   session,
   projectName,
@@ -107,6 +129,7 @@ export function SessionCard({
   onStop,
   onDelete,
   cardRef,
+  readOnly = false,
 }: SessionCardProps) {
   const view = STATUS_VIEW[session.status];
   const active = isActive(session);
@@ -118,17 +141,21 @@ export function SessionCard({
   const needsYou = session.needsAttention && reason !== null;
   const action = needsYou ? alertAction(session, reason) : null;
   const agents = t('predio.card.agents', { n: session.activeAgents });
+  const portraits = portraitItems(session.activeAgentTypes);
 
+  const link = useReadOnly();
+  const readOnlyReason = readOnly ? (link.reason ?? t('ipc.readonly.unavailable')) : null;
   const stopBlocked =
-    session.status === 'stopping'
+    readOnlyReason ??
+    (session.status === 'stopping'
       ? t('painel.control.unavailable.stopping')
       : session.origin === 'external' && hooksBroken
         ? t('painel.control.unavailable.hooks-broken')
         : session.origin === 'external' && controlDown
           ? t('painel.control.unavailable.control-down')
-          : null;
+          : null);
 
-  const linkName = tp('predio.card.link-label', {
+  const linkName = t('predio.card.link-label', {
     projeto: project,
     titulo: title,
     origem:
@@ -136,7 +163,7 @@ export function SessionCard({
         ? t('predio.card.origin.hosted')
         : t('predio.card.origin.external'),
     status: statusLabel,
-    extra: session.needsAttention ? tp('predio.card.needs-you-extra') : '',
+    extra: session.needsAttention ? t('predio.card.needs-you-extra') : '',
     agentes: agents,
   });
 
@@ -219,16 +246,16 @@ export function SessionCard({
             ) : null}
             <DropdownMenuItem
               variant="destructive"
-              disabled={projectHasActive}
+              disabled={projectHasActive || readOnly}
               onSelect={() => {
                 onDelete(session);
               }}
               className="flex-col items-start gap-0"
             >
               {t('predio.card.menu.delete')}
-              {projectHasActive ? (
+              {projectHasActive || readOnlyReason ? (
                 <span className="text-caption text-menu-item-meta">
-                  {t('predio.card.menu.delete-disabled')}
+                  {readOnlyReason ?? t('predio.card.menu.delete-disabled')}
                 </span>
               ) : null}
             </DropdownMenuItem>
@@ -254,7 +281,11 @@ export function SessionCard({
 
       <div className="flex items-center gap-2 text-small text-session-card-meta-text">
         {active ? (
-          <AgentPortrait agentName="techlead" label={t('painel.role.techlead')} decorative />
+          portraits.length > 0 ? (
+            <PortraitStack items={portraits} total={portraits.length} />
+          ) : (
+            <AgentPortrait agentName="techlead" label={t('painel.role.techlead')} decorative />
+          )
         ) : null}
         <span>{agents}</span>
       </div>
@@ -278,7 +309,7 @@ export function SessionCard({
             <Button asChild variant="secondary" size="sm">
               <Link
                 href={replayHref(session.sessionId)}
-                aria-label={tp('replay.history.rever-label', { projeto: project, sessao: title })}
+                aria-label={t('replay.history.rever-label', { projeto: project, sessao: title })}
               >
                 {t('predio.card.replay')}
               </Link>

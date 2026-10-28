@@ -75,15 +75,6 @@ describe('getSession', () => {
   });
 });
 
-describe('getMetricsV1', () => {
-  it('says the v1 aggregates only exist in the main process', async () => {
-    const api = make();
-    const sessionId = await hosted(api);
-    const result = await api.getMetricsV1({ scope: 'session', sessionId });
-    expect(result).toMatchObject({ ok: false, error: { code: 'HOST_UNAVAILABLE' } });
-  });
-});
-
 describe('inspectProjectFolder', () => {
   it('describes a folder with project settings, with the hash the creation is bound to', async () => {
     const api = make();

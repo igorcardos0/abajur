@@ -9,7 +9,6 @@ import { requestNativeConfirmation } from '@/lib/ipc/native-confirm';
 import type { FixtureApi } from '@/lib/fixtures';
 
 import { rememberPickedFolder } from './folder-hint';
-import { tpc } from './pending-texts';
 import { first, mountWithFixtures } from './test-support';
 
 const apis: FixtureApi[] = [];
@@ -46,8 +45,8 @@ describe('FixtureNativeConfirmHost', () => {
     await mount();
     const answer = ask('removeApiKey', {});
     const box = await dialog();
-    expect(within(box).getByText(tpc('confirm.sim.badge'))).toBeInTheDocument();
-    expect(within(box).getByText(tpc('confirm.sim.note'))).toBeInTheDocument();
+    expect(within(box).getByText(t('confirm.sim.badge'))).toBeInTheDocument();
+    expect(within(box).getByText(t('confirm.sim.note'))).toBeInTheDocument();
     expect(within(box).getByText(t('confirm.c12.message'))).toBeInTheDocument();
     expect(within(box).getByText(t('confirm.c12.detail'))).toBeInTheDocument();
     expect(within(box).getByRole('button', { name: t('confirm.c12.action') })).toBeInTheDocument();
@@ -112,7 +111,7 @@ describe('FixtureNativeConfirmHost', () => {
     const two = ask('uninstallHooks', {});
     const box = await dialog();
     expect(within(box).getByText(t('confirm.c12.message'))).toBeInTheDocument();
-    expect(within(box).getByText(tpc('confirm.sim.queue', { n: 1 }))).toBeInTheDocument();
+    expect(within(box).getByText(t('confirm.sim.queue', { n: 1 }))).toBeInTheDocument();
     await userEvent.click(within(box).getByRole('button', { name: t('confirm.cancel') }));
     await expect(one).resolves.toBe(false);
     await waitFor(() => {
@@ -185,7 +184,7 @@ describe('FixtureNativeConfirmHost', () => {
       within(box).getByText(t('confirm.c9.message', { projeto: project.name })),
     ).toBeInTheDocument();
     expect(
-      within(box).getByText(tpc('confirm.c9.detail.no-count', { sessoes: project.sessionCount })),
+      within(box).getByText(t('confirm.c9.detail.no-count', { sessoes: project.sessionCount })),
     ).toBeInTheDocument();
   });
 
@@ -223,6 +222,48 @@ describe('FixtureNativeConfirmHost', () => {
     void ask('stopSession', { sessionId: external.sessionId });
     const box = await dialog();
     expect(box.textContent).not.toMatch(/[\u202e\u200b]/);
+  });
+
+  it('C13: opening a link asks with the normalized URL (punycode host), as a question, and Cancelar is the default', async () => {
+    await mount();
+    const answer = ask('openExternal', { url: 'https://exämple.com/pagina?a=1' });
+    const box = await dialog();
+    expect(within(box).getByText(t('confirm.c13.message'))).toBeInTheDocument();
+    expect(box.textContent).toContain('https://xn--exmple-cua.com/pagina?a=1');
+    expect(box.textContent).not.toContain('exämple');
+    expect(box).toHaveAttribute('data-kind', 'question');
+    expect(within(box).getByRole('button', { name: t('confirm.c13.action') })).toBeInTheDocument();
+    const cancel = within(box).getByRole('button', { name: t('confirm.cancel') });
+    await waitFor(() => {
+      expect(cancel).toHaveFocus();
+    });
+    await userEvent.keyboard('{Enter}');
+    await expect(answer).resolves.toBe(false);
+  });
+
+  it('C13: confirming answers yes; a very long link is cut in the middle; controls become visible escapes', async () => {
+    await mount();
+    const long = `https://exemplo.com/${'a'.repeat(400)}/fim`;
+    const answer = ask('openExternal', { url: long });
+    const box = await dialog();
+    expect(box.textContent).toContain('…');
+    expect(box.textContent).toContain('https://exemplo.com/');
+    expect(box.textContent).toContain('/fim');
+    expect(box.textContent.length).toBeLessThan(900);
+    await userEvent.click(within(box).getByRole('button', { name: t('confirm.c13.action') }));
+    await expect(answer).resolves.toBe(true);
+  });
+
+  it.each([
+    ['http link', 'http://exemplo.com'],
+    ['javascript link', 'javascript:alert(1)'],
+    ['credentials', 'https://user:pass@exemplo.com'],
+    ['not a URL', 'isto não é um link'],
+    ['missing', undefined],
+  ] as const)('C13: %s is never shown, the simulation answers cancelled', async (_name, url) => {
+    await mount();
+    await expect(ask('openExternal', url === undefined ? {} : { url })).resolves.toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('has no serious or critical axe violations', async () => {

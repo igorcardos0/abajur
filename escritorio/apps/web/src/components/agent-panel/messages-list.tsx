@@ -28,7 +28,7 @@ export interface MessageRow {
 /** A message is shown as resendable when it did not arrive and the agent is still there to receive it. */
 export function canResend(row: MessageRow, agentGone: boolean): boolean {
   if (agentGone || row.text === null) return false;
-  if (row.status === 'unconfirmed') return true;
+  if (row.status === 'unconfirmed' || row.status === 'cancelled') return true;
   return (
     row.status === 'failed' && (row.reason === 'block_too_large' || row.reason === 'cancelled')
   );
@@ -40,13 +40,17 @@ function statusOfOutcome(outcome: TrailRow['outcome']): MessageEntry['status'] |
     case 'delivered':
     case 'unconfirmed':
     case 'failed':
+    case 'cancelled':
       return outcome;
     default:
       return null;
   }
 }
 
-/** The local messages plus the ones only the trail remembers. Messages still queued for an agent that ended failed. */
+/**
+ * The local messages plus the ones only the trail remembers (a message withdrawn by an interrupt or a stop is `cancelled` in
+ * the trail too). Messages still queued for an agent that ended failed.
+ */
 export function mergeMessages(
   local: readonly MessageEntry[],
   trail: readonly TrailRow[],

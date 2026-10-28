@@ -1,6 +1,6 @@
 // Test harness of the agent panel (never imported by production code): the REAL scene controller over the fixture adapter,
 // selecting one agent once the scene has loaded, plus a finder for an agent that is still running at a given event.
-import type { NormalizedEvent } from '@escritorio/contracts';
+import type { IpcOutput, NormalizedEvent } from '@escritorio/contracts';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { useSceneController } from '@/lib/scene';
@@ -72,4 +72,56 @@ export function runningAgentAt(
   const last = subs[subs.length - 1];
   if (last === undefined) throw new Error('no running sub-agent at this point of the fixture');
   return { agentId: last[0], agentType: last[1] };
+}
+
+type AgentMetricsV1 = Extract<IpcOutput<'getMetricsV1'>, { scope: 'agent' }>;
+
+/** A valid `getMetricsV1` answer for an agent (the fixtures do not give one yet); `patch` changes what a test needs. */
+export function agentMetricsV1(
+  sessionId: string,
+  agentId: string | null,
+  patch: Partial<AgentMetricsV1> = {},
+): AgentMetricsV1 {
+  return {
+    version: 1,
+    scope: 'agent',
+    sessionId,
+    agentKey: agentId ?? 'main',
+    agentId,
+    agentType: 'frontend-ui',
+    name: 'UI',
+    role: 'sub',
+    area: 'frontend',
+    parent: 'main',
+    start: '2026-10-28T10:00:00.000Z',
+    startInferred: false,
+    end: '2026-10-28T10:12:00.000Z',
+    open: false,
+    durationMs: 720_000,
+    elapsedMs: null,
+    toolCalls: 42,
+    toolErrors: 3,
+    errorRate: 3 / 42,
+    interrupts: 0,
+    messages: 0,
+    tokens: { input: 1_200, output: 3_400, cacheCreation: 500, cacheRead: 7_000, total: 12_100 },
+    tokensSubtree: null,
+    toolMs: 300_000,
+    userWaitMs: 0,
+    userWaits: 0,
+    openWaits: 0,
+    pausedMs: 0,
+    stoppedByUser: false,
+    maxGapMs: null,
+    maxGapStart: null,
+    maxGapEnd: null,
+    filesWritten: [],
+    filesRead: 0,
+    correctionFiles: 0,
+    correctionEdits: 0,
+    byTool: {},
+    byCategory: {},
+    byModel: {},
+    ...patch,
+  };
 }

@@ -12,7 +12,6 @@ import {
   type ReactNode,
 } from 'react';
 
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 import { usePrefs } from '@/lib/prefs';
 import { cycleRegion, useShortcut } from '@/lib/shortcuts';
@@ -21,6 +20,7 @@ import { GlobalBanners } from './global-banners';
 import { NavRail } from './nav-rail';
 import { needsYouSessions } from './needs-you-counter';
 import { PageMetaProvider, usePageMetaValue } from './page-meta';
+import { useReadOnly } from './read-only';
 import { ROUTES } from './routes';
 import { ShortcutsDialog } from './shortcuts-dialog';
 import { TitleBar } from './title-bar';
@@ -65,6 +65,8 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
   const previousPath = useRef(pathname);
   usePrefs(); // loads the stored preferences and applies the root font-size and data-motion
 
+  const { readOnly } = useReadOnly();
+
   const pending = needsYouSessions(overview).length;
 
   useShortcut({ key: '1', ctrl: true }, () => {
@@ -80,7 +82,8 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
     router.push(ROUTES.settings);
   });
   useShortcut({ key: 'n', ctrl: true }, () => {
-    router.push(ROUTES.newProject);
+    // Novo projeto calls the main: out of reach while the window is not connected to the app.
+    if (!readOnly) router.push(ROUTES.newProject);
   });
   useShortcut({ key: '/', ctrl: true }, () => {
     setShortcutsOpen((open) => !open);
@@ -124,7 +127,7 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-(--esc-z-tooltip) focus:rounded-control focus:bg-surface-raised focus:px-3 focus:py-2"
         >
-          {tp('shell.skip-link')}
+          {t('shell.skip-link')}
         </a>
         <TitleBar overview={overview} />
         <div className="flex min-h-0 flex-1">

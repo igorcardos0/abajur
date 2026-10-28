@@ -1,5 +1,6 @@
-// The wall board (RF-11) comes from `docs/techlead/status.md` as masked Markdown (`getSessionBoard`). The contract has no
-// structured wave (lacuna L-02), so only two numbers are read from the text, with a strict pattern; everything else
+// The wall board (RF-11) comes from `docs/techlead/status.md` as masked Markdown (`getSessionBoard`). Since contract v1.2
+// the main also sends the parsed `wave` (L-02) and that is what the HUD uses; `parseWave` below is the fallback for a
+// board without it (an older main): only two numbers are read from the text, with a strict pattern. Everything else
 // stays Markdown shown inside <UntrustedContent/>. Pure.
 export interface Wave {
   readonly current: number;

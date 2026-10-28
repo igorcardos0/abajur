@@ -8,7 +8,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { tpc } from '@/components/confirm/pending-texts';
 import { Banner } from '@/components/feedback/banner';
 import { useToast } from '@/components/feedback/toast';
 import { LiveRegion, useAnnouncer } from '@/components/feedback/use-announcer';
@@ -29,14 +28,13 @@ import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatClock, formatSince } from '@/lib/format';
 import { useNow } from '@/lib/format/use-now';
 import { t } from '@/lib/i18n';
-import { useConnectionState, useEscritorio, useIpcSubscription } from '@/lib/ipc';
+import { useConnectionState, useIpcLink } from '@/lib/ipc';
 import type { AgentView, SceneController } from '@/lib/scene/types';
 
 import { ControlBar } from './control-bar';
 import { controlGate } from './control-gate';
 import {
   MESSAGE_LIMIT,
-  applyMessageStatus,
   controlKey,
   retryAfterMs,
   updateControl,
@@ -44,7 +42,6 @@ import {
 } from './control-store';
 import { FilesSection } from './files-section';
 import { MessageComposer } from './message-composer';
-import { messageStatusText } from './message-status';
 import { MessagesList, mergeMessages } from './messages-list';
 import { MetricsSection } from './metrics-section';
 import { agentEnded, buildTimeline, eventsOfAgent, touchedFiles, trailRows } from './model';
@@ -55,6 +52,8 @@ import { TaskSection } from './task-section';
 import { TimelineSection } from './timeline-section';
 import { TrailSection, visibleTrail } from './trail-section';
 import { useAgentControls } from './use-agent-controls';
+import { useControlSync } from './use-control-sync';
+import { useMessageSync } from './use-message-sync';
 import { useSessionInfo } from './use-session-info';
 import { useTick } from './use-tick';
 import { formatCountdown } from './countdown';
@@ -148,11 +147,11 @@ function PanelBody({
   titleRef,
 }: PanelBodyProps) {
   const titleId = useId();
-  const api = useEscritorio();
   const router = useRouter();
   const toast = useToast();
   const info = useSessionInfo(sessionId);
   const connection = useConnectionState();
+  const link = useIpcLink();
   const now = useNow(30_000);
   const storeKey = controlKey(sessionId, agent.key);
   const control = useAgentControl(storeKey);
@@ -195,6 +194,7 @@ function PanelBody({
     sessionStatus,
     connection,
     agentEnded: ended !== null,
+    link,
   });
   const sessionOver = sessionStatus === 'ended' || sessionStatus === 'stopped';
   const agentGone = ended !== null || sessionOver;
@@ -208,38 +208,43 @@ function PanelBody({
   const halted = control.stopped;
   const paused = pause !== null || (agent.status === 'paused' && !halted);
 
-  // The pause frees itself at its limit (painel-agente.md section 5.2).
+  // The same announcement can come from two places (the push of the main and the local clock): say it once.
+  const lastSaid = useRef<{ text: string; atMs: number }>({ text: '', atMs: 0 });
+  const sayOnce = useCallback(
+    (text: string, toastId?: string) => {
+      const at = Date.now();
+      if (lastSaid.current.text === text && at - lastSaid.current.atMs < 5_000) return;
+      lastSaid.current = { text, atMs: at };
+      if (toastId !== undefined) toast.show({ kind: 'info', title: text, id: toastId });
+      announcer.announce(text);
+    },
+    [toast, announcer],
+  );
+
+  // Pause and stop come from the main (L-06): read when the panel opens and followed by push, including the automatic release.
+  useControlSync({
+    sessionId,
+    agentId: agent.agentId,
+    storeKey,
+    enabled: mode === 'live',
+    onAutoReleased: () => {
+      sayOnce(t('painel.pause.released'), 'painel-released');
+    },
+    onStoppedElsewhere: () => {
+      sayOnce(t('painel.stop.done'));
+    },
+  });
+
+  // The pause frees itself at its limit (painel-agente.md section 5.2). The main says so (`onControlState` and the notice);
+  // the local clock only keeps the counter from sitting at zero if the push is late.
   useEffect(() => {
     if (pause === null || tick < pause.expiresAtMs) return;
     updateControl(storeKey, (current) => ({ ...current, pause: null }));
-    if (pause.expiresAtMs >= mountedAt) {
-      toast.show({ kind: 'info', title: t('painel.pause.released'), id: 'painel-released' });
-      announcer.announce(t('painel.pause.released'));
-    }
-  }, [pause, tick, storeKey, mountedAt, toast, announcer]);
+    if (pause.expiresAtMs >= mountedAt) sayOnce(t('painel.pause.released'), 'painel-released');
+  }, [pause, tick, storeKey, mountedAt, sayOnce]);
 
-  // The delivery status of a message arrives by push; the ones of this agent are announced once.
-  const knownIds = useRef<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    knownIds.current = new Set(control.messages.map((m) => m.messageId));
-  }, [control.messages]);
-  useIpcSubscription('onMessageStatus', (payload) => {
-    applyMessageStatus(payload);
-    if (knownIds.current.has(payload.messageId)) {
-      announcer.announce(
-        messageStatusText(payload.status, payload.reason, Date.parse(payload.updatedAt)),
-      );
-    }
-  });
-  // Messages that were still queued when the panel was closed: ask where they stand now.
-  const queuedOnMount = useRef(control.messages.filter((m) => m.status === 'queued'));
-  useEffect(() => {
-    for (const message of queuedOnMount.current) {
-      void api.getMessageStatus({ messageId: message.messageId }).then((result) => {
-        if (result.ok) applyMessageStatus(result.data);
-      });
-    }
-  }, [api]);
+  // The delivery status of a message arrives by push (announced once); the ones still open when the panel opens are read again.
+  useMessageSync(storeKey, announcer.announce);
 
   const rows = useMemo(
     () => mergeMessages(control.messages, trailAll, agentGone),
@@ -340,7 +345,7 @@ function PanelBody({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-secondary">
             <p>
               {ended === null
-                ? tpc('painel.control.unavailable.session-ended')
+                ? t('painel.control.unavailable.session-ended')
                 : t('painel.ended', { hora: formatClock(ended.endedAtMs) })}
             </p>
             <Link

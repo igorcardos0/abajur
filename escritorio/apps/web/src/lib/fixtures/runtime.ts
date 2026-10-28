@@ -13,6 +13,7 @@ import type { World } from './world';
 
 export type HookIssue = IpcOutput<'getHooksStatus'>['issues'][number];
 export type MessagePayload = IpcOutput<'getMessageStatus'>;
+export type SoundSettings = IpcOutput<'getSoundSettings'>;
 
 export interface PauseEntry {
   readonly expiresAtMs: number;
@@ -23,11 +24,19 @@ export interface PauseEntry {
 export interface FixtureStore {
   ingest: 'live' | 'catching_up' | 'stopped';
   controlServer: 'up' | 'down';
+  /** v1.2 (L-03): spool lines unread while catching up (reported only when `ingest` is `catching_up`). */
+  pendingEvents: number;
+  /** v1.2 (L-14). */
+  electronSupport: 'supported' | 'eol';
+  /** The simulated link between the window and the app (`FixtureHandle.setLink`). */
+  link: 'up' | 'down';
   hooks: { state: HooksScenario; version: string | null; issues: HookIssue[] };
   /** Kept in memory only and never returned (SR-100). */
   apiKey: string | null;
-  sound: { muted: boolean; volume: number };
+  sound: SoundSettings;
   readonly messages: Map<string, MessagePayload>;
+  /** v1.2: messages of a hosted session not delivered yet (`queued`/`sent`), by session; interrupt and stop cancel them. */
+  readonly hostedQueue: Map<string, Set<string>>;
   readonly pauses: Map<string, PauseEntry>;
   /** Keys (`sessionId|agentId`) of the agents the user stopped, for `getControlState`. */
   readonly stoppedAgents: Set<string>;

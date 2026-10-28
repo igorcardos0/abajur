@@ -2,7 +2,6 @@
 
 import { BrandIcon } from '@/components/ui/brand-icon';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
-import { tpc } from '@/components/confirm/pending-texts';
 import { formatExpiry } from '@/components/agent-panel/countdown';
 import { formatClock } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -27,7 +26,7 @@ function lineLabel(item: ThreadInteraction, labelOf: PendingListProps['labelOf']
     case 'plan':
       return t('console.plan.title');
     case 'permission':
-      return tpc('console.pending.kind.permission', {
+      return t('console.pending.kind.permission', {
         ferramenta: toSafeLabel(item.interaction.toolName, 40),
         agente: labelOf(item.interaction.agentId).label,
       });

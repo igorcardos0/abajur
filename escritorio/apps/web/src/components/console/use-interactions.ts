@@ -5,6 +5,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { useToast } from '@/components/feedback/toast';
 import { problemText } from '@/lib/format/problem';
+import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery, useIpcSubscription } from '@/lib/ipc';
 
 import type { PendingInteraction, Resolution, ThreadInteraction } from './interaction-model';
@@ -178,11 +179,20 @@ export function useInteractions(sessionId: string): Interactions {
     [toast],
   );
 
-  /** Common handling of the refusals of an answer (SR-077). */
+  /**
+   * Common handling of the refusals of an answer (SR-077). What each code does to the card:
+   *   - `INPUT_HASH_MISMATCH`: the request is read again and the guard restarts (the card says it changed);
+   *   - `REQUEST_ALREADY_ANSWERED`, `REQUEST_EXPIRED`, `REQUEST_NOT_FOUND`: the card ends as what it really is;
+   *   - `CARD_TOO_RECENT`, `WINDOW_NOT_FOCUSED`: the main refused but did NOT consume the request: the card stays, the guard
+   *     counts again and the button comes back;
+   *   - `CONFLICT`: with "Aprovar para a sessão" it means the request has no session rule to confirm; the card stays;
+   *   - anything else: a toast with the title and the next step, and the card stays when it can be tried again.
+   */
   const settle = useCallback(
     async (
       item: ThreadInteraction,
       error: Parameters<typeof problemText>[0],
+      decision?: PermissionAnswer['decision'],
     ): Promise<AnswerResult> => {
       const { requestId } = item.interaction;
       switch (error.code) {
@@ -223,12 +233,23 @@ export function useInteractions(sessionId: string): Interactions {
           showProblem(error);
           dispatch({ type: 'restart-guard', requestId });
           return 'error';
+        case 'CONFLICT':
+          if (decision === 'allow_session') {
+            toast.show({
+              kind: 'error',
+              title: problemText(error).title,
+              description: t('console.permission.no-rule'),
+            });
+            return 'error';
+          }
+          showProblem(error);
+          return 'error';
         default:
           showProblem(error);
           return 'error';
       }
     },
-    [api, sessionId, showProblem],
+    [api, sessionId, showProblem, toast],
   );
 
   const sendPermission = useCallback(
@@ -244,7 +265,7 @@ export function useInteractions(sessionId: string): Interactions {
           ? {}
           : { message: answer.message }),
       });
-      if (!result.ok) return settle(item, result.error);
+      if (!result.ok) return settle(item, result.error, answer.decision);
       if (result.data.outcome === 'cancelled') return 'cancelled';
       const atMs = Date.now();
       const resolution: Resolution =

@@ -1,8 +1,9 @@
 // Settings methods of the fixture adapter (RF-19, RF-20): hooks, API key, sound, project history. Nothing real is touched:
 // the hooks are a state machine, the API key lives in memory and is never returned (SR-100).
+import { connectionState } from './connection';
 import { buildUserActionEvent, type UserActionSpec } from './event-factory';
 import { fail, ok } from './problems';
-import type { HandlerGroup, HookIssue, Runtime } from './runtime';
+import type { HandlerGroup, HookIssue, Runtime, SoundSettings } from './runtime';
 import type { HooksScenario } from './types';
 import type { SessionRecord } from './world';
 
@@ -18,6 +19,39 @@ type SettingsMethods =
   | 'deleteProject';
 
 export const HOOKS_VERSION = '1.0.0';
+
+const DEFAULT_VOLUME = 0.7;
+
+/** v1.2 (L-04): the three buses of docs/design/sons.md §2, all enabled at the general volume. */
+export function defaultSound(): SoundSettings {
+  const bus = { enabled: true, volume: DEFAULT_VOLUME };
+  return { muted: false, volume: DEFAULT_VOLUME, buses: { ui: bus, cena: bus, ambiente: bus } };
+}
+
+function copySound(sound: SoundSettings): SoundSettings {
+  return {
+    muted: sound.muted,
+    volume: sound.volume,
+    ...(sound.buses === undefined
+      ? {}
+      : {
+          buses: {
+            ui: { ...sound.buses.ui },
+            cena: { ...sound.buses.cena },
+            ambiente: { ...sound.buses.ambiente },
+          },
+        }),
+  };
+}
+
+/**
+ * v1.2 (L-05): name of the backup the main writes before touching `settings.json` (only the name, never the path). The
+ * time comes from the adapter clock, so tests get a stable name.
+ */
+function backupName(nowMs: number): string {
+  const stamp = new Date(nowMs).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  return `settings-${stamp}.json`;
+}
 
 /** The status each scenario starts from. */
 export function initialHooks(state: HooksScenario): {
@@ -45,17 +79,7 @@ export function createSettingsHandlers(rt: Runtime): HandlerGroup<SettingsMethod
   const { store, world, registry } = rt;
 
   function emitConnection(): void {
-    const last = [...world.sessions.values()]
-      .map((s) => s.timeline.at(-1)?.ts ?? null)
-      .filter((ts): ts is string => ts !== null)
-      .sort()
-      .at(-1);
-    rt.bus.emit('onConnectionState', {
-      ingest: store.ingest,
-      controlServer: store.controlServer,
-      hooks: store.hooks.state,
-      lastEventAt: last ?? null,
-    });
+    rt.bus.emit('onConnectionState', connectionState(rt));
   }
 
   function recordAnywhere(spec: UserActionSpec): void {
@@ -80,6 +104,7 @@ export function createSettingsHandlers(rt: Runtime): HandlerGroup<SettingsMethod
 
     async installHooks() {
       if (!(await rt.confirm('installHooks', {}))) return ok({ outcome: 'cancelled' as const });
+      // Also the repair of a `broken`/`outdated` installation (L-05: same method).
       const backupCreated = store.hooks.state !== 'not_installed';
       store.hooks = initialHooks('installed');
       emitConnection();
@@ -88,7 +113,11 @@ export function createSettingsHandlers(rt: Runtime): HandlerGroup<SettingsMethod
         outcome: 'applied',
         confirmation: 'native_dialog',
       });
-      return ok({ outcome: 'installed' as const, backupCreated });
+      return ok({
+        outcome: 'installed' as const,
+        backupCreated,
+        backupFileName: backupCreated ? backupName(rt.clock.now()) : null,
+      });
     },
 
     async uninstallHooks() {
@@ -101,7 +130,11 @@ export function createSettingsHandlers(rt: Runtime): HandlerGroup<SettingsMethod
         outcome: 'applied',
         confirmation: 'native_dialog',
       });
-      return ok({ outcome: 'uninstalled' as const, backupCreated });
+      return ok({
+        outcome: 'uninstalled' as const,
+        backupCreated,
+        backupFileName: backupCreated ? backupName(rt.clock.now()) : null,
+      });
     },
 
     getApiKeyStatus() {
@@ -135,12 +168,21 @@ export function createSettingsHandlers(rt: Runtime): HandlerGroup<SettingsMethod
     },
 
     getSoundSettings() {
-      return Promise.resolve(ok({ ...store.sound }));
+      return Promise.resolve(ok(copySound(store.sound)));
     },
 
     setSoundSettings(input) {
-      store.sound = { muted: input.muted, volume: input.volume };
-      return Promise.resolve(ok({ ...store.sound }));
+      // An input without `buses` (a screen that only edits mute and volume) keeps the buses already saved.
+      store.sound = copySound({
+        muted: input.muted,
+        volume: input.volume,
+        ...(input.buses === undefined
+          ? store.sound.buses === undefined
+            ? {}
+            : { buses: store.sound.buses }
+          : { buses: input.buses }),
+      });
+      return Promise.resolve(ok(copySound(store.sound)));
     },
 
     async deleteProject(input) {

@@ -6,7 +6,6 @@ import { useId, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
-import { tpc } from '@/components/confirm/pending-texts';
 import { t } from '@/lib/i18n';
 
 import { formatCountdown } from './countdown';
@@ -73,7 +72,7 @@ export function ControlBar({
             variant="secondary"
             aria-disabled={disabledBy(composerOpen)}
             aria-describedby={describedBy}
-            aria-label={tpc('painel.action.message.label', { rotulo: label })}
+            aria-label={t('painel.action.message.label', { rotulo: label })}
             onClick={() => {
               if (!blocked && !composerOpen) onMessage();
             }}
@@ -93,8 +92,8 @@ export function ControlBar({
                 aria-describedby={describedBy}
                 aria-label={
                   paused
-                    ? tpc('painel.action.resume.label', { rotulo: label })
-                    : tpc('painel.action.pause.label', { rotulo: label })
+                    ? t('painel.action.resume.label', { rotulo: label })
+                    : t('painel.action.pause.label', { rotulo: label })
                 }
                 onClick={() => {
                   if (blocked || busy !== null) return;
@@ -123,7 +122,7 @@ export function ControlBar({
             variant="destructive"
             aria-disabled={disabledBy(busy === 'stop')}
             aria-describedby={describedBy}
-            aria-label={tpc('painel.action.stop.label', { rotulo: label })}
+            aria-label={t('painel.action.stop.label', { rotulo: label })}
             onClick={() => {
               if (!blocked && busy !== 'stop') onStop();
             }}

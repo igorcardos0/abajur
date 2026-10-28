@@ -19,8 +19,13 @@ trocar o corpo, nunca o nome nem a assinatura exportada; quem consome só import
 | `AreaChip`, `StatusChip`, `AgentPortrait` | `src/components/agent/` | A | C (B não usa: monta o que precisa com o catálogo) |
 | Cópia de assets da marca para `public/brand/` | `scripts/sync-brand-assets.mjs` | A | build |
 | Cópia das fixtures para `public/fixtures/` | `scripts/sync-fixtures.mjs` | B | build |
-| Hospedeiro do diálogo nativo simulado | `src/components/confirm/fixture-native-confirm-host.tsx` | C | A (monta no layout) |
-| i18n (`t`, chaves tipadas, 793 textos gerados de `docs/design/ux/microcopy.md`) | `src/lib/i18n/` | pronto (techlead) | todos |
+| Hospedeiro do diálogo nativo simulado | `src/components/confirm/fixture-native-confirm-host.tsx` | C | A (monta em `Providers`, por `next/dynamic`, só com `isFixtureAdapter()`) |
+| i18n (`t`, chaves tipadas: textos gerados de `docs/design/ux/microcopy.md` + microcopy própria do app) | `src/lib/i18n/` (`index.ts`, `app-messages.ts`: lead) | lead | todos |
+| Microcopy própria por frente | `src/lib/i18n/texts.shell.ts` / `texts.control.ts` / `texts.data.ts` | A / C / B | todos, por `t()` |
+| Saúde do enlace (`useIpcLink`) e tipo do adaptador (`isFixtureAdapter`) | `src/lib/ipc/use-ipc-link.ts`, `link-monitor.ts`, `adapter-kind.ts` | B | A, C |
+| Só leitura sem enlace | `src/components/shell/read-only.tsx` (`useReadOnly`, `ReadOnlyButton`) e `src/components/agent-panel/link-readonly.ts` (`useLinkReadOnlyReason`), os dois com o texto `ipc.readonly.*` | A, C | A, C |
+| Abrir link externo (`openExternal` do contrato) | `src/components/untrusted/external-link-provider.tsx` (`ExternalLinkProvider`, `useExternalOpener`) | A | A, C |
+| Preload simulado (testes de integração) | `src/test/preload-sim.ts` | B | testes |
 | Harness de testes (jsdom, Testing Library, axe) | `src/test/` | pronto (techlead) | todos |
 | Tema (tokens, shadcn, Tailwind 4) | `src/app/globals.css` | pronto (techlead); A ajusta | todos |
 | Primitivos shadcn base | `src/components/ui/` | gerados (techlead); A ajusta aos tokens | todos |
@@ -31,8 +36,8 @@ trocar o corpo, nunca o nome nem a assinatura exportada; quem consome só import
    `src/lib/scene/types.ts` e anota abaixo, em "Pedidos entre frentes". O dono preenche antes de terminar.
 2. Enquanto a costura do outro não existe, os testes de tela usam `vi.mock('@/lib/ipc')`, `vi.mock('@/lib/scene')` etc.
    A integração real (adaptador de fixtures + telas) é verificada pelo lead depois.
-3. Textos de interface: sempre `t('chave')` de `@/lib/i18n`. Chave que não existe em `microcopy.md` não se inventa:
-   registre em "Pedidos entre frentes" (o lead decide com o design). Número, data e plural: `Intl` pt-BR.
+3. Textos de interface: sempre `t('chave')` de `@/lib/i18n`. Chave que não existe em `microcopy.md` vai para o `texts.*.ts` da sua frente,
+   na voz do microcopy, e entra no pedido ao design (`docs/techlead/pedidos/O2-FE-02.md`, P-4). Número, data e plural: `Intl` pt-BR.
 4. Nada de `dangerouslySetInnerHTML`, `eval`, `new Function`, estilo inline com conteúdo de agente.
 
 ## Pedidos entre frentes
@@ -71,7 +76,7 @@ linha da lista; `↑`/`↓` na lista só movem a seleção. O landmark `compleme
 **Campos do contrato de cena que A lê** (todos já em `src/lib/scene/types.ts`, preenchidos por B): `clock.loadedMs`, `clock.atEnd`, `controller.progress`,
 `controller.problem`, `controller.oldVersion`, `controller.sessionActive`.
 
-**Textos que não estão no microcopy** — ficam em `src/lib/format/pending-texts.ts` (`tp()`), para o lead decidir com o design: nomes de região ("Avisos",
+**Textos que não estão no microcopy** — (O2-FE-02: hoje em `src/lib/i18n/texts.shell.ts`, por `t()`; `pending-texts.ts` e `tp()` não existem mais): nomes de região ("Avisos",
 "Notificações do app"), descrições dos atalhos, rótulos de acessibilidade do histórico, da lista e da linha do tempo, "Quadro indisponível", "Ver o quadro"...
 Também ficam fora do `t()` os nomes falados das teclas (`SPOKEN` em `src/lib/shortcuts/index.ts`) e os rótulos de estado e de área, que vêm de `@escritorio/brand-assets`
 (`ICONS[...].label`), a fonte dos nomes PT-BR dos ícones.
@@ -111,10 +116,16 @@ O que a frente C **entrega** nas suas costuras e o que **assume** das outras. De
 
 **`AgentPanel`** — props e exports intactos. Escolhe o agente por `controller.selectedKey`; renderiza `null` sem seleção. O foco vai para o título (um `setTimeout(0)` depois de abrir, para vencer o foco automático da gaveta do Radix). `Esc` no campo de mensagem é do composer (`preventDefault`), então o `onRootKeyDown` de A só fecha o painel quando o composer não usou o `Esc`. Em `mode="replay"` o painel não mostra controles (`replay.panel.readonly`). Usa de A: `useOverview` e `useSessionSummary` (origem e estado da sessão), `useBand`, `routes`, `StatusChip`/`AreaChip`/`AgentPortrait`, `UntrustedContent`/`MarkdownView`/`CommandBlock`, `Banner`, `InlineError`, `useToast`; de B: `useIpcQuery`, `useIpcSubscription`, `useConnectionState`, `CATEGORY_LABELS` e `MetricTile`.
 
-**`SessionConsole`** — props intactas. O cabeçalho da sessão (A) pode mostrar o modo da sessão hospedada com `useHostedSessionInfo(sessionId)` de `src/components/console/hosted-info.ts` (`permissionMode`, `access`, `loadProjectSettings`, `null` quando a janela não sabe: lacuna L-08 enquanto o adaptador não implementa `getHostedSessionInfo`) e `modeLabel` de `console/mode-meta.ts`.
+**`SessionConsole`** — props intactas. O cabeçalho da sessão (A) pode mostrar o modo da sessão hospedada com `useHostedSessionInfo(sessionId)` de `src/components/console/hosted-info.ts` (`permissionMode`, `access`, `loadProjectSettings`, lidos de `getHostedSessionInfo` desde a O2-FE-02; `null` com `SESSION_NOT_FOUND`) e `modeLabel` de `console/mode-meta.ts`.
 
 **`FixtureNativeConfirmHost`** — corpo real. Registra o handler de `native-confirm.ts`, mostra um diálogo por vez (fila), lê o contexto pela própria API (nome do projeto, sessão, agente, estado dos hooks e da chave, regra da sessão) e responde `false` para qualquer método que o app não confirma. Para `createHostedSession` o diálogo precisa da pasta, que o contrato não carrega (só o `folderToken`): o formulário de Novo projeto a entrega em memória por `rememberPickedFolder` (`confirm/folder-hint.ts`); no app real quem sabe é o main.
 
 **Pedidos a A (frontend-ui)**: `UntrustedContent` não tem origem para a descrição da tarefa ("Descrição do {pai}"), para o plano do TechLead nem para o conteúdo dos arquivos do projeto (pré-voo). A frente C usa `agent-text` com o rótulo do pai; um `kind` próprio para cada um deixaria a etiqueta exata. O `source-rules.test.ts` de A não cobre as pastas de C; a frente C tem o seu em `components/confirm/source-rules.test.ts`.
 
-**Pedidos a B**: o adaptador ainda não implementa os métodos novos do contrato v1.2 (`getSession`, `getMetricsV1`, `getControlState`, `inspectProjectFolder`, `getHostedSessionInfo`, `interruptSession`, `openExternal`; hoje `tsc` falha em `lib/fixtures/create-api.ts` e a chamada responde `INTERNAL_ERROR`). O formulário de Novo projeto já chama `inspectProjectFolder` quando existir (`new-project/model.ts`, `inspectorOf`) e cai no texto genérico quando a resposta é erro; o resto continua com tipos locais até o adaptador responder.
+**Pedidos a B** (resolvidos na O2-FE-02): o adaptador implementa todos os métodos do contrato v1.2.
+
+## O2-FE-02 (integração com o runtime real)
+
+- **B (camada de dados):** `next build` sai `preload` (`next.config.ts`); `NEXT_PUBLIC_ESCRITORIO_ADAPTER=fixtures` gera o build do E2E. `useIpcLink()`: um batimento por provider (`link-monitor.ts`), 5 s, recuo 1/2/4 s, `unavailable` aos ~15 s; ao voltar, as leituras montadas são refeitas. `HOST_UNAVAILABLE` de outros métodos não derruba o enlace. Controles novos das fixtures para os testes: `api.fixture.setLink('down' | 'up')`, `api.fixture.link`, `setConnection({ pendingEvents, electronSupport })`; `getMetricsV1` nos três escopos; `sent`/`cancelled` na sessão hospedada; `pause_auto_released`; `wave`; `stop` hospedado com `payload.result`. `components/metrics/model.ts` exporta a forma v1 (`agentRows`, `taskBars`, `categoryRows`, `sessionBottlenecks`, `projectBottlenecks`); `CATEGORY_LABELS` continua.
+- **A (casca):** `ConnectionIndicator` com cinco aparências; faixas G6 (com `pendingEvents`), G7, G8 e "reconectando" (`G8r`); `NotificationBridge` abre o Console para sessão hospedada com pergunta, permissão ou plano (`getSession`), o Escritório no resto e avisa sessão inexistente; o renderer não toca o `systemSound`. `useSessionSummary` usa `getSession`. `test-support.tsx` ganhou `ipcState.link` e `ipcState.fixtureAdapter`.
+- **C (controle):** pausa e parada do main (`use-control-sync.ts`), status de mensagem (`use-message-sync.ts`), `getHostedSessionInfo`, Interromper, falas do TechLead (`console/techlead-speech.tsx`), chegada da sessão nova (`session-arrival.ts`), barramentos de som, `backupFileName`. Helpers de teste em `confirm/test-support.tsx`: `overrideApi`, `pushChannel`, `mountWithFixtures`.

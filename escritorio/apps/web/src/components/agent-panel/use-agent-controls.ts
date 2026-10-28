@@ -110,6 +110,7 @@ export function useAgentControls({
       const startedAtMs = Date.now();
       updateControl(storeKey, (current) => ({
         ...current,
+        touchedAtMs: startedAtMs,
         lastMaxPauseMs: result.data.maxPauseMs,
         pause: {
           startedAtMs,
@@ -131,7 +132,7 @@ export function useAgentControls({
         showProblem(result.error);
         return;
       }
-      updateControl(storeKey, (current) => ({ ...current, pause: null }));
+      updateControl(storeKey, (current) => ({ ...current, pause: null, touchedAtMs: Date.now() }));
       toast.show({ kind: 'info', title: t('painel.pause.resumed'), id: 'painel-resumed' });
     } finally {
       setBusy(null);
@@ -146,9 +147,16 @@ export function useAgentControls({
         showProblem(result.error);
         return false;
       }
+      // `cancelled` is the user closing the Windows dialog: nothing changes and it is not an error (SR-076).
       if (result.data.outcome === 'cancelled') return true;
+      const touchedAtMs = Date.now();
       if (result.data.outcome === 'stopping') {
-        updateControl(storeKey, (current) => ({ ...current, stopping: true, pause: null }));
+        updateControl(storeKey, (current) => ({
+          ...current,
+          stopping: true,
+          pause: null,
+          touchedAtMs,
+        }));
         announce(t('painel.stop.stopping'));
       } else {
         updateControl(storeKey, (current) => ({
@@ -156,6 +164,7 @@ export function useAgentControls({
           stopping: false,
           stopped: true,
           pause: null,
+          touchedAtMs,
         }));
         announce(t('painel.stop.done'));
       }

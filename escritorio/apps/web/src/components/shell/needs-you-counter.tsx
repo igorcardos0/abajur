@@ -11,7 +11,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 
@@ -31,13 +30,13 @@ function reasonText(session: SessionItem, pending: readonly PendingItem[]): stri
   const reason = reasonFor(session, pending);
   switch (reason.kind) {
     case 'permission':
-      return tp('shell.needs-you.reason.permission', { n: reason.n });
+      return t('shell.needs-you.reason.permission', { n: reason.n });
     case 'question':
-      return tp('shell.needs-you.reason.question', { n: reason.n });
+      return t('shell.needs-you.reason.question', { n: reason.n });
     case 'plan':
-      return tp('shell.needs-you.reason.plan');
+      return t('shell.needs-you.reason.plan');
     case 'attention':
-      return tp('shell.needs-you.reason.attention');
+      return t('shell.needs-you.reason.attention');
   }
 }
 
@@ -76,7 +75,7 @@ export function NeedsYouCounter({
             <DropdownMenuItem key={session.sessionId} asChild>
               <Link
                 href={sessionHref(session.sessionId)}
-                aria-label={tp('shell.needs-you.open', { projeto: project })}
+                aria-label={t('shell.needs-you.open', { projeto: project })}
               >
                 <span className="truncate font-medium">{project}</span>
                 <span className="ml-auto shrink-0 text-caption text-menu-item-meta">

@@ -3,19 +3,31 @@ import userEvent from '@testing-library/user-event';
 import { HOSTED_PERMISSION_MODES, problem } from '@escritorio/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { recallHostedSession, resetHostedInfo } from '@/components/console/hosted-info';
 import { MODE_ORDER } from '@/components/console/mode-meta';
-import { tpc } from '@/components/confirm/pending-texts';
-import { mountWithFixtures, renderTree, type Mounted } from '@/components/confirm/test-support';
+import {
+  first,
+  mountWithFixtures,
+  renderTree,
+  type Mounted,
+} from '@/components/confirm/test-support';
 import { SessionConsole } from '@/components/console/session-console';
 import { setViewportWidth } from '@/components/shell/test-support';
 import type { FixtureApiOptions, FolderPick } from '@/lib/fixtures';
+import type * as IpcModule from '@/lib/ipc';
 import { t } from '@/lib/i18n';
 import { seriousViolations } from '@/test/axe';
 
 import { NewProjectScreen } from './new-project-screen';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
+// The health of the link with the app, set by each test (the real hook is owned by the data layer).
+const link = vi.hoisted(
+  (): { value: 'connected' | 'reconnecting' | 'unavailable' } => ({ value: 'connected' }),
+);
+vi.mock('@/lib/ipc', async (importOriginal) => ({
+  ...(await importOriginal<typeof IpcModule>()),
+  useIpcLink: () => link.value,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: nav.push, replace: nav.replace, back: nav.back }),
   useSearchParams: () => new URLSearchParams(),
@@ -27,7 +39,7 @@ beforeEach(() => {
   nav.push.mockClear();
   nav.replace.mockClear();
   nav.back.mockClear();
-  resetHostedInfo();
+  link.value = 'connected';
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   setViewportWidth(1440);
 });
@@ -106,7 +118,7 @@ describe('Novo projeto: the form and its states', { timeout: 30_000 }, () => {
   it('cancelling the picker changes nothing', async () => {
     await open(['cancel']);
     await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
-    expect(await screen.findByText(tpc('novo.folder.cancelled'))).toBeInTheDocument();
+    expect(await screen.findByText(t('novo.folder.cancelled'))).toBeInTheDocument();
     expect(screen.getByText(t('novo.folder.none'))).toBeInTheDocument();
   });
 
@@ -462,11 +474,12 @@ describe('Novo projeto -> Console (adapter de fixtures real)', { timeout: 60_000
     expect(url.searchParams.get('aba')).toBe('console');
     const id = url.searchParams.get('id') ?? '';
     expect(id).not.toBe('');
-    // What the form chose is what the console says (SR-114), and the TechLead starts asking.
-    expect(recallHostedSession(id)).toMatchObject({
+    // What the form chose is what the console says (SR-114): it is read from the main, not remembered by the window.
+    const info = await api.getHostedSessionInfo({ sessionId: id });
+    expect(info.ok && info.data).toMatchObject({
       permissionMode: 'default',
       access: 'claude-login',
-      loadProjectSettings: false,
+      projectSettingsLoaded: false,
     });
     mounted.pop()?.unmount();
     renderTree(api, <SessionConsole sessionId={id} />);
@@ -475,5 +488,132 @@ describe('Novo projeto -> Console (adapter de fixtures real)', { timeout: 60_000
       await screen.findByRole('article', { name: t('console.question.title') }, { timeout: 8_000 }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Quero uma landing para a loja, com catálogo/)).toBeInTheDocument();
+  });
+});
+
+describe('Novo projeto: the session id that arrives later (contract v1.2)', { timeout: 60_000 }, () => {
+  it('createHostedSession with sessionId null waits for onSessionsChanged and opens the console of THAT session', async () => {
+    const { api } = await open(['loja'], { scenario: { hostedSessionIdLag: 400 } });
+    const original = api.createHostedSession.bind(api);
+    let answered: { hostedSessionId: string; sessionId: string | null } | null = null;
+    vi.spyOn(api, 'createHostedSession').mockImplementation(async (input) => {
+      const result = await original(input);
+      if (result.ok && result.data.outcome === 'created') {
+        answered = {
+          hostedSessionId: result.data.hostedSessionId,
+          sessionId: result.data.sessionId,
+        };
+      }
+      return result;
+    });
+    await pick();
+    await describeProject();
+    await userEvent.click(start());
+    // Nothing is opened before the session exists, and the button says it is starting.
+    expect(nav.push).not.toHaveBeenCalled();
+    expect((await screen.findAllByText(t('novo.start.starting'))).length).toBeGreaterThan(0);
+    await waitFor(
+      () => {
+        expect(nav.push).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 10_000 },
+    );
+    // The main answered without the session id; the screen found it by the hosted session it belongs to.
+    expect(answered).toMatchObject({ sessionId: null });
+    const url = new URL(String(nav.push.mock.calls[0]?.[0]), 'http://app.local');
+    expect(url.pathname).toBe('/sessao/');
+    expect(url.searchParams.get('aba')).toBe('console');
+    const id = url.searchParams.get('id') ?? '';
+    expect(id).not.toBe('');
+    const info = await api.getHostedSessionInfo({ sessionId: id });
+    expect(info.ok && info.data.hostedSessionId).toBe(
+      (answered as { hostedSessionId: string } | null)?.hostedSessionId,
+    );
+  });
+
+  it('SESSION_LIMIT_REACHED: a toast with the title and the next step, the form stays as it was', async () => {
+    const { api } = await open();
+    vi.spyOn(api, 'createHostedSession').mockResolvedValueOnce({
+      ok: false,
+      error: problem('SESSION_LIMIT_REACHED'),
+    });
+    await pick();
+    await describeProject();
+    await userEvent.click(start());
+    expect(await screen.findByText(problem('SESSION_LIMIT_REACHED').title)).toBeInTheDocument();
+    expect(await screen.findByText(t('errors.session-limit-reached'))).toBeInTheDocument();
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: t('novo.description') })).toHaveValue(
+      'Uma landing page para a loja',
+    );
+    // The form is usable again: a second try is possible.
+    await waitFor(() => {
+      expect(start()).not.toHaveAttribute('aria-disabled');
+    });
+  });
+
+  it('an expired folder token found while inspecting asks for the folder again', async () => {
+    const { api } = await open(['settings']);
+    vi.spyOn(api, 'inspectProjectFolder').mockResolvedValueOnce({
+      ok: false,
+      error: problem('NOT_FOUND'),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
+    expect(await screen.findByText(t('novo.folder.expired'))).toBeInTheDocument();
+    expect(screen.getByText(t('novo.folder.none'))).toBeInTheDocument();
+  });
+
+  it('a pre-flight list cut by the main says so', async () => {
+    const { api } = await open(['settings']);
+    vi.spyOn(api, 'inspectProjectFolder').mockResolvedValueOnce({
+      ok: true,
+      data: {
+        displayPath: 'C:\\Users\\voce\\projetos\\blog',
+        files: [],
+        settingsSha256: null,
+        hooks: [],
+        mcpServers: [{ file: '.mcp.json', name: 'docs', type: 'stdio' }],
+        allowRules: [],
+        envNames: [],
+        defaultModes: [],
+        agents: [],
+        commands: [],
+        skills: [],
+        truncated: true,
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
+    expect(await screen.findByText(t('novo.preflight.truncated'))).toBeInTheDocument();
+  });
+});
+
+describe('Novo projeto: without contact with the app (read-only)', { timeout: 30_000 }, () => {
+  it.each([
+    ['reconnecting', 'ipc.readonly.reconnecting'],
+    ['unavailable', 'ipc.readonly.unavailable'],
+  ] as const)('%s: the picker and "Começar" are disabled and say why', async (state, text) => {
+    link.value = state;
+    const { api } = await open();
+    const pickFolder = vi.spyOn(api, 'pickProjectFolder');
+    const create = vi.spyOn(api, 'createHostedSession');
+    const reason = first(await screen.findAllByText(t(text)));
+    const picker = screen.getByRole('button', { name: t('novo.folder.pick') });
+    expect(picker).toHaveAttribute('aria-disabled', 'true');
+    expect(picker.getAttribute('aria-describedby')).toContain(reason.id);
+    await userEvent.click(picker);
+    expect(pickFolder).not.toHaveBeenCalled();
+    expect(start()).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      document.getElementById(start().getAttribute('aria-describedby') ?? ''),
+    ).toHaveTextContent(t(text));
+    await userEvent.click(start());
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('it has no serious or critical axe violations', async () => {
+    link.value = 'reconnecting';
+    const view = await open();
+    await screen.findAllByText(t('ipc.readonly.reconnecting'));
+    expect(await seriousViolations(view.container)).toEqual([]);
   });
 });

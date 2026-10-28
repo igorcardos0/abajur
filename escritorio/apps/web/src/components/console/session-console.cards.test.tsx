@@ -190,9 +190,42 @@ describe('PermissionCard: what the main process refuses', { timeout: 40_000 }, (
     await unlocked(within(bash).getByRole('button', { name: t('console.permission.allow-once') }));
   });
 
-  it('WINDOW_NOT_FOCUSED: tells the user to come back to the window', async () => {
-    await refuse('WINDOW_NOT_FOCUSED');
+  it('WINDOW_NOT_FOCUSED: tells the user to come back to the window, the request is not consumed and the button comes back', async () => {
+    const { bash } = await refuse('WINDOW_NOT_FOCUSED');
     expect(await screen.findByText(t('errors.window-not-focused'))).toBeInTheDocument();
+    expect(bash).toHaveAttribute('data-state', 'pending');
+    await unlocked(within(bash).getByRole('button', { name: t('console.permission.allow-once') }));
+    expect(
+      within(bash).getByRole('button', { name: t('console.permission.deny') }),
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('CONFLICT on "Aprovar para a sessão" (the request has no session rule): says so and keeps the card', async () => {
+    const world = await atBash();
+    vi.spyOn(world.api, 'answerPermission').mockResolvedValueOnce({
+      ok: false,
+      error: problem('CONFLICT'),
+    });
+    const forSession = within(world.bash).getByRole('button', {
+      name: t('console.permission.allow-session'),
+    });
+    await unlocked(forSession);
+    await userEvent.click(forSession);
+    expect(await screen.findByText(t('console.permission.no-rule'))).toBeInTheDocument();
+    expect(world.bash).toHaveAttribute('data-state', 'pending');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // "Aprovar uma vez" and "Negar" are still there for the user to decide.
+    await unlocked(forSession);
+    expect(
+      within(world.bash).getByRole('button', { name: t('console.permission.allow-once') }),
+    ).toBeInTheDocument();
+  });
+
+  it('CONFLICT on another answer is the generic "algo mudou" and keeps the card too', async () => {
+    const { bash } = await refuse('CONFLICT');
+    expect(await screen.findByText(t('errors.conflict'))).toBeInTheDocument();
+    expect(screen.queryByText(t('console.permission.no-rule'))).toBeNull();
+    expect(bash).toHaveAttribute('data-state', 'pending');
   });
 
   it('RATE_LIMITED: shows the refusal as a toast and keeps the card', async () => {

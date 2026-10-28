@@ -3,7 +3,6 @@
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { tpc } from '@/components/confirm/pending-texts';
 import { formatExpiry } from '@/components/agent-panel/countdown';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -200,7 +199,7 @@ function QuestionFieldset({
       {draft.other ? (
         <div className="flex flex-col gap-1 pl-7">
           <label htmlFor={`${baseId}-other-text`} className="sr-only">
-            {tpc('console.question.other.label')}
+            {t('console.question.other.label')}
           </label>
           <Input
             id={`${baseId}-other-text`}
@@ -246,7 +245,7 @@ function QuestionFieldset({
       </div>
       {problem === 'too-long' ? (
         <p id={errorId} className="text-small text-input-error-text">
-          {tpc('console.question.too-long')}
+          {t('console.question.too-long')}
         </p>
       ) : null}
     </fieldset>

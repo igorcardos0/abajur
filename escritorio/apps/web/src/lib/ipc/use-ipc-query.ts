@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useEscritorio } from './context';
+import { getLinkMonitor } from './link-monitor';
 import { NO_INPUT_METHODS } from './no-input';
 
 /** State of a read. `refreshing` = a refetch is running while the previous `data` stays on screen. */
@@ -86,6 +87,7 @@ interface Settled {
  *   thing at once share one call.
  * - No stale answers: every fetch has an id; an answer that is not the latest fetch of the current input is dropped.
  * - On a refetch the previous `data` stays (`refreshing: true`); on a new input the status goes back to `loading`.
+ * - When the link to the app comes back after a failure (`useIpcLink`), every mounted read refetches.
  */
 export function useIpcQuery<K extends InvokeMethodName>(
   method: K,
@@ -121,11 +123,17 @@ export function useIpcQuery<K extends InvokeMethodName>(
     setNonce((n) => n + 1);
   }, []);
 
+  // The link came back (useIpcLink: reconnecting/unavailable -> connected): what is on screen may be stale.
+  const enabled = key !== null;
+  useEffect(() => {
+    if (!enabled) return;
+    return getLinkMonitor(api).onRecovered(refetch);
+  }, [api, enabled, refetch]);
+
   const sessions = options.refetchOnSessionsChanged;
   const sessionsKey =
     sessions === undefined ? '' : sessions === 'all' ? '*' : [...sessions].sort().join(',');
   const channelsKey = (options.refetchOn ?? []).join(',');
-  const enabled = key !== null;
   useEffect(() => {
     if (!enabled || (sessionsKey === '' && channelsKey === '')) return;
     let timer: ReturnType<typeof setTimeout> | null = null;

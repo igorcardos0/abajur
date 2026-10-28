@@ -22,7 +22,6 @@ import { cn } from 'cn';
 
 import { BrandIcon } from '@/components/ui/brand-icon';
 import { Button } from '@/components/ui/button';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 
 export interface ToastInput {
@@ -83,7 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }): ReactNode 
     <ToastContext.Provider value={api}>
       {children}
       <section
-        aria-label={tp('shell.toasts.label')}
+        aria-label={t('shell.toasts.label')}
         className="pointer-events-none fixed right-gutter-page-compact bottom-gutter-page-compact z-(--esc-z-toast) flex w-toast-width max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         <div aria-live="polite" className="flex flex-col gap-2">

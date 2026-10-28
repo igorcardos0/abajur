@@ -4,7 +4,7 @@
 // approves a permission, stops an agent or deletes anything.
 import { useEffect, useRef } from 'react';
 
-import type { PendingKey } from '@/lib/format/pending-texts';
+import type { MessageKey } from '@/lib/i18n';
 
 export interface KeySpec {
   /** `KeyboardEvent.key` (case-insensitive for letters). */
@@ -62,7 +62,7 @@ export interface ShortcutDef {
   readonly context: ShortcutContext;
   /** Visible key caps. */
   readonly keys: readonly string[];
-  readonly action: PendingKey;
+  readonly action: MessageKey;
 }
 
 /** The list shown by `Ctrl+/` (README section 6), grouped by context in this order. */

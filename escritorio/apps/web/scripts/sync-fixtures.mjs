@@ -5,8 +5,12 @@
 // - Idempotent: a file whose size and mtime already match is not copied again; the manifest is rewritten only when it changed.
 // - Only `.jsonl` is published. The `*.expected.json` files are read here (counts, first/last ts) and never copied.
 // - Fails with a clear message when tests/fixtures/events is missing or a fixture has no expected file / events.
-// - public/fixtures/ is ignored by git (apps/web/.gitignore). The production installer must NOT ship it:
-//   TODO(O2): drop the directory from the packaged app when NEXT_PUBLIC_ESCRITORIO_ADAPTER=preload (see apps/web/docs/dados.md).
+// - public/fixtures/ is ignored by git (apps/web/.gitignore).
+// - Only a fixtures build publishes them (O2-FE-02): `--mode=build` copies only when the adapter of the build is `fixtures`
+//   and otherwise DELETES public/fixtures/, so `next build` (which copies public/ into out/) never ships them in the
+//   `preload` build of the installer. `--mode=dev` (default) copies unless the adapter is `preload`. The adapter is read like
+//   Next reads it: the environment wins, then `.env.<NODE_ENV>.local`, `.env.local`, `.env.<NODE_ENV>`, `.env` of apps/web
+//   (NODE_ENV = production for a build, development for dev). See apps/web/docs/dados.md.
 import {
   closeSync,
   copyFileSync,
@@ -16,6 +20,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -30,6 +35,45 @@ const REPO_ROOT = resolve(WEB_ROOT, '..', '..');
 export const SOURCE_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'events');
 export const TARGET_DIR = join(WEB_ROOT, 'public', 'fixtures');
 export const MANIFEST_VERSION = 1;
+export const ADAPTER_VARIABLE = 'NEXT_PUBLIC_ESCRITORIO_ADAPTER';
+
+/** Value of `key` in a dotenv file (KEY=value, optional quotes, `#` comments); `undefined` when absent. */
+export function readEnvValue(path, key) {
+  if (!existsSync(path)) return undefined;
+  for (const raw of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '' || line.startsWith('#')) continue;
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (match === null || match[1] !== key) continue;
+    let value = match[2] ?? '';
+    const quoted = /^(['"])(.*)\1$/.exec(value);
+    if (quoted !== null) value = quoted[2] ?? '';
+    else value = value.replace(/\s+#.*$/, '').trim();
+    return value;
+  }
+  return undefined;
+}
+
+/**
+ * The adapter the coming `next dev` / `next build` will inline, in the order of the Next docs ("Environment Variable Load
+ * Order"): `process.env`, then `.env.<NODE_ENV>.local`, `.env.local`, `.env.<NODE_ENV>`, `.env`. `''` when none sets it.
+ * @param {{ mode: 'dev' | 'build', env?: Record<string, string | undefined>, webRoot?: string }} options
+ */
+export function resolveAdapter({ mode, env = process.env, webRoot = WEB_ROOT }) {
+  const fromEnv = env[ADAPTER_VARIABLE];
+  if (fromEnv !== undefined) return fromEnv;
+  const nodeEnv = mode === 'build' ? 'production' : 'development';
+  for (const file of [`.env.${nodeEnv}.local`, '.env.local', `.env.${nodeEnv}`, '.env']) {
+    const value = readEnvValue(join(webRoot, file), ADAPTER_VARIABLE);
+    if (value !== undefined) return value;
+  }
+  return '';
+}
+
+/** A build publishes the fixtures only when it is a fixtures build; dev publishes them unless it is a preload dev. */
+export function wantsFixtures(mode, adapter) {
+  return mode === 'build' ? adapter === 'fixtures' : adapter !== 'preload';
+}
 
 /** First line of a JSONL file, without reading the whole file (a line is at most a few KB). */
 function readFirstLine(path) {
@@ -144,10 +188,44 @@ export function syncFixtures({ sourceDir = SOURCE_DIR, targetDir = TARGET_DIR } 
   return manifest;
 }
 
+/** Removes the published fixtures (a build that is not of fixtures). Returns whether there was something to remove. */
+export function removeFixtures({ targetDir = TARGET_DIR } = {}) {
+  if (!existsSync(targetDir)) return false;
+  rmSync(targetDir, { recursive: true, force: true });
+  return true;
+}
+
+/**
+ * What `predev` (`--mode=dev`) and `prebuild` (`--mode=build`) run: copy the fixtures, or delete them.
+ * @returns {'copied' | 'removed'}
+ */
+export function runSync({
+  mode = 'dev',
+  env = process.env,
+  webRoot = WEB_ROOT,
+  sourceDir = SOURCE_DIR,
+  targetDir = TARGET_DIR,
+} = {}) {
+  const adapter = resolveAdapter({ mode, env, webRoot });
+  if (wantsFixtures(mode, adapter)) {
+    syncFixtures({ sourceDir, targetDir });
+    return 'copied';
+  }
+  const removed = removeFixtures({ targetDir });
+  console.warn(
+    `sync-fixtures: ${mode} with ${ADAPTER_VARIABLE}=${adapter === '' ? '(unset)' : adapter}: fixtures not published${removed ? ' (public/fixtures removed)' : ''}.`,
+  );
+  return 'removed';
+}
+
 // Run only as a script (the tests import buildManifest without side effects).
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    syncFixtures();
+    const arg = process.argv.slice(2).find((a) => a.startsWith('--mode='));
+    const mode = arg === undefined ? 'dev' : arg.slice('--mode='.length);
+    if (mode !== 'dev' && mode !== 'build')
+      throw new Error(`sync-fixtures: unknown --mode=${mode}`);
+    runSync({ mode });
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

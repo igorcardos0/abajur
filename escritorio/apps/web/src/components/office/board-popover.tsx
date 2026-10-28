@@ -8,9 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MarkdownView } from '@/components/untrusted/markdown-view';
-import { openExternal } from '@/components/untrusted/open-external';
 import { UntrustedContent } from '@/components/untrusted/untrusted-content';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 import type { QueryResult } from '@/lib/ipc';
 import type { IpcOutput } from '@escritorio/contracts';
@@ -44,8 +42,8 @@ export function BoardPopover({ board, wave, open, onOpenChange, trigger }: Board
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={tp('escritorio.board.open')}
-            title={tp('escritorio.board.open')}
+            aria-label={t('escritorio.board.open')}
+            title={t('escritorio.board.open')}
           >
             <ClipboardList aria-hidden="true" />
           </Button>
@@ -65,7 +63,7 @@ export function BoardPopover({ board, wave, open, onOpenChange, trigger }: Board
           </div>
         ) : board.status === 'error' ? (
           <InlineError
-            message={tp('escritorio.board.unavailable')}
+            message={t('escritorio.board.unavailable')}
             onRetry={board.refetch}
             role="status"
           />
@@ -73,10 +71,10 @@ export function BoardPopover({ board, wave, open, onOpenChange, trigger }: Board
           <p className="text-small text-fg-secondary">{t('escritorio.board.empty')}</p>
         ) : (
           <UntrustedContent origin={{ kind: 'board' }}>
-            <MarkdownView source={board.data.markdown} onOpenExternal={openExternal} />
+            <MarkdownView source={board.data.markdown} />
             {board.data.truncated ? (
               <p className="text-caption text-untrusted-meta-text">
-                {tp('escritorio.board.truncated')}
+                {t('escritorio.board.truncated')}
               </p>
             ) : null}
           </UntrustedContent>

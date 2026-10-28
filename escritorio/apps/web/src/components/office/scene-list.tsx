@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { LabeledSelect } from '@/components/ui/labeled-select';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatSince } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 import type { UiPrefs } from '@/lib/prefs';
 import type { AgentUiStatus, AgentView } from '@/lib/scene/types';
@@ -167,7 +166,7 @@ export function SceneList({
       const area = agent.area ? areaLabel(agent.area) : t('escritorio.visitor.label');
       if (old?.present !== agent.present) {
         push(
-          tp(agent.present ? 'escritorio.list.arrived' : 'escritorio.list.left-announce', {
+          t(agent.present ? 'escritorio.list.arrived' : 'escritorio.list.left-announce', {
             rotulo: label,
           }),
         );
@@ -270,7 +269,7 @@ export function SceneList({
         className="flex flex-wrap items-end gap-3 border-b border-panel-border p-panel-padding"
       >
         <LabeledSelect
-          label={tp('escritorio.list.filter.label')}
+          label={t('escritorio.list.filter.label')}
           value={filter}
           options={filterOptions}
           onValueChange={onFilter}
@@ -293,7 +292,7 @@ export function SceneList({
         <div
           ref={gridRef}
           role="grid"
-          aria-label={tp('escritorio.list.grid-label')}
+          aria-label={t('escritorio.list.grid-label')}
           aria-rowcount={rows.length + 1}
           onKeyDown={onKeyDown}
         >

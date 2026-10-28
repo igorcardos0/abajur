@@ -47,7 +47,6 @@ import { t } from '@/lib/i18n';
 
 import { TIMELINE_PAGE_SIZE, toolInputOf, toolOutputOf, type TimelineRow } from './model';
 import { SectionEmpty } from './section-parts';
-import { tpc } from '@/components/confirm/pending-texts';
 
 // "Linha do tempo" (painel-agente.md section 6.1): one line per tool call, newest first, 50 at a time. Each line expands to
 // the input and the output of the tool, always inside `UntrustedContent` (and `CommandBlock` for commands). The filter is
@@ -124,14 +123,14 @@ export function TimelineSection({ sessionId, agentLabel, rows, mode }: TimelineS
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
         <LabeledSelect
-          label={tpc('painel.section.timeline.category')}
+          label={t('painel.section.timeline.category')}
           value={category}
           onValueChange={(next) => {
             setCategory(next);
             setShown(TIMELINE_PAGE_SIZE);
           }}
           options={[
-            { value: 'all', label: tpc('painel.section.timeline.all') },
+            { value: 'all', label: t('painel.section.timeline.all') },
             ...categories.map((id) => ({ value: id, label: categoryLabel(id) })),
           ]}
         />
@@ -243,7 +242,7 @@ function TimelineItem({
       {open ? (
         <div className="flex flex-col gap-2 pb-3 pl-6">
           {input === null && output === null ? (
-            <p className="text-small text-fg-secondary">{tpc('painel.timeline.no-detail')}</p>
+            <p className="text-small text-fg-secondary">{t('painel.timeline.no-detail')}</p>
           ) : null}
           {input !== null ? (
             <UntrustedContent origin={{ kind: 'tool-input', tool, agent: agentLabel }}>

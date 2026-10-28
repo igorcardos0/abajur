@@ -15,6 +15,7 @@ import {
 
 import { AgentPanel } from '@/components/agent-panel/agent-panel';
 import { useShellActions } from '@/components/shell/app-shell';
+import { useReadOnly } from '@/components/shell/read-only';
 import { useBand } from '@/components/shell/use-band';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -111,6 +112,7 @@ export function SceneWorkspace({
   const band = useBand();
   const now = useNow(10_000);
   const connection = useConnectionState();
+  const { readOnly } = useReadOnly();
   const { openShortcuts } = useShellActions();
   const [prefs, setPrefs] = usePrefs();
 
@@ -235,13 +237,16 @@ export function SceneWorkspace({
     { sessionId },
     { refetchOnSessionsChanged: [sessionId] },
   );
+  // "Onda N de M": the structured `wave` of the board (contract v1.2, L-02) when the main sent one; otherwise the strict
+  // reading of the Markdown header (an older main, or a board without the header).
   const wave =
     board.status === 'ready' && board.data.outcome === 'available'
-      ? parseWave(board.data.markdown)
+      ? (board.data.wave ?? parseWave(board.data.markdown))
       : null;
   const soundQuery = useIpcQuery('getSoundSettings', {});
   const sound: SoundSettings | null = soundQuery.status === 'ready' ? soundQuery.data : null;
   const changeSound = (next: SoundSettings) => {
+    if (readOnly) return;
     void api.setSoundSettings(next).then(() => {
       soundQuery.refetch();
     });
@@ -450,7 +455,7 @@ export function SceneWorkspace({
             onDayNight={(dayNight) => {
               setPrefs({ dayNight });
             }}
-            sound={sound}
+            sound={readOnly ? null : sound}
             onSound={changeSound}
             zoom={displayZoom}
             onZoom={zoom}

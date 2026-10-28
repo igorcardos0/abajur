@@ -9,14 +9,12 @@ import { setViewportWidth } from '@/components/shell/test-support';
 import type { FixtureApi, FixtureApiOptions } from '@/lib/fixtures';
 
 import { resetApiKeyChange } from './api-key-change';
-import { rememberHostedSession, resetHostedInfo } from './hosted-info';
 
 const apis: FixtureApi[] = [];
 
 /** Call in `beforeEach`: clean memory stores, a focused window (jsdom says it is not) and the standard width. */
 export function prepareConsoleTest(): void {
   resetControlStore();
-  resetHostedInfo();
   resetApiKeyChange();
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   setViewportWidth(1440);
@@ -39,12 +37,6 @@ export async function hostedWorld(options: FixtureApiOptions = {}) {
   const sessions = await api.listSessions({ limit: 200 });
   if (!sessions.ok) throw new Error('sessions');
   const hosted = first(sessions.data.items.filter((s) => s.origin === 'hosted'));
-  rememberHostedSession(hosted.sessionId, {
-    permissionMode: options.scenario?.hostedMode ?? 'default',
-    access: 'claude-login',
-    loadProjectSettings: false,
-    projectItems: [],
-  });
   return { api, sessionId: hosted.sessionId };
 }
 

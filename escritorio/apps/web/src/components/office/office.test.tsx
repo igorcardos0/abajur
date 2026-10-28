@@ -23,6 +23,7 @@ import {
   setQuery,
   setViewportWidth,
 } from '@/components/shell/test-support';
+import { ExternalLinkProvider } from '@/components/untrusted/external-link-provider';
 import { resetPrefsForTests } from '@/lib/prefs';
 import { seriousViolations } from '@/test/axe';
 
@@ -170,24 +171,39 @@ describe('SessionScreen routing and tabs', () => {
     expect(screen.getByRole('link', { name: 'Voltar ao prédio' })).toBeInTheDocument();
   });
 
-  it('an id that is not in the list is "not found"', () => {
+  it('an id that getSession does not know is "not found"', () => {
     nav.search = 'id=ghost';
+    setQuery('getSession', failed('SESSION_NOT_FOUND'));
     renderScreen(<SessionScreen />);
     expect(
       screen.getByText('Ela pode ter sido apagada com o histórico do projeto.'),
     ).toBeInTheDocument();
   });
 
-  it('keeps looking in the next pages before giving up', async () => {
+  it('reads the session by id with getSession, not by walking the pages of listSessions', async () => {
     nav.search = 'id=late';
     setQuery('listSessions', ready(page([live], 'c1')));
-    ipcState.api.listSessions?.mockResolvedValue({
-      ok: true,
-      data: { items: [makeSession({ sessionId: 'late' })], nextCursor: null },
-    });
+    setQuery('getSession', ready(makeSession({ sessionId: 'late' })));
     renderScreen(<SessionScreen />);
     expect(await screen.findByRole('tab', { name: 'Escritório' })).toBeInTheDocument();
-    expect(ipcState.api.listSessions).toHaveBeenCalledWith({ cursor: 'c1', limit: 50 });
+    expect(ipcState.calls).toContainEqual({ method: 'getSession', input: { sessionId: 'late' } });
+    expect(ipcState.api.listSessions).not.toHaveBeenCalled();
+  });
+
+  it('while getSession is loading, a row the shell already read fills the gap', async () => {
+    nav.search = 'id=sess-a';
+    setQuery('listSessions', ready(page([live])));
+    setQuery('getSession', { status: 'loading' });
+    renderScreen(<SessionScreen />);
+    expect(await screen.findByRole('tab', { name: 'Escritório' })).toBeInTheDocument();
+  });
+
+  it('another failure of getSession is the error state with a retry (the list does not have it)', () => {
+    nav.search = 'id=late';
+    setQuery('listSessions', ready(page([live])));
+    setQuery('getSession', failed('HOST_UNAVAILABLE'));
+    renderScreen(<SessionScreen />);
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
   });
 
   it('shows the skeleton only after 300 ms while the list loads', () => {
@@ -414,7 +430,11 @@ describe('Office: HUD', () => {
         updatedAt: iso(NOW),
       }),
     );
-    renderScreen(<SessionScreen />);
+    renderScreen(
+      <ExternalLinkProvider>
+        <SessionScreen />
+      </ExternalLinkProvider>,
+    );
     expect(within(screen.getByRole('toolbar')).getByText('Onda 2 de 4')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Ver o quadro' }));
     const frame = await screen.findByRole('figure', {
@@ -425,6 +445,47 @@ describe('Office: HUD', () => {
     expect(
       within(screen.getByRole('dialog')).getByRole('heading', { name: 'Onda 2 de 4' }),
     ).toBeInTheDocument();
+  });
+
+  const board = (extra: Record<string, unknown>, markdown = '# Status\n\nsem cabecalho de onda') =>
+    ready({
+      outcome: 'available',
+      relativePath: 'docs/techlead/status.md',
+      markdown,
+      truncated: false,
+      updatedAt: iso(NOW),
+      ...extra,
+    });
+
+  it('the HUD takes the wave from getSessionBoard.wave (L-02) even when the Markdown says nothing', () => {
+    setQuery('getSessionBoard', board({ wave: { current: 3, total: 5 } }));
+    renderScreen(<SessionScreen />);
+    expect(within(screen.getByRole('toolbar')).getByText('Onda 3 de 5')).toBeInTheDocument();
+  });
+
+  it('the structured wave wins over a different number in the Markdown', () => {
+    setQuery(
+      'getSessionBoard',
+      board({ wave: { current: 2, total: 6 } }, '# Status\n\nOnda 1 de 9'),
+    );
+    renderScreen(<SessionScreen />);
+    expect(within(screen.getByRole('toolbar')).getByText('Onda 2 de 6')).toBeInTheDocument();
+    expect(within(screen.getByRole('toolbar')).queryByText('Onda 1 de 9')).toBeNull();
+  });
+
+  it.each([
+    ['null', { wave: null }],
+    ['absent', {}],
+  ])('with wave %s the HUD keeps reading the Markdown header', (_name, extra) => {
+    setQuery('getSessionBoard', board(extra, '# Status\n\nOnda 2 de 4'));
+    renderScreen(<SessionScreen />);
+    expect(within(screen.getByRole('toolbar')).getByText('Onda 2 de 4')).toBeInTheDocument();
+  });
+
+  it('with wave null and no header there is no wave item', () => {
+    setQuery('getSessionBoard', board({ wave: null }));
+    renderScreen(<SessionScreen />);
+    expect(within(screen.getByRole('toolbar')).queryByText(/^Onda/)).toBeNull();
   });
 
   it('board unavailable says so and the wave item disappears', async () => {

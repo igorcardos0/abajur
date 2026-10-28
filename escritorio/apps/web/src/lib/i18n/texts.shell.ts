@@ -1,9 +1,9 @@
-// Texts the screens need that are NOT in docs/design/ux/microcopy.md yet. Registered in apps/web/SEAMS.md ("Pedidos
-// entre frentes") for the lead to confirm with the design; until then they live here, in one place, formatted like
-// `t()`. When a key lands in the microcopy, move the call to `t()` and delete the entry. Never put agent content here.
-import { APP_NAME, format, type MessageParams } from '@/lib/i18n';
-
-export const PENDING_TEXTS = {
+// Official app microcopy that is not in docs/design/ux/microcopy.md yet (O2-FE-02). Same voice and same ICU subset as
+// the generated file; `t()` reads the generated texts first and then these. Owner: frontend-ui (shell, building, office, replay, feedback, untrusted). Each front edits only its
+// own file; `app-messages.ts` merges them. When the design brings a key into microcopy.md, delete it here: the test in
+// `app-messages.test.ts` fails while a key exists in both places (or in two of these files).
+// Never put agent content here.
+export const SHELL_TEXTS = {
   // Landmarks and live regions
   'shell.toasts.label': 'Notificações do app',
   'shell.banners.label': 'Avisos',
@@ -11,6 +11,27 @@ export const PENDING_TEXTS = {
   'shell.connection.state.live': 'ao vivo',
   'shell.connection.state.catching-up': 'atualizando',
   'shell.connection.state.stopped': 'parada',
+  // Link between the window and the app (O2-FE-02; docs/design/ux/README.md section 5, G6 and G8)
+  'shell.connection.reconnecting': 'Reconectando…',
+  'shell.connection.unavailable': 'Sem contato com o {app}',
+  'shell.connection.detail.link': 'Contato com o {app}: {estado}',
+  'shell.connection.link.connected': 'funcionando',
+  'shell.connection.link.reconnecting': 'tentando de novo',
+  'shell.connection.link.unavailable': 'sem contato',
+  'shell.connection.detail.link-stale': 'O que aparece abaixo pode estar desatualizado.',
+  'shell.connection.detail.pending':
+    '{n, plural, one {# evento ainda não lido} other {# eventos ainda não lidos}}',
+  'global.reconnecting.text':
+    'Reconectando ao {app}… O que está na tela fica só para leitura até voltar.',
+  'global.catching-up.pending':
+    'Lendo os eventos guardados enquanto o {app} estava fechado… {n, plural, one {Falta # evento.} other {Faltam # eventos.}}',
+  'global.ipc-restored': 'A janela voltou a falar com o {app}.',
+  // Links opened from agent text (SR-081, L-21): the main asks in a native dialog
+  'link.copy': 'Copiar link',
+  'link.copied': 'Link copiado.',
+  'link.copy-failed': 'Não deu para copiar o link.',
+  'link.host-blocked.title': 'O {app} não abre links desse site.',
+  'link.host-blocked.body': 'Copie o link e abra onde preferir.',
   'shell.needs-you.open': 'Abrir a sessão {projeto}',
   'shell.needs-you.reason.attention': 'precisa de você',
   'shell.needs-you.reason.permission': '{n, plural, one {# permissão} other {# permissões}}',
@@ -26,7 +47,8 @@ export const PENDING_TEXTS = {
   'shortcuts.action.shortcuts': 'Atalhos',
   'shortcuts.action.region-next': 'Próxima região',
   'shortcuts.action.region-prev': 'Região anterior',
-  'shortcuts.action.escape': 'Fecha menu, popover, gaveta ou painel',
+  'shortcuts.action.escape':
+    'Fecha o menu, a caixa de detalhes, a gaveta ou o painel (nessa ordem)',
   'shortcuts.action.list': 'Abre ou fecha a lista de agentes',
   'shortcuts.action.mute': 'Silencia ou liga o som',
   'shortcuts.action.next-agent': 'Próximo agente',
@@ -44,7 +66,8 @@ export const PENDING_TEXTS = {
   'shortcuts.action.speed': 'Velocidade menor ou maior',
   'shortcuts.action.start-end': 'Início ou fim',
   // Building
-  'predio.live.grouped': '{n} sessões mudaram de estado',
+  'predio.live.grouped':
+    '{n, plural, one {# sessão mudou de estado.} other {# sessões mudaram de estado.}}',
   'predio.card.link-label': '{projeto}, {titulo}, {origem}, {status}{extra}, {agentes}',
   'predio.card.needs-you-extra': ', precisa de você',
   'predio.facade.window-needs-you': 'precisa de você',
@@ -82,13 +105,6 @@ export const PENDING_TEXTS = {
   'replay.transport.label': 'Controles do replay',
   'replay.go-live-hint': 'Abre o escritório ao vivo desta sessão',
   'replay.metrics': 'Métricas',
-  'replay.marker.group-label': '{n} eventos perto de {hora}',
+  'replay.marker.group-label': '{n, plural, one {# evento} other {# eventos}} perto de {hora}',
   'replay.menu': 'Mais opções do replay',
 } as const;
-
-export type PendingKey = keyof typeof PENDING_TEXTS;
-
-/** Like `t()` for texts pending in the microcopy. `{app}` and plurals work the same way. */
-export function tp(key: PendingKey, params: MessageParams = {}): string {
-  return format(PENDING_TEXTS[key], { app: APP_NAME, ...params });
-}

@@ -4,11 +4,9 @@ import {
   MAX_MESSAGE_CHARS,
   PERMISSIVE_PERMISSION_MODES,
   codePointLength,
-  type EscritorioApi,
   type HostedPermissionMode,
   type IpcOutput,
   type Problem,
-  type Result,
 } from '@escritorio/contracts';
 
 export type AccessMode = 'claude-login' | 'api-key';
@@ -64,7 +62,14 @@ export interface ServerRefusal {
   readonly field: FieldId | null;
   /** `folder-expired`: the token is gone, the folder must be picked again. */
   readonly kind:
-    'folder-not-allowed' | 'folder-expired' | 'key-missing' | 'busy' | 'field' | 'other';
+    | 'folder-not-allowed'
+    | 'folder-expired'
+    | 'key-missing'
+    | 'busy'
+    /** `SESSION_LIMIT_REACHED`: the host already runs the most hosted sessions it accepts. */
+    | 'limit'
+    | 'field'
+    | 'other';
 }
 
 /** Where a refusal of `createHostedSession` shows: on the field it is about, or as a toast. */
@@ -79,6 +84,8 @@ export function placeRefusal(problem: Problem): ServerRefusal {
     case 'OPERATION_IN_PROGRESS':
     case 'RATE_LIMITED':
       return { field: null, kind: 'busy' };
+    case 'SESSION_LIMIT_REACHED':
+      return { field: null, kind: 'limit' };
     case 'VALIDATION_FAILED': {
       const path = problem.errors?.[0]?.path ?? '';
       if (path.startsWith('description')) return { field: 'description', kind: 'field' };
@@ -89,14 +96,4 @@ export function placeRefusal(problem: Problem): ServerRefusal {
     default:
       return { field: null, kind: 'other' };
   }
-}
-
-/** `inspectProjectFolder` when the API has it (contract v1.2, L-19), else `null` and the form says it in general terms. */
-export function inspectorOf(
-  api: EscritorioApi,
-): ((folderToken: string) => Promise<Result<ProjectInspection>>) | null {
-  const candidate: unknown = Reflect.get(api, 'inspectProjectFolder');
-  if (typeof candidate !== 'function') return null;
-  return async (folderToken) =>
-    (await Reflect.apply(candidate, api, [{ folderToken }])) as Result<ProjectInspection>;
 }

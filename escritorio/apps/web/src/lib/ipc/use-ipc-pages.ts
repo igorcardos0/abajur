@@ -4,6 +4,7 @@ import { problem, type IpcInput, type IpcOutput, type Problem } from '@escritori
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useEscritorio } from './context';
+import { getLinkMonitor } from './link-monitor';
 
 /** Methods that answer with a `{ items, nextCursor }` page. */
 export type PagedMethod =
@@ -120,6 +121,13 @@ export function useIpcPages<K extends PagedMethod>(
   const refetch = useCallback(() => {
     setNonce((n) => n + 1);
   }, []);
+
+  // The link came back after a failure (useIpcLink): read the pages again.
+  const enabled = key !== null;
+  useEffect(() => {
+    if (!enabled) return;
+    return getLinkMonitor(api).onRecovered(refetch);
+  }, [api, enabled, refetch]);
 
   if (key === null || snapshot?.key !== key) {
     return {

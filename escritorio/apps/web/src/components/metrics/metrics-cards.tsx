@@ -1,14 +1,15 @@
 'use client';
 
 // The charts of the metrics screen, each as a `ChartCard` (chart + table equivalent). All text goes through `t()`;
-// figures are formatted for pt-BR. The data comes from `MetricsV0` and, for the session scope, from the events of the
-// timeline (L-13: tasks and categories are not in the contract yet).
-import type { AgentArea, NormalizedEvent } from '@escritorio/contracts';
+// figures are formatted for pt-BR. The rows come from `MetricsV1` (`getMetricsV1`) through the pure derivations of
+// ./model.ts. Agent content (task descriptions) only through `PlainText`.
+import type { AgentArea } from '@escritorio/contracts';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import { Checkbox } from '@/components/ui/checkbox';
 import { replayHref } from '@/components/shell/routes';
+import { Checkbox } from '@/components/ui/checkbox';
+import { PlainText } from '@/components/untrusted/plain-text';
 import { t } from '@/lib/i18n';
 
 import { AREA_NAMES } from './area-shape';
@@ -18,15 +19,13 @@ import { ChartLegend } from './chart-legend';
 import { DataTable, type Column } from './data-table';
 import { formatCompact, formatDuration, formatInteger } from './format';
 import {
-  agentRows,
-  categoryRows,
   groupByLead,
   sortDescending,
-  taskBars,
   totalTokens,
   type AgentRow,
+  type Bottlenecks,
   type CategoryRow,
-  type MetricsV0,
+  type ProjectMetricsV1,
   type TaskBar,
   type Tokens,
 } from './model';
@@ -70,16 +69,28 @@ const areaColumn = (): Column<AgentRow> => ({
 
 const unavailable = (): string => t('metricas.unavailable');
 
+/** A card that has nothing to draw for this scope, with the reason. */
+function EmptyCard({ title, view, text }: { title: string; view: ChartView; text: string }) {
+  return (
+    <ChartCard title={title} summary={null} view={view} chart={null} table={null} empty={text} />
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ duration
 
 export function DurationCard({
-  metrics,
+  title,
+  rows: input,
   view,
+  noTools,
 }: {
-  readonly metrics: MetricsV0;
+  readonly title: string;
+  readonly rows: readonly AgentRow[];
   readonly view: ChartView;
+  /** The scope had no tool call and no agent: say so instead of an empty chart. */
+  readonly noTools: boolean;
 }) {
-  const rows = sortDescending(agentRows(metrics), (r) => r.durationMs);
+  const rows = sortDescending(input, (r) => r.durationMs);
   const bars: BarRow[] = rows.map((r) => ({
     key: r.key,
     label: r.label,
@@ -102,13 +113,12 @@ export function DurationCard({
       cell: (row) => (row.durationMs === null ? unavailable() : formatDuration(row.durationMs)),
     },
   ];
-  const title = t('metricas.chart.duration');
   return (
     <ChartCard
       title={title}
       summary={summaryOf(bars)}
       view={view}
-      empty={metrics.toolCalls === 0 && rows.length === 0 ? t('metricas.no-tools') : undefined}
+      empty={noTools && rows.length === 0 ? t('metricas.no-tools') : undefined}
       chart={<BarChart rows={bars} formatTick={formatDuration} />}
       legend={<ChartLegend areas={areasOf(rows)} />}
       table={
@@ -135,15 +145,19 @@ function tokenLines(tokens: Tokens): string {
 }
 
 export function TokensCard({
-  metrics,
+  title,
+  rows: base,
   view,
+  groupable,
 }: {
-  readonly metrics: MetricsV0;
+  readonly title: string;
+  readonly rows: readonly AgentRow[];
   readonly view: ChartView;
+  /** Offers "Agrupar por lead" (rows of agents; not for areas). */
+  readonly groupable: boolean;
 }) {
   const [byLead, setByLead] = useState(false);
-  const base = agentRows(metrics);
-  const rows = sortDescending(byLead ? groupByLead(base) : base, (r) =>
+  const rows = sortDescending(groupable && byLead ? groupByLead(base) : base, (r) =>
     r.tokens === null ? null : totalTokens(r.tokens),
   );
   const bars: BarRow[] = rows.map((r) => ({
@@ -175,7 +189,6 @@ export function TokensCard({
         ),
     },
   ];
-  const title = t('metricas.chart.tokens');
   const checkboxId = 'metricas-by-lead';
   return (
     <ChartCard
@@ -184,18 +197,20 @@ export function TokensCard({
       view={view}
       chart={
         <>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={checkboxId}
-              checked={byLead}
-              onCheckedChange={(checked) => {
-                setByLead(checked === true);
-              }}
-            />
-            <label htmlFor={checkboxId} className="text-small text-fg-secondary">
-              {t('metricas.chart.tokens.by-lead')}
-            </label>
-          </div>
+          {groupable ? (
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={checkboxId}
+                checked={byLead}
+                onCheckedChange={(checked) => {
+                  setByLead(checked === true);
+                }}
+              />
+              <label htmlFor={checkboxId} className="text-small text-fg-secondary">
+                {t('metricas.chart.tokens.by-lead')}
+              </label>
+            </div>
+          ) : null}
           <BarChart rows={bars} formatTick={formatCompact} />
         </>
       }
@@ -215,48 +230,26 @@ export function TokensCard({
 
 // ------------------------------------------------------------------------------------------------ tasks
 
+const waveText = (wave: number | null): string =>
+  wave === null ? t('metricas.chart.tasks.no-wave') : t('metricas.chart.tasks.wave', { n: wave });
+
 export function TasksCard({
-  metrics,
+  bars,
+  totalMs,
   view,
-  events,
-  loading,
+  sessionId,
 }: {
-  readonly metrics: MetricsV0;
+  /** `null` = the scope has no tasks (project): pick a session. */
+  readonly bars: readonly TaskBar[] | null;
+  /** ms from the first to the last event of the session. */
+  readonly totalMs: number;
   readonly view: ChartView;
-  /** `null` = the scope has no events (project): the contract has no per-task metric yet (L-13). */
-  readonly events: readonly NormalizedEvent[] | null;
-  readonly loading: boolean;
+  readonly sessionId: string | null;
 }) {
   const title = t('metricas.chart.tasks');
-  if (events === null) {
-    return (
-      <ChartCard
-        title={title}
-        summary={null}
-        view={view}
-        chart={null}
-        table={null}
-        empty={t('metricas.bottlenecks.unavailable')}
-      />
-    );
-  }
-  if (loading && events.length === 0) {
-    return (
-      <ChartCard
-        title={title}
-        summary={null}
-        view={view}
-        chart={null}
-        table={null}
-        empty={t('common.loading')}
-      />
-    );
-  }
-  const bars = taskBars(events, metrics.from, metrics.to);
-  const totalMs =
-    metrics.from === null || metrics.to === null
-      ? 0
-      : Date.parse(metrics.to) - Date.parse(metrics.from);
+  if (bars === null)
+    return <EmptyCard title={title} view={view} text={t('metricas.chart.pick-session')} />;
+  const grouped = bars.some((b) => b.wave !== null);
   const columns: Column<TaskBar>[] = [
     {
       id: 'agent',
@@ -270,6 +263,23 @@ export function TasksCard({
         </>
       ),
     },
+    {
+      id: 'task',
+      header: t('metricas.chart.tasks.col.task'),
+      sort: (row) => row.task,
+      cell: (row) => (row.task === null ? '—' : <PlainText text={row.task} />),
+    },
+    ...(grouped
+      ? [
+          {
+            id: 'wave',
+            header: t('metricas.chart.tasks.col.wave'),
+            numeric: true,
+            sort: (row: TaskBar) => row.wave,
+            cell: (row: TaskBar) => (row.key === 'main' ? '—' : waveText(row.wave)),
+          },
+        ]
+      : []),
     {
       id: 'start',
       header: t('metricas.chart.axis.time'),
@@ -287,6 +297,22 @@ export function TasksCard({
           ? t('metricas.chart.tasks.open')
           : formatDuration(row.endMs - row.startMs),
     },
+    ...(sessionId === null
+      ? []
+      : [
+          {
+            id: 'replay',
+            header: t('metricas.bottlenecks.replay'),
+            cell: (row: TaskBar) => (
+              <Link
+                href={replayHref(sessionId, row.startIso)}
+                className="text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
+              >
+                {t('metricas.bottlenecks.replay')}
+              </Link>
+            ),
+          },
+        ]),
   ];
   return (
     <ChartCard
@@ -294,7 +320,13 @@ export function TasksCard({
       summary={null}
       view={view}
       empty={bars.length === 0 ? t('metricas.no-tools') : undefined}
-      chart={<TaskTimelineChart bars={bars} totalMs={totalMs} />}
+      chart={
+        <TaskTimelineChart
+          bars={bars}
+          totalMs={totalMs}
+          groupLabel={grouped ? waveText : undefined}
+        />
+      }
       legend={<ChartLegend areas={areasOf(bars)} />}
       table={
         <DataTable
@@ -302,7 +334,6 @@ export function TasksCard({
           columns={columns}
           rows={bars}
           rowKey={(r) => r.key}
-          initialSort={{ id: 'start', direction: 'asc' }}
         />
       }
     />
@@ -311,52 +342,35 @@ export function TasksCard({
 
 // ------------------------------------------------------------------------------------------------ actions
 
+const categoryLabel = (row: CategoryRow): string => t(`metricas.category.${row.id}`);
+
 export function ActionsCard({
+  rows,
   view,
-  events,
-  loading,
 }: {
+  /** `null` = the scope has no categories (project): pick a session. */
+  readonly rows: readonly CategoryRow[] | null;
   readonly view: ChartView;
-  readonly events: readonly NormalizedEvent[] | null;
-  readonly loading: boolean;
 }) {
   const title = t('metricas.chart.actions');
-  if (events === null) {
-    return (
-      <ChartCard
-        title={title}
-        summary={null}
-        view={view}
-        chart={null}
-        table={null}
-        empty={t('metricas.bottlenecks.unavailable')}
-      />
-    );
-  }
-  if (loading && events.length === 0) {
-    return (
-      <ChartCard
-        title={title}
-        summary={null}
-        view={view}
-        chart={null}
-        table={null}
-        empty={t('common.loading')}
-      />
-    );
-  }
-  const rows = categoryRows(events);
-  const bars: BarRow[] = rows.map((r) => ({
-    key: r.id,
-    label: r.label,
-    area: null,
-    value: r.actions,
-    valueText: formatInteger(r.actions),
-    title: `${r.label}: ${t('metricas.chart.actions.actions')} ${formatInteger(r.actions)}, ${t('metricas.chart.actions.errors')} ${formatInteger(r.errors)}`,
-    ...(r.errors > 0 ? { secondary: { value: r.errors, valueText: formatInteger(r.errors) } } : {}),
-  }));
+  if (rows === null)
+    return <EmptyCard title={title} view={view} text={t('metricas.chart.pick-session')} />;
+  const bars: BarRow[] = rows.map((r) => {
+    const label = categoryLabel(r);
+    return {
+      key: r.id,
+      label,
+      area: null,
+      value: r.actions,
+      valueText: formatInteger(r.actions),
+      title: `${label}: ${t('metricas.chart.actions.actions')} ${formatInteger(r.actions)}, ${t('metricas.chart.actions.errors')} ${formatInteger(r.errors)}`,
+      ...(r.errors > 0
+        ? { secondary: { value: r.errors, valueText: formatInteger(r.errors) } }
+        : {}),
+    };
+  });
   const columns: Column<CategoryRow>[] = [
-    { id: 'category', header: title, sort: (row) => row.label, cell: (row) => row.label },
+    { id: 'category', header: title, sort: categoryLabel, cell: categoryLabel },
     {
       id: 'actions',
       header: t('metricas.chart.actions.actions'),
@@ -394,20 +408,75 @@ export function ActionsCard({
 
 // ------------------------------------------------------------------------------------------------ bottlenecks
 
-const BOTTLENECK_ITEMS = 5;
+function ReplayLink({ sessionId, at }: { sessionId: string | null; at: string | null }) {
+  if (sessionId === null) return null;
+  return (
+    <Link
+      href={replayHref(sessionId, at ?? undefined)}
+      className="ml-3 text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
+    >
+      {t('metricas.bottlenecks.replay')}
+    </Link>
+  );
+}
+
+function Who({ label, name }: { label: string; name: string | null }) {
+  return (
+    <>
+      {label}
+      {name === null ? null : (
+        <span className="ml-2 font-mono text-caption text-fg-tertiary">{name}</span>
+      )}
+    </>
+  );
+}
+
+function BottleneckList({
+  id,
+  title,
+  items,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly items: readonly { readonly key: string; readonly node: ReactNode }[];
+}) {
+  return (
+    <div className="flex flex-col gap-stack-xs">
+      <h4 id={id} className="text-small font-medium text-fg-secondary">
+        {title}
+      </h4>
+      {items.length === 0 ? (
+        <p className="text-small text-fg-tertiary">{t('metricas.bottlenecks.none')}</p>
+      ) : (
+        <ol
+          aria-labelledby={id}
+          className="m-0 flex list-decimal flex-col gap-1 pl-5 text-small text-fg-primary"
+        >
+          {items.map((item) => (
+            <li key={item.key} className="tabular-nums">
+              {item.node}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
 
 export function BottlenecksCard({
-  metrics,
+  data,
   sessionId,
-  startOf,
 }: {
-  readonly metrics: MetricsV0;
+  readonly data: Bottlenecks;
+  /** The session of the scope (session scope): the replay links go there. */
   readonly sessionId: string | null;
-  readonly startOf: (key: string) => string | null;
 }) {
-  const slowest = sortDescending(agentRows(metrics), (r) => r.durationMs)
-    .filter((r) => r.durationMs !== null)
-    .slice(0, BOTTLENECK_ITEMS);
+  const stuckText = (reason: 'waiting' | 'pause' | 'gap', ms: number): string => {
+    const tempo = formatDuration(ms);
+    if (reason === 'pause') return t('metricas.bottlenecks.stuck.pause', { tempo });
+    if (reason === 'gap') return t('metricas.bottlenecks.stuck.gap', { tempo });
+    return t('metricas.bottlenecks.stuck.waiting', { tempo });
+  };
   return (
     <section
       aria-labelledby="metricas-bottlenecks"
@@ -416,44 +485,186 @@ export function BottlenecksCard({
       <h3 id="metricas-bottlenecks" className="text-title-3 text-fg-strong">
         {t('metricas.bottlenecks')}
       </h3>
-      <div className="flex flex-col gap-stack-xs">
-        <h4 className="text-small font-medium text-fg-secondary">
-          {t('metricas.bottlenecks.slowest')}
-        </h4>
-        {slowest.length === 0 ? (
-          <p className="text-small text-fg-tertiary">{t('metricas.bottlenecks.unavailable')}</p>
-        ) : (
-          <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-small text-fg-primary">
-            {slowest.map((row) => {
-              const start = sessionId === null ? null : startOf(row.key);
-              return (
-                <li key={row.key} className="tabular-nums">
-                  {row.label}
-                  {row.name === null ? null : (
-                    <span className="ml-2 font-mono text-caption text-fg-tertiary">{row.name}</span>
-                  )}
+      <BottleneckList
+        id="metricas-bottlenecks-slowest"
+        title={t('metricas.bottlenecks.slowest')}
+        items={data.slowest.map((item) => ({
+          key: item.key,
+          node: (
+            <>
+              <Who label={item.label} name={item.name} />
+              {item.task === null ? null : (
+                <>
                   {' · '}
-                  {row.durationMs === null ? '' : formatDuration(row.durationMs)}
-                  {sessionId === null ? null : (
-                    <Link
-                      href={replayHref(sessionId, start ?? undefined)}
-                      className="ml-3 text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
-                    >
-                      {t('metricas.bottlenecks.replay')}
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
+                  <PlainText text={item.task} />
+                </>
+              )}
+              {' · '}
+              {item.average
+                ? t('metricas.bottlenecks.slowest.average', { tempo: formatDuration(item.valueMs) })
+                : formatDuration(item.valueMs)}
+              <ReplayLink sessionId={sessionId} at={item.at} />
+            </>
+          ),
+        }))}
+      />
+      <BottleneckList
+        id="metricas-bottlenecks-corrections"
+        title={t('metricas.bottlenecks.corrections')}
+        items={data.corrected.map((item) => ({
+          key: item.key,
+          node: (
+            <>
+              {t('metricas.bottlenecks.corrections.item', { nome: item.label, n: item.value })}
+              {item.name === null ? null : (
+                <span className="ml-2 font-mono text-caption text-fg-tertiary">{item.name}</span>
+              )}
+              <ReplayLink sessionId={item.sessionId} at={item.at} />
+            </>
+          ),
+        }))}
+      />
+      <BottleneckList
+        id="metricas-bottlenecks-errors"
+        title={t('metricas.bottlenecks.errors')}
+        items={data.errors.map((item) => ({
+          key: item.key,
+          node: (
+            <>
+              {t('metricas.bottlenecks.errors.item', { nome: item.label, n: item.value })}
+              {item.name === null ? null : (
+                <span className="ml-2 font-mono text-caption text-fg-tertiary">{item.name}</span>
+              )}
+              <ReplayLink sessionId={item.sessionId} at={item.at} />
+            </>
+          ),
+        }))}
+      />
+      <BottleneckList
+        id="metricas-bottlenecks-stuck"
+        title={t('metricas.bottlenecks.stuck')}
+        items={data.stuck.map((item) => ({
+          key: item.key,
+          node: (
+            <>
+              <Who label={item.label} name={item.name} />
+              {' · '}
+              {stuckText(item.reason, item.valueMs)}
+              <ReplayLink sessionId={item.sessionId} at={item.at} />
+            </>
+          ),
+        }))}
+      />
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ sessions
+
+type SessionRow = ProjectMetricsV1['sessionsList'][number];
+
+const DATE = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export function SessionsCard({ sessions }: { readonly sessions: readonly SessionRow[] }) {
+  const title = t('metricas.sessions.title');
+  const columns: Column<SessionRow>[] = [
+    {
+      id: 'start',
+      header: t('metricas.sessions.col.start'),
+      sort: (row) => row.from,
+      cell: (row) => (
+        <>
+          {DATE.format(new Date(row.from))}
+          {row.active ? (
+            <span className="ml-2 text-caption text-fg-tertiary">
+              {t('metricas.sessions.active')}
+            </span>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'duration',
+      header: t('metricas.tile.duration'),
+      numeric: true,
+      sort: (row) => row.durationMs,
+      cell: (row) => formatDuration(row.durationMs),
+    },
+    {
+      id: 'agents',
+      header: t('metricas.sessions.col.agents'),
+      numeric: true,
+      sort: (row) => row.agents,
+      cell: (row) => formatInteger(row.agents),
+    },
+    {
+      id: 'waves',
+      header: t('metricas.sessions.col.waves'),
+      numeric: true,
+      sort: (row) => row.waves,
+      cell: (row) => formatInteger(row.waves),
+    },
+    {
+      id: 'actions',
+      header: t('metricas.tile.actions'),
+      numeric: true,
+      sort: (row) => row.toolCalls,
+      cell: (row) => formatInteger(row.toolCalls),
+    },
+    {
+      id: 'errors',
+      header: t('metricas.tile.errors'),
+      numeric: true,
+      sort: (row) => row.toolErrors,
+      cell: (row) => formatInteger(row.toolErrors),
+    },
+    {
+      id: 'tokens',
+      header: t('metricas.tile.tokens'),
+      numeric: true,
+      sort: (row) => (row.tokens === null ? null : row.tokens.total),
+      cell: (row) => (row.tokens === null ? unavailable() : formatInteger(row.tokens.total)),
+    },
+    {
+      id: 'replay',
+      header: t('metricas.bottlenecks.replay'),
+      cell: (row) => (
+        <Link
+          href={replayHref(row.sessionId)}
+          className="text-fg-link underline-offset-4 hover:text-fg-link-hover hover:underline"
+        >
+          {t('metricas.bottlenecks.replay')}
+        </Link>
+      ),
+    },
+  ];
+  return (
+    <section
+      aria-labelledby="metricas-sessions"
+      className="flex min-w-0 flex-col gap-stack-sm rounded-card border border-card-border bg-card-bg p-card-padding"
+    >
+      <h3 id="metricas-sessions" className="text-title-3 text-fg-strong">
+        {title}
+      </h3>
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label={t('metricas.chart.table-caption', { grafico: title })}
+        tabIndex={0}
+      >
+        <DataTable
+          caption={title}
+          columns={columns}
+          rows={sessions}
+          rowKey={(r) => r.sessionId}
+          initialSort={{ id: 'start', direction: 'desc' }}
+        />
       </div>
-      {(['metricas.bottlenecks.corrections', 'metricas.bottlenecks.stuck'] as const).map((key) => (
-        <div key={key} className="flex flex-col gap-stack-xs">
-          <h4 className="text-small font-medium text-fg-secondary">{t(key)}</h4>
-          <p className="text-small text-fg-tertiary">{t('metricas.bottlenecks.unavailable')}</p>
-        </div>
-      ))}
     </section>
   );
 }

@@ -9,28 +9,32 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from 'cn';
 
+import { useLinkReadOnlyReason } from '@/components/agent-panel/link-readonly';
 import { isActive } from '@/components/building/building-model';
-import { tpc } from '@/components/confirm/pending-texts';
 import { Banner } from '@/components/feedback/banner';
 import { useToast } from '@/components/feedback/toast';
 import { useDelayedFlag } from '@/components/feedback/use-delayed-flag';
 import { useOverview } from '@/components/shell/use-overview';
 import { Button } from '@/components/ui/button';
+import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatDayTime } from '@/lib/format';
 import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery } from '@/lib/ipc';
 
+import { ReadOnlyNote } from './readonly-note';
 import { SectionCard } from './section-card';
 
 // "Hooks" (configuracoes.md section 4): the state of the hooks of the Claude Code `settings.json` (`getHooksStatus`), what
 // they do, and the actions install / update / repair / uninstall. Every action that changes the `settings.json` goes through
 // the native Windows dialog (C5, C6), which lists the entries that will be added or replaced (the "dry run") and creates the
 // dated backup; the screen only calls the method and reports the answer. The contract has no `repairHooks`: repair is
-// `installHooks` over the broken state (gap L-05).
+// `installHooks` over the broken state, and the dialog says which one it is (L-05). The answer carries `backupFileName`
+// (the NAME of the backup file, never its path), which the toast shows. Without contact with the app every action is
+// disabled with the reason written in the section.
 type HooksStatus = IpcOutput<'getHooksStatus'>;
 type State = HooksStatus['state'];
 type Action = 'install' | 'update' | 'repair' | 'uninstall';
@@ -131,6 +135,9 @@ export function HooksSection() {
   const [busy, setBusy] = useState<Action | null>(null);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
+  const linkReason = useLinkReadOnlyReason();
+  const readOnly = linkReason !== null;
+  const reasonId = useId();
   const primary = useRef<HTMLButtonElement>(null);
   const uninstall = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<'primary' | 'uninstall' | null>(null);
@@ -156,6 +163,7 @@ export function HooksSection() {
   }, [state]);
 
   const check = async (): Promise<void> => {
+    if (readOnly) return;
     setChecking(true);
     try {
       const result = await api.getHooksStatus();
@@ -169,7 +177,7 @@ export function HooksSection() {
   };
 
   const run = async (action: Action): Promise<void> => {
-    if (busy !== null) return;
+    if (busy !== null || readOnly) return;
     setBusy(action);
     focusAfter.current = action === 'uninstall' ? 'primary' : 'uninstall';
     try {
@@ -193,6 +201,7 @@ export function HooksSection() {
         toast.show({ kind: 'info', title: t('config.hooks.cancelled'), id: 'config-hooks' });
         return;
       }
+      const backup = result.data.backupFileName;
       toast.show({
         kind: 'success',
         title:
@@ -201,6 +210,9 @@ export function HooksSection() {
             : result.data.backupCreated
               ? t('config.hooks.done.installed')
               : t('config.hooks.done.no-backup'),
+        ...(result.data.backupCreated && typeof backup === 'string' && backup !== ''
+          ? { description: t('config.hooks.backup-name', { arquivo: toSafeLabel(backup, 120) }) }
+          : {}),
         id: 'config-hooks',
       });
       setCheckedAt(Date.now());
@@ -225,7 +237,7 @@ export function HooksSection() {
           <div className="flex flex-col gap-2">
             <div
               role="status"
-              aria-label={tpc('config.hooks.status.label')}
+              aria-label={t('config.hooks.status.label')}
               className="flex flex-wrap items-center gap-x-3 gap-y-1"
             >
               <span
@@ -250,9 +262,10 @@ export function HooksSection() {
                 type="button"
                 size="sm"
                 variant="secondary"
-                aria-disabled={checking || busy !== null ? true : undefined}
+                aria-disabled={checking || busy !== null || readOnly ? true : undefined}
+                aria-describedby={readOnly ? reasonId : undefined}
                 onClick={() => {
-                  if (!checking && busy === null) void check();
+                  if (!checking && busy === null && !readOnly) void check();
                 }}
               >
                 {checking ? (
@@ -262,10 +275,11 @@ export function HooksSection() {
               </Button>
             </div>
             <p className="text-small text-fg-primary">{stateBody(data.state)}</p>
+            <ReadOnlyNote id={reasonId} reason={linkReason} />
             {data.issues.length > 0 ? (
               <div className="flex flex-col gap-1">
                 <p className="text-small font-medium text-feedback-danger-text">
-                  {tpc('config.hooks.issues.title')}
+                  {t('config.hooks.issues.title')}
                 </p>
                 <ul className="flex list-disc flex-col gap-1 pl-5 text-small text-feedback-danger-text">
                   {data.issues.map((issue) => (
@@ -291,7 +305,7 @@ export function HooksSection() {
             {t('config.hooks.raw-transcripts.body')}
           </Banner>
 
-          <p className="text-caption text-fg-secondary">{tpc('config.hooks.dry-run.body')}</p>
+          <p className="text-caption text-fg-secondary">{t('config.hooks.dry-run.body')}</p>
 
           {data.state !== 'not_installed' && activeExternal ? (
             <p role="note" className="text-small text-feedback-warning-text">
@@ -306,7 +320,8 @@ export function HooksSection() {
                 type="button"
                 size="sm"
                 variant="secondary"
-                aria-disabled={busy !== null ? true : undefined}
+                aria-disabled={busy !== null || readOnly ? true : undefined}
+                aria-describedby={readOnly ? reasonId : undefined}
                 onClick={() => {
                   void run('uninstall');
                 }}
@@ -322,7 +337,8 @@ export function HooksSection() {
                 ref={primary}
                 type="button"
                 size="sm"
-                aria-disabled={busy !== null ? true : undefined}
+                aria-disabled={busy !== null || readOnly ? true : undefined}
+                aria-describedby={readOnly ? reasonId : undefined}
                 onClick={() => {
                   void run(main);
                 }}

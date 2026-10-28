@@ -66,6 +66,14 @@ export function createLazyApi(load: Loader): EscritorioApi {
   return api as unknown as EscritorioApi;
 }
 
+/** The APIs built by `createUnavailableApi`: `useIpcLink` reports them as `unavailable` at once, without a heartbeat. */
+const unavailableApis = new WeakSet<EscritorioApi>();
+
+/** True for the API of a `preload` build that has no preload (nothing will ever answer). */
+export function isUnavailableApi(api: EscritorioApi): boolean {
+  return unavailableApis.has(api);
+}
+
 /** An API that answers every call with HOST_UNAVAILABLE (a `preload` build without a preload, e.g. a plain browser). */
 function createUnavailableApi(): EscritorioApi {
   const api: Record<string, unknown> = {};
@@ -74,10 +82,13 @@ function createUnavailableApi(): EscritorioApi {
       ? () => Promise.resolve(UNAVAILABLE())
       : (): Unsubscribe => () => undefined;
   }
-  return api as unknown as EscritorioApi;
+  const frozen = Object.freeze(api) as unknown as EscritorioApi;
+  unavailableApis.add(frozen);
+  return frozen;
 }
 
-function preloadApi(): EscritorioApi | undefined {
+/** `window.escritorio` of the real preload (or of the simulated one in the tests), when there is one. */
+export function preloadApi(): EscritorioApi | undefined {
   if (typeof window === 'undefined') return undefined;
   return (window as { escritorio?: EscritorioApi }).escritorio;
 }

@@ -8,3 +8,6 @@ export { useConnectionState } from './use-connection-state';
 export { useIpcQuery, type QueryOptions, type QueryResult, type QueryState } from './use-ipc-query';
 export { useIpcPages, type PagedMethod, type PagesOptions, type PagesState } from './use-ipc-pages';
 export { useIpcSubscription } from './use-ipc-subscription';
+// O2-FE-02 seams (owner B; signatures fixed by the lead).
+export { useIpcLink, type IpcLink } from './use-ipc-link';
+export { isFixtureAdapter } from './adapter-kind';

@@ -4,7 +4,14 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { buildManifest, syncFixtures } from '../../../scripts/sync-fixtures.mjs';
+import {
+  buildManifest,
+  readEnvValue,
+  resolveAdapter,
+  runSync,
+  syncFixtures,
+  wantsFixtures,
+} from '../../../scripts/sync-fixtures.mjs';
 import { resolveSpeed } from './create-api';
 import { FIXTURES_DIR, FIXTURE_NAMES } from './testing';
 
@@ -61,6 +68,72 @@ describe('scripts/sync-fixtures.mjs', () => {
     mkdirSync(broken, { recursive: true });
     writeFileSync(join(broken, 'x.jsonl'), '{}\n');
     expect(() => buildManifest(broken)).toThrow(/x\.expected\.json is missing/);
+  });
+});
+
+describe('sync-fixtures publishes only for a fixtures build (O2-FE-02)', () => {
+  it('reads the adapter like Next: the environment, then .env.<mode>.local, .env.local, .env.<mode>, .env', () => {
+    const web = temp();
+    expect(resolveAdapter({ mode: 'build', env: {}, webRoot: web })).toBe('');
+    writeFileSync(
+      join(web, '.env'),
+      'OTHER=1\nNEXT_PUBLIC_ESCRITORIO_ADAPTER=fixtures # a comment\n',
+    );
+    expect(resolveAdapter({ mode: 'build', env: {}, webRoot: web })).toBe('fixtures');
+    writeFileSync(
+      join(web, '.env.production'),
+      'export NEXT_PUBLIC_ESCRITORIO_ADAPTER="preload"\n',
+    );
+    expect(resolveAdapter({ mode: 'build', env: {}, webRoot: web })).toBe('preload');
+    // dev does not read .env.production
+    expect(resolveAdapter({ mode: 'dev', env: {}, webRoot: web })).toBe('fixtures');
+    writeFileSync(join(web, '.env.local'), "NEXT_PUBLIC_ESCRITORIO_ADAPTER='fixtures'\n");
+    expect(resolveAdapter({ mode: 'build', env: {}, webRoot: web })).toBe('fixtures');
+    writeFileSync(join(web, '.env.development.local'), 'NEXT_PUBLIC_ESCRITORIO_ADAPTER=preload\n');
+    expect(resolveAdapter({ mode: 'dev', env: {}, webRoot: web })).toBe('preload');
+    // the environment wins over every file
+    expect(
+      resolveAdapter({
+        mode: 'build',
+        env: { NEXT_PUBLIC_ESCRITORIO_ADAPTER: 'preload' },
+        webRoot: web,
+      }),
+    ).toBe('preload');
+    expect(readEnvValue(join(web, 'nao-existe'), 'X')).toBeUndefined();
+  });
+
+  it('a build publishes only with fixtures; dev publishes unless it is preload', () => {
+    expect(wantsFixtures('build', 'fixtures')).toBe(true);
+    expect(wantsFixtures('build', 'preload')).toBe(false);
+    expect(wantsFixtures('build', '')).toBe(false);
+    expect(wantsFixtures('dev', '')).toBe(true);
+    expect(wantsFixtures('dev', 'fixtures')).toBe(true);
+    expect(wantsFixtures('dev', 'preload')).toBe(false);
+  });
+
+  it('runSync copies for a fixtures build and deletes public/fixtures for any other build', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const web = temp();
+    const target = join(web, 'public', 'fixtures');
+    const run = (mode: 'dev' | 'build', adapter?: string) =>
+      runSync({
+        mode,
+        env: (adapter === undefined
+          ? {}
+          : { NEXT_PUBLIC_ESCRITORIO_ADAPTER: adapter }) as NodeJS.ProcessEnv,
+        webRoot: web,
+        sourceDir: FIXTURES_DIR,
+        targetDir: target,
+      });
+    expect(run('build', 'fixtures')).toBe('copied');
+    expect(statSync(join(target, 'manifest.json')).size).toBeGreaterThan(0);
+    expect(run('build')).toBe('removed');
+    expect(() => statSync(target)).toThrow();
+    expect(run('dev')).toBe('copied');
+    expect(run('build', 'preload')).toBe('removed');
+    expect(() => statSync(target)).toThrow();
+    // nothing to remove is fine
+    expect(run('build', 'preload')).toBe('removed');
   });
 });
 

@@ -3,8 +3,8 @@
 import { KeyRound, LoaderCircle } from 'lucide-react';
 import { useId, useRef, useState, type SyntheticEvent } from 'react';
 
+import { useLinkReadOnlyReason } from '@/components/agent-panel/link-readonly';
 import { markApiKeyChanged } from '@/components/console/api-key-change';
-import { tpc } from '@/components/confirm/pending-texts';
 import { useToast } from '@/components/feedback/toast';
 import { Banner } from '@/components/feedback/banner';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,8 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio } from '@/lib/ipc';
+
+import { ReadOnlyNote } from './readonly-note';
 
 // The API key of the hosted sessions (docs/design/ux/configuracoes.md section 5; SR-098 to SR-101): save, replace, remove.
 // The key is typed into a password field, goes to the main process through `setApiKey` and nowhere else; after it is saved
@@ -43,6 +45,9 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
   const fieldId = useId();
   const errorId = useId();
   const hintId = useId();
+  const reasonId = useId();
+  const linkReason = useLinkReadOnlyReason();
+  const readOnly = linkReason !== null;
   const [apiKey, setApiKey] = useState('');
   const [touched, setTouched] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -70,7 +75,7 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
 
   const save = async (): Promise<void> => {
     setTouched(true);
-    if (problem !== null || busy !== null) return;
+    if (problem !== null || busy !== null || readOnly) return;
     setBusy('save');
     setEncryptionDown(false);
     try {
@@ -103,7 +108,7 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
   };
 
   const remove = async (): Promise<void> => {
-    if (busy !== null) return;
+    if (busy !== null || readOnly) return;
     setBusy('remove');
     try {
       const result = await api.removeApiKey();
@@ -149,6 +154,8 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
         </div>
       </div>
 
+      <ReadOnlyNote id={reasonId} reason={linkReason} />
+
       {encryptionDown ? (
         <Banner tone="danger" className="rounded-card border">
           {t('config.access.encryption-unavailable')}
@@ -164,7 +171,7 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
             id={fieldId}
             value={apiKey}
             showLabel={t('config.access.field.show')}
-            hideLabel={tpc('config.access.field.hide')}
+            hideLabel={t('config.access.field.hide')}
             aria-invalid={showProblem ? true : undefined}
             aria-describedby={showProblem ? `${hintId} ${errorId}` : hintId}
             readOnly={busy === 'save'}
@@ -177,7 +184,7 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
             }}
           />
           <p id={hintId} className="text-caption text-fg-secondary">
-            {tpc('config.access.new-key.hint')}
+            {t('config.access.new-key.hint')}
           </p>
           {showProblem ? (
             <p id={errorId} className="text-small text-input-error-text">
@@ -195,7 +202,8 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
             ref={saveButton}
             type="submit"
             size="sm"
-            aria-disabled={busy !== null ? true : undefined}
+            aria-disabled={busy !== null || readOnly ? true : undefined}
+            aria-describedby={readOnly ? reasonId : undefined}
           >
             {busy === 'save' ? (
               <LoaderCircle aria-hidden="true" className="motion-safe-anim animate-spin" />
@@ -212,9 +220,10 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
             type="button"
             size="sm"
             variant="secondary"
-            aria-disabled={busy !== null ? true : undefined}
+            aria-disabled={busy !== null || readOnly ? true : undefined}
+            aria-describedby={readOnly ? reasonId : undefined}
             onClick={() => {
-              if (busy === null) setReplacing(true);
+              if (busy === null && !readOnly) setReplacing(true);
             }}
           >
             {t('config.access.change')}
@@ -231,7 +240,7 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
               setTouched(false);
             }}
           >
-            {tpc('config.access.cancel-edit')}
+            {t('common.cancel')}
           </Button>
         ) : null}
         {configured ? (
@@ -239,7 +248,8 @@ export function ApiKeyForm({ configured, onChanged }: ApiKeyFormProps) {
             type="button"
             size="sm"
             variant="destructive"
-            aria-disabled={busy !== null ? true : undefined}
+            aria-disabled={busy !== null || readOnly ? true : undefined}
+            aria-describedby={readOnly ? reasonId : undefined}
             onClick={() => {
               void remove();
             }}

@@ -58,6 +58,12 @@ export interface FixtureScenario {
   readonly folderPicks?: readonly FolderPick[];
   /** `createHostedSession` answers `sessionId: null` and the session appears after this many ms (system/init lag). Default 0. */
   readonly hostedSessionIdLag?: number;
+  /** v1.2 (L-03): spool lines still unread while `connection` is `catching_up` (`ConnectionState.pendingEvents`). Default 1840. */
+  readonly pendingEvents?: number;
+  /** v1.2 (L-14): `eol` = the embedded Electron lost upstream security support (strip G7). Default `supported`. */
+  readonly electronSupport?: 'supported' | 'eol';
+  /** `down` = the link to the app is broken from the start (see `FixtureHandle.setLink`). Default `up`. */
+  readonly link?: 'up' | 'down';
 }
 
 export interface FixtureApiOptions {
@@ -94,10 +100,29 @@ export interface FixtureHandle {
   ready(): Promise<void>;
   /** Pretends the user clicked a Windows notification. */
   simulateOpenSession(sessionId: string): void;
-  /** Changes the connection state and emits `onConnectionState`. */
+  /**
+   * Changes the connection state and emits `onConnectionState`. `pendingEvents` only shows while `ingest` is
+   * `catching_up` (it is 0 otherwise, as in the main).
+   */
   setConnection(
-    next: Partial<{ ingest: 'live' | 'catching_up' | 'stopped'; controlServer: 'up' | 'down' }>,
+    next: Partial<{
+      ingest: 'live' | 'catching_up' | 'stopped';
+      controlServer: 'up' | 'down';
+      pendingEvents: number;
+      electronSupport: 'supported' | 'eol';
+    }>,
   ): void;
+  /**
+   * Breaks (`down`) or repairs (`up`) the simulated link between the window and the app: while down, every invoke answers
+   * `INTERNAL_ERROR`, which is what the real preload gives when the main stops answering. `useIpcLink()` checks at once:
+   * `reconnecting` right away, `unavailable` after ~15 s, `connected` again after `setLink('up')`. Pushes keep flowing
+   * (simplification: the scene does not lose events).
+   */
+  setLink(next: 'up' | 'down'): void;
+  /** The simulated link now. */
+  readonly link: 'up' | 'down';
+  /** Called when `setLink` changes the link (the link monitor of src/lib/ipc listens, to check without waiting). */
+  onLinkChange(listener: () => void): () => void;
   /** Stops timers; the API keeps answering but nothing moves any more. */
   dispose(): void;
 }

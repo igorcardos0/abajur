@@ -23,7 +23,7 @@ import type { z } from 'zod';
 import { ToastProvider } from '@/components/feedback/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-import type { QueryResult, QueryState } from '@/lib/ipc';
+import type { IpcLink, QueryResult, QueryState } from '@/lib/ipc';
 import type { AgentView, SceneController, TimelineMarker } from '@/lib/scene/types';
 
 type Session = z.infer<typeof SessionSummarySchema>;
@@ -35,6 +35,10 @@ type Responder = QueryState<unknown> | ((input: unknown) => QueryState<unknown>)
 interface IpcState {
   responses: Map<string, Responder>;
   connection: unknown;
+  /** What `useIpcLink()` returns (O2-FE-02): force `reconnecting` / `unavailable` in a test. */
+  link: IpcLink;
+  /** What `isFixtureAdapter()` returns. */
+  fixtureAdapter: boolean;
   listeners: Map<string, Set<(payload: unknown) => void>>;
   calls: { method: string; input: unknown }[];
   refetch: Mock;
@@ -53,6 +57,8 @@ function createApi(): Record<string, Mock> {
 export const ipcState: IpcState = {
   responses: new Map(),
   connection: { ingest: 'live', controlServer: 'up', hooks: 'installed', lastEventAt: null },
+  link: 'connected',
+  fixtureAdapter: false,
   listeners: new Map(),
   calls: [],
   refetch: vi.fn(),
@@ -67,6 +73,8 @@ export function resetIpc(): void {
     hooks: 'installed',
     lastEventAt: null,
   };
+  ipcState.link = 'connected';
+  ipcState.fixtureAdapter = false;
   ipcState.listeners.clear();
   ipcState.calls = [];
   ipcState.refetch = vi.fn();
@@ -127,6 +135,8 @@ export const ipcModuleMock = {
     }, [method]);
   },
   useConnectionState: () => ipcState.connection,
+  useIpcLink: (): IpcLink => ipcState.link,
+  isFixtureAdapter: (): boolean => ipcState.fixtureAdapter,
 };
 
 // ------------------------------------------------------------------------------------ session builders

@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { cn } from 'cn';
 
-import { tpc } from '@/components/confirm/pending-texts';
 import { usePageMeta } from '@/components/shell/page-meta';
 import { useBand } from '@/components/shell/use-band';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -79,7 +78,7 @@ export function SettingsScreen() {
             router.replace(settingsHref(parseSection(next)));
           }}
         >
-          <TabsList aria-label={tpc('config.nav.label')}>
+          <TabsList aria-label={t('config.nav.label')}>
             {SETTINGS_SECTIONS.map((id) => (
               <TabsTrigger key={id} value={id}>
                 {sectionTitle(id)}
@@ -94,7 +93,7 @@ export function SettingsScreen() {
         </Tabs>
       ) : (
         <div className="flex items-start gap-stack-lg">
-          <nav aria-label={tpc('config.nav.label')} className="w-44 shrink-0">
+          <nav aria-label={t('config.nav.label')} className="w-44 shrink-0">
             <ul className="flex flex-col gap-1">
               {SETTINGS_SECTIONS.map((id) => (
                 <li key={id}>

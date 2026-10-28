@@ -31,8 +31,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
-import { formatDayTime, formatDuration } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
+import { formatDayTime, formatDuration, formatNumber } from '@/lib/format';
 import { useNow } from '@/lib/format/use-now';
 import { t } from '@/lib/i18n';
 import { useEscritorio } from '@/lib/ipc';
@@ -42,8 +41,8 @@ import { ACTIVE_STATUSES } from '@/components/building/building-model';
 import { filterHistory, historyFilterCount, type HistoryFilters } from './history-model';
 
 // HistoryScreen (docs/design/ux/replay.md section 2): the list of executions with "Rever". `listSessions` pages
-// (most recent activity first), `listProjects` names the projects. "Eventos" is not in the contract (lacuna L-17), so the
-// column says "indisponível". The origin column folds into a chip in the compact band; the filters fold into
+// (most recent activity first), `listProjects` names the projects. "Eventos" is `eventCount` (contract v1.2, L-17); a session
+// without the field says "indisponível". The origin column folds into a chip in the compact band; the filters fold into
 // "Filtros (N)". Only the period is remembered; project and origin reset with the window.
 // States: skeleton (8 rows after 300 ms), empty, empty by filter, error (old rows stay), load-more error.
 type Period = UiPrefs['historyPeriod'];
@@ -121,16 +120,16 @@ export function HistoryScreen() {
   const fields = (
     <>
       <LabeledSelect
-        label={tp('replay.history.filter.project')}
+        label={t('replay.history.filter.project')}
         value={project}
         onValueChange={setProject}
         options={[
-          { value: 'all', label: tp('replay.history.filter.all') },
+          { value: 'all', label: t('replay.history.filter.all') },
           ...projects.map((p) => ({ value: p.projectId, label: toSafeLabel(p.name, 60) })),
         ]}
       />
       <LabeledSelect
-        label={tp('replay.history.filter.origin')}
+        label={t('replay.history.filter.origin')}
         value={origin}
         onValueChange={setOrigin}
         options={[
@@ -188,7 +187,7 @@ export function HistoryScreen() {
       {query.status === 'error' ? (
         <InlineError
           message={t('replay.history.error')}
-          retryLabel={tp('replay.history.error.retry')}
+          retryLabel={t('replay.history.error.retry')}
           onRetry={query.refetch}
         />
       ) : null}
@@ -203,7 +202,7 @@ export function HistoryScreen() {
         <>
           <div
             role="group"
-            aria-label={tp('replay.history.filters')}
+            aria-label={t('replay.history.filters')}
             className="flex flex-wrap items-end gap-3"
           >
             {compact ? (
@@ -212,8 +211,8 @@ export function HistoryScreen() {
                   <Button type="button" variant="secondary">
                     <ListFilter aria-hidden="true" />
                     {filterCount > 0
-                      ? tp('replay.history.filters.count', { n: filterCount })
-                      : tp('replay.history.filters')}
+                      ? t('replay.history.filters.count', { n: filterCount })
+                      : t('replay.history.filters')}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="flex w-64 flex-col gap-3">
@@ -229,12 +228,12 @@ export function HistoryScreen() {
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-small text-fg-secondary">{t('replay.history.empty-filtered')}</p>
               <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
-                {tp('replay.history.filter.clear')}
+                {t('replay.history.filter.clear')}
               </Button>
             </div>
           ) : (
             <Table>
-              <TableCaption className="sr-only">{tp('replay.history.caption')}</TableCaption>
+              <TableCaption className="sr-only">{t('replay.history.caption')}</TableCaption>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead scope="col">{t('replay.history.col.project')}</TableHead>
@@ -294,14 +293,18 @@ export function HistoryScreen() {
                           ? formatDuration(last - started)
                           : t('replay.history.unavailable')}
                       </TableCell>
-                      <TableCell className="text-fg-secondary">
-                        {t('replay.history.unavailable')}
-                      </TableCell>
+                      {session.eventCount === undefined ? (
+                        <TableCell className="text-fg-secondary">
+                          {t('replay.history.unavailable')}
+                        </TableCell>
+                      ) : (
+                        <TableCell>{formatNumber(session.eventCount)}</TableCell>
+                      )}
                       <TableCell className="text-right">
                         <Button asChild variant="secondary" size="sm">
                           <Link
                             href={replayHref(session.sessionId)}
-                            aria-label={tp('replay.history.rever-label', {
+                            aria-label={t('replay.history.rever-label', {
                               projeto: projectName,
                               sessao: title ?? when,
                             })}
@@ -322,7 +325,7 @@ export function HistoryScreen() {
               role="alert"
               className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text"
             >
-              <span>{tp('replay.history.error-more')}</span>
+              <span>{t('replay.history.error-more')}</span>
               <Button
                 type="button"
                 variant="secondary"

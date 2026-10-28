@@ -19,6 +19,7 @@ async function load(perf: string | undefined) {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.doUnmock('@escritorio/office-engine');
+  delete (window as { escritorioShell?: unknown }).escritorioShell;
 });
 
 describe('loadOffice', () => {
@@ -43,6 +44,41 @@ describe('loadOffice', () => {
 
   it('ignores any other value of the variable', async () => {
     const { loadOffice, exposePerfHook } = await load('true');
+    await loadOffice(canvas, {});
+    expect(exposePerfHook).not.toHaveBeenCalled();
+  });
+
+  it('installs the perf hook when the preload says so (escritorioShell.perfHook === true), read at load time', async () => {
+    const { loadOffice, exposePerfHook } = await load(undefined);
+    // the flag arrives after the module was evaluated: it still counts
+    (window as { escritorioShell?: unknown }).escritorioShell = Object.freeze({
+      preload: 'escritorio',
+      version: 1,
+      perfHook: true,
+    });
+    await loadOffice(canvas, {});
+    expect(exposePerfHook).toHaveBeenCalledTimes(1);
+  });
+
+  it('a shell without the flag, or with a value that is not exactly true, does not install it', async () => {
+    const { loadOffice, exposePerfHook } = await load(undefined);
+    for (const shell of [
+      { preload: 'escritorio', version: 1 },
+      { perfHook: 'true' },
+      { perfHook: 1 },
+      null,
+      'perfHook',
+    ]) {
+      (window as { escritorioShell?: unknown }).escritorioShell = shell;
+      await loadOffice(canvas, {});
+    }
+    // a getter that throws is read defensively too
+    Object.defineProperty(window, 'escritorioShell', {
+      configurable: true,
+      get() {
+        throw new Error('blocked');
+      },
+    });
     await loadOffice(canvas, {});
     expect(exposePerfHook).not.toHaveBeenCalled();
   });

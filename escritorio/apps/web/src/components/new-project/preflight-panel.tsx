@@ -5,7 +5,6 @@ import { CommandBlock } from '@/components/untrusted/command-block';
 import { PlainText } from '@/components/untrusted/plain-text';
 import { UntrustedContent } from '@/components/untrusted/untrusted-content';
 import { Skeleton } from '@/components/ui/skeleton';
-import { tpc } from '@/components/confirm/pending-texts';
 import { t } from '@/lib/i18n';
 
 import type { ProjectInspection } from './model';
@@ -16,7 +15,7 @@ import { RadioCard } from './radio-card';
 // `inspection` is the answer of `inspectProjectFolder` (contract v1.2, L-19): hooks with their commands, MCP servers, allow
 // rules, the NAMES of the `env` variables, the default mode, agents, commands and skills. When the API cannot inspect, or is
 // still doing it, the panel says it in general terms. The content of the project files is not ours: it is shown inside an
-// untrusted frame, commands in a `CommandBlock`.
+// untrusted frame, commands in a `CommandBlock`. A list the main cut at 100 items says so (`truncated`).
 export type InspectionState =
   | { readonly status: 'loading' }
   | { readonly status: 'unavailable' }
@@ -117,7 +116,7 @@ function Detail({ inspection }: { readonly inspection: ProjectInspection }) {
         ))}
         {inspection.truncated ? (
           <p className="text-caption text-untrusted-meta-text">
-            {tpc('novo.preflight.list-unavailable')}
+            {t('novo.preflight.truncated')}
           </p>
         ) : null}
       </div>
@@ -149,7 +148,7 @@ export function PreflightPanel({ state, load, disabled, onLoadChange }: Prefligh
         onValueChange={(value) => {
           onLoadChange(value === 'load');
         }}
-        aria-label={tpc('novo.preflight.choice')}
+        aria-label={t('novo.preflight.choice')}
         className="gap-2"
       >
         <RadioCard value="skip" checked={!load} title={t('novo.preflight.skip')} />

@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3417",
-    "predev": "pnpm run sync",
-    "prebuild": "pnpm run sync",
+    "predev": "node scripts/sync-brand-assets.mjs && node scripts/sync-fixtures.mjs --mode=dev",
+    "prebuild": "node scripts/sync-brand-assets.mjs && node scripts/sync-fixtures.mjs --mode=build",
     "build": "next build",
+    "postbuild": "node scripts/flatten-segments.mjs",
     "sync": "node scripts/sync-brand-assets.mjs && node scripts/sync-fixtures.mjs",
     "messages": "node scripts/build-messages.mjs",
     "lint": "eslint . --max-warnings 0",

@@ -6,7 +6,7 @@ import { resetPrefsForTests } from '@/lib/prefs';
 import { seriousViolations } from '@/test/axe';
 
 import { AppShell, windowTitle } from './app-shell';
-import { GlobalBanners, computeBanners } from './global-banners';
+import { GlobalBanners, computeBanners, type BannerInput } from './global-banners';
 import { activeNavItem, NavRail } from './nav-rail';
 import { PageMetaProvider, usePageMeta } from './page-meta';
 import {
@@ -45,7 +45,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const connection = (patch: Partial<ReturnType<typeof base>> = {}) => ({ ...base(), ...patch });
+const connection = (
+  patch: Partial<ReturnType<typeof base>> & {
+    pendingEvents?: number;
+    electronSupport?: 'supported' | 'eol';
+  } = {},
+) => ({ ...base(), ...patch });
 function base() {
   return {
     ingest: 'live' as 'live' | 'catching_up' | 'stopped',
@@ -55,34 +60,93 @@ function base() {
   };
 }
 
-describe('computeBanners', () => {
-  it('has nothing to say when everything is fine', () => {
-    expect(computeBanners(connection(), 'installed', false)).toEqual([]);
+const banners = (patch: Partial<BannerInput> = {}) =>
+  computeBanners({
+    connection: connection(),
+    hooksState: 'installed',
+    link: 'connected',
+    ...patch,
   });
 
-  it('orders the strips by priority G1..G8 with tone and assertiveness', () => {
-    const specs = computeBanners(
-      connection({ ingest: 'stopped', hooks: 'broken', controlServer: 'down' }),
-      null,
-      true,
-    );
-    expect(specs.map((s) => s.id)).toEqual(['G1', 'G2', 'G3', 'G8']);
-    expect(specs.map((s) => s.tone)).toEqual(['danger', 'danger', 'warning', 'danger']);
-    expect(specs.filter((s) => s.assertive).map((s) => s.id)).toEqual(['G1', 'G2', 'G8']);
+describe('computeBanners', () => {
+  it('has nothing to say when everything is fine', () => {
+    expect(banners()).toEqual([]);
+  });
+
+  it('orders the strips by priority G1..G7 with tone and assertiveness', () => {
+    const specs = banners({
+      connection: connection({
+        ingest: 'stopped',
+        hooks: 'broken',
+        controlServer: 'down',
+        electronSupport: 'eol',
+      }),
+      hooksState: null,
+    });
+    expect(specs.map((s) => s.id)).toEqual(['G1', 'G2', 'G3', 'G7']);
+    expect(specs.map((s) => s.tone)).toEqual(['danger', 'danger', 'warning', 'warning']);
+    expect(specs.filter((s) => s.assertive).map((s) => s.id)).toEqual(['G1', 'G2']);
   });
 
   it.each([
     ['not_installed', 'G4', 'warning'],
     ['outdated', 'G5', 'info'],
   ] as const)('maps hooks %s to %s', (hooks, id, tone) => {
-    const [spec] = computeBanners(connection({ hooks }), null, false);
+    const [spec] = banners({ connection: connection({ hooks }), hooksState: null });
     expect(spec).toMatchObject({ id, tone });
     expect(spec?.action?.to).toBe('/configuracoes/?secao=hooks');
   });
 
   it('shows the reading strip as busy info', () => {
-    const [spec] = computeBanners(connection({ ingest: 'catching_up' }), null, false);
+    const [spec] = banners({ connection: connection({ ingest: 'catching_up' }), hooksState: null });
     expect(spec).toMatchObject({ id: 'G6', tone: 'info', busy: true });
+    expect(spec?.text).toBe('Lendo os eventos guardados enquanto o Abajur estava fechado…');
+  });
+
+  it('G6 carries the number of unread events when the main sends it (plural included)', () => {
+    const many = banners({
+      connection: connection({ ingest: 'catching_up', pendingEvents: 1204 }),
+      hooksState: null,
+    });
+    expect(many[0]?.text).toContain('Faltam 1.204 eventos.');
+    const one = banners({
+      connection: connection({ ingest: 'catching_up', pendingEvents: 1 }),
+      hooksState: null,
+    });
+    expect(one[0]?.text).toContain('Falta 1 evento.');
+    // 0 / absent: the plain text.
+    const none = banners({
+      connection: connection({ ingest: 'catching_up', pendingEvents: 0 }),
+      hooksState: null,
+    });
+    expect(none[0]?.text).not.toContain('Falt');
+  });
+
+  it('G7 (Electron without support) is a polite warning', () => {
+    const [spec] = banners({
+      connection: connection({ electronSupport: 'eol' }),
+      hooksState: null,
+    });
+    expect(spec).toMatchObject({ id: 'G7', tone: 'warning', assertive: false });
+    expect(spec?.text).toContain('não recebe mais correções de segurança');
+    expect(banners({ connection: connection({ electronSupport: 'supported' }) })).toEqual([]);
+  });
+
+  it('G8: with no contact only the assertive danger strip shows (the rest would describe stale data)', () => {
+    const specs = banners({
+      link: 'unavailable',
+      connection: connection({ ingest: 'stopped', hooks: 'broken' }),
+    });
+    expect(specs).toHaveLength(1);
+    expect(specs[0]).toMatchObject({ id: 'G8', tone: 'danger', assertive: true });
+    expect(specs[0]?.text).toContain('A janela perdeu contato com o Abajur');
+  });
+
+  it('reconnecting: a polite, busy info strip replaces the others', () => {
+    const specs = banners({ link: 'reconnecting', connection: connection({ ingest: 'stopped' }) });
+    expect(specs).toHaveLength(1);
+    expect(specs[0]).toMatchObject({ id: 'G8r', tone: 'info', busy: true, assertive: false });
+    expect(specs[0]?.text).toContain('Reconectando ao Abajur');
   });
 });
 
@@ -139,11 +203,49 @@ describe('GlobalBanners', () => {
     expect(push).toHaveBeenCalledWith('/configuracoes/?secao=hooks');
   });
 
-  it('shows G8 when the preload does not answer', () => {
+  it('shows G8 when the link has no contact, and a failing hooks read is not G8 any more', () => {
+    ipcState.link = 'unavailable';
     ipcState.connection = null;
     setQuery('getHooksStatus', failed());
     render(<GlobalBanners />);
     expect(screen.getByRole('alert')).toHaveTextContent('A janela perdeu contato com o Abajur');
+    expect(screen.queryByRole('button', { name: 'Dispensar' })).toBeNull();
+  });
+
+  it('a failing hooks read alone shows nothing', () => {
+    ipcState.connection = null;
+    setQuery('getHooksStatus', failed());
+    render(<GlobalBanners />);
+    expect(screen.queryByRole('region', { name: 'Avisos' })).toBeNull();
+  });
+
+  it('shows the polite "reconectando" strip, then announces the recovery', async () => {
+    ipcState.link = 'reconnecting';
+    setQuery('getHooksStatus', ready({ state: 'installed', version: '1', issues: [] }));
+    const { container, rerender } = render(<GlobalBanners />);
+    const region = screen.getByRole('region', { name: 'Avisos' });
+    expect(screen.getByRole('status')).toHaveTextContent('Reconectando ao Abajur');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await seriousViolations(container)).toEqual([]);
+
+    ipcState.link = 'connected';
+    rerender(<GlobalBanners />);
+    expect(screen.queryByText(/Reconectando/)).toBeNull();
+    expect(region).toHaveTextContent('A janela voltou a falar com o Abajur.');
+  });
+
+  it('shows G6 with the number, G7 and keeps G8 off while connected', async () => {
+    ipcState.connection = connection({
+      ingest: 'catching_up',
+      pendingEvents: 40,
+      electronSupport: 'eol',
+    });
+    setQuery('getHooksStatus', ready({ state: 'installed', version: '1', issues: [] }));
+    const { container } = render(<GlobalBanners />);
+    expect(screen.getByText(/Faltam 40 eventos\./)).toBeInTheDocument();
+    expect(screen.getByText(/não recebe mais correções de segurança/)).toBeInTheDocument();
+    expect(screen.queryByText(/perdeu contato/)).toBeNull();
+    expect(await seriousViolations(container)).toEqual([]);
   });
 });
 

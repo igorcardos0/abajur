@@ -1,7 +1,12 @@
 // The demo world of the fixture adapter: projects and sessions built from the fixture manifest (lists never parse JSONL),
 // the events of a session parsed on demand, the live session that reveals its events with the (accelerated) clock, and the
 // events the adapter itself appends (user actions, the hosted-session script).
-import type { HostedPermissionMode, IpcOutput, NormalizedEvent } from '@escritorio/contracts';
+import {
+  MAX_ACTIVE_AGENT_TYPES,
+  type HostedPermissionMode,
+  type IpcOutput,
+  type NormalizedEvent,
+} from '@escritorio/contracts';
 
 export type SessionStatus = IpcOutput<'listSessions'>['items'][number]['status'];
 
@@ -56,6 +61,8 @@ export interface SessionRecord {
   loading: Promise<void> | null;
   /** agent_id -> agent_type of the events seen. */
   readonly agentTypes: Map<string, string>;
+  /** agent_id -> agent_type of the agents that have an `agent_start`, in start order (L-01). */
+  readonly startedAgents: Map<string, string>;
   readonly endedAgents: Set<string>;
   /** Open asks, by tool_use_id (questions) or by agent key (permission requests), for `needsAttention`. */
   readonly openAsks: Set<string>;
@@ -124,6 +131,10 @@ export function createWorld(deps: WorldDeps) {
     }
     const key = agentKeyOf(event);
     switch (event.kind) {
+      case 'agent_start':
+        if (event.agent_id !== undefined && !session.startedAgents.has(event.agent_id))
+          session.startedAgents.set(event.agent_id, event.agent_type ?? '');
+        break;
       case 'question':
         session.openAsks.add(event.tool_use_id ?? `q:${key}`);
         break;
@@ -163,6 +174,7 @@ export function createWorld(deps: WorldDeps) {
       playback: null,
       loading: null,
       agentTypes: new Map(),
+      startedAgents: new Map(),
       endedAgents: new Set(),
       openAsks: new Set(),
       lastAppendMs: 0,
@@ -373,6 +385,28 @@ export function createWorld(deps: WorldDeps) {
     return session.waiting ? 1 : 0;
   }
 
+  /** v1.2 (L-17): events stored for the session (the manifest count until the JSONL is read). */
+  function eventCount(session: SessionRecord): number {
+    if (session.entry !== null && session.all === null) return session.entry.events;
+    return session.timeline.length;
+  }
+
+  /**
+   * v1.2 (L-01): `agent_type` of the agents active now, without duplicates, at most 33, as the main computes it (an
+   * `agent_start` without `agent_end`, only in a session that is neither stopped nor ended; the main thread and the internal
+   * agents, whose type is empty, are not there). An unread fixture has none yet.
+   */
+  function activeAgentTypes(session: SessionRecord): string[] {
+    if (session.status === 'ended' || session.status === 'stopped') return [];
+    const types: string[] = [];
+    for (const [agentId, type] of session.startedAgents) {
+      if (types.length >= MAX_ACTIVE_AGENT_TYPES) break;
+      if (type === '' || session.endedAgents.has(agentId) || types.includes(type)) continue;
+      types.push(type);
+    }
+    return types;
+  }
+
   function summary(session: SessionRecord) {
     return {
       sessionId: session.id,
@@ -385,6 +419,8 @@ export function createWorld(deps: WorldDeps) {
       activeAgents: activeAgents(session),
       needsAttention:
         session.waiting || session.openAsks.size > 0 || deps.pendingCount(session.id) > 0,
+      activeAgentTypes: activeAgentTypes(session),
+      eventCount: eventCount(session),
     };
   }
 

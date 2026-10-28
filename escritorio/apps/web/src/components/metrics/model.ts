@@ -1,22 +1,66 @@
-// Pure derivations of the metrics screen: rows of the charts from `MetricsV0`, per-lead grouping, tool categories and the
-// task timeline from the events of a session. No React, no formatting of text.
+// Pure derivations of the metrics screen from `MetricsV1` (`getMetricsV1`, contract v1.2): the tiles, the rows of the
+// charts, the per-lead grouping, the tool categories (M-07) and the task timeline (M-03, M-04), the bottlenecks (M-15).
+// No React, no formatting of text. "Unavailable" stays `null`, never 0.
 import {
   AGENT_CATALOG,
+  TOOL_CATEGORIES,
   resolveAgent,
   type AgentArea,
   type IpcOutput,
-  type NormalizedEvent,
 } from '@escritorio/contracts';
-import { balloonFor } from '@escritorio/core';
 
-export type MetricsV0 = IpcOutput<'getMetrics'>;
-export type Tokens = NonNullable<MetricsV0['tokens']>;
+export type MetricsV1 = IpcOutput<'getMetricsV1'>;
+export type SessionMetricsV1 = Extract<MetricsV1, { scope: 'session' }>;
+export type ProjectMetricsV1 = Extract<MetricsV1, { scope: 'project' }>;
+export type AgentMetricsV1 = SessionMetricsV1['agents'][string];
+export type RankedV1 = SessionMetricsV1['bottlenecks']['slowestAgents'][number];
+export type Tokens = NonNullable<SessionMetricsV1['totals']['tokens']>;
+export type ToolCategory = (typeof TOOL_CATEGORIES)[number];
+
+export function totalTokens(tokens: Tokens): number {
+  return tokens.total;
+}
+
+// ---------------------------------------------------------------------------------------------- tiles
+
+export interface Overview {
+  /** Session: from the first to the last event. Project: time worked (sum of the sessions). */
+  readonly durationMs: number | null;
+  readonly tokens: Tokens | null;
+  readonly toolCalls: number;
+  readonly errors: number;
+  /** Nothing was read for this scope (a session without events, a project without computed sessions). */
+  readonly allUnavailable: boolean;
+}
+
+export function overviewOf(metrics: SessionMetricsV1 | ProjectMetricsV1): Overview {
+  if (metrics.scope === 'session') {
+    const none = metrics.events === 0;
+    return {
+      durationMs: none ? null : metrics.durationMs,
+      tokens: metrics.totals.tokens,
+      toolCalls: metrics.totals.toolCalls,
+      errors: metrics.totals.toolErrors,
+      allUnavailable: none,
+    };
+  }
+  const none = metrics.sessions === 0;
+  return {
+    durationMs: none ? null : metrics.workMs,
+    tokens: metrics.totals.tokens,
+    toolCalls: metrics.totals.toolCalls,
+    errors: metrics.totals.toolErrors,
+    allUnavailable: none,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------- agents
 
 export interface AgentRow {
   readonly key: string;
-  /** Catalog label ("UI"), or "Visitante". */
+  /** Catalog label ("UI"), "TechLead", the area name, or "Visitante". */
   readonly label: string;
-  /** Technical name in mono ("frontend-ui"); null for the main thread. */
+  /** Technical name in mono ("frontend-ui"); null for the main thread and for areas. */
   readonly name: string | null;
   readonly area: AgentArea | null;
   readonly durationMs: number | null;
@@ -25,28 +69,105 @@ export interface AgentRow {
   readonly errors: number;
 }
 
-export function totalTokens(tokens: Tokens): number {
-  return tokens.input + tokens.output + tokens.cacheCreation + tokens.cacheRead;
+const CATALOG = new Map(AGENT_CATALOG.map((entry) => [entry.name, entry]));
+const TECHLEAD = resolveAgent('techlead');
+
+/** Label, technical name and area of an agent of the v1 metrics (the main thread is the TechLead or a visitor). */
+export function identityOf(agent: Pick<AgentMetricsV1, 'agentId' | 'agentType' | 'role'>): {
+  readonly label: string;
+  readonly name: string | null;
+  readonly area: AgentArea | null;
+} {
+  if (agent.agentId === null) {
+    if (agent.role === 'techlead')
+      return {
+        label: TECHLEAD.label,
+        name: null,
+        area: TECHLEAD.kind === 'team' ? TECHLEAD.area : null,
+      };
+    return { label: resolveAgent(null).label, name: null, area: null };
+  }
+  const resolved = resolveAgent(agent.agentType);
+  return {
+    label: resolved.label,
+    name: agent.agentType,
+    area: resolved.kind === 'team' ? resolved.area : null,
+  };
 }
 
-const CATALOG = new Map(AGENT_CATALOG.map((entry) => [entry.name, entry]));
+/** Labels of the agent types (project scope). */
+export function typeIdentity(agentType: string): {
+  readonly label: string;
+  readonly area: AgentArea | null;
+} {
+  const resolved = resolveAgent(agentType);
+  return { label: resolved.label, area: resolved.kind === 'team' ? resolved.area : null };
+}
 
-export function agentRows(metrics: MetricsV0): AgentRow[] {
-  return metrics.agents.map((agent, index) => {
-    const type = agent.agentType;
-    const resolved = resolveAgent(type);
-    const team = resolved.kind === 'team';
+/** One row per agent of the session, in start order. */
+export function agentRows(metrics: SessionMetricsV1): AgentRow[] {
+  return Object.values(metrics.agents).map((agent) => {
+    const who = identityOf(agent);
     return {
-      key: agent.agentId ?? (type === null ? `main-${String(index)}` : `type-${type}`),
-      label:
-        type === null && agent.agentId === null ? resolveAgent('techlead').label : resolved.label,
-      name: type,
-      area: team ? resolved.area : null,
+      key: agent.agentKey,
+      ...who,
       durationMs: agent.durationMs,
       tokens: agent.tokens,
       toolCalls: agent.toolCalls,
-      errors: agent.errors,
+      errors: agent.toolErrors,
     };
+  });
+}
+
+/** Project scope, duration: one row per agent type of the team (closed runs, M-15d). Tokens are not per type. */
+export function typeRows(metrics: ProjectMetricsV1): AgentRow[] {
+  return Object.entries(metrics.byAgentType).map(([type, stat]) => {
+    const who = typeIdentity(type);
+    return {
+      key: `type-${type}`,
+      label: who.label,
+      name: type,
+      area: who.area,
+      durationMs: stat.runs === 0 ? null : stat.totalMs,
+      tokens: null,
+      toolCalls: 0,
+      errors: 0,
+    };
+  });
+}
+
+const AREAS: ReadonlySet<string> = new Set<AgentArea>([
+  'techlead',
+  'frontend',
+  'backend',
+  'dados',
+  'infra',
+  'design',
+  'qa',
+  'seguranca',
+  'mobile',
+]);
+
+/** Project scope, tokens: one row per area (`byArea`). `areaName` gives the label of an area. */
+export function areaRows(
+  metrics: ProjectMetricsV1,
+  areaName: (area: AgentArea) => string,
+): AgentRow[] {
+  return Object.entries(metrics.byArea).flatMap(([area, stat]) => {
+    if (!AREAS.has(area)) return [];
+    const id = area as AgentArea;
+    return [
+      {
+        key: `area-${area}`,
+        label: areaName(id),
+        name: null,
+        area: id,
+        durationMs: stat.durationMs,
+        tokens: stat.tokens,
+        toolCalls: stat.toolCalls,
+        errors: stat.toolErrors,
+      },
+    ];
   });
 }
 
@@ -58,6 +179,7 @@ function addTokens(a: Tokens | null, b: Tokens | null): Tokens | null {
     output: a.output + b.output,
     cacheCreation: a.cacheCreation + b.cacheCreation,
     cacheRead: a.cacheRead + b.cacheRead,
+    total: a.total + b.total,
   };
 }
 
@@ -65,7 +187,7 @@ function addTokens(a: Tokens | null, b: Tokens | null): Tokens | null {
 export function groupByLead(rows: readonly AgentRow[]): AgentRow[] {
   const groups = new Map<string, AgentRow>();
   for (const row of rows) {
-    const entry = row.name === null ? CATALOG.get('techlead') : CATALOG.get(row.name);
+    const entry = row.name === null ? undefined : CATALOG.get(row.name);
     const leadName = entry === undefined ? null : entry.role === 'sub' ? entry.lead : entry.name;
     const lead = leadName === null ? undefined : CATALOG.get(leadName);
     const key = lead?.name ?? row.key;
@@ -100,7 +222,10 @@ export function sortDescending<T>(rows: readonly T[], value: (row: T) => number 
 
 // ---------------------------------------------------------------------------------------------- categories
 
-/** Labels of `categories` in docs/design/ux/baloes.json (the dictionary the scene balloons use). */
+/**
+ * Labels of the scene balloon categories (docs/design/ux/baloes.json). Kept for the agent panel timeline (front C); the
+ * metrics screen uses the M-07 categories of the v1 metrics instead (`categoryRows`).
+ */
 export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   read: 'Leitura',
   search: 'Busca',
@@ -130,40 +255,59 @@ export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   unknown: 'Outra ferramenta',
 };
 
+/**
+ * The fixed table of M-07 (docs/dados/metricas.md): tool -> category. `byCategory` of the v1 metrics only counts calls,
+ * so the errors per category are the `byTool[tool].errors` grouped by this same table.
+ */
+const CATEGORY_OF_TOOL: ReadonlyMap<string, ToolCategory> = new Map([
+  ['Read', 'leitura'],
+  ['Glob', 'leitura'],
+  ['Grep', 'leitura'],
+  ['NotebookRead', 'leitura'],
+  ['Write', 'escrita'],
+  ['Edit', 'escrita'],
+  ['NotebookEdit', 'escrita'],
+  ['Bash', 'comando'],
+  ['PowerShell', 'comando'],
+  ['WebFetch', 'web'],
+  ['WebSearch', 'web'],
+  ['Agent', 'delegacao'],
+  ['Task', 'delegacao'],
+  ['AskUserQuestion', 'interacao'],
+  ['TodoWrite', 'planejamento'],
+  ['ExitPlanMode', 'planejamento'],
+  ['EnterPlanMode', 'planejamento'],
+]);
+
+export function categoryOfTool(tool: string): ToolCategory {
+  if (tool.startsWith('mcp__')) return 'mcp';
+  return CATEGORY_OF_TOOL.get(tool) ?? 'outras';
+}
+
 export interface CategoryRow {
-  readonly id: string;
-  readonly label: string;
+  readonly id: ToolCategory;
   readonly actions: number;
   readonly errors: number;
 }
 
-/** Actions (`tool_start` + `question`) and errors (`tool_error`) per category of the balloon dictionary. */
-export function categoryRows(events: readonly NormalizedEvent[]): CategoryRow[] {
-  const actions = new Map<string, number>();
-  const errors = new Map<string, number>();
-  for (const event of events) {
-    if (event.kind !== 'tool_start' && event.kind !== 'question' && event.kind !== 'tool_error')
-      continue;
-    const out = balloonFor(
-      {
-        phase: event.kind === 'tool_error' ? 'tool-error' : 'tool',
-        ...(event.tool === undefined ? {} : { tool: event.tool }),
-        ...(event.target === undefined ? {} : { target: event.target }),
-        projectDir: event.project_dir,
-      },
-      60,
-    );
-    const bucket = event.kind === 'tool_error' ? errors : actions;
-    bucket.set(out.category, (bucket.get(out.category) ?? 0) + 1);
+/** Actions (`byCategory`) and errors (`byTool` grouped by M-07) per category, over the agents of the session. */
+export function categoryRows(metrics: SessionMetricsV1): CategoryRow[] {
+  const actions = new Map<ToolCategory, number>();
+  const errors = new Map<ToolCategory, number>();
+  for (const agent of Object.values(metrics.agents)) {
+    for (const id of TOOL_CATEGORIES) {
+      const n = agent.byCategory[id];
+      if (n !== undefined && n > 0) actions.set(id, (actions.get(id) ?? 0) + n);
+    }
+    for (const [tool, stat] of Object.entries(agent.byTool)) {
+      if (stat.errors === 0) continue;
+      const id = categoryOfTool(tool);
+      errors.set(id, (errors.get(id) ?? 0) + stat.errors);
+    }
   }
-  const ids = new Set([...actions.keys(), ...errors.keys()]);
+  const ids = TOOL_CATEGORIES.filter((id) => actions.has(id) || errors.has(id));
   return sortDescending(
-    [...ids].map((id) => ({
-      id,
-      label: CATEGORY_LABELS[id] ?? CATEGORY_LABELS.unknown ?? id,
-      actions: actions.get(id) ?? 0,
-      errors: errors.get(id) ?? 0,
-    })),
+    ids.map((id) => ({ id, actions: actions.get(id) ?? 0, errors: errors.get(id) ?? 0 })),
     (row) => row.actions + row.errors * 0.001,
   );
 }
@@ -175,6 +319,10 @@ export interface TaskBar {
   readonly label: string;
   readonly name: string | null;
   readonly area: AgentArea | null;
+  /** `tool_input.description` of the call (agent content: render with PlainText), or the task id. */
+  readonly task: string | null;
+  /** Wave number (M-04); `null` = outside any wave. */
+  readonly wave: number | null;
   /** ms from the start of the session. */
   readonly startMs: number;
   /** ms from the start of the session; `null` = still running (the bar goes to the last event). */
@@ -182,46 +330,243 @@ export interface TaskBar {
   readonly startIso: string;
 }
 
-/** One bar per agent, from `agent_start` to `agent_end` (the main thread from the session start to its end). */
-export function taskBars(
-  events: readonly NormalizedEvent[],
-  from: string | null,
-  to: string | null,
-): TaskBar[] {
-  if (from === null) return [];
-  const origin = Date.parse(from);
-  const starts = new Map<string, { at: string; type: string }>();
-  const ends = new Map<string, string>();
-  for (const event of events) {
-    if (event.agent_id === undefined) continue;
-    if (event.kind === 'agent_start')
-      starts.set(event.agent_id, { at: event.ts, type: event.agent_type ?? '' });
-    else if (event.kind === 'agent_end') ends.set(event.agent_id, event.ts);
-  }
-  const bars: TaskBar[] = [
-    {
-      key: 'main',
-      label: resolveAgent('techlead').label,
-      name: null,
-      area: 'techlead',
-      startMs: 0,
-      endMs: to === null ? null : Date.parse(to) - origin,
-      startIso: from,
-    },
-  ];
-  for (const [agentId, start] of starts) {
-    const resolved = resolveAgent(start.type);
-    if (resolved.kind === 'visitor' && resolved.reason === 'internal') continue;
-    const end = ends.get(agentId);
+const since = (origin: number, iso: string): number => Math.max(0, Date.parse(iso) - origin);
+
+/**
+ * The bars of the task timeline: the main thread for the whole session, then one bar per task (M-03, from the call to its
+ * return) ordered by wave and start (tasks outside a wave last). A session without tasks shows one bar per agent instead.
+ */
+export function taskBars(metrics: SessionMetricsV1): TaskBar[] {
+  if (metrics.events === 0) return [];
+  const origin = Date.parse(metrics.from);
+  const main = metrics.agents.main;
+  const bars: TaskBar[] = [];
+  if (main !== undefined) {
+    const who = identityOf(main);
     bars.push({
-      key: agentId,
-      label: resolved.label,
-      name: start.type,
-      area: resolved.kind === 'team' ? resolved.area : null,
-      startMs: Math.max(0, Date.parse(start.at) - origin),
-      endMs: end === undefined ? null : Math.max(0, Date.parse(end) - origin),
-      startIso: start.at,
+      key: 'main',
+      ...who,
+      task: null,
+      wave: null,
+      startMs: since(origin, main.start),
+      endMs: main.end === null ? null : since(origin, main.end),
+      startIso: main.start,
     });
   }
-  return bars.sort((a, b) => a.startMs - b.startMs);
+  const tasks =
+    metrics.tasks.length > 0
+      ? metrics.tasks.map((task): TaskBar => {
+          const type = task.executorType ?? task.subagentType;
+          const who =
+            type === null ? { label: resolveAgent(null).label, area: null } : typeIdentity(type);
+          return {
+            key: task.taskKey,
+            label: who.label,
+            name: type,
+            area: who.area,
+            task: task.taskId ?? task.description,
+            wave: task.waveNumber,
+            startMs: since(origin, task.start),
+            endMs: task.end === null ? null : since(origin, task.end),
+            startIso: task.start,
+          };
+        })
+      : Object.values(metrics.agents)
+          .filter((agent) => agent.agentId !== null)
+          .map((agent): TaskBar => {
+            const who = identityOf(agent);
+            return {
+              key: agent.agentKey,
+              ...who,
+              task: null,
+              wave: null,
+              startMs: since(origin, agent.start),
+              endMs: agent.end === null ? null : since(origin, agent.end),
+              startIso: agent.start,
+            };
+          });
+  const order = (bar: TaskBar): number => bar.wave ?? Number.MAX_SAFE_INTEGER;
+  tasks.sort((a, b) => order(a) - order(b) || a.startMs - b.startMs);
+  return [...bars, ...tasks];
+}
+
+// ---------------------------------------------------------------------------------------------- bottlenecks
+
+export interface SlowItem {
+  readonly key: string;
+  readonly label: string;
+  readonly name: string | null;
+  /** Agent content (task description or id): render with PlainText. */
+  readonly task: string | null;
+  readonly valueMs: number;
+  /** Project scope: the value is an average per run. */
+  readonly average: boolean;
+  /** Instant for "Ver no replay" (session scope only). */
+  readonly at: string | null;
+}
+
+export interface CountItem {
+  readonly key: string;
+  readonly label: string;
+  readonly name: string | null;
+  readonly value: number;
+  readonly at: string | null;
+  /** Session of the item (project scope), for the replay link. */
+  readonly sessionId: string | null;
+}
+
+export type StuckReason = 'waiting' | 'pause' | 'gap';
+
+export interface StuckItem {
+  readonly key: string;
+  readonly label: string;
+  readonly name: string | null;
+  readonly reason: StuckReason;
+  readonly valueMs: number;
+  readonly at: string | null;
+  readonly sessionId: string | null;
+}
+
+export interface Bottlenecks {
+  readonly slowest: SlowItem[];
+  readonly corrected: CountItem[];
+  readonly errors: CountItem[];
+  readonly stuck: StuckItem[];
+}
+
+const BOTTLENECK_ITEMS = 5;
+
+const str = (detail: RankedV1['detail'], key: string): string | null => {
+  const value = detail?.[key];
+  return typeof value === 'string' ? value : null;
+};
+const num = (detail: RankedV1['detail'], key: string): number | null => {
+  const value = detail?.[key];
+  return typeof value === 'number' ? value : null;
+};
+
+/** M-15 of a session: slowest tasks (else agents), most corrected, most errors, and where it got stuck. */
+export function sessionBottlenecks(metrics: SessionMetricsV1): Bottlenecks {
+  const agentOf = (key: string): AgentMetricsV1 | undefined => metrics.agents[key];
+  const who = (key: string) => {
+    const agent = agentOf(key);
+    return agent === undefined ? { label: key, name: null } : identityOf(agent);
+  };
+  const tasks = new Map(metrics.tasks.map((task) => [task.taskKey, task]));
+  const b = metrics.bottlenecks;
+  const slowest: SlowItem[] =
+    b.slowestTasks.length > 0
+      ? b.slowestTasks.slice(0, BOTTLENECK_ITEMS).map((item) => {
+          const task = tasks.get(item.key);
+          const type = task?.executorType ?? str(item.detail, 'executorType');
+          const id = type === null ? { label: resolveAgent(null).label } : typeIdentity(type);
+          return {
+            key: item.key,
+            label: id.label,
+            name: type,
+            task: task === undefined ? item.label : (task.taskId ?? task.description),
+            valueMs: item.value,
+            average: false,
+            at: task?.start ?? null,
+          };
+        })
+      : b.slowestAgents.slice(0, BOTTLENECK_ITEMS).map((item) => ({
+          key: item.key,
+          ...who(item.key),
+          task: null,
+          valueMs: item.value,
+          average: false,
+          at: agentOf(item.key)?.start ?? null,
+        }));
+  const counted = (items: readonly RankedV1[]): CountItem[] =>
+    items.slice(0, BOTTLENECK_ITEMS).map((item) => ({
+      key: item.key,
+      ...who(item.key),
+      value: item.value,
+      at: agentOf(item.key)?.start ?? null,
+      sessionId: metrics.sessionId,
+    }));
+  const stuck: StuckItem[] = [
+    ...b.mostWaiting.map((item): StuckItem => {
+      const paused = num(item.detail, 'pausedMs') ?? 0;
+      const waited = num(item.detail, 'userWaitMs') ?? 0;
+      return {
+        key: `wait-${item.key}`,
+        ...who(item.key),
+        reason: paused > waited ? 'pause' : 'waiting',
+        valueMs: item.value,
+        at: agentOf(item.key)?.start ?? null,
+        sessionId: metrics.sessionId,
+      };
+    }),
+    ...b.largestGaps.map((item): StuckItem => ({
+      key: `gap-${item.key}`,
+      ...who(item.key),
+      reason: 'gap',
+      valueMs: item.value,
+      at: str(item.detail, 'from') ?? agentOf(item.key)?.maxGapStart ?? null,
+      sessionId: metrics.sessionId,
+    })),
+  ]
+    .sort((a, b2) => b2.valueMs - a.valueMs)
+    .slice(0, BOTTLENECK_ITEMS);
+  return {
+    slowest,
+    corrected: counted(b.mostCorrected),
+    errors: counted(b.mostErrors),
+    stuck,
+  };
+}
+
+/** M-15 of a project: slowest agent types (average per run), most corrected, most errors, most waiting. */
+export function projectBottlenecks(metrics: ProjectMetricsV1): Bottlenecks {
+  const slowest = Object.entries(metrics.byAgentType)
+    .flatMap(([type, stat]): SlowItem[] =>
+      stat.avgMs === null
+        ? []
+        : [
+            {
+              key: `type-${type}`,
+              label: typeIdentity(type).label,
+              name: type,
+              task: null,
+              valueMs: stat.avgMs,
+              average: true,
+              at: null,
+            },
+          ],
+    )
+    .sort((a, b) => b.valueMs - a.valueMs)
+    .slice(0, BOTTLENECK_ITEMS);
+  const who = (item: RankedV1) => {
+    const type = str(item.detail, 'agentType');
+    if (type !== null) {
+      const id = typeIdentity(type);
+      return { label: id.label, name: type };
+    }
+    return item.label === 'techlead'
+      ? { label: TECHLEAD.label, name: null }
+      : { label: resolveAgent(null).label, name: null };
+  };
+  const counted = (items: readonly RankedV1[]): CountItem[] =>
+    items.slice(0, BOTTLENECK_ITEMS).map((item) => ({
+      key: item.key,
+      ...who(item),
+      value: item.value,
+      at: null,
+      sessionId: str(item.detail, 'sessionId'),
+    }));
+  return {
+    slowest,
+    corrected: counted(metrics.bottlenecks.mostCorrected),
+    errors: counted(metrics.bottlenecks.mostErrors),
+    stuck: metrics.bottlenecks.mostWaiting.slice(0, BOTTLENECK_ITEMS).map((item) => ({
+      key: `wait-${item.key}`,
+      ...who(item),
+      reason: 'waiting' as const,
+      valueMs: item.value,
+      at: null,
+      sessionId: str(item.detail, 'sessionId'),
+    })),
+  };
 }

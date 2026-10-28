@@ -126,6 +126,33 @@ describe('HistoryScreen', () => {
     expect(await seriousViolations(container)).toEqual([]);
   });
 
+  it('shows eventCount in the Eventos column (pt-BR thousands) and "indisponível" without it', () => {
+    setQuery(
+      'listSessions',
+      ready(
+        page([
+          { ...live, eventCount: 20412 },
+          { ...yesterday, eventCount: 0 },
+          {
+            ...makeSession({
+              sessionId: 'no-count',
+              startedAt: live.startedAt,
+              lastEventAt: live.lastEventAt,
+            }),
+          },
+        ]),
+      ),
+    );
+    setQuery('listProjects', ready(page([makeProject({ name: 'loja' })])));
+    renderScreen(<HistoryScreen />);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    const cell = (row: HTMLElement) => within(row).getAllByRole('cell')[4];
+    expect(cell(must(rows[0]))).toHaveTextContent('20.412');
+    // 0 is a real number, not "indisponível".
+    expect(rows.some((row) => cell(row)?.textContent === '0')).toBe(true);
+    expect(rows.some((row) => cell(row)?.textContent === 'indisponível')).toBe(true);
+  });
+
   it('"Rever" has a full accessible name and links to the replay', () => {
     load();
     renderScreen(<HistoryScreen />);

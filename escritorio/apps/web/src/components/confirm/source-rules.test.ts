@@ -1,5 +1,5 @@
 // Source rules for the screens of sub C (docs/techlead/tarefas/O1-FE-01b.3): nothing hard-coded outside the theme, no text
-// outside `t()` and the pending-texts file, no unsafe DOM/JS escape hatch, no mention of the bypass mode of the SDK anywhere. Same rules as
+// outside `t()`, no unsafe DOM/JS escape hatch, no mention of the bypass mode of the SDK anywhere. Same rules as
 // `src/components/shell/source-rules.test.ts` (sub A), applied to the folders of this front.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -143,7 +143,7 @@ describe('renderer safety', () => {
   });
 });
 
-describe('text only through t() or the pending texts', () => {
+describe('text only through t()', () => {
   const LETTERS = /[A-Za-zÀ-ÿ]/;
   const ATTRIBUTES = new Set(['aria-label', 'title', 'alt', 'placeholder']);
 
@@ -177,9 +177,10 @@ describe('text only through t() or the pending texts', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('uses only keys that exist in the microcopy', async () => {
+  it('uses only keys that exist in the microcopy or in the app texts', async () => {
     const { MESSAGES } = await import('@/lib/i18n/messages.generated');
-    const known = new Set(Object.keys(MESSAGES));
+    const { APP_MESSAGES } = await import('@/lib/i18n/app-messages');
+    const known = new Set([...Object.keys(MESSAGES), ...Object.keys(APP_MESSAGES)]);
     const offenders: string[] = [];
     for (const file of production()) {
       for (const match of file.text.matchAll(/\bt\(\s*'([a-z0-9.-]+)'/g)) {
@@ -190,15 +191,23 @@ describe('text only through t() or the pending texts', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('every pending text is used, and none is already in the microcopy', async () => {
+  it('every key of CONTROL_TEXTS is used by this front, and none is already in the microcopy or in another front file', async () => {
     const { MESSAGES } = await import('@/lib/i18n/messages.generated');
-    const { PENDING_TEXTS } = await import('./pending-texts');
+    const { CONTROL_TEXTS } = await import('@/lib/i18n/texts.control');
+    const { SHELL_TEXTS } = await import('@/lib/i18n/texts.shell');
+    const { DATA_TEXTS } = await import('@/lib/i18n/texts.data');
     const all = sources()
-      .filter((file) => !file.rel.endsWith('pending-texts.ts'))
       .map((file) => file.text)
       .join('\n');
-    const unused = Object.keys(PENDING_TEXTS).filter((key) => !all.includes(`'${key}'`));
-    const duplicated = Object.keys(PENDING_TEXTS).filter((key) => key in MESSAGES);
-    expect({ unused, duplicated }).toEqual({ unused: [], duplicated: [] });
+    const keys = Object.keys(CONTROL_TEXTS);
+    // `errors.*` keys are read by `problemText()` (lib/format/problem.ts), which builds the key from the code.
+    const unused = keys.filter((key) => !key.startsWith('errors.') && !all.includes(`'${key}'`));
+    const inMicrocopy = keys.filter((key) => key in MESSAGES);
+    const inOtherFronts = keys.filter((key) => key in SHELL_TEXTS || key in DATA_TEXTS);
+    expect({ unused, inMicrocopy, inOtherFronts }).toEqual({
+      unused: [],
+      inMicrocopy: [],
+      inOtherFronts: [],
+    });
   });
 });

@@ -2,8 +2,28 @@
 // bundle. No dynamic code evaluation is involved (the CSP has no `unsafe-eval`; PixiJS runs on its CSP-safe path).
 import type { Office, OfficeOptions } from '@escritorio/office-engine';
 
-/** The fps meter of the QA lead (RNF-04, `window.__escritorioPerf`) is installed only in a measurement build. */
-const PERF_HOOK_ENABLED = process.env.NEXT_PUBLIC_ESCRITORIO_PERF === '1';
+// TODO(contrato): P-1 O2-FE-02. The flag the preload would add to `window.escritorioShell` (today it only has `preload` and
+// `version`); local type until the backend publishes it. Read defensively: the object comes from outside the page.
+interface ShellInfoWithPerf {
+  readonly perfHook?: unknown;
+}
+
+/**
+ * Whether the fps meter of the QA lead (RNF-04, `window.__escritorioPerf`) is installed: a measurement build
+ * (`NEXT_PUBLIC_ESCRITORIO_PERF=1`, inlined at build time) or a preload that says so (`escritorioShell.perfHook === true`,
+ * the main passes `ESCRITORIO_PERF=1` to the launch). Read when the engine loads, not when this module is evaluated.
+ */
+export function perfHookEnabled(): boolean {
+  if (process.env.NEXT_PUBLIC_ESCRITORIO_PERF === '1') return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    const shell = (window as { escritorioShell?: unknown }).escritorioShell;
+    if (typeof shell !== 'object' || shell === null) return false;
+    return (shell as ShellInfoWithPerf).perfHook === true;
+  } catch {
+    return false;
+  }
+}
 
 /** A running engine and the way to undo what the loader installed around it. */
 export interface LoadedOffice {
@@ -14,8 +34,8 @@ export interface LoadedOffice {
 
 /**
  * Creates the engine on `canvas`. Rejects with an `OfficeError` (`webgl-unavailable`, `init-failed`) when it cannot run.
- * With `NEXT_PUBLIC_ESCRITORIO_PERF=1` (set by the measurement run, the main process passes `ESCRITORIO_PERF=1` to the
- * build/launch of the app) it also calls `exposePerfHook` (office-engine API 1.1.0, section 9.1).
+ * When `perfHookEnabled()` (a measurement build, or the preload flag) it also calls `exposePerfHook` (office-engine API
+ * 1.1.0, section 9.1).
  */
 export async function loadOffice(
   canvas: HTMLCanvasElement,
@@ -23,6 +43,6 @@ export async function loadOffice(
 ): Promise<LoadedOffice> {
   const engine = await import('@escritorio/office-engine');
   const office = await engine.createOffice(canvas, options);
-  const release = PERF_HOOK_ENABLED ? engine.exposePerfHook(office) : () => undefined;
+  const release = perfHookEnabled() ? engine.exposePerfHook(office) : () => undefined;
   return { office, release };
 }

@@ -3,7 +3,6 @@
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { tpc } from '@/components/confirm/pending-texts';
 import { formatExpiry } from '@/components/agent-panel/countdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -113,7 +112,7 @@ export function PlanCard({
                 />
                 {changesBlank ? (
                   <p id={guardId} className="text-caption text-fg-secondary">
-                    {tpc('console.plan.changes.required')}
+                    {t('console.plan.changes.required')}
                   </p>
                 ) : null}
               </div>

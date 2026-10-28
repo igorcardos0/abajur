@@ -12,6 +12,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { isFixtureAdapter } from './adapter-kind';
 import { createDefaultApi, createLazyApi } from './api';
 import { EscritorioProvider, useEscritorio } from './context';
 import { NO_INPUT_METHODS, SUBSCRIBE_METHODS, isInvokeMethod } from './no-input';
@@ -480,5 +481,20 @@ describe('native confirmation registry', () => {
     expect(handler).toHaveBeenCalledWith({ method: 'stopAgent', input: { a: 1 } });
     unregister();
     expect(await requestNativeConfirmation({ method: 'stopAgent', input: {} })).toBe(false);
+  });
+});
+
+describe('isFixtureAdapter', () => {
+  it('follows the same decision as createDefaultApi', () => {
+    // dev / tests without a preload: the fixture adapter
+    expect(isFixtureAdapter()).toBe(true);
+    (window as { escritorio?: EscritorioApi }).escritorio = stubApi().api;
+    expect(isFixtureAdapter()).toBe(false);
+    vi.stubEnv('NEXT_PUBLIC_ESCRITORIO_ADAPTER', 'fixtures');
+    expect(isFixtureAdapter()).toBe(true);
+    delete (window as { escritorio?: unknown }).escritorio;
+    vi.stubEnv('NEXT_PUBLIC_ESCRITORIO_ADAPTER', 'preload');
+    // a preload build never talks to the fixtures, even without a preload
+    expect(isFixtureAdapter()).toBe(false);
   });
 });

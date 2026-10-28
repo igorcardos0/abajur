@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { replayHref, sessionHref } from '@/components/shell/routes';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 
 // SessionHeader (docs/design/ux/escritorio.md section 2): the 40 px bar above the scene — the tabs Escritório · Console
@@ -42,7 +41,7 @@ export function SessionHeader({
 }: SessionHeaderProps) {
   return (
     <div className="flex h-tabs-height shrink-0 items-center justify-between gap-3 border-b border-line-subtle px-3">
-      <TabsList aria-label={tp('escritorio.header.tabs')} className="h-full">
+      <TabsList aria-label={t('escritorio.header.tabs')} className="h-full">
         <TabsTrigger value="escritorio">{t('escritorio.tab.office')}</TabsTrigger>
         {hosted ? <TabsTrigger value="console">{t('escritorio.tab.console')}</TabsTrigger> : null}
         <TabsTrigger value="metricas">{t('escritorio.tab.metrics')}</TabsTrigger>

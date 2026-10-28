@@ -4,7 +4,6 @@ import { LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { sessionRuleText } from '@/components/confirm/confirm-context';
-import { tpc } from '@/components/confirm/pending-texts';
 import { formatExpiry } from '@/components/agent-panel/countdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -60,13 +59,13 @@ function Body({ body, tool, agent }: { body: PermissionBody; tool: string; agent
           {body.path === null ? null : (
             <>
               <p className="text-caption text-untrusted-meta-text">
-                {tpc('console.permission.path')}
+                {t('console.permission.path')}
               </p>
               <CommandBlock kind="command" text={body.path} copyable={false} />
             </>
           )}
           <p className="text-caption text-untrusted-meta-text">
-            {tpc('console.permission.diff-heading')}
+            {t('console.permission.diff-heading')}
           </p>
           <CommandBlock kind="diff" text={body.diff} />
         </UntrustedContent>
@@ -77,13 +76,13 @@ function Body({ body, tool, agent }: { body: PermissionBody; tool: string; agent
           {body.path === null ? null : (
             <>
               <p className="text-caption text-untrusted-meta-text">
-                {tpc('console.permission.path')}
+                {t('console.permission.path')}
               </p>
               <CommandBlock kind="command" text={body.path} copyable={false} />
             </>
           )}
           <p className="text-caption text-untrusted-meta-text">
-            {tpc('console.permission.content')}
+            {t('console.permission.content')}
           </p>
           <CommandBlock kind="output" text={body.content} />
         </UntrustedContent>
@@ -93,7 +92,7 @@ function Body({ body, tool, agent }: { body: PermissionBody; tool: string; agent
         <UntrustedContent origin={origin}>
           {body.domain === null ? null : (
             <p className="text-small text-fg-strong">
-              {tpc('console.permission.domain')}
+              {t('console.permission.domain')}
               {': '}
               <strong>{toSafeLabel(body.domain, 120)}</strong>
             </p>

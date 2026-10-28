@@ -2,6 +2,9 @@
 // "estado local da sessão do renderer"): the messages sent with their delivery status, the active pause and the stop. It
 // survives closing and reopening the panel, never reaches storage (README section 8 item 10: the draft and the texts of
 // the messages are the user's own words, but they still never leave memory), and is lost with the window.
+// Contract v1.2 (L-06): the pause and the stop are NOT born here. The main is the source: the panel reads
+// `getControlState` when it opens and follows `onControlState` / `onControlNotice` (`use-control-sync.ts`); this store only
+// keeps what the screen shows, so the counter, the chip and the buttons read one place.
 import type { IpcOutput } from '@escritorio/contracts';
 import { useSyncExternalStore } from 'react';
 
@@ -37,6 +40,11 @@ export interface AgentControlState {
   readonly sentAtMs: readonly number[];
   /** `maxPauseMs` of the last pause the main accepted, for the tooltip of "Pausar" ("por até 9 min 30 s"). */
   readonly lastMaxPauseMs: number | null;
+  /**
+   * Epoch ms of the last pause / resume / stop made by an action of this window. A `getControlState` that was asked before
+   * this moment is older than the action and must not overwrite it.
+   */
+  readonly touchedAtMs: number;
 }
 
 export const EMPTY_CONTROL: AgentControlState = {
@@ -46,6 +54,7 @@ export const EMPTY_CONTROL: AgentControlState = {
   stopped: false,
   sentAtMs: [],
   lastMaxPauseMs: null,
+  touchedAtMs: 0,
 };
 
 export const MESSAGE_LIMIT = 10;
@@ -75,6 +84,11 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** The current control state of one agent, outside React. */
+export function readControl(key: string): AgentControlState {
+  return states.get(key) ?? EMPTY_CONTROL;
 }
 
 /** The control state of one agent (a stable object while nothing changes). */
@@ -123,6 +137,53 @@ export function applyMessageStatus(payload: {
     }));
     return;
   }
+}
+
+/** What the main says about one target (`getControlState` target or `onControlState` payload). */
+export interface RemoteControl {
+  readonly state: 'running' | 'paused' | 'stopped';
+  /** End of the pause, ISO; only meaningful when `state` is `paused`. */
+  readonly pausedUntil: string | null;
+}
+
+export interface RemoteControlOptions {
+  /** `maxPauseMs` of the main (`getControlState`), for the bar of the counter and the tooltip of "Pausar". */
+  readonly maxPauseMs?: number | undefined;
+  readonly nowMs: number;
+  /** Epoch ms the answer was asked; an action of this window after it wins over the answer. */
+  readonly askedAtMs?: number | undefined;
+}
+
+/** Puts what the main reports about a target on the screen state. A pause that already ended counts as running. */
+export function applyRemoteControl(
+  key: string,
+  remote: RemoteControl,
+  options: RemoteControlOptions,
+): void {
+  const { nowMs, askedAtMs } = options;
+  updateControl(key, (current) => {
+    if (askedAtMs !== undefined && current.touchedAtMs > askedAtMs) return current;
+    const maxPauseMs = options.maxPauseMs ?? current.lastMaxPauseMs;
+    const base = maxPauseMs === null ? current : { ...current, lastMaxPauseMs: maxPauseMs };
+    if (remote.state === 'stopped') {
+      return { ...base, pause: null, stopped: true, stopping: false };
+    }
+    const until = remote.pausedUntil === null ? Number.NaN : Date.parse(remote.pausedUntil);
+    if (remote.state === 'paused' && Number.isFinite(until) && until > nowMs) {
+      const max = maxPauseMs ?? current.pause?.maxPauseMs ?? until - nowMs;
+      return {
+        ...base,
+        stopped: false,
+        stopping: false,
+        pause: {
+          startedAtMs: current.pause?.startedAtMs ?? Math.max(0, until - max),
+          expiresAtMs: until,
+          maxPauseMs: max,
+        },
+      };
+    }
+    return { ...base, pause: null, stopped: false };
+  });
 }
 
 /**

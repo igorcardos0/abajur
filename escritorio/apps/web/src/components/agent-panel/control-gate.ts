@@ -4,6 +4,9 @@
 import type { IpcOutput } from '@escritorio/contracts';
 
 import { t } from '@/lib/i18n';
+import type { IpcLink } from '@/lib/ipc';
+
+import { linkReasonOf } from './link-readonly';
 
 type ConnectionState = IpcOutput<'getConnectionState'>;
 
@@ -13,6 +16,8 @@ export interface GateInput {
   readonly sessionStatus: IpcOutput<'listSessions'>['items'][number]['status'] | null;
   readonly connection: Pick<ConnectionState, 'controlServer' | 'hooks'> | null;
   readonly agentEnded: boolean;
+  /** Health of the link with the app; anything but `connected` leaves the controls read-only (global strip G8). */
+  readonly link?: IpcLink;
 }
 
 export type Gate =
@@ -29,6 +34,8 @@ export function controlGate(input: GateInput): Gate {
   if (input.agentEnded || input.sessionStatus === 'ended' || input.sessionStatus === 'stopped') {
     return { kind: 'closed' };
   }
+  const linkReason = linkReasonOf(input.link ?? 'connected');
+  if (linkReason !== null) return { kind: 'blocked', reason: linkReason };
   if (input.sessionStatus === 'stopping') {
     return { kind: 'blocked', reason: t('painel.control.unavailable.stopping') };
   }

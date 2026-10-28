@@ -73,14 +73,23 @@ describe('hooks', () => {
     expect(await ok(api.installHooks())).toEqual({ outcome: 'cancelled' });
     expect((await ok(api.getHooksStatus())).state).toBe('broken');
     confirmAnswer = true;
-    expect(await ok(api.installHooks())).toEqual({ outcome: 'installed', backupCreated: true });
+    // v1.2 (L-05): the repair says the name of the backup, never its path.
+    expect(await ok(api.installHooks())).toEqual({
+      outcome: 'installed',
+      backupCreated: true,
+      backupFileName: 'settings-20261028-120000.json',
+    });
     expect(await ok(api.getHooksStatus())).toEqual({
       state: 'installed',
       version: '1.0.0',
       issues: [],
     });
     expect(states).toEqual(['installed']);
-    expect(await ok(api.uninstallHooks())).toEqual({ outcome: 'uninstalled', backupCreated: true });
+    const uninstalled = await ok(api.uninstallHooks());
+    expect(uninstalled).toMatchObject({ outcome: 'uninstalled', backupCreated: true });
+    expect(uninstalled.outcome === 'uninstalled' ? uninstalled.backupFileName : null).toMatch(
+      /^settings-\d{8}-\d{6}\.json$/,
+    );
     expect((await ok(api.getHooksStatus())).state).toBe('not_installed');
     expect(confirmations).toEqual(['installHooks', 'installHooks', 'uninstallHooks']);
   });
@@ -157,12 +166,30 @@ describe('API key', () => {
 describe('sound and history', () => {
   it('sound settings round-trip and are validated', async () => {
     const { api } = make();
-    expect(await ok(api.getSoundSettings())).toEqual({ muted: false, volume: 0.7 });
+    const bus = { enabled: true, volume: 0.7 };
+    const buses = { ui: bus, cena: bus, ambiente: bus };
+    // v1.2 (L-04): the three buses come with the general settings.
+    expect(await ok(api.getSoundSettings())).toEqual({ muted: false, volume: 0.7, buses });
+    // A screen that only edits mute and volume keeps the buses already saved.
     expect(await ok(api.setSoundSettings({ muted: true, volume: 0.2 }))).toEqual({
       muted: true,
       volume: 0.2,
+      buses,
     });
-    expect(await ok(api.getSoundSettings())).toEqual({ muted: true, volume: 0.2 });
+    const quiet = { ...buses, ambiente: { enabled: false, volume: 0.3 } };
+    expect(await ok(api.setSoundSettings({ muted: true, volume: 0.2, buses: quiet }))).toEqual({
+      muted: true,
+      volume: 0.2,
+      buses: quiet,
+    });
+    expect(await ok(api.getSoundSettings())).toEqual({ muted: true, volume: 0.2, buses: quiet });
+    expect(
+      await api.setSoundSettings({
+        muted: false,
+        volume: 0.5,
+        buses: { ...buses, ui: { enabled: true, volume: 2 } },
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'VALIDATION_FAILED' } });
     expect(await api.setSoundSettings({ muted: false, volume: 1.5 })).toMatchObject({
       ok: false,
       error: { code: 'VALIDATION_FAILED' },

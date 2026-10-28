@@ -3,19 +3,13 @@ import { Inbox } from 'lucide-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from '@/components/ui/button';
-import { emit, must, resetIpc } from '@/components/shell/test-support';
+import { must } from '@/components/shell/test-support';
 import { seriousViolations } from '@/test/axe';
 
 import { Banner } from './banner';
 import { EmptyState } from './empty-state';
 import { InlineError } from './inline-error';
-import { NotificationBridge } from './notification-bridge';
 import { ToastProvider, useToast, type ToastInput } from './toast';
-
-vi.mock('@/lib/ipc', async () => (await import('@/components/shell/test-support')).ipcModuleMock);
-
-const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 describe('EmptyState', () => {
   it('renders icon, title, sentence and up to two actions', async () => {
@@ -188,58 +182,5 @@ describe('Toast', () => {
     fireEvent.click(screen.getByText('mostrar dois'));
     expect(screen.queryByText('um', { selector: 'p' })).toBeNull();
     expect(screen.getByText('dois', { selector: 'p' })).toBeInTheDocument();
-  });
-});
-
-describe('NotificationBridge', () => {
-  beforeEach(() => {
-    resetIpc();
-    push.mockClear();
-  });
-
-  const notification = {
-    notificationId: '0192f0c0-0000-7000-8000-0000000000aa',
-    kind: 'needs_you',
-    sessionId: 'sess-a',
-    title: 'loja',
-    body: 'O Lead de Design (Design) precisa de você: uma permissão.',
-    createdAt: new Date().toISOString(),
-  };
-
-  it('shows a toast with focus and opens the session from its action', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    const { container } = render(
-      <ToastProvider>
-        <NotificationBridge />
-      </ToastProvider>,
-    );
-    emit('onNotification', notification);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'O Lead de Design (Design) precisa de você',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
-    expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a');
-    expect(await seriousViolations(container)).toEqual([]);
-  });
-
-  it('does nothing without focus (the Windows notification is O2)', () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-    render(
-      <ToastProvider>
-        <NotificationBridge />
-      </ToastProvider>,
-    );
-    emit('onNotification', notification);
-    expect(screen.queryByRole('button', { name: 'Abrir' })).toBeNull();
-  });
-
-  it('opens a session when the main asks (onOpenSession)', () => {
-    render(
-      <ToastProvider>
-        <NotificationBridge />
-      </ToastProvider>,
-    );
-    emit('onOpenSession', { sessionId: 'sess-z' });
-    expect(push).toHaveBeenCalledWith('/sessao/?id=sess-z');
   });
 });

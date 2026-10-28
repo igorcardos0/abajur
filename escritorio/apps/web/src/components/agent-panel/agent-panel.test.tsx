@@ -9,7 +9,7 @@ import { t } from '@/lib/i18n';
 import { seriousViolations } from '@/test/axe';
 
 import { resetControlStore } from './control-store';
-import { PanelHarness, runningAgentAt } from './test-harness';
+import { PanelHarness, agentMetricsV1, runningAgentAt } from './test-harness';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -40,6 +40,7 @@ afterEach(() => {
 async function mountLive(
   props: Partial<Parameters<typeof PanelHarness>[0]> = {},
   options: Parameters<typeof mountWithFixtures>[1] = {},
+  overrides?: Parameters<typeof mountWithFixtures>[2],
 ) {
   const view = await mountWithFixtures(
     <PanelHarness
@@ -48,6 +49,7 @@ async function mountLive(
       {...props}
     />,
     { speed: 1, liveStartEvents: SHOWN_EVENTS, ...options },
+    overrides,
   );
   mounted.push(view);
   return view;
@@ -137,8 +139,18 @@ describe('AgentPanel: identity, state and sections', { timeout: 30_000 }, () => 
     ).toBeGreaterThan(0);
   });
 
-  it('reads the metrics of the agent from getMetrics', async () => {
-    await mountLive();
+  it('reads the metrics of the agent from getMetricsV1 (scope agent)', async () => {
+    await mountLive(
+      {},
+      {},
+      {
+        getMetricsV1: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: agentMetricsV1(LIVE_SESSION, running.agentId),
+          }),
+      },
+    );
     const aside = await panel();
     await userEvent.click(within(aside).getByRole('button', { name: t('painel.section.metrics') }));
     expect(

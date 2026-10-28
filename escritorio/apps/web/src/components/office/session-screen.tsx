@@ -13,6 +13,7 @@ import { MetricsView } from '@/components/metrics/metrics-view';
 import { SessionConsole } from '@/components/console/session-console';
 import { useShellActions } from '@/components/shell/app-shell';
 import { usePageMeta } from '@/components/shell/page-meta';
+import { useReadOnly } from '@/components/shell/read-only';
 import { ROUTES, parseSessionTab, sessionHref, type SessionTab } from '@/components/shell/routes';
 import { useOverview } from '@/components/shell/use-overview';
 import { Button } from '@/components/ui/button';
@@ -77,6 +78,7 @@ function SessionBody({
   const { openShortcuts } = useShellActions();
   const overview = useOverview();
   const connection = useConnectionState();
+  const { reason: readOnlyReason } = useReadOnly();
   const lookup = useSessionSummary(sessionId, overview);
   const now = useNow();
   const showSkeleton = useDelayedFlag(lookup.status === 'loading');
@@ -139,13 +141,14 @@ function SessionBody({
   const tab: SessionTab = requestedTab === 'console' && !hosted ? 'escritorio' : requestedTab;
   const active = isActive(session);
   const stopBlockedReason =
-    session.status === 'stopping'
+    readOnlyReason ??
+    (session.status === 'stopping'
       ? t('painel.control.unavailable.stopping')
       : !hosted && connection?.hooks === 'broken'
         ? t('painel.control.unavailable.hooks-broken')
         : !hosted && connection?.controlServer === 'down'
           ? t('painel.control.unavailable.control-down')
-          : null;
+          : null);
 
   return (
     <Tabs

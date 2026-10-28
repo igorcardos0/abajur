@@ -2,7 +2,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { tpc } from '@/components/confirm/pending-texts';
 import { createRealtimeApi, first, renderTree } from '@/components/confirm/test-support';
 import { setViewportWidth } from '@/components/shell/test-support';
 import { t } from '@/lib/i18n';
@@ -237,7 +236,7 @@ describe('SessionConsole: states of the page', { timeout: 30_000 }, () => {
     const { api, sessionId } = await hostedWorld();
     renderTree(api, <SessionConsole sessionId={sessionId} />);
     await card(t('console.question.title'));
-    const log = screen.getByRole('log', { name: tpc('console.chat.label') });
+    const log = screen.getByRole('log', { name: t('console.chat.label') });
     expect(log).toHaveAttribute('aria-live', 'polite');
     expect(log).toHaveAttribute('aria-relevant', 'additions');
     expect(document.body).toHaveFocus();
@@ -266,7 +265,7 @@ describe('SessionConsole: states of the page', { timeout: 30_000 }, () => {
 });
 
 describe('SessionConsole: the message to the TechLead', { timeout: 30_000 }, () => {
-  it('sends with Ctrl+Enter and shows the bubble with its delivery status (hosted: delivered at once)', async () => {
+  it('sends with Ctrl+Enter and shows the bubble with its delivery status (hosted: queued, sent, then delivered)', async () => {
     const { api, sessionId } = await hostedWorld();
     renderTree(api, <SessionConsole sessionId={sessionId} />);
     await card(t('console.question.title'));
@@ -277,7 +276,9 @@ describe('SessionConsole: the message to the TechLead', { timeout: 30_000 }, () 
     await userEvent.paste('Pode começar pelo catálogo');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     expect(await screen.findByText('Pode começar pelo catálogo')).toBeInTheDocument();
-    expect(await screen.findByText(/^Entregue às /)).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText(/^Entregue às /, {}, { timeout: 8_000 })).length,
+    ).toBeGreaterThan(0);
     expect(field).toHaveValue('');
   });
 });

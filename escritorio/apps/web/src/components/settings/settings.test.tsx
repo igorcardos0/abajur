@@ -4,7 +4,6 @@ import { problem } from '@escritorio/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetApiKeyChange } from '@/components/console/api-key-change';
-import { tpc } from '@/components/confirm/pending-texts';
 import { mountWithFixtures, type Mounted } from '@/components/confirm/test-support';
 import { setViewportWidth } from '@/components/shell/test-support';
 import type { FixtureApiOptions } from '@/lib/fixtures';
@@ -60,7 +59,7 @@ describe('Configurações: sections', { timeout: 30_000 }, () => {
 
   it('lists the sections in a nav with the current one marked; each link keeps the URL contract', async () => {
     await open('sons');
-    const navigation = await screen.findByRole('navigation', { name: tpc('config.nav.label') });
+    const navigation = await screen.findByRole('navigation', { name: t('config.nav.label') });
     const current = within(navigation).getByRole('link', { name: t('config.section.sound') });
     expect(current).toHaveAttribute('aria-current', 'page');
     expect(
@@ -74,7 +73,7 @@ describe('Configurações: sections', { timeout: 30_000 }, () => {
   it('compact width turns the sections into tabs', async () => {
     setViewportWidth(1100);
     await open('acesso');
-    const tabs = await screen.findByRole('tablist', { name: tpc('config.nav.label') });
+    const tabs = await screen.findByRole('tablist', { name: t('config.nav.label') });
     expect(
       within(tabs).getByRole('tab', { name: t('config.section.access'), selected: true }),
     ).toBeInTheDocument();
@@ -120,7 +119,7 @@ describe('Hooks', { timeout: 30_000 }, () => {
     expect(screen.getByRole('button', { name: t(primary) })).toBeInTheDocument();
     if (other !== null) expect(screen.getByRole('button', { name: t(other) })).toBeInTheDocument();
     // The status is read before the actions.
-    const status = screen.getByRole('status', { name: tpc('config.hooks.status.label') });
+    const status = screen.getByRole('status', { name: t('config.hooks.status.label') });
     const action = screen.getByRole('button', { name: t(primary) });
     expect(status.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -236,7 +235,7 @@ describe('Acesso: the API key', { timeout: 30_000 }, () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(toggle);
     expect(field).toHaveAttribute('type', 'text');
-    expect(screen.getByRole('button', { name: tpc('config.access.field.hide') })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: t('config.access.field.hide') })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

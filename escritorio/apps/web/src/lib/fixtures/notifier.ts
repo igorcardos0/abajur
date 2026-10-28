@@ -9,6 +9,8 @@ import { t } from '@/lib/i18n';
 import type { SessionRecord, World } from './world';
 
 type Kind = 'needs_you' | 'wave_done' | 'error' | 'delivered';
+/** v1.2 (L-12): the subkinds the main sends (apps/desktop/src/main/notifications/templates.ts `TEMPLATE_KIND`). */
+type Subkind = 'permission' | 'question' | 'plan' | 'repeated';
 
 interface Tracker {
   readonly leadsOpen: Set<string>;
@@ -32,11 +34,16 @@ export interface Notifier {
   handle(session: SessionRecord, events: readonly NormalizedEvent[]): void;
 }
 
+/**
+ * @param systemSound whether Windows would play its own sound now (the main sets it when the app window is not focused;
+ *   the adapter follows `scenario.windowFocused`).
+ */
 export function createNotifier(
   bus: Bus,
   clock: FixtureClock,
   newId: () => string,
   world: () => World,
+  systemSound: () => boolean = () => false,
 ): Notifier {
   const trackers = new WeakMap<SessionRecord, Tracker>();
 
@@ -49,14 +56,16 @@ export function createNotifier(
     return tracker;
   };
 
-  function raise(session: SessionRecord, kind: Kind, body: string): void {
+  function raise(session: SessionRecord, kind: Kind, body: string, subkind?: Subkind): void {
     const project = world().projects.get(session.projectId);
     bus.emit('onNotification', {
       notificationId: newId(),
       kind,
+      ...(subkind === undefined ? {} : { subkind }),
       sessionId: session.id,
       title: (project?.name ?? t('notif.visitor')).slice(0, 200),
       body: body.slice(0, 500),
+      systemSound: systemSound(),
       createdAt: new Date(clock.now()).toISOString(),
     });
   }
@@ -76,19 +85,26 @@ export function createNotifier(
         const key = event.agent_id ?? 'main';
         switch (event.kind) {
           case 'question':
-            raise(session, 'needs_you', t('notif.needs-you.question', who(event)));
+            raise(session, 'needs_you', t('notif.needs-you.question', who(event)), 'question');
             break;
           case 'permission_request':
             if (event.tool === 'ExitPlanMode')
-              raise(session, 'needs_you', t('notif.needs-you.plan'));
+              raise(session, 'needs_you', t('notif.needs-you.plan'), 'plan');
             else if (session.origin === 'hosted')
-              raise(session, 'needs_you', t('notif.needs-you.permission', who(event)));
+              raise(
+                session,
+                'needs_you',
+                t('notif.needs-you.permission', who(event)),
+                'permission',
+              );
+            // An external session asks in its own terminal: the main sends it without a subkind.
             else raise(session, 'needs_you', t('notif.needs-you.external', who(event)));
             break;
           case 'tool_error': {
             const count = (tracker.consecutiveErrors.get(key) ?? 0) + 1;
             tracker.consecutiveErrors.set(key, count);
-            if (count === 3) raise(session, 'error', t('notif.error.repeated', who(event)));
+            if (count === 3)
+              raise(session, 'error', t('notif.error.repeated', who(event)), 'repeated');
             break;
           }
           case 'tool_end':

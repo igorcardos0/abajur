@@ -6,20 +6,22 @@ import { useMemo, useState } from 'react';
 import { Banner } from '@/components/feedback/banner';
 import { Button } from '@/components/ui/button';
 import { formatClock } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
-import { useConnectionState, useIpcQuery } from '@/lib/ipc';
+import { useConnectionState, useIpcLink, useIpcQuery, type IpcLink } from '@/lib/ipc';
 import type { IpcOutput } from '@escritorio/contracts';
 
 // Global strips G1-G8 (docs/design/ux/README.md section 5), between the title bar and the content, in priority order.
 // At most 2 are visible; the rest hide behind "+N avisos". Danger strips cannot be dismissed; info/warning can, until the
 // state changes. G1, G2 and G8 are announced assertively, the others politely.
-// G7 (Electron end of life) has no contract field yet (lacuna L-14) and is not shown.
+//  - G8 (`unavailable`): the window has no contact with the app. While the link is not `connected` the other strips would
+//    describe stale data, so only the link strip shows (G8, or "reconnecting" = `G8r`, a polite info strip).
+//  - G6 carries the number of unread events when the main sends it (`pendingEvents`, L-03).
+//  - G7 (`electronSupport: 'eol'`, L-14) is a warning.
 type Connection = IpcOutput<'getConnectionState'>;
 type HooksState = Connection['hooks'];
 
 export interface GlobalBannerSpec {
-  readonly id: 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6' | 'G8';
+  readonly id: 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6' | 'G7' | 'G8' | 'G8r';
   readonly tone: 'info' | 'warning' | 'danger';
   readonly text: string;
   readonly action?: { readonly label: string; readonly to: string };
@@ -29,14 +31,40 @@ export interface GlobalBannerSpec {
   readonly signature: string;
 }
 
+export interface BannerInput {
+  readonly connection: Connection | null;
+  /** `getHooksStatus`, used while `getConnectionState` has not answered yet. */
+  readonly hooksState: HooksState | null;
+  readonly link: IpcLink;
+}
+
 const HOOKS_SETTINGS = '/configuracoes/?secao=hooks';
 
 /** Pure: which strips the current state calls for, most important first. */
-export function computeBanners(
-  connection: Connection | null,
-  hooksState: HooksState | null,
-  ipcDown: boolean,
-): GlobalBannerSpec[] {
+export function computeBanners({ connection, hooksState, link }: BannerInput): GlobalBannerSpec[] {
+  if (link === 'unavailable') {
+    return [
+      {
+        id: 'G8',
+        tone: 'danger',
+        text: t('global.ipc-down.text'),
+        assertive: true,
+        signature: 'ipc-down',
+      },
+    ];
+  }
+  if (link === 'reconnecting') {
+    return [
+      {
+        id: 'G8r',
+        tone: 'info',
+        text: t('global.reconnecting.text'),
+        busy: true,
+        assertive: false,
+        signature: 'reconnecting',
+      },
+    ];
+  }
   const out: GlobalBannerSpec[] = [];
   const hooks = connection?.hooks ?? hooksState;
   if (connection?.ingest === 'stopped') {
@@ -92,22 +120,27 @@ export function computeBanners(
     });
   }
   if (connection?.ingest === 'catching_up') {
+    const pending = connection.pendingEvents ?? 0;
     out.push({
       id: 'G6',
       tone: 'info',
-      text: t('global.catching-up.text'),
+      text:
+        pending > 0
+          ? t('global.catching-up.pending', { n: pending })
+          : t('global.catching-up.text'),
       busy: true,
       assertive: false,
+      // The number changes all the time: it must not bring a dismissed strip back.
       signature: 'catching_up',
     });
   }
-  if (ipcDown) {
+  if (connection?.electronSupport === 'eol') {
     out.push({
-      id: 'G8',
-      tone: 'danger',
-      text: t('global.ipc-down.text'),
-      assertive: true,
-      signature: 'ipc-down',
+      id: 'G7',
+      tone: 'warning',
+      text: t('global.electron-eol.text'),
+      assertive: false,
+      signature: 'eol',
     });
   }
   return out;
@@ -117,6 +150,7 @@ const MAX_VISIBLE = 2;
 
 export function GlobalBanners() {
   const router = useRouter();
+  const link = useIpcLink();
   const connection = useConnectionState();
   const hooks = useIpcQuery('getHooksStatus', {});
   const [dismissed, setDismissed] = useState<Readonly<Record<string, string>>>({});
@@ -124,14 +158,23 @@ export function GlobalBanners() {
 
   const specs = useMemo(
     () =>
-      computeBanners(
+      computeBanners({
         connection,
-        hooks.status === 'ready' ? hooks.data.state : null,
-        // The preload not answering shows as the hooks read failing (G8).
-        hooks.status === 'error',
-      ),
-    [connection, hooks],
+        hooksState: hooks.status === 'ready' ? hooks.data.state : null,
+        link,
+      }),
+    [connection, hooks, link],
   );
+
+  // Recovery: when the link strip goes away the transition is announced politely (appearing is announced by the strip
+  // itself, which is a live region). Adjusted while rendering, like the dismissals below.
+  const linkStripped = link !== 'connected';
+  const [wasStripped, setWasStripped] = useState(false);
+  const [restored, setRestored] = useState(0);
+  if (linkStripped !== wasStripped) {
+    setWasStripped(linkStripped);
+    if (!linkStripped) setRestored((n) => n + 1);
+  }
 
   // A strip whose condition went away forgets its dismissal, so it shows again next time (adjusted while rendering).
   const liveIds = new Set(specs.map((spec) => spec.id));
@@ -143,14 +186,19 @@ export function GlobalBanners() {
     );
   }
 
-  if (specs.length === 0) return null;
+  if (specs.length === 0 && restored === 0) return null;
 
   const open = specs.filter((s) => dismissed[s.id] !== s.signature);
   const visible = expanded ? open : open.slice(0, MAX_VISIBLE);
   const hidden = open.length - visible.length;
 
   return (
-    <section aria-label={tp('shell.banners.label')} data-region="banners" className="shrink-0">
+    <section aria-label={t('shell.banners.label')} data-region="banners" className="shrink-0">
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {restored > 0 && !linkStripped ? (
+          <span key={restored}>{t('global.ipc-restored')}</span>
+        ) : null}
+      </div>
       {visible.map((spec) => (
         <div key={spec.id} role={spec.assertive ? 'alert' : 'status'}>
           <Banner

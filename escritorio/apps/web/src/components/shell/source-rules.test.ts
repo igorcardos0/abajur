@@ -177,9 +177,11 @@ describe('text only through t()', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('uses only keys that exist in the microcopy', async () => {
+  it('uses only keys that exist in the microcopy or in the app texts (texts.*.ts)', async () => {
     const { MESSAGES } = await import('@/lib/i18n/messages.generated');
-    const known = new Set(Object.keys(MESSAGES));
+    // The read-only sentence (`ipc.readonly.*`) is shared with the agent panel and the console: any app text is allowed.
+    const { APP_MESSAGES } = await import('@/lib/i18n/app-messages');
+    const known = new Set([...Object.keys(MESSAGES), ...Object.keys(APP_MESSAGES)]);
     const offenders: string[] = [];
     for (const file of production()) {
       for (const match of file.text.matchAll(/\bt\(\s*'([a-z0-9.-]+)'/g)) {
@@ -187,6 +189,50 @@ describe('text only through t()', () => {
         if (!known.has(key)) offenders.push(`${file.rel}: ${key}`);
       }
     }
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('the shell texts (O2-FE-02)', () => {
+  /** Every production file of src/ (all fronts): a shell key may be used by any of them. */
+  function allProduction(): { rel: string; text: string }[] {
+    const files: string[] = [];
+    walk(SRC, files);
+    return files
+      .filter((path) => !/\.test\.tsx?$/.test(path) && !path.endsWith('test-support.tsx'))
+      .map((path) => ({
+        rel: relative(SRC, path).replaceAll('\\', '/'),
+        text: readFileSync(path, 'utf8'),
+      }))
+      .filter((file) => file.rel !== 'lib/i18n/texts.shell.ts');
+  }
+
+  it('uses every key of SHELL_TEXTS somewhere in src/ (a key nobody reads is deleted)', async () => {
+    const { SHELL_TEXTS } = await import('@/lib/i18n/texts.shell');
+    const sources = allProduction();
+    const unused = Object.keys(SHELL_TEXTS).filter(
+      (key) => !sources.some((file) => file.text.includes(`'${key}'`)),
+    );
+    expect(unused).toEqual([]);
+  });
+
+  it('has no key that is already in the generated microcopy', async () => {
+    const { MESSAGES } = await import('@/lib/i18n/messages.generated');
+    const { SHELL_TEXTS } = await import('@/lib/i18n/texts.shell');
+    expect(Object.keys(SHELL_TEXTS).filter((key) => key in MESSAGES)).toEqual([]);
+  });
+
+  it('left no alias of the old pending texts behind', () => {
+    const offenders = allProduction()
+      .filter((file) => /lib\/format\/pending-texts|\btp\(/.test(file.text))
+      .map((file) => file.rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it('opens no window from the renderer (links go through openExternal of the preload)', () => {
+    const offenders = production()
+      .filter((file) => /\bwindow\.open\(/.test(file.text))
+      .map((file) => file.rel);
     expect(offenders).toEqual([]);
   });
 });

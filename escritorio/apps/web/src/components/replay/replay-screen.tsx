@@ -27,7 +27,6 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatClockSeconds, formatDayTime, formatNumber, sessionTitle } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
 import { useNow } from '@/lib/format/use-now';
 import { t } from '@/lib/i18n';
 import { useSceneController } from '@/lib/scene';
@@ -248,7 +247,7 @@ function ReplayAttempt({
 
   const goLive = live ? (
     <Button asChild size="sm" variant="secondary">
-      <Link href={sessionHref(session.sessionId)} title={tp('replay.go-live-hint')}>
+      <Link href={sessionHref(session.sessionId)} title={t('replay.go-live-hint')}>
         {t('replay.go-live')}
       </Link>
     </Button>
@@ -270,7 +269,7 @@ function ReplayAttempt({
         </div>
         <div className="flex items-center gap-2">
           <Button asChild size="sm" variant="secondary">
-            <Link href={sessionHref(session.sessionId, 'metricas')}>{tp('replay.metrics')}</Link>
+            <Link href={sessionHref(session.sessionId, 'metricas')}>{t('replay.metrics')}</Link>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -278,8 +277,8 @@ function ReplayAttempt({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={tp('replay.menu')}
-                title={tp('replay.menu')}
+                aria-label={t('replay.menu')}
+                title={t('replay.menu')}
               >
                 <Ellipsis aria-hidden="true" />
               </Button>

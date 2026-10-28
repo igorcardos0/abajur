@@ -14,7 +14,6 @@ import { cn } from 'cn';
 
 import { Button } from '@/components/ui/button';
 import { formatClock, formatClockSeconds, formatElapsed } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 import type { MarkerKind, SceneClock, TimelineMarker } from '@/lib/scene/types';
 
@@ -188,7 +187,7 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
             ref={trackRef}
             role="slider"
             tabIndex={0}
-            aria-label={tp('replay.timeline.label')}
+            aria-label={t('replay.timeline.label')}
             aria-valuemin={0}
             aria-valuemax={Math.round(durationMs / 1000)}
             aria-valuenow={Math.round(positionMs / 1000)}
@@ -230,7 +229,7 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
               const single = group.items.length === 1;
               const title = single
                 ? markerTitle(first, startedAtMs)
-                : tp('replay.marker.group-label', {
+                : t('replay.marker.group-label', {
                     n: group.items.length,
                     hora: formatClock(startedAtMs + group.atMs),
                   });
@@ -266,8 +265,8 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={tp('replay.timeline.zoom-in')}
-            title={tp('replay.timeline.zoom-in')}
+            aria-label={t('replay.timeline.zoom-in')}
+            title={t('replay.timeline.zoom-in')}
             onClick={() => {
               zoomBy(0.5);
             }}
@@ -278,8 +277,8 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={tp('replay.timeline.zoom-out')}
-            title={tp('replay.timeline.zoom-out')}
+            aria-label={t('replay.timeline.zoom-out')}
+            title={t('replay.timeline.zoom-out')}
             onClick={() => {
               zoomBy(2);
             }}
@@ -290,8 +289,8 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={tp('replay.timeline.zoom-reset')}
-            title={tp('replay.timeline.zoom-reset')}
+            aria-label={t('replay.timeline.zoom-reset')}
+            title={t('replay.timeline.zoom-reset')}
             onClick={() => {
               setView(fullView(durationMs));
             }}

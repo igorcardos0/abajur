@@ -11,6 +11,7 @@ import { LiveRegion, useAnnouncer } from '@/components/feedback/use-announcer';
 import { useDelayedFlag } from '@/components/feedback/use-delayed-flag';
 import { useToast } from '@/components/feedback/toast';
 import { usePageMeta } from '@/components/shell/page-meta';
+import { ReadOnlyButton, useReadOnly } from '@/components/shell/read-only';
 import { ROUTES, sessionHref } from '@/components/shell/routes';
 import { useBand } from '@/components/shell/use-band';
 import {
@@ -25,7 +26,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatClock } from '@/lib/format';
 import { useNow } from '@/lib/format/use-now';
-import { tp } from '@/lib/format/pending-texts';
 import { problemText } from '@/lib/format/problem';
 import { t, type MessageKey } from '@/lib/i18n';
 import { useConnectionState, useEscritorio } from '@/lib/ipc';
@@ -80,6 +80,7 @@ export function BuildingScreen() {
   const toast = useToast();
   const overview = useOverview();
   const connection = useConnectionState();
+  const { readOnly, reason: readOnlyReason } = useReadOnly();
   const [prefs, setPrefs] = usePrefs();
   const band = useBand();
   const now = useNow();
@@ -201,7 +202,7 @@ export function BuildingScreen() {
 
   // ---- live announcements: a new session, a session that now needs the user (grouped, 1 per 10 s)
   const announcer = useAnnouncer(ANNOUNCE_EVERY_MS, (messages) =>
-    tp('predio.live.grouped', { n: messages.length }),
+    t('predio.live.grouped', { n: messages.length }),
   );
   const known = useRef<Map<string, boolean> | null>(null);
   const { announce } = announcer;
@@ -271,7 +272,12 @@ export function BuildingScreen() {
     ? formatClock(Date.parse(connection.lastEventAt))
     : null;
 
-  const newProject = (
+  const newProject = readOnlyReason ? (
+    <ReadOnlyButton reason={readOnlyReason}>
+      <Plus aria-hidden="true" />
+      {t('predio.new-project')}
+    </ReadOnlyButton>
+  ) : (
     <Button asChild>
       <Link href={ROUTES.newProject}>
         <Plus aria-hidden="true" />
@@ -335,7 +341,11 @@ export function BuildingScreen() {
   }
 
   const noSessionsAtAll = sessions.length === 0 && query.status !== 'error';
-  const filteredOut = !noSessionsAtAll && grouped.active.length + grouped.recent.length === 0;
+  // A failed first read with nothing on screen is not "filtered out": the inline error already says what happened, and
+  // "Limpar filtros" would point at filters nobody set (seen in the real window without the preload, O2-FE-02).
+  const failedEmpty = sessions.length === 0 && query.status === 'error';
+  const filteredOut =
+    !noSessionsAtAll && !failedEmpty && grouped.active.length + grouped.recent.length === 0;
 
   const emptyState = noSessionsAtAll ? (
     hooks === 'not_installed' ? (
@@ -349,9 +359,15 @@ export function BuildingScreen() {
           </Button>
         }
         secondaryAction={
-          <Button asChild variant="secondary">
-            <Link href={ROUTES.newProject}>{t('predio.new-project')}</Link>
-          </Button>
+          readOnlyReason ? (
+            <ReadOnlyButton reason={readOnlyReason} variant="secondary">
+              {t('predio.new-project')}
+            </ReadOnlyButton>
+          ) : (
+            <Button asChild variant="secondary">
+              <Link href={ROUTES.newProject}>{t('predio.new-project')}</Link>
+            </Button>
+          )
         }
       />
     ) : hooks === 'broken' ? (
@@ -401,7 +417,7 @@ export function BuildingScreen() {
         projeto: toSafeLabel(projectName(session.projectId) || session.sessionId, 40),
         status: t(STATUS_KEY[session.status]),
       }),
-      session.needsAttention ? tp('predio.facade.window-needs-you') : null,
+      session.needsAttention ? t('predio.facade.window-needs-you') : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -413,6 +429,7 @@ export function BuildingScreen() {
         projectName={projectName(session.projectId)}
         now={now}
         reason={session.needsAttention ? reasonFor(session, overview.pending) : null}
+        readOnly={readOnly}
         controlDown={controlDown}
         hooksBroken={hooksBroken}
         projectHasActive={activeProjects.has(session.projectId)}
@@ -461,7 +478,7 @@ export function BuildingScreen() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={tp('predio.facade.prev')}
+              aria-label={t('predio.facade.prev')}
               disabled={floorIndex === 0}
               onClick={() => {
                 setFloor(floorIndex - 1);
@@ -469,12 +486,12 @@ export function BuildingScreen() {
             >
               <ChevronLeft aria-hidden="true" />
             </Button>
-            <span>{tp('predio.facade.floor', { n: floorIndex + 1, total: facade.floors })}</span>
+            <span>{t('predio.facade.floor', { n: floorIndex + 1, total: facade.floors })}</span>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={tp('predio.facade.next')}
+              aria-label={t('predio.facade.next')}
               disabled={floorIndex >= facade.floors - 1}
               onClick={() => {
                 setFloor(floorIndex + 1);
@@ -498,7 +515,7 @@ export function BuildingScreen() {
         trailing={newProject}
       />
 
-      {emptyState ?? (
+      {failedEmpty ? null : emptyState ?? (
         <>
           <section aria-labelledby="building-active" className="flex flex-col gap-stack-sm">
             <h2 id="building-active" className="text-title-3 text-fg-strong">

@@ -1,12 +1,8 @@
 // Read methods of the fixture adapter: projects, sessions, timeline, replay snapshots, metrics, board, report, connection,
 // message status and pending interactions.
-import {
-  DEFAULT_PAGE_LIMIT,
-  MAX_STRING_LENGTH,
-  type IpcOutput,
-  type NormalizedEvent,
-} from '@escritorio/contracts';
+import { DEFAULT_PAGE_LIMIT, MAX_STRING_LENGTH, type NormalizedEvent } from '@escritorio/contracts';
 
+import { connectionState } from './connection';
 import { agentScope, projectScope, sessionScope } from './metrics';
 import { fail, ok } from './problems';
 import { decodeCursor, isProblem, paginate } from './paging';
@@ -27,6 +23,26 @@ type QueryMethods =
   | 'listPendingInteractions';
 
 const BOARD_PATH = /(?:^|[\\/])docs[\\/]techlead[\\/]status\.md$/;
+/** Same rule as the main (apps/desktop/src/main/transcripts/documents.ts `parseWave`): among the first 10 non-empty lines. */
+const WAVE_LINE = /^(?:[#>*_\-\s]|\*\*)*Onda\s+(\d{1,3})\s+de\s+(\d{1,3})\b/;
+const WAVE_SCAN_LINES = 10;
+
+/** v1.2 (L-02): the wave of a strict "Onda N de M" header of the board; `null` without one. */
+export function parseWave(markdown: string): { current: number; total: number } | null {
+  let seen = 0;
+  for (const raw of markdown.split(/\r?\n/)) {
+    if (raw.trim() === '') continue;
+    seen += 1;
+    if (seen > WAVE_SCAN_LINES) break;
+    const match = WAVE_LINE.exec(raw);
+    if (match === null) continue;
+    const current = Number(match[1]);
+    const total = Number(match[2]);
+    if (current >= 1 && total >= 1 && current <= total) return { current, total };
+    return null;
+  }
+  return null;
+}
 
 function stringField(payload: NormalizedEvent['payload'], ...path: string[]): string | null {
   let current: unknown = payload;
@@ -166,7 +182,10 @@ export function createQueryHandlers(rt: Runtime): HandlerGroup<QueryMethods> {
         const reason = session.kind === 'fixture' ? 'no_file' : 'session_dir_unknown';
         return ok({ outcome: 'unavailable', reason } as const);
       }
-      return ok(document(content, written.ts, 'docs/techlead/status.md'));
+      return ok({
+        ...document(content, written.ts, 'docs/techlead/status.md'),
+        wave: parseWave(content),
+      });
     },
 
     async getAgentReport(input) {
@@ -187,18 +206,7 @@ export function createQueryHandlers(rt: Runtime): HandlerGroup<QueryMethods> {
     },
 
     getConnectionState() {
-      const last = [...world.sessions.values()]
-        .map((s) => s.timeline.at(-1)?.ts ?? null)
-        .filter((ts): ts is string => ts !== null)
-        .sort()
-        .at(-1);
-      const state: IpcOutput<'getConnectionState'> = {
-        ingest: rt.store.ingest,
-        controlServer: rt.store.controlServer,
-        hooks: rt.store.hooks.state,
-        lastEventAt: last ?? null,
-      };
-      return Promise.resolve(ok(state));
+      return Promise.resolve(ok(connectionState(rt)));
     },
 
     getMessageStatus(input) {

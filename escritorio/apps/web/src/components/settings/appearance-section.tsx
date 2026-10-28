@@ -2,7 +2,6 @@
 
 import { LabeledSelect } from '@/components/ui/labeled-select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { tpc } from '@/components/confirm/pending-texts';
 import { t } from '@/lib/i18n';
 import { usePrefs, type UiPrefs } from '@/lib/prefs';
 
@@ -68,7 +67,7 @@ export function AppearanceSection() {
           <p className="text-caption text-fg-secondary">
             {prefs.defaultZoom === 0
               ? t('config.appearance.zoom.auto.help')
-              : tpc('config.appearance.zoom.help')}
+              : t('config.appearance.zoom.help')}
           </p>
         </div>
 
@@ -101,7 +100,7 @@ export function AppearanceSection() {
             }}
             options={SIZES.map((size) => ({ value: String(size), label: sizeLabel(size) }))}
           />
-          <p className="text-caption text-fg-secondary">{tpc('config.appearance.size.help')}</p>
+          <p className="text-caption text-fg-secondary">{t('config.appearance.size.help')}</p>
         </div>
 
         <div className="flex flex-col gap-1">

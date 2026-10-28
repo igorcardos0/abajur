@@ -8,6 +8,7 @@ import { t } from '@/lib/i18n';
 import { BoundedFooter } from './bounded-footer';
 import { CommandBlock } from './command-block';
 import { parseMarkdown, type Block, type Inline } from './markdown-parse';
+import { useExternalOpener } from './external-link-provider';
 import { PlainText } from './plain-text';
 import { MAX_MARKDOWN_BYTES, byteLength, stripAnsi } from './sanitize';
 import { useBoundedText } from './use-bounded-text';
@@ -17,8 +18,10 @@ import { useBoundedText } from './use-bounded-text';
 //
 // Props:
 //  - source: the Markdown text (already masked by the main). Show it inside <UntrustedContent/>.
-//  - onOpenExternal: called with an `https:` URL when a link is activated; the preload opens the system browser.
-//    Without it links are shown as plain text (nothing can navigate the app window).
+//  - onOpenExternal: called with an `https:` URL when a link is activated. By default it is the opener of
+//    <ExternalLinkProvider/> (`openExternal({ url })` of the preload: the main validates, confirms in a native dialog and
+//    opens the system browser). With neither the prop nor a provider links are shown as plain text (nothing can
+//    navigate the app window).
 //  - className: layout only.
 // Rules: no raw HTML (shown as text); links only `https:` and always "texto (domínio)"; remote or data: images become
 // a text link "imagem: exemplo.com/…"; headings are lowered two levels (h1 -> h3); 64 KB shown + "Mostrar mais";
@@ -260,7 +263,9 @@ function ParsedDocument({ source, ctx }: { readonly source: string; readonly ctx
 
 function MarkdownView({ source, onOpenExternal, className }: MarkdownViewProps) {
   const tooBig = useMemo(() => byteLength(source) > MAX_MARKDOWN_BYTES, [source]);
-  const ctx = useMemo<Ctx>(() => ({ onOpenExternal }), [onOpenExternal]);
+  const providedOpener = useExternalOpener();
+  const opener = onOpenExternal ?? providedOpener;
+  const ctx = useMemo<Ctx>(() => ({ onOpenExternal: opener }), [opener]);
   return (
     <div className={cn('flex flex-col gap-2 text-untrusted-text', className)}>
       {tooBig ? <PlainDocument source={source} /> : <ParsedDocument source={source} ctx={ctx} />}

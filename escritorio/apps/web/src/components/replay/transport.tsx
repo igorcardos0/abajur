@@ -15,7 +15,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Switch } from '@/components/ui/switch';
 import { moveWithinToolbar } from '@/components/ui/toolbar-keys';
 import { formatClock, formatClockSeconds, formatElapsed } from '@/lib/format';
-import { tp } from '@/lib/format/pending-texts';
 import { t } from '@/lib/i18n';
 import type { MarkerKind, SceneClock, TimelineMarker } from '@/lib/scene/types';
 
@@ -52,7 +51,7 @@ export function ReplayTransport({
     <div
       ref={toolbar}
       role="toolbar"
-      aria-label={tp('replay.transport.label')}
+      aria-label={t('replay.transport.label')}
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
         moveWithinToolbar(event, toolbar.current);
       }}
@@ -161,7 +160,7 @@ export function ReplayTransport({
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="flex max-h-[70vh] w-80 flex-col gap-3">
-            <section aria-label={tp('replay.timeline.legend')} className="flex flex-col gap-2">
+            <section aria-label={t('replay.timeline.legend')} className="flex flex-col gap-2">
               {MARKER_KINDS.map((kind) => {
                 const id = `marker-kind-${kind}`;
                 return (
@@ -182,13 +181,8 @@ export function ReplayTransport({
                 );
               })}
             </section>
-            <section
-              aria-label={tp('replay.timeline.jump')}
-              className="flex min-h-0 flex-col gap-1"
-            >
-              <h3 className="text-small font-medium text-fg-strong">
-                {tp('replay.timeline.jump')}
-              </h3>
+            <section aria-label={t('replay.timeline.jump')} className="flex min-h-0 flex-col gap-1">
+              <h3 className="text-small font-medium text-fg-strong">{t('replay.timeline.jump')}</h3>
               <ul className="max-h-56 overflow-y-auto">
                 {sorted
                   .filter((marker) => enabledKinds.has(marker.kind))

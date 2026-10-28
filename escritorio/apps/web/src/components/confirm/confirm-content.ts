@@ -1,4 +1,5 @@
-// The texts of the simulated Windows dialog: one function per row of docs/design/ux/confirmacoes.md section 3 (C1 to C12).
+// The texts of the simulated Windows dialog: one function per row of docs/design/ux/confirmacoes.md section 3 (C1 to C12) and
+// C13 (open a link in the browser, `openExternal`), whose text is ours until the design adds it.
 // The wording is `confirm.*` of the microcopy, untouched; only structural fields are put into it (names of the project,
 // agent and tool, the rule, a path, counts), cleaned like the balloons (controls, bidi and zero-width as visible escapes)
 // and bounded (names 60 characters, paths 80 with the middle cut, section 2 of the spec).
@@ -14,7 +15,6 @@ import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { t } from '@/lib/i18n';
 
 import { inputField, inputValue, type ConfirmContext } from './confirm-context';
-import { tpc } from './pending-texts';
 
 export interface ConfirmContent {
   /** `warning` = destructive actions (C6 to C9, C12); `question` = the rest. */
@@ -26,6 +26,8 @@ export interface ConfirmContent {
 
 const NAME_MAX = 60;
 const PATH_MAX = 80;
+/** A link is longer than a path (the contract allows 2,048 characters); the dialog cuts it in the middle. */
+const LINK_MAX = 160;
 const HOOKS_FILE = 'C:\\Users\\voce\\.claude\\settings.json';
 const HOOKS_EXECUTABLE = 'escritorio-hook-ctl.exe';
 
@@ -53,6 +55,22 @@ export function shortenPath(path: string, max = PATH_MAX): string {
   return `${clean.slice(0, head)}…${clean.slice(clean.length - (keep - head))}`;
 }
 
+/**
+ * The link as the main shows it (`URL.href`, host in punycode), or `null` when it is not an `https:` link: the main would
+ * refuse it (SR-081) and so the simulation asks nothing.
+ */
+export function normalizedLink(raw: string | null): string | null {
+  if (raw === null) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && url.username === '' && url.password === ''
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function lastSegment(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
@@ -64,17 +82,17 @@ function upperFirst(text: string): string {
 
 function hookEntries(sign: '+' | '−'): string {
   return HOOK_EVENTS.map(({ event, control }) =>
-    tpc('confirm.hooks.entry', {
+    t('confirm.hooks.entry', {
       sinal: sign,
       evento: event,
       executavel: HOOKS_EXECUTABLE,
-      papel: control ? tpc('confirm.hooks.role.control') : tpc('confirm.hooks.role.observe'),
+      papel: control ? t('confirm.hooks.role.control') : t('confirm.hooks.role.observe'),
     }),
   ).join('\n');
 }
 
 function project(context: ConfirmContext): string {
-  return context.projectName ?? tpc('confirm.generic.project');
+  return context.projectName ?? t('confirm.generic.project');
 }
 
 function startDetail(mode: HostedPermissionMode, folder: string): string {
@@ -88,14 +106,14 @@ function createSession(input: unknown, context: ConfirmContext): ConfirmContent 
   const permissive = PERMISSIVE_PERMISSION_MODES.find((m) => m === mode);
   const load = inputValue(input, 'loadProjectSettings') === true;
   const displayPath = context.folder?.displayPath ?? null;
-  const folder = displayPath === null ? tpc('confirm.generic.folder') : shortenPath(displayPath);
+  const folder = displayPath === null ? t('confirm.generic.folder') : shortenPath(displayPath);
   const rootFolder = context.folder?.warnings.includes('desktop_or_documents_root') === true;
   const items = [
     ...(context.folder?.warnings.includes('has_project_settings') === true
-      ? [tpc('confirm.c4.item.settings')]
+      ? [t('confirm.c4.item.settings')]
       : []),
     ...(context.folder?.warnings.includes('has_project_mcp') === true
-      ? [tpc('confirm.c4.item.mcp')]
+      ? [t('confirm.c4.item.mcp')]
       : []),
   ];
   const found = items.length > 0 ? items.map((item) => `• ${item}`).join('\n') : '';
@@ -124,7 +142,7 @@ function createSession(input: unknown, context: ConfirmContext): ConfirmContent 
     return {
       kind: 'question',
       message: t('confirm.c4.message', {
-        projeto: folderName === '' ? tpc('confirm.generic.project') : folderName,
+        projeto: folderName === '' ? t('confirm.generic.project') : folderName,
       }),
       detail: join(loadDetail, rootNote),
       action: t('confirm.c4.action'),
@@ -145,12 +163,12 @@ export function buildConfirmContent(
   switch (method) {
     case 'answerPermission': {
       if (inputField(input, 'decision') !== 'allow_session') return null;
-      const tool = context.toolName ?? tpc('confirm.generic.tool');
+      const tool = context.toolName ?? t('confirm.generic.tool');
       return {
         kind: 'question',
         message: t('confirm.c1.message', { ferramenta: tool }),
         detail: t('confirm.c1.detail', {
-          regra: context.sessionRule ?? tpc('confirm.generic.rule'),
+          regra: context.sessionRule ?? t('confirm.generic.rule'),
           projeto: project(context),
         }),
         action: t('confirm.c1.action'),
@@ -208,11 +226,11 @@ export function buildConfirmContent(
         action: t('confirm.c6.action'),
       };
     case 'stopAgent': {
-      const session = context.sessionLabel ?? tpc('confirm.generic.session');
+      const session = context.sessionLabel ?? t('confirm.generic.session');
       return {
         kind: 'warning',
         message: t('confirm.c7.message', {
-          nome: context.agentName ?? tpc('confirm.generic.agent'),
+          nome: context.agentName ?? t('confirm.generic.agent'),
         }),
         detail: context.hosted
           ? t('confirm.c7.detail.hosted', { projeto: project(context), sessao: session })
@@ -231,7 +249,7 @@ export function buildConfirmContent(
       return {
         kind: 'warning',
         message: t('confirm.c9.message', { projeto: project(context) }),
-        detail: tpc('confirm.c9.detail.no-count', { sessoes: context.sessionCount ?? 0 }),
+        detail: t('confirm.c9.detail.no-count', { sessoes: context.sessionCount ?? 0 }),
         action: t('confirm.c9.action'),
       };
     case 'setApiKey': {
@@ -241,6 +259,16 @@ export function buildConfirmContent(
         message: replace ? t('confirm.c11.message') : t('confirm.c10.message'),
         detail: replace ? t('confirm.c11.detail') : t('confirm.c10.detail'),
         action: replace ? t('confirm.c11.action') : t('confirm.c10.action'),
+      };
+    }
+    case 'openExternal': {
+      const link = normalizedLink(inputField(input, 'url'));
+      if (link === null) return null;
+      return {
+        kind: 'question',
+        message: t('confirm.c13.message'),
+        detail: t('confirm.c13.detail', { endereco: shortenPath(link, LINK_MAX) }),
+        action: t('confirm.c13.action'),
       };
     }
     case 'removeApiKey':

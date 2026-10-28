@@ -1,9 +1,11 @@
 // Methods added by the IPC contract v1.2 (docs/contratos/ipc.md): one session by id, control state, folder pre-flight, hosted
-// session indicator, interrupt, open an external link and metrics v1. They follow the same rules as the other groups:
+// session indicator, interrupt, open an external link and metrics v1 (./metrics-v1.ts). They follow the same rules as the other groups:
 // the input is already validated, the output is validated by `createFixtureApi`, native confirmations go through
 // `rt.confirm`.
 import type { IpcOutput } from '@escritorio/contracts';
 
+import { cancelHostedQueue } from './handlers-control';
+import { agentScopeV1, projectScopeV1, sessionScopeV1 } from './metrics-v1';
 import { fail, ok } from './problems';
 import type { HandlerGroup, Runtime } from './runtime';
 import { sha256Hex } from './sha256';
@@ -89,12 +91,29 @@ export function createV12Handlers(rt: Runtime): HandlerGroup<V12Methods> {
       );
     },
 
-    getMetricsV1() {
-      // The v1 aggregates (docs/dados/metricas.md §5) are computed by packages/db in the main process; the adapter only has
-      // the pure core metrics, which are not the same shape. The metrics screen reads `getMetrics` (v0) until O2-FE-02.
-      return Promise.resolve(
-        fail('HOST_UNAVAILABLE', 'As métricas v1 só existem no serviço interno do app.'),
-      );
+    async getMetricsV1(input) {
+      // The pure core metrics converted to the v1 shape of the contract (./metrics-v1.ts). Errors as in `getMetrics`.
+      try {
+        const now = rt.clock.now();
+        if (input.scope === 'project') {
+          const project = world.projects.get(input.projectId);
+          if (project === undefined) return fail('NOT_FOUND');
+          const own = world.sessionsOfProject(project.id);
+          await Promise.all(own.map(world.ensureLoaded));
+          for (const s of own) world.reveal(s);
+          return ok(projectScopeV1(project.id, own, now));
+        }
+        const session = world.sessions.get(input.sessionId);
+        if (session === undefined) return fail('NOT_FOUND');
+        await world.ensureLoaded(session);
+        world.reveal(session);
+        if (input.scope === 'session') return ok(sessionScopeV1(session, now));
+        const metrics = agentScopeV1(session, input.agentId);
+        return metrics === undefined ? fail('NOT_FOUND') : ok(metrics);
+      } catch (error) {
+        console.error('fixture adapter: metrics v1 failed', error);
+        return fail('INTERNAL_ERROR', 'Não deu para calcular as métricas.');
+      }
     },
 
     getControlState(input) {
@@ -161,7 +180,9 @@ export function createV12Handlers(rt: Runtime): HandlerGroup<V12Methods> {
       if (session === undefined) return Promise.resolve(fail('SESSION_NOT_FOUND'));
       if (session.hosted === null || session.status === 'ended' || session.status === 'stopped')
         return Promise.resolve(fail('SESSION_NOT_ACTIVE'));
-      // The contract has no `user_action` for an interruption (L-10): nothing is recorded in the timeline.
+      // The contract has no `user_action` for an interruption (L-10): nothing is recorded for it; the messages still in the
+      // queue are withdrawn (`cancelled`), as the host does with `interrupt({ cancelQueued: true })`.
+      cancelHostedQueue(rt, session.id);
       return Promise.resolve(ok({ outcome: 'interrupted' as const }));
     },
 

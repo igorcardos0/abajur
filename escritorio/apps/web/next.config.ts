@@ -1,4 +1,13 @@
 import type { NextConfig } from 'next';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+
+// Which API the renderer talks to (src/lib/ipc/api.ts, apps/web/docs/dados.md), inlined at build time:
+//   - `next build` without the variable -> `preload`: the build of the installer, with no fixture code in any chunk;
+//   - `NEXT_PUBLIC_ESCRITORIO_ADAPTER=fixtures pnpm --filter @escritorio/web build` -> the fixtures build of the E2E;
+//   - `next dev` without the variable -> unset: the fixture adapter, or the preload when one exists.
+// The environment and the .env files win (Next loads them before this file); the default lives here and not in a
+// `.env.production` because `.env*` is ignored by git at the root of the monorepo.
+const ADAPTER = 'NEXT_PUBLIC_ESCRITORIO_ADAPTER';
 
 const nextConfig: NextConfig = {
   // Static export: Electron serves `out/` through the `app://` protocol in production.
@@ -23,4 +32,8 @@ const nextConfig: NextConfig = {
   ],
 };
 
-export default nextConfig;
+export default function config(phase: string): NextConfig {
+  const adapter =
+    process.env[ADAPTER] ?? (phase === PHASE_PRODUCTION_BUILD ? 'preload' : undefined);
+  return adapter === undefined ? nextConfig : { ...nextConfig, env: { [ADAPTER]: adapter } };
+}

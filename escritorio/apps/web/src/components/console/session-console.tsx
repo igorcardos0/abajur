@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useLinkReadOnlyReason } from '@/components/agent-panel/link-readonly';
 import { MessageComposer } from '@/components/agent-panel/message-composer';
 import {
   MESSAGE_LIMIT,
@@ -21,9 +22,9 @@ import {
   useAgentControl,
 } from '@/components/agent-panel/control-store';
 import { useAgentControls } from '@/components/agent-panel/use-agent-controls';
+import { useMessageSync } from '@/components/agent-panel/use-message-sync';
 import { useSessionInfo } from '@/components/agent-panel/use-session-info';
 import { useTick } from '@/components/agent-panel/use-tick';
-import { tpc } from '@/components/confirm/pending-texts';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { InlineError } from '@/components/feedback/inline-error';
 import { useToast } from '@/components/feedback/toast';
@@ -43,7 +44,7 @@ import { usePrefs } from '@/lib/prefs';
 import type { HostedPermissionMode } from '@escritorio/contracts';
 
 import { useApiKeyChangedAt } from './api-key-change';
-import { useHostedSessionInfo, rememberPermissionMode } from './hosted-info';
+import { useHostedSessionInfo } from './hosted-info';
 import { cardKindOf, type Resolution, type ThreadInteraction } from './interaction-model';
 import { ModeIndicator } from './mode-indicator';
 import { modeLabel } from './mode-meta';
@@ -51,6 +52,7 @@ import { PendingList } from './pending-list';
 import { PermissionCard } from './permission-card';
 import { PlanCard } from './plan-card';
 import { QuestionCard } from './question-card';
+import { SpeechBubble, useTechLeadSpeech } from './techlead-speech';
 import { UserBubble } from './user-bubble';
 import { originLine, useAgentLabels } from './use-agent-labels';
 import { useInteractions } from './use-interactions';
@@ -134,6 +136,7 @@ interface ConsoleBodyProps {
 
 type Entry =
   | { readonly kind: 'prompt'; readonly id: string; readonly text: string; readonly atMs: number }
+  | { readonly kind: 'speech'; readonly id: string; readonly text: string; readonly atMs: number }
   | { readonly kind: 'message'; readonly id: string; readonly atMs: number; readonly index: number }
   | {
       readonly kind: 'card';
@@ -153,7 +156,9 @@ function ConsoleBody({
   const toast = useToast();
   const band = useBand();
   const [prefs] = usePrefs();
-  const hosted = useHostedSessionInfo(sessionId);
+  const hostedInfo = useHostedSessionInfo(sessionId);
+  const hosted = hostedInfo.status === 'ready' ? hostedInfo.info : null;
+  const linkReason = useLinkReadOnlyReason();
   const keyChangedAt = useApiKeyChangedAt();
   const interactions = useInteractions(sessionId);
   const storeKey = controlKey(sessionId, 'main');
@@ -165,17 +170,24 @@ function ConsoleBody({
     storeKey,
     announce: announcer.announce,
   });
+  useMessageSync(storeKey, announcer.announce);
+  const speeches = useTechLeadSpeech(sessionId);
   const prompt = useIpcQuery('getSessionTimeline', { sessionId, kinds: ['prompt'], limit: 1 });
   const limited = control.sentAtMs.length >= MESSAGE_LIMIT;
   const nowMs = useTick(true, limited ? 1_000 : 15_000);
   const [changing, setChanging] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
+  const [interrupting, setInterrupting] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const stickToEnd = useRef(true);
 
-  const sessionOver = status === 'ended' || status === 'stopped';
-  const closing = status === 'stopping';
+  // The listing of sessions and `getHostedSessionInfo` can differ for a moment: either one saying so is enough.
+  const sessionOver = status === 'ended' || status === 'stopped' || hosted?.state === 'ended';
+  const closing =
+    !sessionOver && (status === 'stopping' || hosted?.state === 'stopping' || stopRequested);
 
   // ---- who asked, and what the card of each request ends as
   const agentIds = useMemo(
@@ -216,6 +228,9 @@ function ConsoleBody({
         atMs: Date.parse(initial.ts),
       });
     }
+    for (const speech of speeches) {
+      list.push({ kind: 'speech', id: speech.id, text: speech.text, atMs: speech.atMs });
+    }
     control.messages.forEach((message, index) => {
       list.push({ kind: 'message', id: message.messageId, atMs: message.sentAtMs, index });
     });
@@ -228,7 +243,7 @@ function ConsoleBody({
       });
     }
     return list.sort((a, b) => a.atMs - b.atMs);
-  }, [initial, initialText, control.messages, interactions.items]);
+  }, [initial, initialText, speeches, control.messages, interactions.items]);
 
   // Follow the conversation only when the user was already at its end (console-sessao.md section 13).
   const onScroll = (): void => {
@@ -250,15 +265,30 @@ function ConsoleBody({
       const kind = cardKindOf(item.interaction);
       announcer.announce(
         kind === 'question'
-          ? tpc('console.announce.question')
+          ? t('console.announce.question')
           : kind === 'plan'
-            ? tpc('console.announce.plan')
-            : tpc('console.announce.permission', {
+            ? t('console.announce.plan')
+            : t('console.announce.permission', {
                 titulo: toSafeLabel(item.interaction.toolName, 40),
               }),
       );
     }
   }, [interactions.items, announcer]);
+
+  // A new speech of the TechLead is announced in short; its content is read by navigating the conversation (console-sessao.md
+  // section 12). The ones already there when the console opens are not announced.
+  const spokenBefore = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (spokenBefore.current === null) {
+      spokenBefore.current = new Set(speeches.map((speech) => speech.id));
+      return;
+    }
+    const known = spokenBefore.current;
+    const fresh = speeches.filter((speech) => !known.has(speech.id));
+    if (fresh.length === 0) return;
+    spokenBefore.current = new Set(speeches.map((speech) => speech.id));
+    announcer.announce(t('console.speech.announce'));
+  }, [speeches, announcer]);
 
   // ---- actions on the whole session
   const showProblem = useCallback(
@@ -287,13 +317,13 @@ function ConsoleBody({
           kind: 'info',
           title:
             currentMode === null
-              ? tpc('console.mode.unchanged')
+              ? t('console.mode.unchanged')
               : t('console.mode.cancelled', { modo: modeLabel(currentMode) }),
           id: 'console-mode',
         });
         return;
       }
-      rememberPermissionMode(sessionId, result.data.mode);
+      if (hostedInfo.status !== 'loading') hostedInfo.refetch();
       toast.show({
         kind: 'success',
         title: t('console.mode.applied', { modo: modeLabel(result.data.mode) }),
@@ -304,6 +334,10 @@ function ConsoleBody({
     }
   };
 
+  // The Windows dialog is opened by the main: the console only calls the method and shows the answer (confirmacoes.md C8).
+  //   - `cancelled`: the user closed the dialog; nothing changes and it is not an error;
+  //   - `stopping`: the session is closing, the notice stays until it is over;
+  //   - `stopped`: it is over.
   const stopSession = async (): Promise<void> => {
     setStopping(true);
     try {
@@ -312,11 +346,39 @@ function ConsoleBody({
         showProblem(result.error);
         return;
       }
-      if (result.data.outcome === 'stopped') {
-        toast.show({ kind: 'info', title: tpc('console.stop.stopped'), id: 'console-stop' });
+      if (result.data.outcome === 'stopping') {
+        setStopRequested(true);
+        announcer.announce(t('console.stopping'));
+      } else if (result.data.outcome === 'stopped') {
+        toast.show({ kind: 'info', title: t('console.stop.stopped'), id: 'console-stop' });
       }
     } finally {
       setStopping(false);
+    }
+  };
+
+  // The end of a session that was stopping is said once, when it arrives (`closing` already ignores the request after that).
+  const stopToasted = useRef(false);
+  useEffect(() => {
+    if (!stopRequested || !sessionOver || stopToasted.current) return;
+    stopToasted.current = true;
+    toast.show({ kind: 'info', title: t('console.stop.stopped'), id: 'console-stop' });
+  }, [stopRequested, sessionOver, toast]);
+
+  // Interrupts the turn the TechLead is in, without ending the session (L-10). The messages still in the queue turn into
+  // `cancelled` by `onMessageStatus`; the composer then says how to go on.
+  const interrupt = async (): Promise<void> => {
+    setInterrupting(true);
+    try {
+      const result = await api.interruptSession({ sessionId });
+      if (!result.ok) {
+        showProblem(result.error);
+        return;
+      }
+      setInterrupted(true);
+      announcer.announce(t('console.interrupted'));
+    } finally {
+      setInterrupting(false);
     }
   };
 
@@ -355,26 +417,32 @@ function ConsoleBody({
             {t('console.session.folder', { caminho: toSafeLabel(shortFolder(projectDir), 80) })}
           </p>
         )}
-        <p className="text-fg-secondary">{tpc('console.session.agents', { n: activeAgents })}</p>
+        <p className="text-fg-secondary">{t('console.session.agents', { n: activeAgents })}</p>
       </section>
     </div>
   );
 
-  const frozenReason = closing ? t('console.stopping') : null;
+  const frozenReason = closing ? t('console.stopping') : linkReason;
 
   return (
     <section
-      aria-label={tpc('console.region')}
+      aria-label={t('console.region')}
       data-region="console"
       className="flex h-full min-h-0 flex-col"
     >
       <ModeIndicator
         info={hosted}
+        loading={hostedInfo.status === 'loading'}
         closed={sessionOver || closing}
         changing={changing}
         stopping={stopping || closing}
+        interrupting={interrupting}
+        readOnlyReason={linkReason}
         onChangeMode={(mode) => {
           void changeMode(mode);
+        }}
+        onInterrupt={() => {
+          void interrupt();
         }}
         onStop={() => {
           void stopSession();
@@ -408,7 +476,7 @@ function ConsoleBody({
             tabIndex={0}
             aria-live="polite"
             aria-relevant="additions"
-            aria-label={tpc('console.chat.label')}
+            aria-label={t('console.chat.label')}
             onScroll={onScroll}
             className="mx-auto flex min-h-0 w-full max-w-chat-max-width flex-1 flex-col gap-stack-md overflow-y-auto p-inset-panel"
           >
@@ -423,6 +491,8 @@ function ConsoleBody({
               switch (entry.kind) {
                 case 'prompt':
                   return <UserBubble key={entry.id} text={entry.text} atMs={entry.atMs} />;
+                case 'speech':
+                  return <SpeechBubble key={entry.id} text={entry.text} atMs={entry.atMs} />;
                 case 'message': {
                   const message = control.messages[entry.index];
                   if (message === undefined) return null;
@@ -488,7 +558,7 @@ function ConsoleBody({
                 }
               }
             })}
-            {interactions.items.length === 0 && !hostDown ? (
+            {interactions.items.length === 0 && speeches.length === 0 && !hostDown ? (
               <p className="text-small text-fg-secondary">
                 {interactions.status === 'loading' ? t('common.loading') : t('console.empty')}
               </p>
@@ -501,18 +571,22 @@ function ConsoleBody({
               <MessageComposer
                 label={t('console.composer.label')}
                 placeholder={t('console.composer.placeholder')}
-                hint={t('console.composer.hint')}
-                blockedReason={closing ? t('console.stopping') : null}
+                hint={interrupted ? t('console.interrupted') : t('console.composer.hint')}
+                blockedReason={closing ? t('console.stopping') : linkReason}
                 sending={controls.sending}
                 rateLimitSeconds={retrySeconds}
-                onSend={controls.send}
+                onSend={async (text) => {
+                  const sent = await controls.send(text);
+                  if (sent) setInterrupted(false);
+                  return sent;
+                }}
               />
             )}
           </div>
         </div>
         {compact ? null : (
           <aside
-            aria-label={tpc('console.pending.region')}
+            aria-label={t('console.pending.region')}
             className="w-panel-width-standard shrink-0 overflow-y-auto border-l border-panel-border bg-panel-bg p-panel-padding wide:w-panel-width-wide"
           >
             {sideNote}
@@ -527,7 +601,7 @@ function ConsoleBody({
             className="w-panel-width-compact p-panel-padding"
           >
             <SheetTitle>{t('console.pending', { n: pendingItems.length })}</SheetTitle>
-            <SheetDescription className="sr-only">{tpc('console.pending.region')}</SheetDescription>
+            <SheetDescription className="sr-only">{t('console.pending.region')}</SheetDescription>
             {sideNote}
           </SheetContent>
         </Sheet>

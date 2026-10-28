@@ -10,7 +10,7 @@ import {
 } from '@escritorio/contracts';
 import { cn } from 'cn';
 
-import { rememberHostedSession } from '@/components/console/hosted-info';
+import { useLinkReadOnlyReason } from '@/components/agent-panel/link-readonly';
 import {
   MODE_ORDER,
   isPermissive,
@@ -20,13 +20,12 @@ import {
   newProjectModeLabel,
 } from '@/components/console/mode-meta';
 import { rememberPickedFolder } from '@/components/confirm/folder-hint';
-import { tpc } from '@/components/confirm/pending-texts';
 import { InlineError } from '@/components/feedback/inline-error';
 import { useToast } from '@/components/feedback/toast';
 import { LiveRegion, useAnnouncer } from '@/components/feedback/use-announcer';
 import { useDelayedFlag } from '@/components/feedback/use-delayed-flag';
 import { usePageMeta } from '@/components/shell/page-meta';
-import { sessionHref } from '@/components/shell/routes';
+import { ROUTES, sessionHref } from '@/components/shell/routes';
 import { ApiKeyForm } from '@/components/settings/api-key-form';
 import { Button } from '@/components/ui/button';
 import { RadioGroup } from '@/components/ui/radio-group';
@@ -45,8 +44,8 @@ import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery } from '@/lib/ipc';
 
+import { watchSessionArrival } from './session-arrival';
 import {
-  inspectorOf,
   needsPreflight,
   placeRefusal,
   validate,
@@ -100,6 +99,8 @@ export function NewProjectScreen() {
   const [keySheet, setKeySheet] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const startLock = useRef(false);
+  const linkReason = useLinkReadOnlyReason();
+  const readOnly = linkReason !== null;
 
   const folderButton = useRef<HTMLButtonElement>(null);
   const accessGroup = useRef<HTMLDivElement>(null);
@@ -110,6 +111,7 @@ export function NewProjectScreen() {
     description: useId(),
     descriptionError: useId(),
     startReason: useId(),
+    linkReason: useId(),
   };
 
   const values: FormValues = {
@@ -134,9 +136,8 @@ export function NewProjectScreen() {
   };
 
   // ---- the folder
-  const inspect = inspectorOf(api);
   const pickFolder = async (): Promise<void> => {
-    if (picking || starting) return;
+    if (picking || starting || readOnly) return;
     setPicking(true);
     setRefusal(null);
     try {
@@ -156,7 +157,7 @@ export function NewProjectScreen() {
         return;
       }
       if (result.data.outcome === 'cancelled') {
-        announcer.announce(tpc('novo.folder.cancelled'));
+        announcer.announce(t('novo.folder.cancelled'));
         return;
       }
       const picked = result.data;
@@ -167,27 +168,28 @@ export function NewProjectScreen() {
       setFolder(picked);
       // Changing the folder clears the pre-flight and its choice (novo-projeto.md section 4.1).
       setLoadSettings(false);
-      setInspection(
-        needsPreflight(picked) && inspect !== null
-          ? { status: 'loading' }
-          : { status: 'unavailable' },
-      );
+      setInspection(needsPreflight(picked) ? { status: 'loading' } : { status: 'unavailable' });
       announcer.announce(
-        tpc('novo.folder.announce', {
+        t('novo.folder.announce', {
           caminho: toSafeLabel(picked.displayPath, 120),
           avisos:
             picked.warnings.length > 0
-              ? tpc('novo.folder.picked.warnings', { n: picked.warnings.length })
+              ? t('novo.folder.picked.warnings', { n: picked.warnings.length })
               : '',
         }).trim(),
       );
-      if (needsPreflight(picked) && inspect !== null) {
-        const inspected = await inspect(picked.folderToken);
-        setInspection(
-          inspected.ok
-            ? { status: 'ready', inspection: inspected.data }
-            : { status: 'unavailable' },
-        );
+      if (needsPreflight(picked)) {
+        const inspected = await api.inspectProjectFolder({ folderToken: picked.folderToken });
+        if (inspected.ok) {
+          setInspection({ status: 'ready', inspection: inspected.data });
+        } else if (inspected.error.code === 'NOT_FOUND') {
+          // The token ran out (it lives 10 minutes): the folder must be picked again.
+          setFolder(null);
+          setInspection({ status: 'unavailable' });
+          setRefusal(placeRefusal(inspected.error));
+        } else {
+          setInspection({ status: 'unavailable' });
+        }
       }
     } finally {
       setPicking(false);
@@ -210,11 +212,13 @@ export function NewProjectScreen() {
       window.setTimeout(focusFirstInvalid, 0);
       return;
     }
-    if (startLock.current) return;
+    if (startLock.current || readOnly) return;
     startLock.current = true;
     setStarting(true);
     setRefusal(null);
     let navigated = false;
+    // Listening starts before the call: the session may be announced before the answer of `createHostedSession` arrives.
+    const arrival = watchSessionArrival(api);
     try {
       const load = preflight && loadSettings;
       const result = await api.createHostedSession({
@@ -252,29 +256,23 @@ export function NewProjectScreen() {
         toast.show({ kind: 'info', title: t('novo.start.cancelled'), id: 'novo-start' });
         return;
       }
-      const sessionId = result.data.sessionId ?? result.data.hostedSessionId;
-      rememberHostedSession(sessionId, {
-        permissionMode: mode,
-        access,
-        loadProjectSettings: load,
-        projectItems:
-          inspection.status === 'ready' && load
-            ? [
-                ...(inspection.inspection.hooks.length > 0
-                  ? [t('novo.preflight.hooks', { n: inspection.inspection.hooks.length })]
-                  : []),
-                ...(inspection.inspection.mcpServers.length > 0
-                  ? [t('novo.preflight.mcp', { n: inspection.inspection.mcpServers.length })]
-                  : []),
-                ...(inspection.inspection.allowRules.length > 0
-                  ? [t('novo.preflight.allow', { n: inspection.inspection.allowRules.length })]
-                  : []),
-              ]
-            : [],
-      });
+      // `sessionId: null`: the Claude session id is only known after `system/init`. The session shows up in the listing
+      // (`onSessionsChanged`) a moment later; it is recognised by `hostedSessionId` and the console opens on it.
+      let sessionId = result.data.sessionId;
+      if (sessionId === null) {
+        announcer.announce(t('novo.start.starting'));
+        sessionId = await arrival.find(result.data.hostedSessionId);
+      }
       navigated = true;
+      if (sessionId === null) {
+        // It is taking longer than expected: the project is not lost, the building will show it.
+        toast.show({ kind: 'info', title: t('novo.start.pending'), id: 'novo-start' });
+        router.push(ROUTES.building);
+        return;
+      }
       router.push(sessionHref(sessionId, 'console'));
     } finally {
+      arrival.stop();
       // After a success the form stays locked until the console opens: a second click cannot start a second project.
       if (!navigated) {
         startLock.current = false;
@@ -314,6 +312,7 @@ export function NewProjectScreen() {
         ? t('errors.api-key-not-configured')
         : t('novo.start.disabled');
   const locked = starting;
+  const startBlockedReason = linkReason ?? disabledReason;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -321,7 +320,7 @@ export function NewProjectScreen() {
         onSubmit={onSubmit}
         noValidate
         className="flex min-h-0 flex-1 flex-col"
-        aria-label={tpc('novo.region')}
+        aria-label={t('novo.region')}
       >
         <div className="flex flex-1 flex-col gap-stack-lg p-inset-panel">
           <header className="flex max-w-3xl flex-col gap-1">
@@ -329,6 +328,11 @@ export function NewProjectScreen() {
               {t('novo.title')}
             </h1>
             <p className="text-small text-fg-secondary standard:hidden">{t('novo.intro')}</p>
+            {linkReason === null ? null : (
+              <p id={ids.linkReason} role="status" className="text-small text-fg-secondary">
+                {linkReason}
+              </p>
+            )}
           </header>
 
           <div className="flex items-start gap-stack-lg">
@@ -341,8 +345,8 @@ export function NewProjectScreen() {
                     ref={folderButton}
                     type="button"
                     variant="secondary"
-                    aria-disabled={picking ? true : undefined}
-                    aria-describedby={ids.folder}
+                    aria-disabled={picking || readOnly ? true : undefined}
+                    aria-describedby={readOnly ? `${ids.folder} ${ids.linkReason}` : ids.folder}
                     aria-invalid={folderError === null ? undefined : true}
                     onClick={() => {
                       void pickFolder();
@@ -541,12 +545,12 @@ export function NewProjectScreen() {
               <p className="text-small text-fg-secondary">{t('novo.intro')}</p>
               <table className="hidden w-full text-left text-caption wide:table">
                 <caption className="pb-1 text-left text-small font-medium text-fg-strong">
-                  {tpc('novo.mode.table.title')}
+                  {t('novo.mode.table.title')}
                 </caption>
                 <thead className="sr-only">
                   <tr>
-                    <th scope="col">{tpc('novo.mode.table.mode')}</th>
-                    <th scope="col">{tpc('novo.mode.table.effect')}</th>
+                    <th scope="col">{t('novo.mode.table.mode')}</th>
+                    <th scope="col">{t('novo.mode.table.effect')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -566,7 +570,7 @@ export function NewProjectScreen() {
 
         <div
           role="group"
-          aria-label={tpc('novo.footer.region')}
+          aria-label={t('novo.footer.region')}
           className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-base px-gutter-page py-3"
         >
           {leaving ? (
@@ -608,9 +612,11 @@ export function NewProjectScreen() {
                     type="submit"
                     size="lg"
                     aria-disabled={
-                      starting || (disabledReason !== null && !submitted) ? true : undefined
+                      starting || readOnly || (disabledReason !== null && !submitted)
+                        ? true
+                        : undefined
                     }
-                    aria-describedby={disabledReason === null ? undefined : ids.startReason}
+                    aria-describedby={startBlockedReason === null ? undefined : ids.startReason}
                     onClick={(event) => {
                       if (starting) event.preventDefault();
                     }}
@@ -621,15 +627,17 @@ export function NewProjectScreen() {
                     {starting
                       ? asksWindows
                         ? t('novo.start.confirming')
-                        : tpc('novo.start.starting')
+                        : t('novo.start.starting')
                       : t('novo.start')}
                   </Button>
                 </TooltipTrigger>
-                {disabledReason === null ? null : <TooltipContent>{disabledReason}</TooltipContent>}
+                {startBlockedReason === null ? null : (
+                  <TooltipContent>{startBlockedReason}</TooltipContent>
+                )}
               </Tooltip>
-              {disabledReason === null ? null : (
+              {startBlockedReason === null ? null : (
                 <span id={ids.startReason} className="sr-only">
-                  {disabledReason}
+                  {startBlockedReason}
                 </span>
               )}
             </>
@@ -641,7 +649,7 @@ export function NewProjectScreen() {
         <SheetContent side="right" className="w-panel-width-wide">
           <SheetHeader>
             <SheetTitle>{t('config.access.title')}</SheetTitle>
-            <SheetDescription>{tpc('novo.access.key.sheet.body')}</SheetDescription>
+            <SheetDescription>{t('novo.access.key.sheet.body')}</SheetDescription>
           </SheetHeader>
           <div className="p-panel-padding">
             <ApiKeyForm
