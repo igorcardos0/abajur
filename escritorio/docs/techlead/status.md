@@ -50,6 +50,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - Ferramentas que exigem download (gitleaks, OSV, Syft, Trivy, cargo audit): não foram rodadas. A compensação está registrada e o aceite fica com o usuário.
 - Select do Radix viola o style-src ao abrir: trocar por <select> nativo (segurança acima de aparência). Vai numa correção futura do frontend.
 - Gate de segurança: os E2E com janela (SR-105/107/108/119/154 e outros) e as ferramentas que exigem download ficam ACEITOS COMO RISCO TEMPORÁRIO até a janela de testes com o usuário, onde vão rodar. Com isso, o gate depende só do SEC-054 e do SEC-055 (em correção no ciclo 2).
+- Para terminar mais cedo: os BAIXOS de segurança e de QA que ainda não estiverem corrigidos no fim do ciclo 2 ficam como RISCO ACEITO, registrado (o usuário revisa). Só bloqueiam a v1 os CRÍTICOS, os ALTOS e os MÉDIOS.
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).

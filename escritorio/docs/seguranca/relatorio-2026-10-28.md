@@ -11,6 +11,8 @@
 
 ## 1. Veredito
 
+> **Reverificação 2, fase A (O3-SE-02-R2, 2026-10-28): GATE REPROVADO (parcial)**, só pelo §7.1 item 2 (SEC-054/SEC-055, fase B) e pelas MEDIA SEC-052/SEC-053; SEC-051/056/057/033 VERIFICADOS. Ver a §10.
+>
 > **Reverificação do ciclo 1 (O3-SE-02-R1, 2026-10-28): o GATE continua REPROVADO**, de novo só pelo §7.1 item 2 (SR-051, SR-129 e SR-079), com 0 CRITICA/ALTA. Ver a §9. O texto abaixo é o veredito original do gate.
 
 **GATE: REPROVADO** — pelo threat model §7.1 item 2, não por achado.
@@ -516,3 +518,46 @@ Matrizes das frentes: .1 18 SR (15 ATENDIDO, 3 PARCIAL: SR-051, SR-129 e SR-116 
 - Aceitar como risco temporário os E2E com janela e as ferramentas com download (§9.2), ou autorizá-los.
 - RR-23 (SEC-004b) continua aguardando o aceite.
 - MEDIA (SEC-051, SEC-052, SEC-053) e BAIXA (SEC-054..060, mais as BAIXA antigas) que não forem corrigidas precisam do aceite do usuário. O SEC-054 e o SEC-055 não devem ser aceitos: são correções pequenas que destravam o gate.
+
+## 10. Reverificação 2 (O3-SE-02-R2, ciclo 2) — fase A, 2026-10-28
+
+| Campo | Valor |
+|---|---|
+| Tarefa | Reverificação 2 adiantada pelo techlead. Fase A = o que já está commitado; fase B = SEC-055 e o resto do SEC-054 (lead-backend, ainda sem commit). Briefings `docs/seguranca/briefings/O3-SE-02-R2.{0,1}-*.md` |
+| Código revisado | HEAD `e8b7e1a` (frontend: SEC-051/056/057 e QA-221 no Trusted Types) e `9da4bf0` (dados: `saveSnapshot` com `RedactedState`). `packages/db` avaliado numa cópia `git archive` do commit (0 arquivos da árvore suja). A árvore com o trabalho em andamento do backend (`apps/desktop/**`, `packages/core/**`, resto de `packages/db/**`) **não** foi revisada |
+| Evidências | `docs/seguranca/evidencias/2026-10-28/gate-o3-se-02-reverif-2/{seguranca-codigo,lead-seguranca}/` |
+| Janelas | nenhuma |
+| Segredos reais | nenhum (detect-secrets 1.5.0 nas linhas adicionadas de `9a3847d..e8b7e1a`, 73 arquivos, com controle positivo) |
+
+### 10.1 Status (fase A)
+
+| SEC | Status | Evidência |
+|---|---|---|
+| SEC-051 (MEDIA, lead-frontend) | **VERIFICADO** | .1 repro original 64K/128K/1 MiB ≤ 6,3 ms, linear; diferencial `matchListItem` × regex antiga em 602 284 linhas, 0 divergências alcançáveis; 72 formas hostis lineares; testes do dono 54/54. **Reproduzido pelo lead** (`lead-seguranca/sec051-repro.out.txt`: 64K/128K/256K entre 0,4 e 1,7 ms; era 1,6–2,3 s em 64K) |
+| SEC-056 (BAIXA, lead-frontend) | **VERIFICADO** | .1 casos 8–11 do R1 bloqueados, 34 variantes, teste do dono 5/5, lint exit 0. Resíduo informativo INF-R2-a (`import()` com template literal sem expressão) |
+| SEC-057 (BAIXA, lead-frontend) | **VERIFICADO** | .1 1 000 e 10 000 visitantes → 24 personagens, 1 página de atlas (era 400 nomes → 128 MiB); time + visitantes ≤ 57; memo estável. Informativos INF-R2-c (crachá por `instance` sem teto, sem cenário prático) e INF-R2-d |
+| SEC-033 (BAIXA, lead-design) | **VERIFICADO**, sem regressão | .1 `__proto__`/`constructor`/`toString` continuam visitantes; `recipes.test.ts` 11/11 |
+| SEC-054, lado db (BAIXA) | **CORRIGIDO_PARCIAL** | .1 no commit `9da4bf0` `saveSnapshot` recusa objeto cru, `JsonObject` e snapshot montado à mão (TS2353/TS2322); `tsc` do db exit 0, Vitest 63/63. **Continuam compilando (fase B):** `registerSession`, `setSessionLiveState`, `reprocessRedaction`, `push('onEvents')`, `pushUntrusted('onEvents')`; `redactText()` segue `string`. INF-R2-b: a marca `RedactedState` é só de tipo (o `isRedactedState` em tempo de execução, ainda não commitado, fecha) |
+| QA-221 no Trusted Types (SR-120, SR-105/106) | **sem regressão** | .1 modelo WHATWG `URL` com 280 entradas hostis: nenhuma aceita resolve fora de `/_next/static/` da própria origem; validação e retorno usam a mesma string; CSP de produção com `base-uri 'none'` e 0 `<base>` no `out/`; `createHTML` igual; teste do dono 9/9 |
+| SEC-058, SEC-059 (BAIXA, lead-infra) | **ABERTO** (sem correção commitada) | `port-owner.ts`, `dev.ts` e `smoke.ts` sem mudança desde `4dac658`; `scripts/verify-supply-chain.mjs` modificado só na árvore (instalador O4 em andamento). `227c23b` é o ciclo 1 e `dd3a439` (build-stamp, electron-lock) não toca nesses pontos |
+| SEC-052, SEC-053, SEC-055, SEC-060 | **ABERTO** (fase B) | trabalho do backend não commitado (`rules.json`, `debug-switches.ts`, `webcontents-guard.ts`, `window.ts`, `json.ts`) |
+
+Ferramentas da fase A: Semgrep 1.182.1 offline sobre os 59 arquivos de código alterados (19 resultados, 100 % triados, 0 confirmados); detect-secrets 1.5.0 (0). Não rodaram: gitleaks, OSV, Syft, Trivy, CodeQL, `cargo audit` (risco temporário aceito pelo techlead).
+
+### 10.2 §7.1 reavaliado com as decisões do techlead (status.md, modo autônomo)
+
+| Item | Situação |
+|---|---|
+| 1. CRITICA/ALTA abertos | 0 ✓ |
+| 2. SR de ameaça CRITICA/ALTA fora de ATENDIDO | **Bloqueia:** SR-051 e SR-129 (RX-24 ALTA, SEC-054) e SR-079 (EL-01 CRITICA, SEC-055) → fase B. As partes E2E com janela (SR-079, 080, 105, 107, 108, 116, 119, 120, 154, 162/163 DOM) passam a NAO_VERIFICADO por risco temporário aceito, **com a condição** de estarem marcadas na janela de testes (ver 10.3) |
+| 3. SR sem status/evidência | ✓ (matrizes R1 + R2) |
+| 4. Verificações da §7.4 | ferramentas com download: pendência com compensação (detect-secrets, regex SR-057, `pnpm audit`, revisão do `Cargo.lock`), risco temporário ✓ |
+| 5. Revisão manual | ✓ |
+| 6. `pnpm verify` verde | **não verificado**: o `dist` gerado da árvore do backend não abre (`unsafe webPreferences: enableWebSQL, preload`, relatório O3-CORR-2 do frontend). Tem de rodar verde no commit final (techlead/QA) |
+| 7. Segredo real | 0 pelo detect-secrets; gitleaks árvore + histórico pendente (risco temporário) |
+| 8. Mascaramento | ✓ na 1.1.5; **se o `rules.json` mudar (SEC-052), as métricas G-RX-02, ReDoS e paridade TS × Rust têm de rodar de novo na fase B** |
+| MEDIA (decisão do techlead: bloqueiam) | SEC-051 VERIFICADO; **SEC-052 e SEC-053 abertos** (fase B). Para o SEC-053, a correção efetiva é o fuse (O4): na O3 basta a lista com `inspect-brk-node`/`inspect-wait` e o SR-086/SR-134 marcado na O4-QA-02 |
+| BAIXA | SEC-058, 059 e 060, se não corrigidas no fim do ciclo 2: RISCO_ACEITO (decisão do techlead em modo autônomo, 2026-10-28; revisão do usuário pendente). SEC-054 e SEC-055 **não** podem ser aceitos: bloqueiam pelo item 2 |
+
+### 10.3 Condição do risco temporário
+A janela de testes ainda não cobre a parte de segurança: o `tests/e2e/real/window-all.ts` roda `e2e test` (inclui `specs/security/{csp,navigation,permissions,protocol}`), mas não há spec para SR-105 (XSS), SR-107, SR-108, SR-119, SR-154, o canário DOM do SR-162/163, o `typeof process` do SR-079 e o `--inspect-brk*` do SR-086, e nenhum passo roda gitleaks/OSV/Syft/Trivy/`cargo audit`. O `docs/qa/validacao-real.md` não cita nenhum SR. Para o aceite temporário valer (§7.2, NAO_VERIFICADO exige a reverificação marcada), o techlead precisa pôr esses itens no roteiro da janela (lead-qa) antes da entrega.
