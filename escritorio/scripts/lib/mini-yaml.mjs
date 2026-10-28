@@ -8,7 +8,8 @@
 //   - single-line flow sequences/mappings ([a, b], {k: v});
 //   - comments, blank lines and multiple documents (---).
 // Anything else (anchors, aliases, tags, merge keys, block scalars, multi-line scalars, complex keys,
-// duplicate keys, directives, tabs in indentation) throws YamlSubsetError. The caller turns that into
+// duplicate keys, directives, tabs in indentation, invisible or non-ASCII space characters anywhere,
+// keys outside printable ASCII) throws YamlSubsetError. The caller turns that into
 // a FAIL: a construct we cannot read with certainty must never be treated as a passing policy.
 
 export class YamlSubsetError extends Error {
@@ -44,6 +45,42 @@ export function assertNoLooseBreaks(text) {
   );
 }
 
+// Characters that JS and pnpm's YAML reader (Rust) treat differently, or that are invisible in an editor
+// and in a diff: control and format characters (U+FEFF, U+200B..U+200F, bidi controls U+202A..U+202E and
+// U+2066..U+2069...), every space other than U+0020 (U+00A0, U+2000..U+200A, U+3000...), private-use and
+// unassigned code points, and the Hangul/Khmer fillers that render as blank. Tab, LF and CR are allowed
+// (CR only as part of CRLF, see assertNoLooseBreaks). SEC-012.
+const INVISIBLE_RE =
+  /(?![\t\n\r ])[\p{Cc}\p{Cf}\p{Zs}\p{Co}\p{Cn}\u3164\u115F\u1160\uFFA0\u17B4\u17B5]/u;
+
+/**
+ * Rejects invisible or non-ASCII whitespace characters anywhere in the text (comments included: a bidi
+ * control in a comment can make a real key look commented out). A single BOM at the very start is
+ * allowed. JS's trim() removes these characters around a key, while pnpm keeps them as part of the key
+ * and ignores the setting: the gate would read a policy that pnpm does not apply.
+ * @param {string} text
+ * @throws {YamlSubsetError}
+ */
+export function assertNoInvisibleChars(text) {
+  const body = text.startsWith('\uFEFF') ? text.slice(1) : text;
+  const m = INVISIBLE_RE.exec(body);
+  if (!m) return;
+  const line = body.slice(0, m.index).split('\n').length;
+  const code = m[0].codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0');
+  throw new YamlSubsetError(
+    `caractere invisível ou espaço não ASCII (U+${code}) não suportado: o pnpm o lê como parte da chave/valor`,
+    line,
+  );
+}
+
+// YAML white space is only space and tab (String.prototype.trim also removes U+00A0, U+FEFF...).
+/** @param {string} s */
+const trimY = (s) => s.replace(/^[ \t]+|[ \t]+$/g, '');
+/** @param {string} s */
+const trimEndY = (s) => s.replace(/[ \t]+$/, '');
+/** @param {string} s */
+const trimStartY = (s) => s.replace(/^[ \t]+/, '');
+
 /**
  * Parses every document of a YAML text. Empty documents are dropped.
  * @param {string} text
@@ -51,22 +88,23 @@ export function assertNoLooseBreaks(text) {
  */
 export function parseYamlDocuments(text) {
   assertNoLooseBreaks(text);
-  const rawLines = text.replace(/^﻿/, '').split(/\r?\n/);
+  assertNoInvisibleChars(text);
+  const rawLines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   /** @type {{ indent: number, text: string, n: number }[][]} */
   const docs = [];
   /** @type {{ indent: number, text: string, n: number }[]} */
   let current = [];
   rawLines.forEach((raw, idx) => {
     const n = idx + 1;
-    if (/^---(\s|$)/.test(raw)) {
-      if (stripComment(raw.slice(3), n).trim() !== '') {
+    if (/^---([ \t]|$)/.test(raw)) {
+      if (trimY(stripComment(raw.slice(3), n)) !== '') {
         throw new YamlSubsetError('conteúdo na mesma linha de "---" não suportado', n);
       }
       if (current.length > 0) docs.push(current);
       current = [];
       return;
     }
-    if (/^\.\.\.(\s|$)/.test(raw)) {
+    if (/^\.\.\.([ \t]|$)/.test(raw)) {
       if (current.length > 0) docs.push(current);
       current = [];
       return;
@@ -105,7 +143,7 @@ export function parseYaml(text) {
  */
 function toLine(raw, n) {
   const leading = /^[ \t]*/.exec(raw)?.[0] ?? '';
-  const content = stripComment(raw.slice(leading.length), n).trimEnd();
+  const content = trimEndY(stripComment(raw.slice(leading.length), n));
   if (content === '') return null;
   if (leading.includes('\t')) throw new YamlSubsetError('tabulação na indentação', n);
   return { indent: leading.length, text: content, n };
@@ -213,7 +251,7 @@ function parseSeq(ctx, indent) {
     if (line.indent > indent) throw new YamlSubsetError('indentação inesperada', line.n);
     if (!isSeqItem(line.text)) break;
     const afterDash = line.text.slice(1);
-    const rest = afterDash.trimStart();
+    const rest = trimStartY(afterDash);
     if (rest === '') {
       ctx.i++;
       const next = ctx.lines[ctx.i];
@@ -244,6 +282,14 @@ function parseSeq(ctx, indent) {
  */
 function addKey(obj, key, n) {
   if (key === '<<') throw new YamlSubsetError('chave de merge "<<" não suportada', n);
+  // Keys (plain or quoted, after escapes) are printable ASCII without spaces: pnpm settings, package
+  // names and lockfile keys all are. A homoglyph or an escaped invisible character fails here (SEC-012).
+  if (!/^[!-~]+$/.test(key)) {
+    throw new YamlSubsetError(
+      `chave ${JSON.stringify(key)} com caractere fora de ASCII imprimível (ou espaço) não suportada`,
+      n,
+    );
+  }
   if (Object.hasOwn(obj, key)) throw new YamlSubsetError(`chave duplicada "${key}"`, n);
 }
 
@@ -257,18 +303,18 @@ function splitKey(text, n) {
   if (text[0] === "'" || text[0] === '"') {
     const { value, end } = readQuoted(text, 0, n);
     const after = text.slice(end);
-    const m = /^\s*:(\s|$)/.exec(after);
+    const m = /^[ \t]*:([ \t]|$)/.exec(after);
     if (!m) return null;
-    return { key: value, rest: after.slice(m[0].length).trim() };
+    return { key: value, rest: trimY(after.slice(m[0].length)) };
   }
-  const m = /:(\s|$)/.exec(text);
+  const m = /:([ \t]|$)/.exec(text);
   if (!m) return null;
-  const key = text.slice(0, m.index).trim();
+  const key = trimY(text.slice(0, m.index));
   if (key === '' || RESERVED_START.has(key[0]) || key[0] === '[' || key[0] === '{') {
     if (key === '' || key[0] === '[' || key[0] === '{') return null;
     throw new YamlSubsetError(`chave com indicador YAML não suportado "${key}"`, n);
   }
-  return { key, rest: text.slice(m.index + 1).trim() };
+  return { key, rest: trimY(text.slice(m.index + 1)) };
 }
 
 /**
@@ -278,20 +324,20 @@ function splitKey(text, n) {
 function parseInline(s, n) {
   if (s[0] === "'" || s[0] === '"') {
     const { value, end } = readQuoted(s, 0, n);
-    if (s.slice(end).trim() !== '')
+    if (trimY(s.slice(end)) !== '')
       throw new YamlSubsetError('texto depois do escalar entre aspas', n);
     return value;
   }
   if (s[0] === '[' || s[0] === '{') {
     const r = parseFlow(s, 0, n);
-    if (s.slice(r.pos).trim() !== '')
+    if (trimY(s.slice(r.pos)) !== '')
       throw new YamlSubsetError('texto depois da coleção em linha', n);
     return r.value;
   }
   if (RESERVED_START.has(s[0])) {
     throw new YamlSubsetError(`indicador YAML não suportado "${s[0]}"`, n);
   }
-  if (/:\s/.test(s)) throw new YamlSubsetError('": " dentro de um escalar simples', n);
+  if (/:[ \t]/.test(s)) throw new YamlSubsetError('": " dentro de um escalar simples', n);
   return resolvePlain(s);
 }
 
@@ -380,7 +426,7 @@ function parseFlow(s, pos, n) {
       }
       pos++;
     }
-    const text = s.slice(startPos, pos).trim();
+    const text = trimY(s.slice(startPos, pos));
     if (text !== '' && RESERVED_START.has(text[0])) {
       throw new YamlSubsetError(`indicador YAML não suportado "${text[0]}"`, n);
     }

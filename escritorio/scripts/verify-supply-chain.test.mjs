@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,7 +43,11 @@ function cleanEnv(extra = {}) {
  * @param {Record<string, string>} [env]
  */
 function run(args, env = cleanEnv()) {
-  const r = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [SCRIPT, ...args], {
+    encoding: 'utf8',
+    env,
+    windowsHide: true,
+  });
   const failed = new Set(
     r.stdout
       .split(/\r?\n/)
@@ -480,7 +485,11 @@ describe('aceite: pnpmfile e mecanismos de instalação (SR-145)', () => {
 
   test('chave patchedDependencies sem linha PM-NN no runbook falha', () => {
     const dir = makeCopy();
-    appendFile(dir, 'pnpm-workspace.yaml', 'patchedDependencies:\n  foo@1.0.0: patches/foo.patch\n');
+    appendFile(
+      dir,
+      'pnpm-workspace.yaml',
+      'patchedDependencies:\n  foo@1.0.0: patches/foo.patch\n',
+    );
     assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
   });
 
@@ -511,14 +520,23 @@ describe('aceite: quebra de linha isolada esconde chave (parser fail-closed)', (
 
   test('CR solto no lockfile falha (checagem de texto do SC-06)', () => {
     const dir = makeCopy();
-    appendFile(dir, 'pnpm-lock.yaml', '# nota' + CR + 'resolution: {tarball: https://example.invalid/x.tgz}' + LF);
+    appendFile(
+      dir,
+      'pnpm-lock.yaml',
+      '# nota' + CR + 'resolution: {tarball: https://example.invalid/x.tgz}' + LF,
+    );
     assertFails(run(['--root', dir]), ['SC-06 lockfile']);
   });
 
   test('CRLF continua válido (não é quebra isolada)', () => {
     const dir = makeCopy();
     const file = path.join(dir, 'pnpm-workspace.yaml');
-    writeFileSync(file, readFileSync(file, 'utf8').split(LF).join(CR + LF));
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8')
+        .split(LF)
+        .join(CR + LF),
+    );
     assert.equal(run(['--root', dir]).code, 0);
   });
 });
@@ -560,6 +578,635 @@ describe('aceite: configDependencies e campo pnpm dos package.json (SR-145)', ()
       j.pnpm = { trustPolicy: 'off' };
     });
     assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+});
+
+// ================================================================================================
+// O3-IN-CORR-01: findings of docs/seguranca/revisao-o3-antecipada.md (SEC-001, 002, 012, 013, 014)
+// ================================================================================================
+
+/**
+ * Registers a PM-NN row for a mechanism in the copy's runbook §8.2 and appends the YAML with the same ID
+ * in a comment, so the only remaining failure is the value check of the mechanism itself.
+ * @param {string} dir
+ * @param {string} id
+ * @param {string} mechanism
+ * @param {string} yaml
+ */
+function addJustifiedMechanism(dir, id, mechanism, yaml) {
+  mutate(
+    dir,
+    'docs/infra/runbook.md',
+    /(\| ID \| Mecanismo \| Justificativa \| Revisar quando \|\r?\n\|---\|---\|---\|---\|)/,
+    `$1\n| ${id} | \`${mechanism}\` | Justificativa sintética do teste negativo. | nunca |`,
+  );
+  appendFile(dir, 'pnpm-workspace.yaml', `# ${id}: teste\n${yaml}`);
+}
+
+describe('SEC-001: permissions do pnpm 12.11 (build e skills)', () => {
+  test('permissions "*" com build e skills falha (B20)', () => {
+    const dir = makeCopy();
+    appendFile(
+      dir,
+      'pnpm-workspace.yaml',
+      'permissions:\n  "*":\n    build: true\n    skills: true\n',
+    );
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 permissions', 'SR-145 mecanismos de instalação']);
+    assert.match(r.stdout, /"\*": seletor proibido/);
+  });
+
+  test('permissions "*" falha mesmo com PM-NN no runbook (nunca aceito)', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(dir, 'PM-01', 'permissions', 'permissions:\n  "*":\n    build: true\n');
+    assertFails(run(['--root', dir]), ['SR-145 permissions']);
+  });
+
+  test('permissions com padrão de escopo ("@img/*") falha', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(
+      dir,
+      'PM-01',
+      'permissions',
+      'permissions:\n  "@img/*":\n    build: true\n',
+    );
+    assertFails(run(['--root', dir]), ['SR-145 permissions']);
+  });
+
+  test('permissions.unrs-resolver.build true (runbook "negado") falha (B21)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'permissions:\n  unrs-resolver:\n    build: true\n');
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 permissions', 'SR-145 mecanismos de instalação']);
+    assert.match(r.stdout, /unrs-resolver: YAML true mas runbook diz "negado"/);
+    assert.match(r.stdout, /contradiz allowBuilds false/);
+  });
+
+  test('skills: true para um pacote falha mesmo com PM-NN (SC-17)', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(
+      dir,
+      'PM-01',
+      'permissions',
+      'permissions:\n  unrs-resolver:\n    skills: true\n',
+    );
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 permissions']);
+    assert.match(r.stdout, /skills true \(proibido, SC-17\)/);
+  });
+
+  test('permissão desconhecida falha', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(
+      dir,
+      'PM-01',
+      'permissions',
+      'permissions:\n  unrs-resolver:\n    network: true\n',
+    );
+    assertFails(run(['--root', dir]), ['SR-145 permissions']);
+  });
+
+  test('permissions por pacote, com PM-NN e coerente com a §8.3, passa (caminho de exceção)', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(
+      dir,
+      'PM-01',
+      'permissions',
+      'permissions:\n  unrs-resolver:\n    build: false\n',
+    );
+    const r = run(['--root', dir]);
+    assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+
+  test('chave de topo desconhecida falha (allowlist)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'fooBar: 1\n');
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 chaves de topo (allowlist)']);
+    assert.match(r.stdout, /"fooBar"/);
+  });
+
+  test('skills com chave além de dirs falha', () => {
+    const dir = makeCopy();
+    mutate(dir, 'pnpm-workspace.yaml', /^ {2}dirs: \[\]$/m, '  dirs: []\n  allow: true');
+    assertFails(run(['--root', dir]), ['SR-145/SC-17 skills.dirs']);
+  });
+
+  test('pnpm_config_permissions no ambiente falha', () => {
+    const r = run(
+      ['--root', makeCopy()],
+      cleanEnv({ pnpm_config_permissions: '{"*":{"build":true}}' }),
+    );
+    assertFails(r, ['SR-145 variáveis de ambiente']);
+  });
+
+  test('pnpm.permissions no package.json falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'apps/web/package.json', (j) => {
+      j.pnpm = { permissions: { '*': { build: true } } };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+});
+
+describe('SEC-002: arquivos de configuração do pnpm fora da raiz', () => {
+  const nested = 'dangerouslyAllowAllBuilds: true\nminimumReleaseAge: 0\n';
+
+  test('apps/web/pnpm-workspace.yaml falha (B39)', () => {
+    const dir = makeCopy();
+    writeFileSync(path.join(dir, 'apps/web/pnpm-workspace.yaml'), nested);
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 configuração aninhada']);
+    assert.match(r.stdout, /apps\/web\/pnpm-workspace\.yaml: pnpm-workspace aninhado/);
+  });
+
+  for (const rel of [
+    'packages/core/pnpm-workspace.yml',
+    'apps/web/src/PNPM-WORKSPACE.YAML',
+    'packages/core/.npmrc',
+    'apps/web/.pnpmfile.cjs',
+    'docs/pnpmfile.mjs',
+    'pnpm-workspace.yml',
+  ]) {
+    test(`${rel} falha`, () => {
+      const dir = makeCopy();
+      mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), nested);
+      assertFails(run(['--root', dir]), ['SR-145 configuração aninhada']);
+    });
+  }
+
+  test('dentro de node_modules é ignorado', () => {
+    const dir = makeCopy();
+    mkdirSync(path.join(dir, 'apps/web/node_modules/foo'), { recursive: true });
+    writeFileSync(path.join(dir, 'apps/web/node_modules/foo/pnpm-workspace.yaml'), nested);
+    const r = run(['--root', dir]);
+    assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+
+  test('link para diretório fora de node_modules falha (não é seguido)', () => {
+    const dir = makeCopy();
+    const target = mkdtempSync(path.join(tmpdir(), 'escritorio-supply-chain-link-'));
+    tempDirs.push(target);
+    writeFileSync(path.join(target, 'pnpm-workspace.yaml'), nested);
+    symlinkSync(target, path.join(dir, 'apps/web/linked'), 'junction');
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 configuração aninhada']);
+    assert.match(r.stdout, /apps\/web\/linked: link para diretório/);
+  });
+
+  test('spike registrado (WS-NN) com a mesma política passa; enfraquecido falha', () => {
+    const rel = 'tests/fixtures/spike/sdk/pnpm-workspace.yaml';
+    const dir = makeCopy();
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    copyFileSync(path.join(REPO, rel), path.join(dir, rel));
+    const ok = run(['--root', dir]);
+    assert.deepEqual([...ok.failed].sort(), [...baselineFails()].sort(), ok.stdout);
+    assert.match(ok.stdout, /PASS SR-145 configuração aninhada — .*\(WS-02\)/);
+    mutate(dir, rel, /^minimumReleaseAge: \d+$/m, 'minimumReleaseAge: 0');
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 configuração aninhada']);
+    assert.match(r.stdout, /\(WS-02\): SR-145 minimumReleaseAge: valor 0/);
+  });
+
+  test('pnpm-workspace.yaml em tests/fixtures sem linha WS-NN falha', () => {
+    const dir = makeCopy();
+    const rel = 'tests/fixtures/spike/novo/pnpm-workspace.yaml';
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    copyFileSync(
+      path.join(REPO, 'tests/fixtures/spike/sdk/pnpm-workspace.yaml'),
+      path.join(dir, rel),
+    );
+    assertFails(run(['--root', dir]), ['SR-145 configuração aninhada']);
+  });
+});
+
+describe('SEC-012: espaço Unicode e caracteres invisíveis na chave', () => {
+  /** @type {[string, RegExp, string][]} */
+  const cases = [
+    ['U+FEFF depois de trustPolicy (B02)', /^trustPolicy:/m, 'trustPolicy\uFEFF:'],
+    ['U+00A0 antes de minimumReleaseAge (B01)', /^minimumReleaseAge:/m, '\u00A0minimumReleaseAge:'],
+    [
+      'U+3000 depois de minimumReleaseAgeIgnoreMissingTime (B03)',
+      /^minimumReleaseAgeIgnoreMissingTime:/m,
+      'minimumReleaseAgeIgnoreMissingTime\u3000:',
+    ],
+    ['U+200B dentro do valor', /^trustPolicy: no-downgrade$/m, 'trustPolicy: no-\u200Bdowngrade'],
+    [
+      'controle bidi U+202E num comentário',
+      /^# Supply chain policy/m,
+      '# \u202E Supply chain policy',
+    ],
+  ];
+  for (const [name, re, replacement] of cases) {
+    test(`${name} falha (pnpm-workspace.yaml ilegível)`, () => {
+      const dir = makeCopy();
+      mutate(dir, 'pnpm-workspace.yaml', re, replacement);
+      const r = run(['--root', dir]);
+      assertFails(r, ['SR-145 pnpm-workspace.yaml']);
+      assert.match(r.stdout, /caractere invisível ou espaço não ASCII/);
+    });
+  }
+
+  test('homóglifo cirílico numa chave falha', () => {
+    const dir = makeCopy();
+    mutate(dir, 'pnpm-workspace.yaml', /^trustPolicy:/m, 'trustP\u043Elicy:');
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 pnpm-workspace.yaml']);
+    assert.match(r.stdout, /fora de ASCII imprimível/);
+  });
+
+  test('chave de política com U+FEFF no campo pnpm do package.json falha (normalizada)', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.pnpm = { 'minimumReleaseAge\uFEFF': 0 };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+
+  test('grafia em largura total é normalizada (NFKC) e falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.pnpm = { '\uFF54rustPolicy': 'off' };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+});
+
+describe('SEC-013: registro alternativo', () => {
+  test('registry de outro host no YAML falha (B24)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'registry: https://registry.example.invalid/\n');
+    assertFails(run(['--root', dir]), ['SR-145 registry']);
+  });
+
+  test('registry oficial explícito passa', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'registry: https://registry.npmjs.org/\n');
+    const r = run(['--root', dir]);
+    assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+
+  test('registries com scopes ["@"] falha (B23)', () => {
+    const dir = makeCopy();
+    appendFile(
+      dir,
+      'pnpm-workspace.yaml',
+      'registries:\n  "https://registry.example.invalid/":\n    scopes: ["@"]\n',
+    );
+    assertFails(run(['--root', dir]), ['SR-145 registries']);
+  });
+
+  test('"@escopo:registry" no YAML falha (allowlist)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', "'@evil:registry': https://registry.example.invalid/\n");
+    assertFails(run(['--root', dir]), ['SR-145 chaves de topo (allowlist)']);
+  });
+
+  for (const [name, value] of [
+    ['pnpm_config_registry', 'https://registry.example.invalid/'],
+    ['npm_config_registry', 'https://registry.example.invalid/'],
+    ['npm_config_@evil:registry', 'https://registry.example.invalid/'],
+    ['pnpm_config_registries', '{"https://registry.example.invalid/":{"scopes":["@"]}}'],
+    ['npm_config_userconfig', 'C:\\outro\\.npmrc'],
+  ]) {
+    test(`${name} no ambiente falha (B26)`, () => {
+      assertFails(run(['--root', makeCopy()], cleanEnv({ [name]: value })), [
+        'SR-145 variáveis de ambiente',
+      ]);
+    });
+  }
+
+  test('pnpm_config_registry oficial no ambiente passa', () => {
+    const r = run(
+      ['--root', makeCopy()],
+      cleanEnv({ pnpm_config_registry: 'https://registry.npmjs.org/' }),
+    );
+    assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+});
+
+describe('SEC-014: overrides, auditConfig, packageManager e devEngines', () => {
+  test('overrides com alias npm: para pacote sem ficha falha (B28)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', "overrides:\n  semver@6: 'npm:semver-evil@6.3.1'\n");
+    assertFails(run(['--root', dir]), ['SR-145 overrides', 'SR-145 mecanismos de instalação']);
+  });
+
+  test('overrides com faixa falha mesmo com PM-NN', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(dir, 'PM-01', 'overrides', "overrides:\n  semver@6: '^6.3.1'\n");
+    assertFails(run(['--root', dir]), ['SR-145 overrides']);
+  });
+
+  test('overrides por versão exata com PM-NN passa (caminho de exceção)', () => {
+    const dir = makeCopy();
+    addJustifiedMechanism(dir, 'PM-01', 'overrides', 'overrides:\n  semver@6: 6.3.1\n');
+    const r = run(['--root', dir]);
+    assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+
+  test('auditConfig sem PM-NN falha (B29)', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'auditConfig:\n  ignoreGhsas: [GHSA-xxxx-xxxx-xxxx]\n');
+    assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
+  });
+
+  test('catálogo com alias npm: falha', () => {
+    const dir = makeCopy();
+    mutate(dir, 'pnpm-workspace.yaml', /^ {2}zod: (\S+)$/m, "  zod: 'npm:zod-evil@$1'");
+    assertFails(run(['--root', dir]), ['SR-145 catalog (versões exatas)']);
+  });
+
+  test('packageManager pnpm@11.0.0 na raiz falha (B30)', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.packageManager = 'pnpm@11.0.0';
+    });
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 packageManager/devEngines']);
+    assert.match(r.stdout, /packageManager "pnpm@11\.0\.0" \(esperado "pnpm@12\.11\.2"\)/);
+  });
+
+  test('packageManager diferente num pacote do workspace falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'apps/web/package.json', (j) => {
+      j.packageManager = 'yarn@4.0.0';
+    });
+    assertFails(run(['--root', dir]), ['SR-145 packageManager/devEngines']);
+  });
+
+  test('devEngines.packageManager com onFail download falha (B30)', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.devEngines = { packageManager: { name: 'pnpm', version: '11.0.0', onFail: 'download' } };
+    });
+    const r = run(['--root', dir]);
+    assertFails(r, ['SR-145 packageManager/devEngines']);
+    assert.match(r.stdout, /onFail "download"/);
+  });
+
+  test('devEngines.runtime com onFail download falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'packages/core/package.json', (j) => {
+      j.devEngines = { runtime: [{ name: 'node', version: '24.0.0', onFail: 'download' }] };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 packageManager/devEngines']);
+  });
+
+  test('devEngines.packageManager igual ao fixado e onFail error passa', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.devEngines = { packageManager: { name: 'pnpm', version: '12.11.2', onFail: 'error' } };
+    });
+    const r = run(['--root', dir]);
+    assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+
+  test('resolutions no package.json da raiz falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.resolutions = { semver: 'npm:semver-evil@6.3.1' };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+
+  test('pmOnFail no YAML falha (allowlist) e no ambiente falha', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'pmOnFail: download\n');
+    assertFails(run(['--root', dir]), ['SR-145 chaves de topo (allowlist)']);
+    const r = run(['--root', makeCopy()], cleanEnv({ pnpm_config_pm_on_fail: 'download' }));
+    assertFails(r, ['SR-145 variáveis de ambiente']);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// Differential tests against the real pnpm (read-only `pnpm config list --json` / `permissions list`).
+// They prove that each mutation above really weakens what pnpm 12.11.2 applies, and that --effective
+// confirms the policy of the repository. Skipped when the pinned pnpm is not installed.
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ * @param {Record<string, string>} [env]
+ */
+function pnpm(args, cwd, env = cleanEnv()) {
+  const opts = {
+    cwd,
+    env,
+    encoding: /** @type {const} */ ('utf8'),
+    windowsHide: true,
+    timeout: 60_000,
+  };
+  let r = spawnSync('pnpm', args, opts);
+  if (r.error && process.platform === 'win32')
+    r = spawnSync('pnpm.cmd', args, { ...opts, shell: true });
+  return { code: r.status, stdout: String(r.stdout ?? ''), stderr: String(r.stderr ?? '') };
+}
+
+const PNPM_VERSION = /\| pnpm \| (\d+\.\d+\.\d+) \|/.exec(
+  readFileSync(path.join(REPO, 'docs/infra/runbook.md'), 'utf8'),
+)?.[1];
+const pnpmReady = (() => {
+  try {
+    return pnpm(['--version'], REPO).stdout.trim() === PNPM_VERSION;
+  } catch {
+    return false;
+  }
+})();
+
+/** @param {string} cwd @param {Record<string, string>} [env] @returns {Record<string, any>} */
+function effectiveConfig(cwd, env) {
+  const r = pnpm(['config', 'list', '--json'], cwd, env);
+  assert.equal(r.code, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+describe(
+  'pnpm real: a política efetiva (--effective) e a prova de cada ataque',
+  { skip: !pnpmReady && `pnpm ${PNPM_VERSION} não instalado` },
+  () => {
+    test('repositório atual: --effective passa (raiz e todos os pacotes)', () => {
+      const r = run(['--effective'], process.env);
+      assert.equal(r.code, 0, r.stdout);
+      assert.match(
+        r.stdout,
+        /PASS SR-145 política efetiva \(pnpm config list\) — pnpm \d+\.\d+\.\d+: raiz e \d+ pacote/,
+      );
+    });
+
+    test('repositório atual: valores efetivos da raiz conferem com o runbook §8.2', () => {
+      const cfg = effectiveConfig(REPO);
+      assert.equal(cfg.minimumReleaseAge, 4320);
+      assert.equal(cfg.minimumReleaseAgeIgnoreMissingTime, false);
+      assert.equal(cfg.trustPolicy, 'no-downgrade');
+      assert.equal(cfg.trustLockfile, false);
+      assert.equal(cfg.blockExoticSubdeps, true);
+      assert.equal(cfg.strictDepBuilds, true);
+      assert.equal(cfg.registry, 'https://registry.npmjs.org/');
+      assert.deepEqual(cfg.skills, { dirs: [] });
+      assert.equal(cfg.permissions, undefined);
+      assert.equal(cfg.dangerouslyAllowAllBuilds, undefined);
+      const perms = pnpm(['permissions', 'list'], REPO);
+      assert.equal(perms.code, 0, perms.stderr);
+      assert.doesNotMatch(perms.stdout, /Granted/);
+    });
+
+    test('cópia: --effective passa', () => {
+      const r = run(['--root', makeCopy(), '--effective']);
+      assert.equal(r.code, 0, r.stdout);
+    });
+
+    test('--effective não roda o pnpm quando uma checagem estática falha', () => {
+      const dir = makeCopy();
+      appendFile(dir, 'pnpm-workspace.yaml', 'permissions:\n  "*":\n    build: true\n');
+      const r = run(['--root', dir, '--effective']);
+      assert.equal(r.code, 1);
+      assert.match(r.stdout, /FAIL SR-145 política efetiva \(pnpm config list\) — não executada/);
+    });
+
+    test('SEC-001: o pnpm concede build+skills a "*"; o gate falha', () => {
+      const dir = makeCopy();
+      appendFile(
+        dir,
+        'pnpm-workspace.yaml',
+        'permissions:\n  "*":\n    build: true\n    skills: true\n',
+      );
+      const perms = pnpm(['permissions', 'list'], dir);
+      assert.match(perms.stdout, /Granted:\s+\*\s+build, skills/);
+      assert.ok(run(['--root', dir]).failed.has('SR-145 permissions'));
+    });
+
+    test('SEC-002: com cwd em apps/web o pnpm perde a política; o gate falha', () => {
+      const dir = makeCopy();
+      writeFileSync(
+        path.join(dir, 'apps/web/pnpm-workspace.yaml'),
+        'dangerouslyAllowAllBuilds: true\nminimumReleaseAge: 0\n',
+      );
+      const cfg = effectiveConfig(path.join(dir, 'apps/web'));
+      assert.equal(cfg.minimumReleaseAge, 0);
+      assert.equal(cfg.dangerouslyAllowAllBuilds, true);
+      assert.equal(cfg.trustPolicy, undefined);
+      assert.equal(effectiveConfig(dir).minimumReleaseAge, 4320);
+      assert.ok(run(['--root', dir]).failed.has('SR-145 configuração aninhada'));
+    });
+
+    test('SEC-012: o pnpm ignora "trustPolicy\\uFEFF"; o gate falha', () => {
+      const dir = makeCopy();
+      mutate(dir, 'pnpm-workspace.yaml', /^trustPolicy:/m, 'trustPolicy\uFEFF:');
+      assert.equal(effectiveConfig(dir).trustPolicy, undefined);
+      assert.ok(run(['--root', dir]).failed.has('SR-145 pnpm-workspace.yaml'));
+    });
+
+    test('SEC-013: registry no YAML e pnpm_config_registry mudam o registro efetivo; o gate falha', () => {
+      const dir = makeCopy();
+      appendFile(dir, 'pnpm-workspace.yaml', 'registry: https://registry.example.invalid/\n');
+      assert.equal(effectiveConfig(dir).registry, 'https://registry.example.invalid/');
+      assert.ok(run(['--root', dir]).failed.has('SR-145 registry'));
+      const env = cleanEnv({ pnpm_config_registry: 'https://registry.example.invalid/' });
+      const copy = makeCopy();
+      assert.equal(effectiveConfig(copy, env).registry, 'https://registry.example.invalid/');
+      assert.ok(run(['--root', copy], env).failed.has('SR-145 variáveis de ambiente'));
+    });
+
+    test('SEC-014: overrides e auditConfig são aplicados pelo pnpm; o gate falha', () => {
+      const dir = makeCopy();
+      appendFile(
+        dir,
+        'pnpm-workspace.yaml',
+        "overrides:\n  semver@6: 'npm:semver-evil@6.3.1'\nauditConfig:\n  ignoreGhsas: [GHSA-xxxx-xxxx-xxxx]\n",
+      );
+      const cfg = effectiveConfig(dir);
+      assert.deepEqual(cfg.overrides, { 'semver@6': 'npm:semver-evil@6.3.1' });
+      assert.ok(cfg.audit, JSON.stringify(cfg));
+      const r = run(['--root', dir]);
+      assert.ok(
+        r.failed.has('SR-145 overrides') && r.failed.has('SR-145 mecanismos de instalação'),
+        r.stdout,
+      );
+    });
+  },
+);
+
+describe('--effective com um pnpm simulado (lógica da comparação, sem depender do pnpm instalado)', () => {
+  /**
+   * Writes a fake pnpm.cjs (picked through npm_execpath) that answers --version and config list with
+   * the real policy plus `patch` (and `webPatch` only when cwd is apps/web).
+   * @param {Record<string, unknown>} patch
+   * @param {Record<string, unknown>} [webPatch]
+   */
+  function fakePnpm(patch, webPatch = {}) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'escritorio-fake-pnpm-'));
+    tempDirs.push(dir);
+    const base = {
+      allowBuilds: { 'unrs-resolver': false },
+      blockExoticSubdeps: true,
+      minimumReleaseAge: 4320,
+      minimumReleaseAgeIgnoreMissingTime: false,
+      registry: 'https://registry.npmjs.org/',
+      registries: {
+        'https://npm.jsr.io/': { scopes: ['@jsr'] },
+        'https://npm.pkg.github.com/': { prefix: 'gh' },
+        'https://registry.npmjs.org/': { scopes: ['@'], prefix: 'npmjs' },
+      },
+      '@jsr:registry': 'https://npm.jsr.io/',
+      skills: { dirs: [] },
+      strictDepBuilds: true,
+      trustLockfile: false,
+      trustPolicy: 'no-downgrade',
+      verifyDepsBeforeRun: 'warn',
+    };
+    const file = path.join(dir, 'pnpm.cjs');
+    writeFileSync(
+      file,
+      [
+        `const base = ${JSON.stringify({ ...base, ...patch })};`,
+        `const web = ${JSON.stringify(webPatch)};`,
+        "if (process.argv[2] === '--version') { console.log('12.11.2'); process.exit(0); }",
+        'const inWeb = /[\\\\/]apps[\\\\/]web$/.test(process.cwd());',
+        'console.log(JSON.stringify(inWeb ? { ...base, ...web } : base));',
+      ].join('\n'),
+    );
+    return cleanEnv({ npm_execpath: file });
+  }
+
+  test('configuração simulada igual à política passa', () => {
+    const r = run(['--root', makeCopy(), '--effective'], fakePnpm({}));
+    assert.equal(r.code, 0, r.stdout);
+  });
+
+  test('registro global de outro host (fora do que o script lê) falha', () => {
+    const r = run(
+      ['--root', makeCopy(), '--effective'],
+      fakePnpm({ registry: 'https://registry.example.invalid/' }),
+    );
+    assertFails(r, ['SR-145 política efetiva (pnpm config list)']);
+    assert.match(r.stdout, /registry="https:\/\/registry\.example\.invalid\/"/);
+  });
+
+  test('outro registro servindo o escopo "@" falha', () => {
+    const env = fakePnpm({
+      registries: { 'https://registry.example.invalid/': { scopes: ['@'] } },
+    });
+    assertFails(run(['--root', makeCopy(), '--effective'], env), [
+      'SR-145 política efetiva (pnpm config list)',
+    ]);
+  });
+
+  test('permissions ativo sem estar no YAML (config global) falha', () => {
+    const env = fakePnpm({ permissions: { '*': { build: true } } });
+    const r = run(['--root', makeCopy(), '--effective'], env);
+    assertFails(r, ['SR-145 política efetiva (pnpm config list)']);
+    assert.match(r.stdout, /permissions ativo sem estar no pnpm-workspace\.yaml/);
+  });
+
+  test('pacote com configuração efetiva diferente da raiz falha', () => {
+    const env = fakePnpm({}, { minimumReleaseAge: 0, verifyDepsBeforeRun: 'install' });
+    const r = run(['--root', makeCopy(), '--effective'], env);
+    assertFails(r, ['SR-145 política efetiva (pnpm config list)']);
+    assert.match(r.stdout, /apps\/web: minimumReleaseAge=0/);
+    assert.match(r.stdout, /apps\/web: configuração efetiva diferente da raiz/);
   });
 });
 

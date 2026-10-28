@@ -109,3 +109,46 @@ describe('construções recusadas (fail-closed)', () => {
     });
   }
 });
+
+describe('SEC-012: caracteres invisíveis e espaço não ASCII (diferencial com o pnpm)', () => {
+  const invisible = {
+    'U+FEFF depois da chave': 'trustPolicy\uFEFF: no-downgrade\n',
+    'U+00A0 antes da chave': '\u00A0minimumReleaseAge: 4320\n',
+    'U+3000 depois da chave': 'minimumReleaseAgeIgnoreMissingTime\u3000: false\n',
+    'U+2003 entre chave e dois-pontos': 'trustLockfile\u2003: false\n',
+    'U+200B no valor': 'trustPolicy: no-\u200Bdowngrade\n',
+    'U+00A0 no fim do valor': 'minimumReleaseAge: 4320\u00A0\n',
+    'controle bidi U+202E em comentário': '# \u202Ecomentário\na: 1\n',
+    'isolador bidi U+2066 em comentário': 'a: 1 # \u2066x\u2069\n',
+    'BOM duplo': '\uFEFF\uFEFFa: 1\n',
+    'U+3164 (filler) como chave': '\u3164: 1\n',
+    'controle C0 (U+0007)': 'a: b\u0007\n',
+  };
+  for (const [name, text] of Object.entries(invisible)) {
+    test(`${name} lança`, () => {
+      assert.throws(() => parseYaml(text), /caractere invisível ou espaço não ASCII/);
+    });
+  }
+
+  const keys = {
+    'homóglifo cirílico': 'trustP\u043Elicy: no-downgrade\n',
+    'largura total': '\uFF54rustPolicy: no-downgrade\n',
+    'escape \\u200B em chave entre aspas': '"trust\\u200BPolicy": no-downgrade\n',
+    'escape \\uFEFF em chave de {}': 'a: {"b\\uFEFF": 1}\n',
+    'espaço dentro da chave': 'trust Policy: no-downgrade\n',
+  };
+  for (const [name, text] of Object.entries(keys)) {
+    test(`chave com ${name} lança`, () => {
+      assert.throws(() => parseYaml(text), /fora de ASCII imprimível/);
+    });
+  }
+
+  test('um BOM no início, letras acentuadas, "§" e "—" em comentários e valores continuam válidos', () => {
+    const doc = parseYaml('\uFEFF# política — runbook §8.2\na: ação # comentário\nb: [x, "é"]\n');
+    assert.deepEqual(plain(doc), { a: 'ação', b: ['x', 'é'] });
+  });
+
+  test('só espaço e tab são aparados (o resto fica e falha)', () => {
+    assert.deepEqual(plain(parseYaml('a:   b \t\n')), { a: 'b' });
+  });
+});

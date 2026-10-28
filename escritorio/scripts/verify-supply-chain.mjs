@@ -4,9 +4,12 @@
 // docs/infra/runbook.md (§8.2 and §8.3) and docs/infra/dependencias.md. It never redefines the policy:
 // it fails (exit 1) when the policy is weakened. Every check prints one line: PASS or FAIL + reason.
 //
-// Usage: node scripts/verify-supply-chain.mjs [--root <dir>]
+// Usage: node scripts/verify-supply-chain.mjs [--root <dir>] [--effective]
+// --effective also asks the installed pnpm (read-only `pnpm config list --json`) for the configuration it
+// really applies in the root and in every workspace package, after all static checks pass.
 // Documentation: docs/infra/runbook.md §8.6.
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,7 +34,11 @@ const LOCK_DIRECT_KINDS = [
 const IGNORED_DIRS = new Set(['node_modules', '.next', '.turbo', 'dist', 'out']);
 const IGNORED_PATHS = ['tests/fixtures'];
 
-// Settings whose value is part of the policy. Used to detect alternative spellings and env overrides.
+// The only registry the project resolves from (SEC-013). No other registry, no per-scope override.
+const OFFICIAL_REGISTRY = 'https://registry.npmjs.org/';
+
+// Settings whose value is part of the policy. Used to detect alternative spellings, env overrides and
+// policy keys hidden in the "pnpm" field of a package.json.
 const POLICY_KEYS = [
   'strictDepBuilds',
   'dangerouslyAllowAllBuilds',
@@ -45,40 +52,119 @@ const POLICY_KEYS = [
   'trustLockfile',
   'blockExoticSubdeps',
   'allowBuilds',
+  'permissions',
   'skills',
+  'registry',
+  'registries',
   'pnpmfile',
   'globalPnpmfile',
   'packageExtensions',
   'patchedDependencies',
   'configDependencies',
+  'overrides',
+  'auditConfig',
+  'pmOnFail',
+  'managePackageManagerVersions',
+  'packageManagerStrict',
+  'packageManagerStrictVersion',
 ];
 
-// Settings that run code or change dependency resolution outside the reviewed YAML values. Each one present
-// in pnpm-workspace.yaml needs a PM-NN row in runbook §8.2 (table "ID | Mecanismo | Justificativa").
+// Settings that run code or change dependency resolution/auditing outside the reviewed YAML values. Each
+// one present in pnpm-workspace.yaml needs a PM-NN row in runbook §8.2 (table "ID | Mecanismo |
+// Justificativa") and the same ID in a YAML comment. `permissions` (pnpm 12.11) grants build scripts and
+// agent skills and takes precedence over `allowBuilds` (SEC-001); `overrides` swaps transitive packages
+// and `auditConfig` silences advisories (SEC-014).
 const MECHANISM_KEYS = [
   'pnpmfile',
   'globalPnpmfile',
   'packageExtensions',
   'patchedDependencies',
   'configDependencies',
+  'overrides',
+  'auditConfig',
+  'permissions',
 ];
 
-// pnpmfile files that pnpm loads from the project root by default (code executed on install).
-const PNPMFILE_NAMES = ['.pnpmfile.cjs', '.pnpmfile.mjs', '.pnpmfile.js', 'pnpmfile.cjs', 'pnpmfile.mjs', 'pnpmfile.js'];
+// Allowlist of top-level keys of pnpm-workspace.yaml (SEC-001). A key outside it fails, so a setting that
+// a future pnpm starts to honour never enters silently. Adding a key here needs lead-seguranca review
+// (runbook §8.6). Policy keys are validated by checkPolicy; mechanisms need PM-NN; the rest are layout.
+const TOP_LEVEL_KEYS = new Set([
+  // layout / authoring (no supply-chain effect)
+  'packages',
+  'catalog',
+  'catalogs',
+  'catalogMode',
+  'saveExact',
+  'verifyDepsBeforeRun',
+  // policy (values validated below)
+  'strictDepBuilds',
+  'dangerouslyAllowAllBuilds',
+  'minimumReleaseAge',
+  'minimumReleaseAgeIgnoreMissingTime',
+  'minimumReleaseAgeStrict',
+  'minimumReleaseAgeExclude',
+  'trustPolicy',
+  'trustPolicyExclude',
+  'trustLockfile',
+  'blockExoticSubdeps',
+  'allowBuilds',
+  'skills',
+  'registry',
+  // forbidden: listed so the dedicated check reports them (it fails when they are present)
+  'trustPolicyIgnoreAfter',
+  'registries',
+  // mechanisms (PM-NN in runbook §8.2)
+  ...MECHANISM_KEYS,
+]);
 
-/** @param {string} key */
-const normalizeKey = (key) => key.toLowerCase().replace(/[-_.]/g, '');
+// pnpmfile files that pnpm loads from the project root by default (code executed on install).
+const PNPMFILE_NAMES = [
+  '.pnpmfile.cjs',
+  '.pnpmfile.mjs',
+  '.pnpmfile.js',
+  'pnpmfile.cjs',
+  'pnpmfile.mjs',
+  'pnpmfile.js',
+];
+// Files that change pnpm's configuration for the directory they are in (SEC-002). Compared lower-cased:
+// Windows file names are case-insensitive.
+const WORKSPACE_FILE_NAMES = ['pnpm-workspace.yaml', 'pnpm-workspace.yml'];
+const CONFIG_FILE_NAMES = new Set([...WORKSPACE_FILE_NAMES, '.npmrc', ...PNPMFILE_NAMES]);
+// Directories never walked when looking for nested configuration files.
+const CONFIG_WALK_SKIP = new Set(['node_modules', '.git']);
+
+// Format/invisible characters and non-ASCII spaces: removed by normalizeKey so a key such as
+// "trustPolicy\uFEFF" is still recognised as a policy key (SEC-012).
+const INVISIBLE = /[\p{Cf}\p{Zs}\p{Cc}\u3164\u115F\u1160\uFFA0\u17B4\u17B5]/gu;
+
+/** NFKC + invisible characters removed + case and separators folded. @param {string} key */
+const normalizeKey = (key) =>
+  key.normalize('NFKC').replace(INVISIBLE, '').toLowerCase().replace(/[-_.]/g, '');
+/** @param {string} name */
+const normalizeName = (name) => name.normalize('NFKC').replace(INVISIBLE, '');
 
 /**
  * @typedef {{ id: string, ok: boolean, message: string }} CheckResult
  */
 
 /**
- * Runs every check against the files under `root`.
- * @param {{ root: string, env?: Record<string, string | undefined> }} options
+ * Runs every check against the files under `root`. With `effective`, the installed pnpm is also asked
+ * for the configuration it really applies (`pnpm config list --json`, read-only), but only when every
+ * static check passed: pnpm never runs on a configuration that this script rejected.
+ * @param {{ root: string, env?: Record<string, string | undefined>, effective?: boolean }} options
  * @returns {CheckResult[]}
  */
-export function runChecks({ root, env = {} }) {
+export function runChecks({ root, env = {}, effective = false }) {
+  const results = runStaticChecks({ root, env });
+  if (effective) results.push(...checkEffective(root, env, results));
+  return results;
+}
+
+/**
+ * @param {{ root: string, env: Record<string, string | undefined> }} options
+ * @returns {CheckResult[]}
+ */
+function runStaticChecks({ root, env }) {
   /** @type {CheckResult[]} */
   const results = [];
   const pass = (/** @type {string} */ id, /** @type {string} */ message) =>
@@ -115,6 +201,7 @@ export function runChecks({ root, env = {} }) {
   checkEnv(env, pass, fail);
   checkNpmrc(root, pass, fail);
   checkPnpmfile(root, pass, fail);
+  checkNestedConfig(root, runbook, pass, fail);
   checkManifestPnpmFields(root, ws, pass, fail);
 
   // ---- Lockfile (SC-06) ---------------------------------------------------------------------
@@ -132,6 +219,7 @@ export function runChecks({ root, env = {} }) {
     fail('SC-06 lockfile', `pnpm-lock.yaml ilegível: ${errMsg(e)}`);
   }
   if (lockDocs) checkLockfileSources(lockDocs, lockRaw, pass, fail);
+  checkPackageManager(root, ws, runbook, lockDocs, pass, fail);
 
   // ---- SR-146 (SC-04) -----------------------------------------------------------------------
   if (ws) checkInternalDeps(root, ws, lockDocs, pass, fail);
@@ -164,6 +252,16 @@ function checkPolicy(ws, wsRaw, runbook, pass, fail) {
   if (odd.length) fail('SR-145 grafia das chaves', `grafia não canônica: ${odd.join(', ')}`);
   else pass('SR-145 grafia das chaves', 'todas as chaves da política com a grafia canônica');
 
+  // SEC-001: allowlist of top-level keys. Alternative spellings are already reported above.
+  const unknown = Object.keys(ws).filter((k) => !TOP_LEVEL_KEYS.has(k) && !odd.includes(k));
+  if (unknown.length) {
+    fail(
+      'SR-145 chaves de topo (allowlist)',
+      `chave(s) fora da lista revisada: ${unknown.map((k) => JSON.stringify(k)).join(', ')} (runbook §8.6)`,
+    );
+  } else
+    pass('SR-145 chaves de topo (allowlist)', `${Object.keys(ws).length} chaves, todas revisadas`);
+
   /**
    * @param {string} key
    * @param {(v: unknown) => boolean} ok
@@ -195,10 +293,18 @@ function checkPolicy(ws, wsRaw, runbook, pass, fail) {
   expect('trustPolicyIgnoreAfter', () => false, 'ausente (ignora a trust policy por idade)', true);
   expect('trustLockfile', (v) => v === false, 'false');
   expect('blockExoticSubdeps', (v) => v === true, 'true');
+  // SEC-013: only the official registry, and no registry map (per-scope override) at all.
+  expect('registry', (v) => isOfficialRegistry(v), `ausente ou ${OFFICIAL_REGISTRY}`, true);
+  expect('registries', () => false, 'ausente (sem registro por escopo)', true);
 
   // SC-17: no dependency-provided agent skills linked into .claude/skills.
   const skills = ws.skills;
-  if (isPlainObject(skills) && Array.isArray(skills.dirs) && skills.dirs.length === 0) {
+  if (
+    isPlainObject(skills) &&
+    Object.keys(skills).length === 1 &&
+    Array.isArray(skills.dirs) &&
+    skills.dirs.length === 0
+  ) {
     pass('SR-145/SC-17 skills.dirs', 'lista vazia');
   } else {
     fail(
@@ -226,32 +332,165 @@ function checkPolicy(ws, wsRaw, runbook, pass, fail) {
     /** @type {string[]} */
     const problems = [];
     for (const [name, value] of Object.entries(ab)) {
-      if (typeof value !== 'boolean') {
-        problems.push(`${name}: valor ${JSON.stringify(value)} (esperado true/false)`);
-        continue;
-      }
-      const rows = table.rows.filter((r) => r.pacote === name);
-      if (rows.length !== 1) {
-        problems.push(
-          `${name}: ${rows.length === 0 ? 'sem linha' : 'linhas duplicadas'} no runbook §8.3`,
-        );
-        continue;
-      }
-      const decision = normalizeDecision(rows[0]['decisão']);
-      if (decision === null) {
-        problems.push(`${name}: decisão "${rows[0]['decisão']}" (use "aprovado" ou "negado")`);
-      } else if (decision !== value) {
-        problems.push(`${name}: YAML ${value} mas runbook diz "${rows[0]['decisão']}"`);
-      }
-      if (rows[0].justificativa.trim().length < 10) problems.push(`${name}: sem justificativa`);
+      problems.push(...buildDecisionProblems(name, value, table));
     }
     if (problems.length) return fail(id, problems.join('; '));
     return pass(id, `${Object.keys(ab).length} entrada(s), todas justificadas no runbook §8.3`);
   })();
 
+  checkPermissions(ws, sec83, pass, fail);
+  checkOverrides(ws, pass, fail);
+  checkCatalogs(ws, pass, fail);
   checkExceptions(ws, wsRaw, sec82, 'trustPolicyExclude', 'TP', pass, fail);
   checkExceptions(ws, wsRaw, sec82, 'minimumReleaseAgeExclude', 'MRA', pass, fail);
   checkMechanisms(ws, wsRaw, sec82, pass, fail);
+}
+
+/**
+ * One build-script decision (allowBuilds or permissions.<pkg>.build) against runbook §8.3.
+ * @param {string} name
+ * @param {unknown} value
+ * @param {{ rows: Record<string, string>[] }} table
+ * @returns {string[]}
+ */
+function buildDecisionProblems(name, value, table) {
+  if (typeof value !== 'boolean')
+    return [`${name}: valor ${JSON.stringify(value)} (esperado true/false)`];
+  const rows = table.rows.filter((r) => r.pacote === name);
+  if (rows.length !== 1) {
+    return [`${name}: ${rows.length === 0 ? 'sem linha' : 'linhas duplicadas'} no runbook §8.3`];
+  }
+  /** @type {string[]} */
+  const problems = [];
+  const decision = normalizeDecision(rows[0]['decisão']);
+  if (decision === null) {
+    problems.push(`${name}: decisão "${rows[0]['decisão']}" (use "aprovado" ou "negado")`);
+  } else if (decision !== value) {
+    problems.push(`${name}: YAML ${value} mas runbook diz "${rows[0]['decisão']}"`);
+  }
+  if (rows[0].justificativa.trim().length < 10) problems.push(`${name}: sem justificativa`);
+  return problems;
+}
+
+// Package name or name@x.y.z, nothing else: no "*", no pattern, no range (SEC-001).
+const PACKAGE_SELECTOR =
+  /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*(@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)?$/;
+
+/**
+ * SEC-001: `permissions` (pnpm 12.11) grants build scripts and agent skills and wins over `allowBuilds`.
+ * Besides the PM-NN row (checkMechanisms), every entry must name one package (never "*" or a pattern),
+ * may only carry `build` (and `skills: false`), and `build` must match runbook §8.3 and `allowBuilds`.
+ * @param {Record<string, any>} ws
+ * @param {string | null} sec83
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkPermissions(ws, sec83, pass, fail) {
+  const id = 'SR-145 permissions';
+  if (!Object.hasOwn(ws, 'permissions'))
+    return pass(id, 'ausente: nenhuma permissão além do allowBuilds');
+  const perms = ws.permissions;
+  if (!isPlainObject(perms)) return fail(id, 'não é um mapa pacote -> {build}');
+  const table = sec83 === null ? null : findTable(sec83, ['pacote', 'decisão', 'justificativa']);
+  const allowBuilds = isPlainObject(ws.allowBuilds) ? ws.allowBuilds : {};
+  /** @type {string[]} */
+  const problems = [];
+  for (const [name, entry] of Object.entries(perms)) {
+    if (!PACKAGE_SELECTOR.test(name)) {
+      problems.push(
+        `${JSON.stringify(name)}: seletor proibido (só nome de pacote ou nome@x.y.z; nunca "*")`,
+      );
+      continue;
+    }
+    if (!isPlainObject(entry)) {
+      problems.push(`${name}: não é um mapa {build: true|false}`);
+      continue;
+    }
+    for (const [k, v] of Object.entries(entry)) {
+      if (k === 'skills') {
+        if (v !== false) problems.push(`${name}: skills ${JSON.stringify(v)} (proibido, SC-17)`);
+      } else if (k !== 'build') {
+        problems.push(`${name}: permissão "${k}" não revisada`);
+      }
+    }
+    if (!Object.hasOwn(entry, 'build')) continue;
+    if (table === null) {
+      problems.push(
+        `${name}: tabela "Pacote | Decisão | Justificativa" do runbook §8.3 não encontrada`,
+      );
+      continue;
+    }
+    problems.push(...buildDecisionProblems(name, entry.build, table));
+    if (Object.hasOwn(allowBuilds, name) && allowBuilds[name] !== entry.build) {
+      problems.push(
+        `${name}: permissions.build ${entry.build} contradiz allowBuilds ${allowBuilds[name]}`,
+      );
+    }
+  }
+  if (problems.length) return fail(id, problems.join('; '));
+  return pass(
+    id,
+    `${Object.keys(perms).length} entrada(s), por pacote, coerentes com o runbook §8.3`,
+  );
+}
+
+/**
+ * SEC-014: an override may only pin an exact registry version. An alias (`npm:other@1.0.0`), a range, a
+ * removal ("-") or a reference ("$foo") swaps a transitive dependency without a ficha. The PM-NN row is
+ * checked by checkMechanisms; internal names are checked by SR-146.
+ * @param {Record<string, any>} ws
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkOverrides(ws, pass, fail) {
+  const id = 'SR-145 overrides';
+  if (!Object.hasOwn(ws, 'overrides')) return pass(id, 'ausente');
+  const ov = ws.overrides;
+  if (!isPlainObject(ov)) return fail(id, 'não é um mapa seletor -> versão');
+  const bad = Object.entries(ov)
+    .filter(
+      ([sel, v]) =>
+        !(
+          typeof v === 'string' &&
+          (EXACT_VERSION.test(v) || (sel.includes(INTERNAL_SCOPE) && v.startsWith('workspace:')))
+        ),
+    )
+    .map(([sel, v]) => `${sel} = ${JSON.stringify(v)}`);
+  if (bad.length)
+    return fail(id, `só versão exata x.y.z (sem alias npm:, faixa, "-" ou "$"): ${bad.join('; ')}`);
+  return pass(id, `${Object.keys(ov).length} override(s), todos por versão exata`);
+}
+
+/**
+ * Runbook §8.1: catalog entries are exact versions (or workspace: for internal packages). An alias
+ * `npm:other@x` in the catalog would swap a direct dependency under the name that has the ficha.
+ * @param {Record<string, any>} ws
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkCatalogs(ws, pass, fail) {
+  const id = 'SR-145 catalog (versões exatas)';
+  /** @type {string[]} */
+  const bad = [];
+  let count = 0;
+  if (Object.hasOwn(ws, 'catalog') && !isPlainObject(ws.catalog)) bad.push('catalog não é um mapa');
+  if (Object.hasOwn(ws, 'catalogs') && !isPlainObject(ws.catalogs))
+    bad.push('catalogs não é um mapa');
+  for (const [catName, cat] of Object.entries(collectCatalogs(ws))) {
+    for (const [name, v] of Object.entries(cat)) {
+      count++;
+      if (!(typeof v === 'string' && (EXACT_VERSION.test(v) || v.startsWith('workspace:')))) {
+        bad.push(`${catName}: ${name} = ${JSON.stringify(v)}`);
+      }
+    }
+  }
+  if (bad.length) return fail(id, `entrada que não é versão exata: ${bad.join('; ')}`);
+  return pass(id, `${count} entrada(s) de catálogo, todas por versão exata`);
+}
+
+/** @param {unknown} v */
+function isOfficialRegistry(v) {
+  return typeof v === 'string' && (v === OFFICIAL_REGISTRY || v === OFFICIAL_REGISTRY.slice(0, -1));
 }
 
 /**
@@ -383,15 +622,33 @@ function checkEnv(env, pass, fail) {
     trustpolicy: (v) => v === 'no-downgrade',
     trustlockfile: (v) => v === 'false',
     blockexoticsubdeps: (v) => v === 'true',
+    registry: (v) => isOfficialRegistry(v),
   };
   const policy = new Set(POLICY_KEYS.map(normalizeKey));
+  // Prefixes of nested/related settings (e.g. pnpm_config_skills_dirs, pnpm_config_@scope:registry)
+  // and of rc-file locations that can carry a registry (SEC-013).
+  const prefixes = [
+    'skills',
+    'allowbuilds',
+    'permissions',
+    'overrides',
+    'auditconfig',
+    'packagemanager',
+    'devengines',
+    '@',
+    'userconfig',
+    'globalconfig',
+    'npmrcauthfile',
+  ];
   /** @type {string[]} */
   const bad = [];
   for (const [name, value] of Object.entries(env)) {
-    const m = /^(npm|pnpm)_config_(.+)$/i.exec(name);
+    const m = /^(npm|pnpm)_config_(.+)$/i.exec(normalizeName(name));
     if (!m) continue;
     const key = normalizeKey(m[2]);
-    if (!policy.has(key) && !key.startsWith('skills') && !key.startsWith('allowbuilds')) continue;
+    const relevant =
+      policy.has(key) || key.includes('registr') || prefixes.some((p) => key.startsWith(p));
+    if (!relevant) continue;
     const check = allowed[key];
     if (!check || !check(String(value ?? '').trim())) bad.push(`${name}=${value}`);
   }
@@ -425,9 +682,124 @@ function checkPnpmfile(root, pass, fail) {
   const id = 'SR-145 pnpmfile';
   const found = PNPMFILE_NAMES.filter((n) => existsSync(path.join(root, n)));
   if (found.length) {
-    return fail(id, `${found.join(', ')} na raiz: código que o pnpm executa na instalação (proibido)`);
+    return fail(
+      id,
+      `${found.join(', ')} na raiz: código que o pnpm executa na instalação (proibido)`,
+    );
   }
   return pass(id, 'nenhum pnpmfile na raiz');
+}
+
+/**
+ * SEC-002: pnpm takes the nearest pnpm-workspace.yaml above its cwd as the workspace root. One nested in
+ * a package makes that folder a new root without any of the policy (and with verifyDepsBeforeRun back to
+ * `install`). The whole tree is walked (only node_modules and .git skipped) and every pnpm-workspace.y(a)ml,
+ * .npmrc or pnpmfile outside the root fails. The only exception is an isolated spike under tests/fixtures/
+ * (outside the workspace) registered as WS-NN in runbook §8.2 whose file passes the same policy checks.
+ * Links to directories are not followed, so they fail too (none exist outside node_modules).
+ * @param {string} root
+ * @param {string | null} runbook
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkNestedConfig(root, runbook, pass, fail) {
+  const id = 'SR-145 configuração aninhada';
+  /** @type {string[]} */
+  const found = [];
+  /** @type {string[]} */
+  const links = [];
+  /** @param {string} rel */
+  const walk = (rel) => {
+    let entries;
+    try {
+      entries = readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch (e) {
+      links.push(`${rel || '.'}: ilegível (${errMsg(e)})`);
+      return;
+    }
+    for (const d of entries) {
+      const child = rel ? `${rel}/${d.name}` : d.name;
+      const lower = d.name.normalize('NFKC').replace(INVISIBLE, '').toLowerCase();
+      if (CONFIG_FILE_NAMES.has(lower)) found.push(child);
+      if (CONFIG_WALK_SKIP.has(lower)) continue;
+      if (d.isSymbolicLink()) {
+        if (isDir(path.join(root, child)))
+          links.push(`${child}: link para diretório (não seguido)`);
+      } else if (d.isDirectory()) walk(child);
+    }
+  };
+  walk('');
+
+  const sec82 = runbook === null ? null : markdownSection(runbook, '8.2');
+  const table = sec82 === null ? null : findTable(sec82, ['id', 'arquivo', 'justificativa']);
+  /** @type {string[]} */
+  const problems = [...links];
+  /** @type {string[]} */
+  const accepted = [];
+  for (const rel of found) {
+    const name = rel.slice(rel.lastIndexOf('/') + 1);
+    const lname = name.toLowerCase();
+    const isRoot = !rel.includes('/');
+    if (isRoot && lname !== 'pnpm-workspace.yml') {
+      continue; // root files have their own checks (SR-145 pnpm-workspace.yaml, .npmrc, pnpmfile)
+    }
+    if (isRoot) {
+      problems.push(`${rel}: segundo arquivo de workspace na raiz (ambíguo, proibido)`);
+      continue;
+    }
+    if (!WORKSPACE_FILE_NAMES.includes(lname)) {
+      problems.push(
+        `${rel}: ${lname === '.npmrc' ? '.npmrc' : 'pnpmfile'} fora da raiz (proibido, sem exceção)`,
+      );
+      continue;
+    }
+    if (name !== 'pnpm-workspace.yaml' || !rel.startsWith('tests/fixtures/')) {
+      problems.push(
+        `${rel}: pnpm-workspace aninhado vira raiz do pnpm e anula a política (proibido)`,
+      );
+      continue;
+    }
+    const rows = table ? table.rows.filter((r) => r.arquivo === rel) : [];
+    if (
+      rows.length !== 1 ||
+      !/^WS-\d{2,}$/.test(rows[0].id) ||
+      rows[0].justificativa.trim().length < 10
+    ) {
+      problems.push(
+        `${rel}: sem linha WS-NN com justificativa na tabela "ID | Arquivo | Justificativa" do runbook §8.2`,
+      );
+      continue;
+    }
+    // The isolated file must enforce the same policy as the root one.
+    /** @type {string[]} */
+    const sub = [];
+    try {
+      const raw = readFileSync(path.join(root, rel), 'utf8');
+      const parsed = parseYaml(raw);
+      if (!isPlainObject(parsed)) throw new Error('a raiz do YAML não é um mapa');
+      if (!Array.isArray(parsed.packages) || parsed.packages.length !== 0) {
+        sub.push('packages diferente de [] (o spike não pode ter pacotes)');
+      }
+      checkPolicy(
+        parsed,
+        raw,
+        runbook,
+        () => {},
+        (cid, msg) => sub.push(`${cid}: ${msg}`),
+      );
+    } catch (e) {
+      sub.push(`ilegível: ${errMsg(e)}`);
+    }
+    if (sub.length) problems.push(`${rel} (${rows[0].id}): ${sub.join('; ')}`);
+    else accepted.push(`${rel} (${rows[0].id})`);
+  }
+  if (problems.length) return fail(id, problems.join('; '));
+  return pass(
+    id,
+    accepted.length
+      ? `nenhum pnpm-workspace/.npmrc/pnpmfile fora da raiz além de ${accepted.join(', ')}, com a mesma política`
+      : 'nenhum pnpm-workspace/.npmrc/pnpmfile fora da raiz',
+  );
 }
 
 /**
@@ -453,6 +825,13 @@ function checkManifestPnpmFields(root, ws, pass, fail) {
     } catch (e) {
       problems.push(`${rel}: JSON ilegível (${errMsg(e)})`);
       continue;
+    }
+    // SEC-014: pnpm honours "resolutions" like overrides; npm-style "overrides" is refused as well, so
+    // the only override path is pnpm-workspace.yaml with a PM-NN row.
+    for (const f of ['resolutions', 'overrides']) {
+      if (isPlainObject(json) && Object.hasOwn(json, f)) {
+        problems.push(`${rel}: campo "${f}" (overrides só no pnpm-workspace.yaml, com PM-NN)`);
+      }
     }
     const field = isPlainObject(json) ? json.pnpm : undefined;
     if (field === undefined) continue;
@@ -485,7 +864,7 @@ function checkMechanisms(ws, wsRaw, sec82, pass, fail) {
   const id = 'SR-145 mecanismos de instalação';
   const present = MECHANISM_KEYS.filter((k) => Object.hasOwn(ws, k));
   if (present.length === 0) {
-    return pass(id, 'nenhum mecanismo (pnpmfile, packageExtensions, patchedDependencies) declarado');
+    return pass(id, `nenhum mecanismo (${MECHANISM_KEYS.join(', ')}) declarado`);
   }
   if (sec82 === null) return fail(id, 'runbook §8.2 não encontrado');
   const table = findTable(sec82, ['id', 'mecanismo', 'justificativa']);
@@ -495,7 +874,9 @@ function checkMechanisms(ws, wsRaw, sec82, pass, fail) {
   for (const key of present) {
     const rows = table.rows.filter((r) => r.mecanismo === key);
     if (rows.length !== 1) {
-      problems.push(`${key}: ${rows.length === 0 ? 'sem linha' : 'linhas duplicadas'} no runbook §8.2`);
+      problems.push(
+        `${key}: ${rows.length === 0 ? 'sem linha' : 'linhas duplicadas'} no runbook §8.2`,
+      );
       continue;
     }
     const rowId = rows[0].id;
@@ -578,6 +959,112 @@ function checkLockfileSources(docs, raw, pass, fail) {
     return fail(id, `resolução fora do registro (tarball/git/URL/arquivo): ${shown}${more}`);
   }
   return pass(id, `${packages} pacotes, todos do registro com integrity; 0 tarball/git/URL`);
+}
+
+/**
+ * SEC-014: the pnpm that runs the install is the one the policy was written for. `packageManager` of the
+ * root package.json is exactly `pnpm@<version of runbook §1>` (optionally +sha512.<hash>); other manifests
+ * repeat it or omit it; `devEngines` never asks for a download (`onFail: download` would fetch and run
+ * another pnpm or Node) and, for the package manager, names the same pnpm version. The lockfile's
+ * packageManagerDependencies must agree.
+ * @param {string} root
+ * @param {Record<string, any> | null} ws
+ * @param {string | null} runbook
+ * @param {Record<string, any>[] | null} lockDocs
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkPackageManager(root, ws, runbook, lockDocs, pass, fail) {
+  const id = 'SR-145 packageManager/devEngines';
+  const version = runbook === null ? null : runbookPnpmVersion(runbook);
+  if (version === null) {
+    return fail(id, 'versão do pnpm não encontrada na tabela "Ferramenta | Versão" do runbook §1');
+  }
+  /** @type {string[]} */
+  const problems = [];
+  const pinned = new RegExp(
+    `^pnpm@${version.replace(/[.+]/g, '\\$&')}(\\+sha(256|512)\\.[0-9a-f]+)?$`,
+  );
+  /** @type {unknown} */
+  let rootPm;
+  const rels = ws ? workspaceManifests(root, ws) : ['package.json'];
+  for (const rel of rels) {
+    /** @type {any} */
+    let pkg;
+    try {
+      pkg = JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
+    } catch (e) {
+      problems.push(`${rel}: JSON ilegível (${errMsg(e)})`);
+      continue;
+    }
+    if (!isPlainObject(pkg)) continue;
+    if (rel === 'package.json') {
+      rootPm = pkg.packageManager;
+      if (typeof rootPm !== 'string' || !pinned.test(rootPm)) {
+        problems.push(
+          `package.json: packageManager ${JSON.stringify(rootPm ?? null)} (esperado "pnpm@${version}")`,
+        );
+      }
+    } else if (Object.hasOwn(pkg, 'packageManager') && pkg.packageManager !== rootPm) {
+      problems.push(
+        `${rel}: packageManager ${JSON.stringify(pkg.packageManager)} diferente do da raiz`,
+      );
+    }
+    if (!Object.hasOwn(pkg, 'devEngines')) continue;
+    if (!isPlainObject(pkg.devEngines)) {
+      problems.push(`${rel}: devEngines não é objeto`);
+      continue;
+    }
+    for (const [kind, raw] of Object.entries(pkg.devEngines)) {
+      for (const spec of Array.isArray(raw) ? raw : [raw]) {
+        if (!isPlainObject(spec)) {
+          problems.push(`${rel}: devEngines.${kind} não é objeto`);
+          continue;
+        }
+        if (spec.onFail === 'download') {
+          problems.push(
+            `${rel}: devEngines.${kind}.onFail "download" (baixaria e rodaria outro binário)`,
+          );
+        }
+        if (kind !== 'packageManager') continue;
+        if (spec.name !== 'pnpm' || spec.version !== version) {
+          problems.push(
+            `${rel}: devEngines.packageManager ${JSON.stringify({ name: spec.name, version: spec.version })} (esperado pnpm ${version})`,
+          );
+        }
+        if (spec.onFail !== undefined && spec.onFail !== 'error') {
+          problems.push(
+            `${rel}: devEngines.packageManager.onFail ${JSON.stringify(spec.onFail)} (só "error")`,
+          );
+        }
+      }
+    }
+  }
+  for (const doc of lockDocs ?? []) {
+    const pmDeps = doc.importers?.['.']?.packageManagerDependencies;
+    if (!isPlainObject(pmDeps)) continue;
+    for (const [name, info] of Object.entries(pmDeps)) {
+      const v = isPlainObject(info) ? info.version : info;
+      if (name !== 'pnpm' || v !== version) {
+        problems.push(
+          `pnpm-lock.yaml: packageManagerDependencies ${name}@${String(v)} (esperado pnpm@${version})`,
+        );
+      }
+    }
+  }
+  if (problems.length) return fail(id, problems.join('; '));
+  return pass(id, `pnpm@${version} (runbook §1) no packageManager, sem download por devEngines`);
+}
+
+/**
+ * Version of pnpm in the first "Ferramenta | Versão" table of the runbook (§1).
+ * @param {string} runbook
+ */
+function runbookPnpmVersion(runbook) {
+  const table = findTable(runbook, ['ferramenta', 'versão']);
+  const rows = table ? table.rows.filter((r) => r.ferramenta === 'pnpm') : [];
+  if (rows.length !== 1 || !EXACT_VERSION.test(rows[0]['versão'])) return null;
+  return rows[0]['versão'];
 }
 
 /** @param {string} spec */
@@ -883,6 +1370,195 @@ function checkFichas(root, lockDocs, pass, fail) {
 }
 
 // ================================================================================================
+// --effective: what the installed pnpm really applies (read-only `pnpm config list --json`)
+// ================================================================================================
+
+// Registries that pnpm 12.11 configures by default (jsr scope and the "gh" prefix). Only the official one
+// may serve the default scope "@".
+const DEFAULT_REGISTRIES = new Set([
+  OFFICIAL_REGISTRY,
+  'https://npm.jsr.io/',
+  'https://npm.pkg.github.com/',
+]);
+// Effective keys compared between the root and every workspace package directory (a nested
+// pnpm-workspace.yaml, a link or anything else that changes them per directory shows up here).
+const EFFECTIVE_KEYS = [...POLICY_KEYS, 'audit', 'verifyDepsBeforeRun', '@jsr:registry'];
+
+/**
+ * @param {string} root
+ * @param {Record<string, string | undefined>} env
+ * @param {CheckResult[]} staticResults
+ * @returns {CheckResult[]}
+ */
+function checkEffective(root, env, staticResults) {
+  const id = 'SR-145 política efetiva (pnpm config list)';
+  const result = (/** @type {boolean} */ ok, /** @type {string} */ message) => [
+    { id, ok, message },
+  ];
+  if (staticResults.some((r) => !r.ok)) {
+    return result(
+      false,
+      'não executada: há checagem estática em FAIL (o pnpm não roda sobre configuração reprovada)',
+    );
+  }
+  const version = runbookPnpmVersion(
+    readFileSync(path.join(root, 'docs/infra/runbook.md'), 'utf8'),
+  );
+  const ws = /** @type {Record<string, any>} */ (
+    parseYaml(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'))
+  );
+  const got = runPnpm(['--version'], root, env);
+  if (got.error) return result(false, `pnpm não executou: ${got.error}`);
+  if (got.stdout.trim() !== version) {
+    return result(false, `pnpm ${got.stdout.trim()} instalado; o runbook §1 fixa ${version}`);
+  }
+  const dirs = [
+    '.',
+    ...workspaceManifests(root, ws)
+      .map((m) => path.posix.dirname(m))
+      .filter((d) => d !== '.'),
+  ];
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {string | null} */
+  let rootSnapshot = null;
+  for (const dir of dirs) {
+    const r = runPnpm(['config', 'list', '--json'], path.join(root, dir), env);
+    /** @type {any} */
+    let cfg;
+    try {
+      if (r.error) throw new Error(r.error);
+      cfg = JSON.parse(r.stdout);
+      if (!isPlainObject(cfg)) throw new Error('saída não é um objeto JSON');
+    } catch (e) {
+      problems.push(`${dir}: config list ilegível (${errMsg(e)})`);
+      continue;
+    }
+    const snapshot = stableJson(
+      Object.fromEntries(
+        EFFECTIVE_KEYS.filter((k) => Object.hasOwn(cfg, k)).map((k) => [k, cfg[k]]),
+      ),
+    );
+    if (dir === '.') {
+      rootSnapshot = snapshot;
+      problems.push(...effectiveProblems(cfg, ws));
+    } else if (rootSnapshot !== null && snapshot !== rootSnapshot) {
+      problems.push(...effectiveProblems(cfg, ws).map((p) => `${dir}: ${p}`));
+      problems.push(`${dir}: configuração efetiva diferente da raiz`);
+    }
+  }
+  if (problems.length) return result(false, problems.join('; '));
+  return result(
+    true,
+    `pnpm ${version}: raiz e ${dirs.length - 1} pacote(s) com a política efetiva do runbook §8`,
+  );
+}
+
+/**
+ * @param {Record<string, any>} cfg `pnpm config list --json`
+ * @param {Record<string, any>} ws the statically checked root pnpm-workspace.yaml
+ * @returns {string[]}
+ */
+function effectiveProblems(cfg, ws) {
+  /** @type {string[]} */
+  const p = [];
+  /** @param {string} k @param {(v: any) => boolean} ok @param {string} expected */
+  const want = (k, ok, expected) => {
+    if (!ok(cfg[k])) p.push(`${k}=${JSON.stringify(cfg[k] ?? null)} (esperado ${expected})`);
+  };
+  want('strictDepBuilds', (v) => v === true, 'true');
+  want('dangerouslyAllowAllBuilds', (v) => v === undefined || v === false, 'ausente/false');
+  want(
+    'minimumReleaseAge',
+    (v) => Number.isInteger(v) && v >= MIN_RELEASE_AGE,
+    `>= ${MIN_RELEASE_AGE}`,
+  );
+  want('minimumReleaseAgeIgnoreMissingTime', (v) => v === false, 'false');
+  want('minimumReleaseAgeStrict', (v) => v === undefined || v === true, 'ausente/true');
+  want('trustPolicy', (v) => v === 'no-downgrade', 'no-downgrade');
+  want('trustPolicyIgnoreAfter', (v) => v === undefined, 'ausente');
+  want('trustLockfile', (v) => v === false, 'false');
+  want('blockExoticSubdeps', (v) => v === true, 'true');
+  want('skills', (v) => stableJson(v) === stableJson({ dirs: [] }), '{dirs: []}');
+  want('registry', (v) => isOfficialRegistry(v), OFFICIAL_REGISTRY);
+  const regs = isPlainObject(cfg.registries) ? cfg.registries : {};
+  for (const [url, spec] of Object.entries(regs)) {
+    const scopes = isPlainObject(spec) && Array.isArray(spec.scopes) ? spec.scopes : [];
+    if (!DEFAULT_REGISTRIES.has(url)) p.push(`registries: ${url} (só os registros padrão do pnpm)`);
+    else if (url !== OFFICIAL_REGISTRY && scopes.includes('@'))
+      p.push(`registries: ${url} serve o escopo "@"`);
+  }
+  for (const k of Object.keys(cfg)) {
+    if (/^@.+:registry$/.test(k) && !(k === '@jsr:registry' && cfg[k] === 'https://npm.jsr.io/')) {
+      p.push(`${k}=${JSON.stringify(cfg[k])} (registro por escopo)`);
+    }
+  }
+  // Mechanisms must come only from the reviewed YAML (not from global config or the environment).
+  /** @type {[string, string][]} */
+  const mech = [
+    ['permissions', 'permissions'],
+    ['overrides', 'overrides'],
+    ['audit', 'auditConfig'],
+    ['packageExtensions', 'packageExtensions'],
+    ['patchedDependencies', 'patchedDependencies'],
+    ['pnpmfile', 'pnpmfile'],
+    ['globalPnpmfile', 'globalPnpmfile'],
+  ];
+  for (const [k, yamlKey] of mech) {
+    if (Object.hasOwn(cfg, k) && !Object.hasOwn(ws, yamlKey))
+      p.push(`${k} ativo sem estar no pnpm-workspace.yaml`);
+  }
+  return p;
+}
+
+/**
+ * Runs the installed pnpm read-only, without a visible window. `npm_execpath` (set by pnpm for scripts)
+ * is preferred; on Windows a pnpm.cmd shim needs a shell (the arguments are constants of this script).
+ * @param {string[]} args
+ * @param {string} cwd
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ stdout: string, error?: string }}
+ */
+function runPnpm(args, cwd, env) {
+  const exec = env.npm_execpath ?? '';
+  const base = path.basename(exec).toLowerCase();
+  /** @type {[string, string[], boolean][]} */
+  const candidates = [];
+  if (base === 'pnpm.exe' || base === 'pnpm') candidates.push([exec, args, false]);
+  else if (/^pnpm\.c?js$/.test(base)) candidates.push([process.execPath, [exec, ...args], false]);
+  candidates.push(['pnpm', args, false]);
+  if (process.platform === 'win32') candidates.push(['pnpm.cmd', args, true]);
+  for (const [file, argv, shell] of candidates) {
+    const r = spawnSync(file, argv, {
+      cwd,
+      env: /** @type {NodeJS.ProcessEnv} */ (env),
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60_000,
+      shell,
+    });
+    if (r.error && /** @type {NodeJS.ErrnoException} */ (r.error).code === 'ENOENT') continue;
+    if (r.error) return { stdout: '', error: errMsg(r.error) };
+    if (r.status !== 0)
+      return { stdout: '', error: `saiu com ${r.status}: ${truncate(String(r.stderr).trim())}` };
+    return { stdout: String(r.stdout) };
+  }
+  return { stdout: '', error: 'pnpm não encontrado no PATH' };
+}
+
+/** JSON with object keys sorted (stable comparison). @param {unknown} v @returns {string} */
+function stableJson(v) {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
+  if (isPlainObject(v)) {
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableJson(v[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+// ================================================================================================
 // Helpers
 // ================================================================================================
 
@@ -969,8 +1645,13 @@ function splitRow(line) {
 /** @param {string[]} argv */
 function parseArgs(argv) {
   let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  let effective = false;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--root') {
+    if (argv[i] === '--') {
+      continue; // `pnpm run verify:supply-chain -- --effective` passes the separator through
+    } else if (argv[i] === '--effective') {
+      effective = true;
+    } else if (argv[i] === '--root') {
       const value = argv[++i];
       if (!value) throw new Error('--root exige um diretório');
       root = path.resolve(value);
@@ -981,23 +1662,24 @@ function parseArgs(argv) {
     }
   }
   if (!isDir(root)) throw new Error(`--root não é um diretório: ${root}`);
-  return { root };
+  return { root, effective };
 }
 
 function main() {
   let root;
+  let effective;
   try {
-    ({ root } = parseArgs(process.argv.slice(2)));
+    ({ root, effective } = parseArgs(process.argv.slice(2)));
   } catch (e) {
     console.log(`FAIL argumentos — ${errMsg(e)}`);
-    console.log('Uso: node scripts/verify-supply-chain.mjs [--root <dir>]');
+    console.log('Uso: node scripts/verify-supply-chain.mjs [--root <dir>] [--effective]');
     process.exitCode = 1;
     return;
   }
   /** @type {CheckResult[]} */
   let results;
   try {
-    results = runChecks({ root, env: process.env });
+    results = runChecks({ root, env: process.env, effective });
   } catch (e) {
     console.log(`FAIL execução — erro inesperado: ${errMsg(e)}`);
     process.exitCode = 1;
