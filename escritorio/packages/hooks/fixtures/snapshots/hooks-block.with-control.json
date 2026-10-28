@@ -1,0 +1,197 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook-ctl.exe",
+            "args": ["ctl", "--escritorio-hook=v1"],
+            "timeout": 600,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\João & Maria\\AppData\\Local\\Programs\\Escritório\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v1"],
+            "async": true,
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

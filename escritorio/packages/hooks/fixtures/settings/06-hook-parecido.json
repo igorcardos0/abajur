@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Tools\\Escritorio\\escritorio-hook.exe",
+            "args": ["observe"]
+          },
+          {
+            "type": "command",
+            "command": "C:\\Tools\\outro.exe",
+            "args": ["observe", "--escritorio-hook=v1"]
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Tools\\Escritorio\\escritorio-hook-ctl.exe",
+            "args": ["ctl"],
+            "timeout": 30
+          },
+          { "type": "http", "url": "http://127.0.0.1:4000/hooks/control" },
+          {
+            "type": "command",
+            "command": "C:\\Tools\\meu-escritorio-hook.exe",
+            "args": ["--escritorio-hook=v1"]
+          }
+        ]
+      }
+    ]
+  }
+}

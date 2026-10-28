@@ -1,0 +1,18 @@
+[package]
+name = "escritorio-redact"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Motor de mascaramento (redact) do hook, dirigido pelo arquivo de regras compartilhado com o TypeScript (docs/contratos/redact-regras.md)."
+build = "build.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+regex = { workspace = true }
+unicode-normalization = { workspace = true }
+
+[build-dependencies]
+serde_json = { workspace = true }
+# Já é dependência do crate (mesma versão no Cargo.lock): o build.rs prova que cada padrão compila e não casa vazio.
+regex = { workspace = true }

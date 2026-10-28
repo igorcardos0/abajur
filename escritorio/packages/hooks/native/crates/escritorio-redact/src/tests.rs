@@ -1,0 +1,495 @@
+//! Unit tests of the internals: SHA-256, strict schema + regex subset (twin of redact-rules.test.ts), rule vectors of
+//! the embedded file, exclusions, views and offset maps, entropy, `nao_localizado`, adversarial inputs (SR-071).
+//! Timing assertions only run in optimized builds (`cargo test --release`).
+
+use crate::{codec, engine, schema, sha256, views};
+use serde_json::Value;
+use std::time::{Duration, Instant};
+
+fn cat() -> &'static crate::rules::Catalog {
+    crate::catalog().unwrap_or_else(|| panic!("catálogo embutido inválido"))
+}
+
+fn file() -> Value {
+    serde_json::from_str(crate::RULES_JSON).unwrap_or_else(|e| panic!("RULES_JSON: {e}"))
+}
+
+const MIB: usize = 1024 * 1024;
+
+// ------------------------------------------------------------------------------------------------------- sha256
+
+#[test]
+fn sha256_known_answers() {
+    assert_eq!(sha256::sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    assert_eq!(sha256::sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert_eq!(
+        sha256::sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    );
+    let million = vec![b'a'; 1_000_000];
+    assert_eq!(sha256::sha256_hex(&million), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    // Padding edges: 55, 56, 63, 64 bytes (one or two final blocks).
+    assert_eq!(sha256::sha256_hex(&[b'a'; 55]), "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318");
+    assert_eq!(sha256::sha256_hex(&[b'a'; 56]), "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a");
+    assert_eq!(sha256::sha256_hex(&[b'a'; 64]), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb");
+}
+
+// ------------------------------------------------------------------------------------------- schema and subset
+
+#[test]
+fn subset_checker_rejects_the_33_forbidden_patterns() {
+    let forbidden = [
+        ("(?<=key=)[a-z]{1,9}", "lookaround"),
+        ("(?!x)[a-z]{1,9}", "lookaround"),
+        ("(?<a>x)\\k<a>", "backreference"),
+        ("(?<a>x)\\1", "backreference"),
+        ("\\w{1,9}", "shorthand_class"),
+        ("[\\d]{1,9}", "shorthand_class"),
+        ("\\s", "shorthand_class"),
+        ("\\btoken", "word_boundary"),
+        ("\\p{L}{1,4}", "unicode_property"),
+        ("a.b", "dot"),
+        ("[a-z]+", "unbounded_quantifier"),
+        ("x*", "unbounded_quantifier"),
+        ("[a-z]{3,}", "unbounded_quantifier"),
+        ("[a-z]{1,99999}", "quantifier_too_large"),
+        ("(?:[a-z]{1,3}){1,9}", "nested_quantifier"),
+        ("(?:a|ab){1,9}", "quantified_alternation"),
+        ("(?:(?:a|b)c){2,4}", "quantified_alternation"),
+        ("(?i)token", "inline_flags"),
+        ("(abc)", "unnamed_group"),
+        ("(?P<n>abc)", "python_named_group"),
+        ("(?<1bad>abc)", "invalid_group_name"),
+        ("\\/", "escape_not_allowed"),
+        ("\\-", "escape_not_allowed"),
+        ("\\x4", "escape_not_allowed"),
+        ("a{", "literal_brace"),
+        ("a}", "literal_brace"),
+        ("[a[b]]", "nested_class"),
+        ("[a-z&&[^x]]", "class_set_operation"),
+        ("[a--b]", "class_set_operation"),
+        ("[]a]", "ambiguous_class_bracket"),
+        ("[^]", "empty_class"),
+        ("(?:abc", "unterminated"),
+        ("[abc", "unterminated"),
+    ];
+    for (p, code) in forbidden {
+        let found = schema::find_regex_subset_violations(p);
+        assert!(found.contains(&code), "{p}: esperado {code}, achou {found:?}");
+    }
+}
+
+#[test]
+fn subset_checker_accepts_the_allowed_patterns() {
+    for p in [
+        "(?<lead>^|[^A-Za-z0-9_])(?<secret>ghp_[A-Za-z0-9]{36,255})",
+        "(?:[A-Z]{2,10} )?PRIVATE",
+        "[\\-a-z]{1,4}",
+        "\\x41\\u00e9\\t\\r\\n\\.\\$\\{\\}",
+        "[A-Za-z0-9+/=]{4,8}?",
+        "^abc$",
+    ] {
+        assert_eq!(schema::find_regex_subset_violations(p), Vec::<&str>::new(), "{p}");
+        assert!(regex::Regex::new(p).is_ok(), "{p} compila");
+    }
+}
+
+#[test]
+fn embedded_file_is_valid_and_every_pattern_compiles() {
+    let f = file();
+    assert_eq!(schema::validate(&f), Vec::<String>::new());
+    assert_eq!(schema::compile_issues(&f), Vec::<String>::new());
+    assert_eq!(cat().rules.len(), f["rules"].as_array().map_or(0, Vec::len));
+}
+
+#[test]
+fn strict_parse_rejects_what_zod_rejects() {
+    let base = file();
+    let mutate = |f: &dyn Fn(&mut Value)| {
+        let mut v = base.clone();
+        f(&mut v);
+        schema::validate(&v)
+    };
+    type Mutation = Box<dyn Fn(&mut Value)>;
+    let cases: Vec<(&str, Mutation)> = vec![
+        ("campo desconhecido", Box::new(|v| v["extra"] = Value::Bool(true))),
+        ("campo ausente", Box::new(|v| drop(v.as_object_mut().map(|m| m.remove("entropy"))))),
+        ("regra com campo desconhecido", Box::new(|v| v["rules"][0]["x"] = Value::Null)),
+        ("número com ponto", Box::new(|v| v["rules"][0]["priority"] = serde_json::json!(50.0))),
+        ("prioridade > 1000", Box::new(|v| v["rules"][0]["priority"] = serde_json::json!(1001))),
+        ("marker_type fora da lista", Box::new(|v| v["rules"][0]["marker_type"] = "nao_existe".into())),
+        ("mask_group ausente", Box::new(|v| v["rules"][0]["mask_group"] = "nada".into())),
+        ("regex fora do subconjunto", Box::new(|v| v["rules"][0]["pattern"] = "(?<secret>\\w+)".into())),
+        ("primeira visão não é raw", Box::new(|v| drop(v["views"].as_array_mut().map(|a| a.remove(0))))),
+        ("visão desconhecida", Box::new(|v| v["views"][1]["id"] = "rot13".into())),
+        ("exclusão não ancorada", Box::new(|v| v["identifier_exclusions"][0]["pattern"] = "[0-9a-f]{7,64}".into())),
+        ("id repetido", Box::new(|v| {
+            let r0 = v["rules"][0]["id"].clone();
+            v["rules"][1]["id"] = r0;
+        })),
+        ("format_version 2", Box::new(|v| v["format_version"] = serde_json::json!(2))),
+        ("marcador diferente", Box::new(|v| v["marker"]["prefix"] = "[MASK:".into())),
+        ("entropia sem filtro", Box::new(|v| {
+            if let Some(rules) = v["rules"].as_array_mut() {
+                for r in rules {
+                    if r["kind"] == "entropy" {
+                        r["entropy_filter"] = Value::Bool(false);
+                    }
+                }
+            }
+        })),
+        ("literal maiúsculo com case_insensitive", Box::new(|v| {
+            if let Some(rules) = v["rules"].as_array_mut() {
+                for r in rules {
+                    if r["case_insensitive"] == true {
+                        r["literals"][0] = "PASSWORD".into();
+                    }
+                }
+            }
+        })),
+    ];
+    for (what, f) in cases {
+        assert!(!mutate(f.as_ref()).is_empty(), "o parse estrito deveria reprovar: {what}");
+    }
+    // A pattern that matches the empty string passes the subset but fails the compile check.
+    let mut v = base.clone();
+    v["rules"][0]["pattern"] = "(?<secret>[a-z]{0,4})".into();
+    assert!(schema::validate(&v).is_empty());
+    assert!(!schema::compile_issues(&v).is_empty());
+}
+
+#[test]
+fn canonical_form_and_version_change_with_any_rule_change() {
+    // Same computation as build.rs over the embedded file and over a modified copy (SR-067).
+    let f = file();
+    let canonical = serde_json::to_string(&f).unwrap_or_default();
+    assert_eq!(canonical, crate::RULES_JSON, "RULES_JSON já está em forma canônica");
+    assert_eq!(sha256::sha256_hex(canonical.as_bytes()), crate::RULES_SHA256);
+    let version = format!("{}+{}", crate::CATALOG_VERSION, crate::RULES_SHA256.get(..12).unwrap_or(""));
+    assert_eq!(version, crate::REDACT_VERSION);
+    let mut changed = f.clone();
+    let p = changed["rules"][0]["priority"].as_u64().unwrap_or(0);
+    changed["rules"][0]["priority"] = Value::from(if p == 0 { 1 } else { p - 1 });
+    let sha2 = sha256::sha256_hex(serde_json::to_string(&changed).unwrap_or_default().as_bytes());
+    assert_ne!(sha2, crate::RULES_SHA256);
+    // Key order of the source never matters (BTreeMap): the canonical form starts with the sorted keys.
+    assert!(canonical.starts_with("{\"catalog_version\":"));
+    assert!(!canonical.contains('\n'));
+}
+
+// --------------------------------------------------------------------------------------------- rule vectors
+
+#[test]
+fn rule_vectors_positive_and_negative() {
+    let f = file();
+    let mut checked = 0;
+    for (idx, r) in f["rules"].as_array().into_iter().flatten().enumerate() {
+        let id = r["id"].as_str().unwrap_or("?");
+        let rule = &cat().rules[idx];
+        let marker = cat().marker(&rule.marker_type);
+        for v in r["tests"]["positive"].as_array().into_iter().flatten() {
+            let input = v["input"].as_str().unwrap_or("");
+            let (out, masked) = engine::apply_single_rule(cat(), idx, input).unwrap_or_else(|_| panic!("{id}"));
+            let expected: Vec<String> =
+                v["masked"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect();
+            assert_eq!(masked, expected, "{id}: trechos mascarados");
+            for m in &expected {
+                assert!(!out.contains(m.as_str()), "{id}: trecho sobrou");
+            }
+            for p in v["preserved"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                assert!(out.contains(p), "{id}: contexto perdido");
+            }
+            assert!(out.contains(&marker), "{id}: marcador");
+            let (again, _) = engine::apply_single_rule(cat(), idx, &out).unwrap_or_else(|_| panic!("{id}"));
+            assert_eq!(again, out, "{id}: idempotente (regra sozinha)");
+            let hay = if rule.case_insensitive { input.to_lowercase() } else { input.to_owned() };
+            assert!(rule.literals.iter().any(|l| hay.contains(l.as_str())), "{id}: pré-filtro cobre o positivo");
+            // The full engine also hides every masked piece and keeps the context.
+            let full = crate::redact_text(input, Duration::from_secs(5)).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            for m in &expected {
+                assert!(!full.contains(m.as_str()), "{id}: trecho sobrou no motor completo");
+            }
+            checked += 1;
+        }
+        for n in r["tests"]["negative"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            let (out, _) = engine::apply_single_rule(cat(), idx, n).unwrap_or_else(|_| panic!("{id}"));
+            assert_eq!(out, n, "{id}: negativo alterado");
+        }
+    }
+    assert!(checked > 0);
+    println!("vetores positivos verificados: {checked}");
+}
+
+#[test]
+fn exclusion_vectors() {
+    let f = file();
+    for (key, list) in [("identifier_exclusions", &cat().identifier_exclusions), ("reference_exclusions", &cat().reference_exclusions)] {
+        for (i, e) in f[key].as_array().into_iter().flatten().enumerate() {
+            let ex = &list.items[i];
+            for m in e["tests"]["match"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                assert_eq!(ex.is_match(m), Some(true), "{}: match", ex.id);
+            }
+            for m in e["tests"]["no_match"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                assert_eq!(ex.is_match(m), Some(false), "{}: no_match", ex.id);
+            }
+        }
+    }
+    // The marker itself is a reference exclusion (idempotence, SR-056).
+    assert_eq!(cat().reference_excluded("[REDACTED:segredo]"), Some(true));
+}
+
+#[test]
+fn rules_compile_on_demand_only() {
+    // Text without any literal: no rule is compiled by it (other tests in the process may have compiled some).
+    let before = crate::stats().compiled_rules;
+    let _ = crate::redact_text("nada aqui: 12345", Duration::from_secs(1));
+    assert_eq!(crate::stats().compiled_rules, before);
+}
+
+// ----------------------------------------------------------------------------------------- views and codecs
+
+#[test]
+fn json_unescape_maps_back_exactly() {
+    // Escapes built from pieces: `\` + `u00e9`, a surrogate pair, `\\n` (escaped backslash + n) and `\q` (unknown).
+    let bs = "\\";
+    let src = [
+        "{", bs, "\"k", bs, "\":", bs, "\"a", bs, bs, "nb", bs, "u00e9", bs, "ud83d", bs, "ude00z", bs, "\"} ", bs, "q",
+    ]
+    .concat();
+    let (out, map) = views::json_unescape(&src);
+    assert_eq!(out, ["{\"k\":\"a", bs, "nb\u{e9}\u{1F600}z\"} ", bs, "q"].concat());
+    let z = out.find('z').unwrap_or(0);
+    assert_eq!(map.start(z), src.find('z').unwrap_or(0));
+    let esc = src.find("u00e9").unwrap_or(1) - 1;
+    let e = out.find('\u{e9}').unwrap_or(0);
+    assert_eq!((map.start(e), map.end(e + 2)), (esc, esc + 6));
+    let smile = out.find('\u{1F600}').unwrap_or(0);
+    assert_eq!((map.start(smile), map.end(smile + 4)), (esc + 6, esc + 18));
+    // A lone surrogate escape stays literal.
+    let lone = ["x", bs, "ud800y"].concat();
+    assert_eq!(views::json_unescape(&lone).0, lone);
+}
+
+#[test]
+fn percent_decode_utf8_and_form() {
+    let (out, map) = views::percent_decode("p%40ss%C3%A9%ZZ%FF+x", true);
+    assert_eq!(out, "p@ssé%ZZ%FF x");
+    let at = out.find('@').unwrap_or(0);
+    assert_eq!((map.start(at), map.end(at + 1)), (1, 4));
+    assert_eq!(views::percent_decode("a+b", false).0, "a+b");
+}
+
+#[test]
+fn clean_strips_ansi_invisibles_and_maps_nfkc() {
+    let cfg = views::CleanCfg {
+        ansi_csi: true,
+        ansi_osc: true,
+        zero_width: true,
+        soft_hyphen: true,
+        to_space: &['\u{A0}', '\u{202F}'],
+        nfkc: true,
+        crlf_to_lf: true,
+    };
+    let src = "\u{1b}[33mA\u{200b}B\u{ad}C\u{1b}]0;t\u{7}\u{a0}D\r\nＥ\u{FEFF}";
+    let (out, chain) = views::clean(src, &cfg);
+    assert_eq!(out, "ABC D\nE");
+    let e = out.find('E').unwrap_or(0);
+    // A span end leaves out the invisible characters deleted right after it (here the trailing BOM).
+    assert_eq!(chain.span(e, e + 1), Some((src.find('Ｅ').unwrap_or(0), src.len() - '\u{FEFF}'.len_utf8())));
+    let a = out.find('A').unwrap_or(0);
+    let c = out.find('C').unwrap_or(0);
+    let (s, en) = chain.span(a, c + 1).unwrap_or((0, 0));
+    // Inside: the invisibles between A, B and C; the OSC sequence deleted right after C stays out.
+    assert_eq!(src.get(s..en), Some("A\u{200b}B\u{ad}C"));
+    // Unterminated ANSI is kept.
+    assert_eq!(views::clean("\u{1b}[33", &cfg).0, "\u{1b}[33");
+    // NFKC probes: Kelvin sign, long s, fullwidth, ligature; composition of a combining mark.
+    assert_eq!(views::clean("\u{212A}\u{17F}ＡＢ\u{FB01}e\u{301}", &cfg).0, "KsABfié");
+}
+
+#[test]
+fn base64_codec_and_runs() {
+    for (data, url) in [(&b"any carnal pleas"[..], false), (b"any carnal pleasu", true), (b"\xff\xfe\x00", false)] {
+        let enc = codec::base64_encode(data, url);
+        assert_eq!(codec::base64_decode(&enc, 1024).as_deref(), Some(data));
+    }
+    assert_eq!(codec::base64_decode("YW55+-", 1024), None, "alfabetos misturados");
+    assert_eq!(codec::base64_decode("YW5", 1024).map(|v| v.len()), Some(2));
+    assert_eq!(codec::base64_decode("Y", 1024), None);
+    let runs = views::base64_runs("x YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo= y", 24, 64);
+    assert_eq!(runs.len(), 1);
+    assert_eq!(views::base64_text("AAAAAAAAAAAAAAAAAAAAAAAAAAAA", 16384, 900), None, "binário não é reescaneado");
+}
+
+#[test]
+fn entropy_and_encoders() {
+    assert_eq!(codec::shannon_millibits("abcd"), 2000);
+    assert_eq!(codec::shannon_millibits("aaaa"), 0);
+    assert_eq!(codec::shannon_millibits("aab"), 918);
+    assert_eq!(codec::json_escape("a\"b\\c\n\u{1}é"), "a\\\"b\\\\c\\n\\u0001é");
+    assert_eq!(codec::percent_encode("a b@é", false), "a%20b%40%C3%A9");
+    assert_eq!(codec::percent_encode("a b", true), "a+b");
+}
+
+#[test]
+fn continuation_line_masks_wrapped_value() {
+    // Synthetic: a long key wrapped by Format-List; the second line has no prefix (SR-059 b).
+    let first = format!("sk-proj-{}", "EXEMPLOFALSOab12CD34ef56GH78ij90KL12mn34OP56");
+    let second = "qr78ST90uv12WX34yz56AB78cd90EF12gh34IJ56kl78MN90op12QR34";
+    let text = format!("Name  : OPENAI_API_KEY\nValue : {first}\n        {second}");
+    let out = crate::redact_text(&text, Duration::from_secs(5)).unwrap_or_default();
+    assert!(!out.contains(&first) && !out.contains(second), "valor partido em duas linhas");
+    assert!(out.contains("OPENAI_API_KEY"));
+    // A following assignment line is not a continuation.
+    let text = format!("TOKEN={first}\nAPP_NAME=escritorio-exemplo-de-teste-123");
+    let out = crate::redact_text(&text, Duration::from_secs(5)).unwrap_or_default();
+    assert!(out.contains("APP_NAME=escritorio-exemplo-de-teste-123"));
+}
+
+#[test]
+fn projection_equals_unicode_regex() {
+    // Every rule and exclusion: the ASCII projection engine gives exactly the spans of the Unicode `regex` crate (the
+    // engine the O0 proof compared with JS) for every capture group, on the vectors and on Unicode probes.
+    let probes = [
+        "toKen: Xk9Qm2Zr7LpV4tB8nW3sYf6H",
+        "ſecret=EXEMPLOFALSO9999 PAſSWORD=EXEMPLOFALSO",
+        "AUTHORİZATION: Bearer EXEMPLOFALSO0000",
+        "PASSWORD=ＳｅｎｈａEXEMPLO token=😀😀EXEMPLOFALSO😀 senha=ção-EXEMPLO",
+        "Authorization: Bearer\u{a0}EXEMPLOFALSO1234 x",
+        "\u{feff}api_key: EXEMPLOFALSO-bom\u{2028}fim",
+        "url://usuário:sénha-EXEMPLO@host.test/x",
+        "ghp_EXEMPLOFALSO000000000000000000000000é ghp_é",
+        "$env:ÁPI ${ÿ} <á> %Á%",
+    ];
+    let f = file();
+    let mut checked = 0usize;
+    let mut check = |pattern: &str, ci: bool, inputs: &[String]| {
+        let uni = regex::RegexBuilder::new(pattern).case_insensitive(ci).size_limit(64 << 20).build();
+        let Ok(uni) = uni else { panic!("compila: {pattern}") };
+        let m = crate::rules::Matcher::build(pattern, ci).unwrap_or_else(|| panic!("compila: {pattern}"));
+        assert!(matches!(m, crate::rules::Matcher::Ascii(_)), "o catálogo inteiro usa a projeção ASCII");
+        for input in inputs {
+            let proj = crate::rules::Projection::new(input, ci);
+            for g in 0..uni.captures_len() {
+                let expected: Vec<Option<(usize, usize)>> =
+                    uni.captures_iter(input).map(|c| c.get(g).map(|x| (x.start(), x.end()))).collect();
+                let mut got = Vec::new();
+                let _ = m.for_each::<()>(input, &proj, g, |s| {
+                    got.push(s);
+                    Ok(())
+                });
+                assert_eq!(got, expected, "padrão {pattern:?} grupo {g}");
+                checked += 1;
+            }
+        }
+    };
+    let probe_inputs: Vec<String> = probes.iter().map(|p| (*p).to_owned()).collect();
+    for r in f["rules"].as_array().into_iter().flatten() {
+        let mut inputs = probe_inputs.clone();
+        for v in r["tests"]["positive"].as_array().into_iter().flatten() {
+            inputs.push(v["input"].as_str().unwrap_or("").to_owned());
+        }
+        inputs.extend(r["tests"]["negative"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
+        check(r["pattern"].as_str().unwrap_or(""), r["case_insensitive"].as_bool().unwrap_or(false), &inputs);
+    }
+    for k in ["identifier_exclusions", "reference_exclusions"] {
+        for e in f[k].as_array().into_iter().flatten() {
+            let mut inputs = probe_inputs.clone();
+            inputs.extend(e["tests"]["match"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
+            inputs.extend(e["tests"]["no_match"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
+            check(e["pattern"].as_str().unwrap_or(""), false, &inputs);
+        }
+    }
+    // A pattern naming a non-ASCII character keeps the Unicode engine.
+    assert!(matches!(crate::rules::Matcher::build("(?<s>é{1,3})", false), Some(crate::rules::Matcher::Unicode(_))));
+    println!("projeção ASCII × regex Unicode: {checked} comparações iguais");
+}
+
+// --------------------------------------------------------------------------------------------- not located
+
+#[test]
+fn not_located_when_a_normalized_view_has_no_exact_map() {
+    // Fullwidth token: only the NFKC view sees `ghp_…`; with the map it is masked in place…
+    let fullwidth: String = "ＥＸＥＭＰＬＯＦＡＬＳＯ０１２３４５６７８９０１２３４５６７８９０１２３".chars().collect();
+    let text = format!("cole: ghp_{fullwidth} fim");
+    let out = crate::redact_text(&text, Duration::from_secs(5)).unwrap_or_default();
+    assert_eq!(out, "cole: [REDACTED:github_pat] fim");
+    // …and when the view cannot be mapped back and the value is nowhere in the original, the whole string goes.
+    views::FORCE_UNMAPPED_NFKC.with(|f| f.set(true));
+    let out = crate::redact_text(&text, Duration::from_secs(5));
+    views::FORCE_UNMAPPED_NFKC.with(|f| f.set(false));
+    assert_eq!(out.as_deref(), Ok(cat().marker(&cat().not_located_marker_type).as_str()));
+    assert_eq!(out.as_deref(), Ok("[REDACTED:nao_localizado]"));
+}
+
+// ---------------------------------------------------------------------------------------- adversarial SR-071
+
+fn repeat_to(unit: &str, bytes: usize) -> String {
+    unit.repeat(bytes / unit.len().max(1))
+}
+
+#[test]
+fn adversarial_one_mib_per_rule() {
+    // SR-071 set (≤ 50 ms per rule and input): prefix repeated, a×N, =×N, %×N, \×N, -----BEGIN ×N, eyJ×N.
+    // Extra "match-heavy" set (beyond SR-071): `literal=`×N and `literal: a`×N produce thousands of REAL matches of
+    // up to 1 KiB each; their cost is linear (capture extraction) and is held to the 200 ms of SR-062.
+    let generic = ["a", "=", "%", "\\", "-----BEGIN ", "eyJ", "-----BEGIN PRIVATE KEY-----"];
+    let mut worst = (Duration::ZERO, String::new());
+    let mut worst_heavy = (Duration::ZERO, String::new());
+    let mut runs = 0;
+    for (idx, rule) in cat().rules.iter().enumerate() {
+        let mut inputs: Vec<(String, String, bool)> =
+            generic.iter().map(|g| (format!("{g:?}×N"), repeat_to(g, MIB), false)).collect();
+        for (k, l) in rule.literals.iter().enumerate() {
+            inputs.push((format!("literal[{k}]×N"), repeat_to(l, MIB), false));
+            inputs.push((format!("literal[{k}]=×N"), repeat_to(&format!("{l}="), MIB), true));
+            inputs.push((format!("literal[{k}]: a×N"), repeat_to(&format!("{l}: a"), MIB), true));
+        }
+        for (name, input, heavy) in &inputs {
+            let t = Instant::now();
+            let r = engine::apply_single_rule(cat(), idx, input);
+            let dt = t.elapsed();
+            assert!(r.is_ok(), "{}: falhou em {name}", rule.id);
+            runs += 1;
+            let slot = if *heavy { &mut worst_heavy } else { &mut worst };
+            if dt > slot.0 {
+                *slot = (dt, format!("{} / {name}", rule.id));
+            }
+            if !cfg!(debug_assertions) {
+                let limit = Duration::from_millis(if *heavy { 200 } else { 50 });
+                assert!(dt <= limit, "{} levou {dt:?} em {name} (limite {limit:?})", rule.id);
+            }
+        }
+    }
+    println!(
+        "adversarial por regra: {runs} entradas de 1 MiB · conjunto SR-071 pior caso {:?} ({}) · conjunto com casamentos reais pior caso {:?} ({})",
+        worst.0, worst.1, worst_heavy.0, worst_heavy.1
+    );
+}
+
+#[test]
+fn adversarial_one_mib_whole_engine() {
+    // The whole pipeline (all views, all rules) on the same inputs: SR-062 caps the adversarial worst case at 200 ms.
+    let mut units: Vec<String> =
+        ["a", "=", "%", "\\", "-----BEGIN ", "eyJ", "%41", "\\u0041", "\u{200b}", "\u{1b}[0m", "QUFB"].iter().map(|s| (*s).to_owned()).collect();
+    for r in &cat().rules {
+        units.extend(r.literals.iter().map(|l| format!("{l}=")));
+    }
+    let mut worst = (Duration::ZERO, String::new());
+    for u in &units {
+        let input = repeat_to(u, MIB);
+        let t = Instant::now();
+        let r = crate::redact_text(&input, Duration::from_secs(30));
+        let dt = t.elapsed();
+        assert!(r.is_ok(), "falhou em {u:?}×N: {r:?}");
+        if dt > worst.0 {
+            worst = (dt, format!("{u:?}×N"));
+        }
+        if !cfg!(debug_assertions) {
+            assert!(dt <= Duration::from_millis(200), "{u:?}×N levou {dt:?} (limite 200 ms, SR-062)");
+        }
+    }
+    println!("motor completo, {} entradas adversariais de 1 MiB · pior caso {:?} ({})", units.len(), worst.0, worst.1);
+}
+
+

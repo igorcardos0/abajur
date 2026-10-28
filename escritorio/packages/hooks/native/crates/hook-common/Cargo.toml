@@ -1,0 +1,11 @@
+[package]
+name = "hook-common"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Código compartilhado dos hooks do Escritório: Win32, CNG, stdin, envelope do spool, UUIDv7, configuração."
+
+[dependencies]
+serde_json = { workspace = true }
+windows-sys = { workspace = true }

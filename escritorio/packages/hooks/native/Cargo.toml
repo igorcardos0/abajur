@@ -1,0 +1,46 @@
+# Workspace Cargo dos binários de hook do Escritório (O1-BE-02b). Build: ver README.md.
+[workspace]
+resolver = "3"
+members = [
+  "crates/hook-common",
+  "crates/escritorio-redact",
+  "crates/escritorio-hook",
+  "crates/escritorio-hook-ctl",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Versões exatas, todas publicadas há mais de 72 h em 2026-10-27 (datas: tests/fixtures/spike/hooks/evidencias/crates-dates.txt;
+# unicode-normalization 0.1.26 publicado em 2026-10-16). Criptografia (HMAC-SHA256, SHA-256, RNG) vem do CNG do Windows.
+[workspace.dependencies]
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+regex = { version = "=1.13.1", default-features = false, features = ["std", "perf", "unicode"] }
+unicode-normalization = { version = "=0.1.26", default-features = false }
+
+[workspace.dependencies.windows-sys]
+version = "=0.61.2"
+features = [
+  "Wdk_System_Threading",
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_Cryptography",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_System_IO",
+  "Win32_System_ProcessStatus",
+]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+incremental = false

@@ -1,0 +1,11 @@
+{
+  "disableAllHooks": true,
+  "allowManagedHooksOnly": true,
+  "allowedHttpHookUrls": ["https://hooks.example.com/*"],
+  "httpHookAllowedEnvVars": ["SYNTHETIC_VAR"],
+  "permissions": { "allow": ["Read(*)"], "deny": [], "defaultMode": "default" },
+  "env": { "ANTHROPIC_API_KEY": "sk-ant-FAKE-0000-canario-sintetico" },
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "echo stop" }] }]
+  }
+}

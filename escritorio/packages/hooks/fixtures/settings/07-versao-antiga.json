@@ -1,0 +1,44 @@
+{
+  "allowedHttpHookUrls": ["http://127.0.0.1:4000/hooks/control"],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "echo hook do usuario" },
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:4000/hooks/control",
+            "headers": {
+              "X-Escritorio-Hook": "v1",
+              "X-Escritorio-Token": "SYNTHETIC-TOKEN-0000"
+            },
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Users\\Dev\\AppData\\Local\\Programs\\Escritorio\\resources\\hooks\\escritorio-hook.exe",
+            "args": ["observe", "--escritorio-hook=v0"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\Dev\\AppData\\Local\\Programs\\Escritorio\\resources\\hooks\\escritorio-hook.exe\" observe --escritorio-hook=v0"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "escritorio-hook"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "escritorio-hook.exe: hook assíncrono de observação (subcomando observe) — redact + spool."
+
+[[bin]]
+name = "escritorio-hook"
+path = "src/main.rs"
+
+[dependencies]
+hook-common = { path = "../hook-common" }
+escritorio-redact = { path = "../escritorio-redact" }
+serde_json = { workspace = true }
+windows-sys = { workspace = true }

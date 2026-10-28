@@ -1,0 +1,16 @@
+[package]
+name = "escritorio-hook-ctl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "escritorio-hook-ctl.exe: hook síncrono de controle em PreToolUse (subcomando ctl) por named pipe autenticado."
+
+[[bin]]
+name = "escritorio-hook-ctl"
+path = "src/main.rs"
+
+[dependencies]
+hook-common = { path = "../hook-common" }
+serde_json = { workspace = true }
+windows-sys = { workspace = true }

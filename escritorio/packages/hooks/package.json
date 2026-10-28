@@ -9,12 +9,17 @@
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:native": "cargo build --release --locked --manifest-path native/Cargo.toml",
+    "test:native": "cargo test --release --manifest-path native/Cargo.toml",
+    "clippy:native": "cargo clippy --release --manifest-path native/Cargo.toml -- -D warnings",
+    "bench:native": "node bench/hooks-bench.mjs"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

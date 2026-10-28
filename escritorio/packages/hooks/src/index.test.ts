@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-describe('@escritorio/hooks', () => {
-  it('loads the module entry point', async () => {
-    const mod = await import('./index');
+import * as mod from './index.ts';
 
-    expect(Object.keys(mod)).toEqual([]);
+describe('@escritorio/hooks public API', () => {
+  it('exports the installer operations and helpers', () => {
+    for (const name of [
+      'install',
+      'uninstall',
+      'dryRun',
+      'verify',
+      'status',
+      'ensureDataDirs',
+      'writeHookConfig',
+      'createManifest',
+      'verifyManifest',
+      'resolveSettingsPath',
+      'restoreBackup',
+      'HooksInstallError',
+    ]) {
+      expect(typeof (mod as Record<string, unknown>)[name]).toBe('function');
+    }
   });
 });
