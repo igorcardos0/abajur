@@ -7,7 +7,10 @@ import { cpus, totalmem } from 'node:os';
 import { expect, test } from 'vitest';
 import { produtoMedio } from '../../../../tests/fixtures/generator/scenarios/produto-medio.ts';
 import { generate } from '../../../../tests/fixtures/generator/run.ts';
+import type { NormalizedEvent } from '@escritorio/contracts';
 import { assumeRedacted } from '../ports.ts';
+
+type RedactedEventBase = NormalizedEvent;
 import { buildSeekIndex, deriveSessionView, reduceAll, seek } from './index.ts';
 
 const EVENTS = generate(produtoMedio, 202, 5).events.map(assumeRedacted);
@@ -84,5 +87,55 @@ test('office-state with ≥ 20 000 events: reduceAll, buildSeekIndex, seek p50/p
   }).run({ iterations: 200 });
   await bench('reduceAll (21k events)', () => {
     reduceAll(EVENTS);
+  }).run({ iterations: 10 });
+});
+
+/** SEC-006: cost by cardinality (agents, distinct files read, sessions), with the budgets of the security review. */
+test('office-state cardinality: 4 000 agents, 16 000 files, 4 000 sessions', async ({ bench }) => {
+  const agents = Array.from({ length: 4_000 }, (_, i) =>
+    assumeRedacted({
+      ...(EVENTS[0] as RedactedEventBase),
+      event_id: `01900000-0000-7000-a000-${i.toString(16).padStart(12, '0')}`,
+      kind: 'agent_start',
+      agent_id: `a${i.toString(36).padStart(6, '0')}`,
+      agent_type: 'frontend-ui',
+    }),
+  );
+  const files = Array.from({ length: 16_000 }, (_, i) =>
+    assumeRedacted({
+      ...(EVENTS[0] as RedactedEventBase),
+      event_id: `01900000-0000-7000-b000-${i.toString(16).padStart(12, '0')}`,
+      kind: 'tool_end',
+      tool: 'Read',
+      tool_use_id: `t${String(i)}`,
+      target: `C:/p/f${String(i)}.ts`,
+    }),
+  );
+  const sessions = Array.from({ length: 4_000 }, (_, i) =>
+    assumeRedacted({
+      ...(EVENTS[0] as RedactedEventBase),
+      event_id: `01900000-0000-7000-c000-${i.toString(16).padStart(12, '0')}`,
+      kind: 'session_start',
+      session_id: `sess-${i.toString().padStart(8, '0')}`,
+    }),
+  );
+  const fmt = (s: { p50: number; p95: number; max: number }): string =>
+    `p50 ${s.p50.toFixed(2)} ms · p95 ${s.p95.toFixed(2)} ms · max ${s.max.toFixed(2)} ms`;
+  const a = measure(10, () => reduceAll(agents));
+  const f = measure(10, () => reduceAll(files));
+  const s = measure(10, () => reduceAll(sessions));
+  console.warn(
+    [
+      'office-state cardinality (SEC-006, orçamentos 500 / 300 / 500 ms):',
+      `4 000 agent_start:   ${fmt(a)}`,
+      `16 000 Read:         ${fmt(f)}`,
+      `4 000 session_start: ${fmt(s)}`,
+    ].join('\n'),
+  );
+  expect(a.p95).toBeLessThanOrEqual(500);
+  expect(f.p95).toBeLessThanOrEqual(300);
+  expect(s.p95).toBeLessThanOrEqual(500);
+  await bench('reduceAll (4 000 agents)', () => {
+    reduceAll(agents);
   }).run({ iterations: 10 });
 });

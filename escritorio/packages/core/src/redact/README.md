@@ -74,6 +74,39 @@ passada (SR-063).
   roda se a visão citar o comando. O Rust compila sob demanda pelos mesmos literais, então a semântica é a mesma.
 - O arquivo de produção fica em `packages/core/redact/rules.json` (briefing do techlead), não em `packages/contracts/redact/`.
 
+## 1.1.0: revisão de segurança antecipada (O1-BE-02a, lead-backend)
+
+Cada item tem a reprodução em `security-review.test.ts` e casos novos em `__fixtures__/regressao.jsonl`.
+
+- **SEC-003 (recall).** Seis regras novas, todas de dados:
+  - `assignment_next_line`: YAML na linha seguinte, blocos `|` e `>`, `=` seguido de CRLF;
+  - `xml_element`;
+  - `xml_add_key_value`: `web.config`;
+  - `markdown_table_cell`;
+  - `sql_password_literal`: `IDENTIFIED BY` e `WITH PASSWORD`;
+  - `jwt_long_payload`.
+
+  Todas têm prefixo literal e quantificadores limitados, e o recheck dá `safe` com 3 sementes.
+
+- **SEC-004 (marcador forjado).** Antes, se a máscara se sobrepunha só a marcadores que já estavam no texto, o
+  casamento inteiro era descartado. Agora mascaram-se os pedaços livres:
+  - o pedaço antes do primeiro marcador, sempre;
+  - um pedaço depois de um marcador, quando começa com `[A-Za-z0-9_-]`.
+
+  Assim, o `@host/...` que fica depois de um userinfo mascarado continua visível.
+
+- **SEC-005 (base64 não falha aberto).** Uma sequência imprimível que passa de `max_sequences` vira
+  `[REDACTED:base64_nao_examinado]`. O mesmo vale para uma sequência maior que `max_decoded_bytes` sem acerto na
+  primeira janela. O contador fica em `base64Unexamined`.
+- **SEC-018 (cauda de token).** As regras de kind `jwt` e `header` estendem a máscara sobre `[A-Za-z0-9+/=_.~-]`
+  até o fim do token. Isso vale para JWT com mais de 8 KiB e para `Bearer` com mais de 1 024 caracteres. O contador
+  fica em `tokenTail`.
+- **`SpanSet`.** O mapa de dono por posição (`Int32Array`) mantém `overlapping` e `extend` lineares no tamanho da faixa.
+- **SEC-009.** `redactNormalizedEvent` registra o evento numa marca não forjável (`src/redacted.ts`) e o devolve
+  congelado.
+
+Os itens que o Rust precisa reproduzir estão em `docs/techlead/pedidos/O1-BE-02a.md` (P1).
+
 ## Paridade com o Rust
 
 A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o
@@ -82,14 +115,14 @@ que o hook nativo precisa fazer igual. Os vetores byte a byte ficam em `__fixtur
 
 ## Testes
 
-| Arquivo               | O quê                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `corpus.test.ts`      | Corpus + `__fixtures__/regressao.jsonl`: as 5 métricas de SR-068 (imprime só id e regra)                        |
-| `rules.test.ts`       | Schema, subconjunto, vetores por regra (semântica de `applyRule`), palavras-chave, limites, cobertura de SR-057 |
-| `engine.test.ts`      | Segredos conhecidos, falha fechada, `nao_localizado`, imagens, walker, campos estruturais nas 3 fixtures        |
-| `property.test.ts`    | fast-check, ≥ 10 000 execuções válidas por tipo (semente `20261028` + índice do tipo)                           |
-| `fuzz.test.ts`        | 200 000 mutações do corpus (`REDACT_FUZZ_RUNS`), bytes aleatórios, 1/4/8/9 MiB, objetos hostis                  |
-| `redos.test.ts`       | recheck 4.5.0 em todas as regex; 1 MiB adversarial por regra (≤ 50 ms de CPU); engine completo (≤ 200 ms)       |
-| `version.test.ts`     | SHA-256 × `node:crypto`; `REDACT_VERSION` muda quando uma regra muda                                            |
-| `conformance.test.ts` | Vetores TS × Rust                                                                                               |
-| `redact.bench.ts`     | `pnpm --filter @escritorio/core bench`: os 4 números de SR-062                                                  |
+| Arquivo               | O quê                                                                                                                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `corpus.test.ts`      | Corpus + `__fixtures__/regressao.jsonl`: as 5 métricas de SR-068 (imprime só id e regra)                                                                                                                  |
+| `rules.test.ts`       | Schema, subconjunto, vetores por regra (semântica de `applyRule`), palavras-chave, limites, cobertura de SR-057                                                                                           |
+| `engine.test.ts`      | Segredos conhecidos, falha fechada, `nao_localizado`, imagens, walker, campos estruturais nas 3 fixtures                                                                                                  |
+| `property.test.ts`    | fast-check, ≥ 10 000 execuções válidas por tipo (semente `20261028` + índice do tipo)                                                                                                                     |
+| `fuzz.test.ts`        | 200 000 mutações do corpus (`REDACT_FUZZ_RUNS`), bytes aleatórios, 1/4/8/9 MiB, objetos hostis                                                                                                            |
+| `redos.test.ts`       | recheck 4.5.0 (backend `pure`, semente fixa) em todas as regex; 1 MiB adversarial por regra (≤ 50 ms de CPU da thread); entradas densas e cadeias de palavra-chave (≤ 200 ms); engine completo (≤ 200 ms) |
+| `version.test.ts`     | SHA-256 × `node:crypto`; `REDACT_VERSION` muda quando uma regra muda                                                                                                                                      |
+| `conformance.test.ts` | Vetores TS × Rust                                                                                                                                                                                         |
+| `redact.bench.ts`     | `pnpm --filter @escritorio/core bench`: os 4 números de SR-062                                                                                                                                            |

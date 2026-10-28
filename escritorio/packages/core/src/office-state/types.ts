@@ -6,7 +6,7 @@
  * Contract for the lead-frontend: see README.md in this folder. Pure module, safe for the renderer.
  */
 import type { ResolvedAgent } from '@escritorio/contracts';
-import type { AgentStatus, BalloonInput, BalloonPhase } from '../ports.ts';
+import type { AgentStatus, BalloonInput, BalloonOutput, BalloonPhase } from '../ports.ts';
 import type { DedupSet } from './dedup.ts';
 
 /** Version of the state/snapshot format (the replay calls it `stateVersion`). Bump on any incompatible change. */
@@ -304,6 +304,12 @@ export interface AgentBadge {
   readonly suffix: string;
 }
 
+/** Balloon phrase of an agent in the two budgets of baloes.md (28 code points in the scene, 60 in the list/panel). */
+export interface AgentPhrase {
+  readonly scene: BalloonOutput;
+  readonly panel: BalloonOutput;
+}
+
 export interface AgentView {
   readonly sessionId: string;
   readonly key: string;
@@ -322,6 +328,11 @@ export interface AgentView {
   readonly phaseSinceMs: number;
   /** Input of `balloonFor` (src/balloon). */
   readonly balloon: BalloonInput;
+  /**
+   * `balloonFor(balloon, 28)` (scene balloon) and `balloonFor(balloon, 60)` (accessible list and agent panel). Texts come
+   * only from the design dictionary: never command arguments, URL paths or `[REDACTED:` markers (baloes.md §2).
+   */
+  readonly phrase: AgentPhrase;
   readonly needsYou: boolean;
   readonly place: Place;
   readonly movement: Movement;

@@ -10,10 +10,12 @@ import {
   type BalloonInput,
   type BalloonPhase,
 } from '../ports.ts';
+import { balloonFor } from '../balloon/index.ts';
 import { getOwn } from './records.ts';
 import { carriesReport, exitGroup, ownDeparture, type Departure } from './timeline.ts';
 import type {
   AgentBadge,
+  AgentPhrase,
   AgentState,
   AgentView,
   Movement,
@@ -292,6 +294,11 @@ function balloonOf(
   return balloon;
 }
 
+/** Both budgets of the balloon dictionary for one input (src/balloon). */
+function phraseOf(balloon: BalloonInput): AgentPhrase {
+  return { scene: balloonFor(balloon, 28), panel: balloonFor(balloon, 60) };
+}
+
 function viewOf(ctx: Context, agent: AgentState): AgentView {
   const { now, session } = ctx;
   const departure = departureOf(ctx, agent);
@@ -331,6 +338,7 @@ function viewOf(ctx: Context, agent: AgentState): AgentView {
   const movement = agent.internal
     ? NO_MOVEMENT
     : (activity.movement ?? arrivalMovement(ctx, agent));
+  const balloon = balloonOf(ctx, agent, activity, parent.name);
   return {
     sessionId: session.id,
     key: agent.key,
@@ -344,7 +352,8 @@ function viewOf(ctx: Context, agent: AgentState): AgentView {
     status,
     phase: activity.phase,
     phaseSinceMs: activity.sinceMs,
-    balloon: balloonOf(ctx, agent, activity, parent.name),
+    balloon,
+    phrase: phraseOf(balloon),
     needsYou: status === 'needs-you',
     place,
     movement,

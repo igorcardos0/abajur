@@ -28,6 +28,7 @@ export {
   PARENT_SOURCES,
   SESSION_STATUSES,
   type AgentBadge,
+  type AgentPhrase,
   type AgentCall,
   type AgentCounters,
   type AgentState,

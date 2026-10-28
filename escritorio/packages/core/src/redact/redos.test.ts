@@ -7,8 +7,15 @@ import { describe, expect, it } from 'vitest';
 import { RULES_FILE, redactText } from './index.ts';
 
 const file = RedactRulesFileSchema.parse(RULES_FILE);
+/**
+ * recheck backend. "auto" tries the native binary (not installed on Windows), then `java -jar recheck-jar` (the JAR in
+ * node_modules is corrupt: "Invalid or corrupt jarfile") and only then falls back to a 1-worker pool. "pure" runs the
+ * same Scala.js checker in-thread: same verdicts, no child process, no JAR error. Read by recheck at call time.
+ */
+process.env.RECHECK_BACKEND ??= 'pure';
 /** recheck's fuzzer is randomized: a fixed seed makes the verdict reproducible (it changed between runs without it). */
-const RECHECK_SEED = 20261028;
+/** Three seeds (SEC-017): one seed alone hides or reveals a polynomial case by chance. */
+const RECHECK_SEEDS = [20261028, 1, 42] as const;
 const MiB = 1 << 20;
 const fill = (s: string): string => s.repeat(Math.ceil(MiB / s.length)).slice(0, MiB);
 
@@ -32,39 +39,74 @@ const BASE = [
   'eyJa.',
   'a=',
 ];
+/**
+ * Attack strings recheck reported for keyword-window patterns (regression, SR-072 spirit): 1.0.3
+ * `entropy_near_keyword` was "3rd degree polynomial" with `'token\x00passwd'.repeat(910) + …`; a 4-word, 8-char
+ * candidate was "2nd degree" with `'a\x00senha'.repeat(20702) + …`. They are keyword chains (one attempt every few
+ * characters), so they go with the dense inputs.
+ */
+const RECHECK_ATTACKS = ['token\u0000passwd', 'a\u0000senha'];
 /** SR-071 set: the listed patterns, each literal (prefix) repeated, and the prefix followed by a near-token. */
 const inputsFor = (literals: readonly string[]): string[] => [
   ...BASE,
   ...literals,
   ...literals.map((l) => `${l}${'A'.repeat(15)} `),
 ];
-/** Match-dense inputs (one real match every few characters): per-match cost, gated by the SR-062 worst case. */
-const denseFor = (literals: readonly string[]): string[] => [
+const CHAIN_SEPARATORS = ['\u0000', ' ', ': ', ' é '];
+const CHAIN_PADS = [7, 9, 10, 12];
+/**
+ * Keyword chains (the worst case of a "keyword + up to N short words + token" rule): every keyword starts an attempt
+ * that walks the following words. Keyword alone, keyword padded to 7/9/10/12 characters and two keywords glued
+ * together, each followed by a separator and repeated.
+ */
+const chainsFor = (literals: readonly string[]): string[] => {
+  const out = new Set<string>();
+  for (const sep of CHAIN_SEPARATORS) {
+    for (const a of literals) {
+      out.add(`${a}${sep}`);
+      for (const n of CHAIN_PADS)
+        if (n > a.length) out.add(`${a}${'x'.repeat(n - a.length)}${sep}`);
+      for (const b of literals) if (a.length + b.length <= 12) out.add(`${a}${b}${sep}`);
+    }
+  }
+  return [...out];
+};
+/**
+ * Match-dense inputs (a real match or an attempt every few characters): per-match cost, gated by the SR-062 worst
+ * case (≤ 200 ms), not by the 50 ms of SR-071. Keyword chains only for the rules that have a word window.
+ */
+const denseFor = (literals: readonly string[], kind?: string): string[] => [
   ...literals.map((l) => `${l}=`),
   ...literals.map((l) => `${l}: `),
   ...literals.map((l) => `${l}: "x`),
+  ...RECHECK_ATTACKS,
+  ...(kind === 'entropy' ? chainsFor(literals) : []),
 ];
 
 /**
- * CPU time (ms) of one full scan, best of 3 (the first one pays the regex compilation / JIT tier-up). CPU time of
- * this process, not wall time: other test files and recheck's native processes run in parallel and would inflate
- * the wall clock. Wall time is reported too.
+ * Cost of one full scan of `text`: one warm-up scan (regex compilation / JIT tier-up), then `runs` timed scans.
+ * `cpu` is the mean CPU time of **this thread** per scan (`process.threadCpuUsage`, Node ≥ 23.9: the process-wide
+ * `cpuUsage` also counts GC helper threads and other workers, and read 55 ms CPU for a 35 ms scan). On Windows the
+ * counter ticks every 15.6 ms, so one scan alone would read 0/15.6/31.2/46.9 ms; the mean over several scans is
+ * finer. `wall` is the best wall time. CPU is the gate: other test files running in parallel inflate the wall clock.
  */
-function timeRule(re: RegExp, text: string): { cpu: number; wall: number } {
-  let cpu = Number.POSITIVE_INFINITY;
+function timeRule(re: RegExp, text: string, runs = 4): { cpu: number; wall: number } {
   let wall = Number.POSITIVE_INFINITY;
-  for (let k = 0; k < 3; k++) {
-    const c = process.cpuUsage();
-    const t = performance.now();
-    let n = 0;
+  let n = 0;
+  const scan = (): void => {
     re.lastIndex = 0;
     for (let m = re.exec(text); m !== null; m = re.exec(text)) n += m.indices ? 1 : 0;
+  };
+  scan();
+  const c = process.threadCpuUsage();
+  for (let k = 0; k < runs; k++) {
+    const t = performance.now();
+    scan();
     wall = Math.min(wall, performance.now() - t);
-    const d = process.cpuUsage(c);
-    cpu = Math.min(cpu, (d.user + d.system) / 1000);
-    expect(n).toBeGreaterThanOrEqual(0);
   }
-  return { cpu, wall };
+  const d = process.threadCpuUsage(c);
+  expect(n).toBeGreaterThanOrEqual(0);
+  return { cpu: (d.user + d.system) / 1000 / runs, wall };
 }
 
 describe('ReDoS — static analysis (recheck 4.5.0)', () => {
@@ -80,18 +122,20 @@ describe('ReDoS — static analysis (recheck 4.5.0)', () => {
       flags: 'u',
     })),
   ];
-  it(`all ${String(patterns.length)} regexes are safe`, async () => {
+  it(`all ${String(patterns.length)} regexes are safe (${String(RECHECK_SEEDS.length)} seeds)`, async () => {
     const results: { id: string; status: string; complexity: string }[] = [];
-    // Bounded parallelism: recheck spawns a native process per call.
+    // Two queues: with the native/Java backend they run in parallel; with "pure" they simply alternate.
     const queue = [...patterns];
     const worker = async (): Promise<void> => {
       for (let p = queue.shift(); p; p = queue.shift()) {
-        const d = await check(p.pattern, p.flags, { timeout: 180_000, randomSeed: RECHECK_SEED });
-        results.push({
-          id: p.id,
-          status: d.status,
-          complexity: d.status === 'unknown' ? d.error.kind : d.complexity.type,
-        });
+        for (const randomSeed of RECHECK_SEEDS) {
+          const d = await check(p.pattern, p.flags, { timeout: 180_000, randomSeed });
+          results.push({
+            id: `${p.id}@${String(randomSeed)}`,
+            status: d.status,
+            complexity: d.status === 'unknown' ? d.error.kind : d.complexity.type,
+          });
+        }
       }
     };
     await Promise.all(Array.from({ length: 2 }, worker));
@@ -100,11 +144,21 @@ describe('ReDoS — static analysis (recheck 4.5.0)', () => {
       `recheck: ${String(results.length - unsafe.length)}/${String(results.length)} safe${unsafe.length ? `; não seguras: ${unsafe.map((u) => `${u.id} (${u.status}, ${u.complexity})`).join(', ')}` : ''}\n`,
     );
     expect(unsafe).toEqual([]);
-  }, 600_000);
+  }, 1_500_000); // 3 seeds × 69 regexes with the pure backend: ~7 min on this machine
 });
 
 describe('ReDoS — adversarial 1 MiB per rule (≤ 50 ms)', () => {
-  const worst: { id: string; ms: number; wall: number; dense: number; input: string }[] = [];
+  const worst: {
+    id: string;
+    ms: number;
+    wall: number;
+    input: string;
+    dense: number;
+    denseWall: number;
+    denseInput: string;
+  }[] = [];
+  /** The 5 costliest dense inputs of each rule, replayed through the full engine below. */
+  const denseTop = new Set<string>();
   it.each(file.rules)(
     'rule $id',
     (rule) => {
@@ -117,9 +171,23 @@ describe('ReDoS — adversarial 1 MiB per rule (≤ 50 ms)', () => {
         if (cpu > max) [max, which] = [cpu, s];
         maxWall = Math.max(maxWall, wall);
       }
-      let dense = 0;
-      for (const s of denseFor(rule.literals)) dense = Math.max(dense, timeRule(re, fill(s)).cpu);
-      worst.push({ id: rule.id, ms: max, wall: maxWall, dense, input: JSON.stringify(which) });
+      const denseCost = denseFor(rule.literals, rule.kind).map((s) => ({
+        s,
+        ...timeRule(re, fill(s), 2),
+      }));
+      denseCost.sort((a, b) => b.cpu - a.cpu);
+      for (const d of denseCost.slice(0, 5)) denseTop.add(d.s);
+      const top = denseCost[0] ?? { s: '', cpu: 0, wall: 0 };
+      const dense = top.cpu;
+      worst.push({
+        id: rule.id,
+        ms: max,
+        wall: maxWall,
+        input: JSON.stringify(which),
+        dense,
+        denseWall: top.wall,
+        denseInput: JSON.stringify(top.s),
+      });
       expect(dense, `${rule.id} denso`).toBeLessThanOrEqual(200);
       expect(max, `${rule.id} ${JSON.stringify(which)}`).toBeLessThanOrEqual(50);
     },
@@ -128,23 +196,27 @@ describe('ReDoS — adversarial 1 MiB per rule (≤ 50 ms)', () => {
 
   it('the full engine handles every adversarial input within the worst-case budget (≤ 200 ms)', () => {
     const lits = file.rules.flatMap((r) => r.literals);
-    const inputs = [...new Set([...inputsFor(lits), ...denseFor(lits)])];
+    const inputs = [...new Set([...inputsFor(lits), ...denseFor(lits), ...denseTop])];
     let max = 0;
     let which = '';
     for (const s of inputs) {
       const text = fill(s);
       redactText(text.slice(0, 4096)); // warm-up
-      const c = process.cpuUsage();
+      const c = process.threadCpuUsage();
       const out = redactText(text, { budgetMs: 10_000 });
-      const d = process.cpuUsage(c);
+      const d = process.threadCpuUsage(c);
       const ms = (d.user + d.system) / 1000;
       expect(out.length).toBeGreaterThan(0);
       if (ms > max) [max, which] = [ms, s];
     }
     const top = [...worst].sort((a, b) => b.ms - a.ms).slice(0, 5);
+    const topDense = [...worst].sort((a, b) => b.dense - a.dense).slice(0, 5);
     process.stdout.write(
-      `adversarial: ${String(inputs.length)} entradas de 1 MiB; pior regra: ${top.map((w) => `${w.id} ${w.ms.toFixed(1)} ms CPU (${w.wall.toFixed(1)} ms parede) ${w.input}, denso ${w.dense.toFixed(0)} ms`).join('; ')}; pior engine completo: ${max.toFixed(0)} ms CPU ${JSON.stringify(which)}\n`,
+      `adversarial: ${String(inputs.length)} entradas de 1 MiB no engine completo\n` +
+        `pior regra (SR-071): ${top.map((w) => `${w.id} ${w.ms.toFixed(1)} ms CPU / ${w.wall.toFixed(1)} ms parede ${w.input}`).join('; ')}\n` +
+        `pior denso: ${topDense.map((w) => `${w.id} ${w.dense.toFixed(1)} ms CPU / ${w.denseWall.toFixed(1)} ms parede ${w.denseInput}`).join('; ')}\n` +
+        `pior engine completo: ${max.toFixed(0)} ms CPU ${JSON.stringify(which)}\n`,
     );
-    expect(max).toBeLessThanOrEqual(200);
+    expect(max, `pior engine completo: ${JSON.stringify(which)}`).toBeLessThanOrEqual(200);
   }, 600_000);
 });

@@ -380,7 +380,17 @@ export interface Base64Sequence {
   readonly start: number;
   readonly end: number;
   readonly decoded: string;
+  /**
+   * False beyond `maxSequences`: printable, but not rescanned with the rules. The engine masks it whole as
+   * `base64_nao_examinado` (SEC-005: a limit never fails open).
+   */
+  readonly examined: boolean;
+  /** Decodes to more than `maxDecodedBytes`: only the first window was rescanned (a miss masks it whole). */
+  readonly truncated: boolean;
 }
+
+/** Bytes decoded to tell whether a sequence beyond `maxSequences` is printable text. */
+const PROBE_BYTES = 768;
 
 const B64_VALUE = new Int16Array(128).fill(-1);
 for (let i = 0; i < 64; i++) {
@@ -458,9 +468,11 @@ export function decodeUtf8Lossy(
 }
 /**
  * Base64 view (SR-054 e): maximal runs of `[A-Za-z0-9+/_-]` followed by up to two `=`, with total length ≥
- * `minLength`, left to right, at most `maxSequences`; each is decoded (first `maxDecodedBytes` bytes) and kept when
+ * `minLength`, left to right; each of the first `maxSequences` is decoded (first `maxDecodedBytes` bytes) and kept when
  * ≥ `minPrintablePermille` of its code points are printable. `skip(start, end)` lets the caller drop sequences
- * already covered by a mask (they are neither decoded nor counted).
+ * already covered by a mask (they are neither decoded nor counted). SEC-005: the sequences after the first
+ * `maxSequences` are still probed (first bytes) and returned with `examined: false` when printable, and a sequence
+ * longer than `maxDecodedBytes` comes with `truncated: true`, so the engine can mask what it did not rescan.
  */
 export function findBase64Sequences(
   text: string,
@@ -471,7 +483,7 @@ export function findBase64Sequences(
   let seen = 0;
   let i = 0;
   const n = text.length;
-  while (i < n && seen < cfg.maxSequences) {
+  while (i < n) {
     const c = text.charCodeAt(i);
     if (c >= 128 || (B64_VALUE[c] ?? -1) < 0) {
       i++;
@@ -491,9 +503,14 @@ export function findBase64Sequences(
     }
     if (j - i >= cfg.minLength && !skip(i, j)) {
       seen++;
-      const bytes = decodeBase64Chars(text.slice(i, charsEnd), cfg.maxDecodedBytes);
+      const examined = seen <= cfg.maxSequences;
+      const limit = examined ? cfg.maxDecodedBytes : Math.min(cfg.maxDecodedBytes, PROBE_BYTES);
+      const bytes = decodeBase64Chars(text.slice(i, charsEnd), limit);
       const { text: decoded, printablePermille } = decodeUtf8Lossy(bytes, cfg.minPrintablePermille);
-      if (printablePermille >= cfg.minPrintablePermille) out.push({ start: i, end: j, decoded });
+      if (printablePermille >= cfg.minPrintablePermille) {
+        const truncated = examined && Math.floor(((charsEnd - i) * 6) / 8) > cfg.maxDecodedBytes;
+        out.push({ start: i, end: j, decoded: examined ? decoded : '', examined, truncated });
+      }
     }
     i = j;
   }

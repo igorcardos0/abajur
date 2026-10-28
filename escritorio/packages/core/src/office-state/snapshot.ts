@@ -9,7 +9,7 @@ import { AGENT_AREAS, AGENT_ROLES, VISITOR_REASONS } from '@escritorio/contracts
 import { z } from 'zod';
 import type { RedactedEvent } from '../ports.ts';
 import { isDedupSet } from './dedup.ts';
-import { createOfficeState, reduceOffice } from './reducer.ts';
+import { createOfficeState, reduceMany } from './reducer.ts';
 import { getOwn } from './records.ts';
 import {
   DEFAULT_TIMING,
@@ -282,10 +282,11 @@ export function buildSeekIndex(
     throw new RangeError('office-state: every must be an integer >= 1');
   let state = createOfficeState(options.options);
   const checkpoints: OfficeState[] = [state];
-  events.forEach((event, i) => {
-    state = reduceOffice(state, event);
-    if ((i + 1) % every === 0) checkpoints.push(state);
-  });
+  // One transient batch per checkpoint interval: a checkpoint is never touched by the next batch (SEC-006).
+  for (let start = 0; start < events.length; start += every) {
+    state = reduceMany(state, events.slice(start, start + every));
+    if (start + every <= events.length) checkpoints.push(state);
+  }
   return { every, length: events.length, options: state.options, checkpoints };
 }
 
@@ -306,10 +307,6 @@ export function seek(
     0,
     Math.min(Math.floor(target / index.every), index.checkpoints.length - 1),
   );
-  let state = index.checkpoints[checkpoint] ?? createOfficeState(index.options);
-  for (let i = checkpoint * index.every; i < target; i += 1) {
-    const event = events[i];
-    if (event !== undefined) state = reduceOffice(state, event);
-  }
-  return state;
+  const state = index.checkpoints[checkpoint] ?? createOfficeState(index.options);
+  return reduceMany(state, events.slice(checkpoint * index.every, target));
 }

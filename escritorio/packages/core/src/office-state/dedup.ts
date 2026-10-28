@@ -6,6 +6,8 @@
  *
  * Exact membership (the keys themselves are stored, the hash only picks the bucket): no false positive.
  */
+import { addDistinct, fresh, hasDistinct, isFresh } from './transient.ts';
+
 const FANOUT = 64;
 const MASK = FANOUT - 1;
 
@@ -43,18 +45,29 @@ function slots(key: string): readonly [number, number] {
 export function dedupHas(set: DedupSet, key: string): boolean {
   const [top, mid] = slots(key);
   const leaf = set.buckets[top]?.[mid];
-  return leaf?.includes(key) ?? false;
+  return leaf === undefined || leaf === null ? false : hasDistinct(leaf, key);
 }
 
-/** Returns a new set with `key` (the same set when it is already there). Never mutates `set`. */
+/**
+ * Returns a new set with `key` (the same set when it is already there). Never mutates `set` outside a transient
+ * batch; inside one (transient.ts) the arrays the batch created are updated in place and the leaf membership is a
+ * `Set`, so colliding keys (12 bits of bucket) stay O(1) amortized (SEC-006).
+ */
 export function dedupAdd(set: DedupSet, key: string): DedupSet {
   const [top, mid] = slots(key);
   const midArray = set.buckets[top] ?? null;
   const leaf = midArray?.[mid] ?? null;
-  if (leaf?.includes(key)) return set;
-  const nextMid = midArray === null ? emptyArray<DedupLeaf>() : [...midArray];
-  nextMid[mid] = leaf === null ? [key] : [...leaf, key];
-  const nextBuckets = [...set.buckets];
+  if (leaf !== null && hasDistinct(leaf, key)) return set;
+  const nextMid: (DedupLeaf | null)[] =
+    midArray === null
+      ? fresh(emptyArray<DedupLeaf>())
+      : isFresh(midArray)
+        ? (midArray as (DedupLeaf | null)[])
+        : fresh([...midArray]);
+  nextMid[mid] = leaf === null ? fresh([key]) : addDistinct(leaf, key);
+  const nextBuckets: (DedupMid | null)[] = isFresh(set.buckets)
+    ? (set.buckets as (DedupMid | null)[])
+    : fresh([...set.buckets]);
   nextBuckets[top] = nextMid;
   return { size: set.size + 1, buckets: nextBuckets };
 }

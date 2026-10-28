@@ -69,6 +69,7 @@ lugar (`home`, `arrivedMs`, `relocatedMs`, `leavesAfterEnd`, `departedMs`, `exit
 | `status`                                                                                   | um dos 8 `AgentStatus` (tabela "Fase → status")                                                                                                                  |
 | `phase`, `phaseSinceMs`                                                                    | `BalloonPhase` atual e quando começou ("No estado há")                                                                                                           |
 | `balloon`                                                                                  | `BalloonInput` pronto para `balloonFor` (`phase`, `tool`/`target` em `tool`/`tool-error`/`waiting-permission`, `projectDir`, `parent` em `carrying`/`delivered`) |
+| `phrase`                                                                                   | `{ scene, panel }`: `balloonFor(balloon, 28)` e `balloonFor(balloon, 60)` (O1-BE-02a). Só texto do dicionário; o `target` já vem mascarado                       |
 | `needsYou`                                                                                 | `status === 'needs-you'`                                                                                                                                         |
 | `place`                                                                                    | lugar lógico (destino) — ver "Lugar e movimento"                                                                                                                 |
 | `movement`                                                                                 | `{ kind: 'none' }` ou `{ kind, sinceMs, untilMs, to }`                                                                                                           |
@@ -217,6 +218,32 @@ escopo).
 `filesWritten` = `target` distintos de `tool_end` de Write/Edit/NotebookEdit/MultiEdit; `filesRead` = `target`
 distintos de `tool_end` de Read; início/fim: `agent_start`/`agent_end` (main: 1º `session_start` / `session_end`);
 `durationMs` = fim − início. Eventos do app não contam.
+
+## Custo por cardinalidade e marca de evento (SEC-006, SEC-009)
+
+- **Lote transitório (`transient.ts`).** `reduceMany`, `reduceAll`, `buildSeekIndex` (um lote por intervalo de
+  checkpoint) e `seek` aplicam os eventos de um lote atualizando no lugar só os mapas e arrays **criados pelo próprio
+  lote**. Ficam de fora, e são copiados uma vez, a entrada, os checkpoints e os objetos congelados. O resultado é o
+  mesmo JSON do caminho copy-on-write, coberto pelo teste de equivalência e pelo property em `cardinality.test.ts`.
+  `reduceOffice` sozinho continua sendo um lote de 1 evento.
+- **Índice por sessão** (memo do lote, chave = `agentOrder`): agentes de equipe por nome, em ordem de chegada; números
+  de instância em uso, com um heap de livres; primeiras instâncias encerradas na mesa (alvo do `supersede`); e quem
+  espera permissão. O `put` mantém o índice. Com isso, `nextInstance`, `supersede`, `catalogParent` e o aviso de
+  permissão deixam de varrer a sessão inteira.
+- **Listas distintas** (`filesRead`, `filesWritten`, `deniedToolUseIds`, `closedEarly`, folhas do dedup) usam um
+  `Set` do lote: pertinência O(1).
+- **Orçamentos testados**, com o tempo antes da correção entre parênteses:
+  - 4 000 agentes ≤ 500 ms (13–39 s antes);
+  - 16 000 `Read` distintos ≤ 300 ms (2,4–5,2 s);
+  - 4 000 sessões ≤ 500 ms (3,5–7,1 s);
+  - 4 000 execuções do mesmo agente ≤ 500 ms;
+  - 4 000 colisões de dedup ≤ 200 ms.
+
+  O bench fica em `office-state.bench.ts`.
+
+- **Marca não forjável (SEC-009).** O reducer passa cada evento por `verifiedEvent`. Um evento que não veio de
+  `redactNormalizedEvent` nem de `trustRedacted` (`@escritorio/core/trusted`) é reduzido sem `target` e com
+  `payload` vazio.
 
 ## Verificação
 

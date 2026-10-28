@@ -3,6 +3,7 @@
 import { TARGET_MAX_LENGTH, type JsonObject, type NormalizedEvent } from '@escritorio/contracts';
 import rulesFile from '../../redact/rules.json' with { type: 'json' };
 import type { RedactedEvent } from '../ports.ts';
+import { markRedacted } from '../redacted.ts';
 import { createRedactor, type RedactOptions, type RedactStats, type Redactor } from './engine.ts';
 import { failClosedPayload, redactValue } from './walker.ts';
 
@@ -88,7 +89,7 @@ export function redactNormalizedEvent(
     : (failClosedPayload('exception', event.payload) as unknown as JsonObject);
   const out: NormalizedEvent = { ...event, payload, redact_version: REDACT_VERSION };
   if (event.target !== undefined) out.target = fitTarget(redactText(event.target, options));
-  return out as RedactedEvent;
+  return markRedacted(out);
 }
 
 /** Counters of the default redactor (rule ids and reasons only, never values). */
@@ -104,6 +105,9 @@ function structuredCloneEmpty(): RedactStats {
     propagated: 0,
     continuation: 0,
     base64: 0,
+    base64Unexamined: 0,
+    markerClipped: 0,
+    tokenTail: 0,
     notLocated: 0,
     imagesOmitted: 0,
     walkerMiss: 0,

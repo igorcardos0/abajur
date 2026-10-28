@@ -2,6 +2,7 @@
 import { dedupKey } from '@escritorio/contracts';
 
 import type { RedactedEvent } from '../ports.ts';
+import { verifiedEvent } from '../redacted.ts';
 import { computeSession } from './session.ts';
 import type { Entry } from './session.ts';
 import type { MetricsOptions, SessionMetrics } from './types.ts';
@@ -40,7 +41,9 @@ export function createMetricsAccumulator(): MetricsAccumulator {
   let sessionId: string | null = null;
   let arrivals = 0;
 
-  const add = (event: RedactedEvent): boolean => {
+  const add = (input: RedactedEvent): boolean => {
+    // SEC-009: unverified events count, but without their free text (target, payload).
+    const event = verifiedEvent(input);
     if (sessionId !== null && event.session_id !== sessionId) {
       throw new RangeError(
         `the accumulator holds session ${sessionId}; got an event of session ${event.session_id} (use computeMetricsBySession)`,

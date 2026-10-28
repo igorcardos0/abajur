@@ -140,7 +140,13 @@ describe('rules.json 1.0.0 (catálogo de produção)', () => {
   });
 
   it('every limit is <= 1024 outside the PEM body, the JWT payload and the URL signature (Rust NFA cost)', () => {
-    const big = new Set(['private_key_pem', 'private_key_pem_truncated', 'jwt', 'url_signature']);
+    const big = new Set([
+      'private_key_pem',
+      'private_key_pem_truncated',
+      'jwt',
+      'jwt_long_payload',
+      'url_signature',
+    ]);
     for (const r of file.rules.filter((x) => !big.has(x.id))) {
       const limits = [...r.pattern.matchAll(/\{\d+,(\d+)\}/g)].map((m) => Number(m[1]));
       expect(Math.max(0, ...limits), r.id).toBeLessThanOrEqual(1024);

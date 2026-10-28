@@ -54,6 +54,24 @@ const edge: [string, string][] = [
   ['surrogate_solto', `\ud800 token: ${GH} \udc00`],
   ['url_usuario_vazio', 'redis://:EXEMPLOFALSO-redis@localhost:6379'],
   ['url_percent', 'postgres://app:EXEMPLO%40FALSO%23x@db.example.test/app'],
+  // 1.1.0 (revisão O3 antecipada): engine semantics the Rust side must reproduce.
+  ['sec004_marcador_depois', 'password=EXEMPLOFALSO-m1[REDACTED:x]fim'],
+  ['sec004_marcador_antes', 'password=[REDACTED:x]EXEMPLOFALSO-m2'],
+  ['sec004_marcador_fechamento', 'token: [REDACTED:x], ok'],
+  ['sec004_contexto_url', `https://x-access-token:${GH}@github.example.test/o/r.git`],
+  [
+    'sec005_apos_64',
+    `${Array.from({ length: 66 }, (_, i) => Buffer.from(`inocuo-blob-${String(i)}-xxxxxxxx`).toString('base64')).join(' ')} ${Buffer.from('password=EXEMPLOFALSO-b64-65').toString('base64')}`,
+  ],
+  [
+    'sec005_blob_longo',
+    `echo ${Buffer.from(`${'linha comum '.repeat(1500)}\npassword=EXEMPLOFALSO-b64-longo\n`).toString('base64')} | base64 -d`,
+  ],
+  [
+    'sec018_jwt_grande',
+    `cookie_value eyJhbGciOiJIUzI1NiJ9.eyJ${'QUFB'.repeat(2300)}.RVhFTVBMT0ZBTFNPLWFzc2luYXR1cmE`,
+  ],
+  ['sec018_bearer_longo', `Authorization: Bearer ${'A1b2C3d4E5'.repeat(150)} next`],
 ];
 
 function cases(): { id: string; input: string }[] {

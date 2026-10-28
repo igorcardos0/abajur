@@ -109,36 +109,41 @@ describe(`fuzz (SR-070): seed ${String(SEED)}`, () => {
       expect(typeof redactEvent(s)).toBe('string');
     }
     expect(getRedactStats().failClosed.exception).toBe(0);
-  });
-
-  it('strings of 1, 4 and 8 MiB stay within the budget; 9 MiB fails closed', () => {
-    const rnd = prng(SEED + 2);
-    const alphabet = 'abcdefghij klmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=:/._-"\n';
-    const make = (n: number): string => {
-      const parts: string[] = [];
-      for (let k = 0; k < n; k += 4096) {
-        let chunk = '';
-        for (let j = 0; j < 4096; j++)
-          chunk += alphabet[Math.floor(rnd() * alphabet.length)] ?? 'a';
-        parts.push(chunk);
-      }
-      return parts.join('').slice(0, n);
-    };
-    resetRedactStats();
-    const times: string[] = [];
-    for (const mib of [1, 4, 8]) {
-      const s = make(mib * 1024 * 1024 - 64);
-      const t = performance.now();
-      const out = redactText(s);
-      times.push(`${String(mib)} MiB ${(performance.now() - t).toFixed(0)} ms`);
-      expect(out).not.toBe('[REDACTED:falha_redact]');
-    }
-    expect(redactText(make(9 * 1024 * 1024))).toBe('[REDACTED:falha_redact]');
-    process.stdout.write(`fuzz grandes: ${times.join(', ')}; 9 MiB → falha fechada\n`);
-    const st = getRedactStats();
-    expect(st.failClosed.budget_exceeded).toBe(0);
-    expect(st.failClosed.too_large).toBe(1);
   }, 120_000);
+
+  // A time budget is meaningless under V8 coverage instrumentation (vitest.config.ts sets CORE_COVERAGE_RUN).
+  it.skipIf(process.env.CORE_COVERAGE_RUN === '1')(
+    'strings of 1, 4 and 8 MiB stay within the budget; 9 MiB fails closed',
+    () => {
+      const rnd = prng(SEED + 2);
+      const alphabet = 'abcdefghij klmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=:/._-"\n';
+      const make = (n: number): string => {
+        const parts: string[] = [];
+        for (let k = 0; k < n; k += 4096) {
+          let chunk = '';
+          for (let j = 0; j < 4096; j++)
+            chunk += alphabet[Math.floor(rnd() * alphabet.length)] ?? 'a';
+          parts.push(chunk);
+        }
+        return parts.join('').slice(0, n);
+      };
+      resetRedactStats();
+      const times: string[] = [];
+      for (const mib of [1, 4, 8]) {
+        const s = make(mib * 1024 * 1024 - 64);
+        const t = performance.now();
+        const out = redactText(s);
+        times.push(`${String(mib)} MiB ${(performance.now() - t).toFixed(0)} ms`);
+        expect(out).not.toBe('[REDACTED:falha_redact]');
+      }
+      expect(redactText(make(9 * 1024 * 1024))).toBe('[REDACTED:falha_redact]');
+      process.stdout.write(`fuzz grandes: ${times.join(', ')}; 9 MiB → falha fechada\n`);
+      const st = getRedactStats();
+      expect(st.failClosed.budget_exceeded).toBe(0);
+      expect(st.failClosed.too_large).toBe(1);
+    },
+    120_000,
+  );
 
   it('hostile objects: cycles, Buffer, BigInt, depth 1 000, getters that throw, proxies', () => {
     const cyc: Record<string, unknown> = { a: 1 };

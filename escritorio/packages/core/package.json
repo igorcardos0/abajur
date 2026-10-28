@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./redact": "./src/redact/index.ts",
+    "./trusted": "./src/trusted.ts",
     "./redact/rules.json": "./redact/rules.json"
   },
   "scripts": {

@@ -43,8 +43,12 @@ export type FailReason = (typeof FAIL_REASONS)[number];
 
 /** Minimum length (UTF-16 units / code points) of a known secret (SR-060) and of a propagated value. */
 export const MIN_KNOWN_SECRET_LENGTH = 12;
+/** Longest accepted value (UTF-16 units) that is propagated to its other occurrences. */
+export const MAX_PROPAGATED_LENGTH = 4096;
 /** Masked spans accepted in one pass before giving up (pathological density → fail closed, SR-061/SR-062). */
 export const MAX_SPANS_PER_PASS = 16384;
+/** Marker type of a base64 sequence masked whole without a rescan (SEC-005). */
+export const BASE64_UNEXAMINED_TYPE = 'base64_nao_examinado';
 /** Passes of the fixpoint loop before giving up (fail closed). */
 export const MAX_PASSES = 6;
 /** Default time budget of one `redactText` call: base + per MiB of input (SR-061; 8 MiB → 3 s). */
@@ -69,6 +73,12 @@ export interface RedactStats {
   propagated: number;
   continuation: number;
   base64: number;
+  /** SEC-005: base64 sequences masked whole because the limits left them unscanned. */
+  base64Unexamined: number;
+  /** SEC-004: masks clipped around a `[REDACTED:` marker found inside the value. */
+  markerClipped: number;
+  /** SEC-018: masks extended over the rest of the token after the rule's upper bound. */
+  tokenTail: number;
   notLocated: number;
   imagesOmitted: number;
   /** redactEvent: the final verification pass over the serialized event changed something (SR-053). */
@@ -119,52 +129,70 @@ interface Span {
 }
 
 /**
- * Non-overlapping spans of the original string. A coverage bitmap makes `overlaps`/`add` linear in the span length
- * (accepted spans never overlap, so marking costs O(n) per pass in total), whatever the insertion order.
+ * Non-overlapping spans of the original string. An owner map (start + 1 of the span covering each position, 0 =
+ * free) makes `overlaps`, `add`, `extend` and `overlapping` linear in the length of the range they look at, so the
+ * cost of a pass stays O(n) in total whatever the insertion order and the number of spans (SEC-004 made overlaps
+ * with markers a hot path).
  */
 class SpanSet {
-  private readonly list: Span[] = [];
-  private readonly covered: Uint8Array;
-  private sorted = true;
+  private readonly owner: Int32Array;
+  private readonly byStart = new Map<number, Span>();
   constructor(length: number) {
-    this.covered = new Uint8Array(length + 1);
+    this.owner = new Int32Array(length + 1);
   }
   overlaps(start: number, end: number): boolean {
-    const c = this.covered;
-    if (c[start] === 1 || c[end - 1] === 1) return true;
-    for (let i = start + 1; i < end - 1; i++) if (c[i] === 1) return true;
+    const o = this.owner;
+    if (o[start] !== 0 || o[end - 1] !== 0) return true;
+    for (let i = start + 1; i < end - 1; i++) if (o[i] !== 0) return true;
     return false;
   }
   add(span: Span): boolean {
     if (this.overlaps(span.start, span.end)) return false;
-    this.covered.fill(1, span.start, span.end);
-    const last = this.list[this.list.length - 1];
-    if (last !== undefined && last.start > span.start) this.sorted = false;
-    this.list.push(span);
+    this.owner.fill(span.start + 1, span.start, span.end);
+    this.byStart.set(span.start, span);
     return true;
   }
-  /** Spans overlapping [start, end) (rare path: linear). */
+  /**
+   * Grows `span` to the right up to `end`, stopping before the first position already covered (SEC-018). Each
+   * position is covered at most once per pass, so the total cost stays linear. Returns the new span.
+   */
+  extend(span: Span, end: number, more: (at: number) => boolean): Span {
+    let to = span.end;
+    while (to < end && this.owner[to] === 0 && more(to)) to++;
+    if (to === span.end) return span;
+    this.owner.fill(span.start + 1, span.end, to);
+    const grown: Span = { ...span, end: to };
+    this.byStart.set(span.start, grown);
+    return grown;
+  }
+  /** Spans overlapping [start, end), in order (cost: the length of the range). */
   overlapping(start: number, end: number): Span[] {
-    return this.list.filter((s) => s.start < end && start < s.end);
+    const out: Span[] = [];
+    let p = start;
+    while (p < end) {
+      const o = this.owner[p] ?? 0;
+      const span = o === 0 ? undefined : this.byStart.get(o - 1);
+      if (span === undefined) {
+        p++;
+        continue;
+      }
+      out.push(span);
+      p = Math.max(p + 1, span.end);
+    }
+    return out;
   }
   /** Replaces `old` spans by `span` (the caller checked that `span` covers all of them). */
   replace(old: readonly Span[], span: Span): void {
     for (const o of old) {
-      this.covered.fill(0, o.start, o.end);
-      const k = this.list.indexOf(o);
-      if (k >= 0) this.list.splice(k, 1);
+      this.owner.fill(0, o.start, o.end);
+      this.byStart.delete(o.start);
     }
-    this.covered.fill(1, span.start, span.end);
-    this.list.push(span);
-    this.sorted = false;
+    this.owner.fill(span.start + 1, span.start, span.end);
+    this.byStart.set(span.start, span);
   }
   /** Spans sorted by start. */
   get spans(): readonly Span[] {
-    if (!this.sorted) {
-      this.list.sort((a, b) => a.start - b.start);
-      this.sorted = true;
-    }
-    return this.list;
+    return [...this.byStart.values()].sort((a, b) => a.start - b.start);
   }
 }
 
@@ -173,10 +201,47 @@ interface Detection {
   readonly viewStart: number;
   readonly viewEnd: number;
   readonly type: string;
+  /** The span took the token tail (SEC-018): its propagated occurrences take it too. */
+  readonly tail: boolean;
 }
 
 const TOKEN_CHAR = /^[A-Za-z0-9+/=_-]$/;
 const isTokenChar = (c: string): boolean => TOKEN_CHAR.test(c);
+
+/** Blank or closing punctuation (SEC-004 pieces that are not worth a mask): space, tab, CR, LF and `,;.:)]}>'"`. */
+const CLOSERS = new Set([32, 9, 13, 10, 44, 59, 46, 58, 41, 93, 125, 62, 39, 34]);
+function onlyClosers(text: string, from: number, to: number): boolean {
+  for (let i = from; i < to; i++) if (!CLOSERS.has(text.charCodeAt(i))) return false;
+  return true;
+}
+
+/** `[A-Za-z0-9_-]`: a piece after a marker that starts with one of these is a glued value (SEC-004). */
+function isWordCode(c: number): boolean {
+  return (
+    (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 45
+  );
+}
+
+/**
+ * Token tail (SEC-018): characters of a JWT or of a header credential — `[A-Za-z0-9+/=_.~-]`, the value class of the
+ * `header` rules. A mask produced by a rule of kind `jwt` or `header` is extended over the following tail characters
+ * of the raw text, so a token longer than the rule's upper bound (JWT payload > 8 KiB, `Bearer` > 1 024) never leaves
+ * its end in clear. Other kinds stop where their pattern stops (a `/getMe` after a token stays).
+ */
+function isTailCode(c: number): boolean {
+  return (
+    (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    c === 43 ||
+    c === 47 ||
+    c === 61 ||
+    c === 95 ||
+    c === 46 ||
+    c === 126 ||
+    c === 45
+  );
+}
 
 /** Shannon entropy per code point, in millibits (floor), exactly as the reference `applyRule`. */
 export function shannonMillibits(text: string): number {
@@ -312,6 +377,9 @@ function emptyStats(): RedactStats {
     propagated: 0,
     continuation: 0,
     base64: 0,
+    base64Unexamined: 0,
+    markerClipped: 0,
+    tokenTail: 0,
     notLocated: 0,
     imagesOmitted: 0,
     walkerMiss: 0,
@@ -374,6 +442,14 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
   const markerTypes = new Set(file.marker_types);
   const failMarker = marker(file.fail_closed.marker_type);
   const notLocatedMarker = marker(file.not_located_marker_type);
+  /** SEC-018: rules whose masks take the token tail (kinds `jwt` and `header`). */
+  const tailRules = new Set(
+    file.rules.filter((r) => r.kind === 'jwt' || r.kind === 'header').map((r) => r.id),
+  );
+  /** SEC-005: type of the base64 masked without a rescan (older files without it: the fail-closed type). */
+  const UNEXAMINED = markerTypes.has(BASE64_UNEXAMINED_TYPE)
+    ? BASE64_UNEXAMINED_TYPE
+    : file.fail_closed.marker_type;
   const maxBytes = file.fail_closed.max_input_bytes;
 
   const compileExclusions = (list: RedactRulesFile['identifier_exclusions']): RegExp[] =>
@@ -588,7 +664,51 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     const detections: Detection[] = [];
     const state = { unlocated: false };
 
-    const accept = (view: View, s: number, e: number, type: string, rule = ''): boolean => {
+    const rawText = views[0]?.id === 'raw' && views[0].text === text ? views[0] : null;
+    const isTail = (at: number): boolean => isTailCode(text.charCodeAt(at));
+
+    const record = (view: View, s: number, e: number, type: string, tail = false): void => {
+      if (detections.length >= MAX_SPANS_PER_PASS) throw new RedactFailure('budget_exceeded');
+      detections.push({ view, viewStart: s, viewEnd: e, type, tail });
+    };
+
+    /**
+     * SEC-004: the mask of a match overlaps only `[REDACTED:` markers that were already in the text (a forged marker
+     * glued to the value). The marker stays protected (SR-056) and, instead of dropping the whole match, the free
+     * pieces of the value are masked: the piece before the first marker always, and a piece after a marker only
+     * when it starts with a word character `[A-Za-z0-9_-]` (a value glued after the marker). A piece that starts
+     * otherwise (`@host/...` after a masked userinfo, `/getMe` after a token) is the context our own masks leave
+     * and stays. Pieces made only of blanks and closing punctuation are never masked.
+     */
+    const clipAroundMarkers = (span: Span, markers: readonly Span[]): boolean => {
+      const sorted = [...markers].sort((a, b) => a.start - b.start);
+      let added = false;
+      let at = span.start;
+      const piece = (from: number, to: number, first: boolean): void => {
+        if (to <= from || onlyClosers(text, from, to)) return;
+        if (!first && !isWordCode(text.charCodeAt(from))) return;
+        if (!accepted.add({ ...span, start: from, end: to })) return;
+        added = true;
+        stats.markerClipped++;
+        if (rawText !== null) record(rawText, from, to, span.type);
+      };
+      for (const m of sorted) {
+        piece(at, Math.min(m.start, span.end), at === span.start);
+        at = Math.max(at, m.end);
+      }
+      piece(at, span.end, at === span.start);
+      return added;
+    };
+
+    /** `tail`: extend the mask over the rest of the token (SEC-018); rules of kind `jwt`/`header` only. */
+    const accept = (
+      view: View,
+      s: number,
+      e: number,
+      type: string,
+      rule = '',
+      tail = tailRules.has(rule),
+    ): boolean => {
       const r = mapRange(view, s, e, text.length);
       if (r === null) {
         state.unlocated = true;
@@ -606,10 +726,13 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       }
       const span: Span = { start: r[0], end: r[1], type, rule, view: view.id };
       if (!accepted.add(span)) {
+        const old = accepted.overlapping(span.start, span.end);
+        if (old.length > 0 && old.every((o) => o.view === 'marker'))
+          return clipAroundMarkers(span, old);
         // The same rule found, in another view, a larger occurrence of a token it had masked in part (a token
         // split by an invisible character or an escape): the union is the real extent of the token.
-        const old = rule === '' ? [] : accepted.overlapping(span.start, span.end);
         const grows =
+          rule !== '' &&
           old.length > 0 &&
           old.every(
             (o) =>
@@ -618,8 +741,10 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         if (!grows) return false;
         accepted.replace(old, span);
       }
-      if (detections.length >= MAX_SPANS_PER_PASS) throw new RedactFailure('budget_exceeded');
-      detections.push({ view, viewStart: s, viewEnd: e, type });
+      // The detection keeps the matched value (not the tail): propagation searches it and re-applies the tail.
+      const tails = tail && layout === null;
+      if (tails && accepted.extend(span, text.length, isTail) !== span) stats.tokenTail++;
+      record(view, s, e, type, tails);
       return true;
     };
 
@@ -627,6 +752,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       value: string,
       type: string,
       counter: 'knownSecret' | 'propagated',
+      tail = false,
     ): void => {
       const forms = encodingsOf(value);
       for (const view of views) {
@@ -635,7 +761,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
           for (;;) {
             const at = view.text.indexOf(form, from);
             if (at < 0) break;
-            if (accept(view, at, at + form.length, type)) stats[counter]++;
+            if (accept(view, at, at + form.length, type, '', tail)) stats[counter]++;
             from = at + form.length;
           }
         }
@@ -657,7 +783,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
           // Same-rule overlap from another view: let `accept` decide whether it grows the span.
           return accepted
             .overlapping(r[0], r[1])
-            .every((o) => o.rule === rule.id && o.view !== view.id);
+            .every((o) => o.view === 'marker' || (o.rule === rule.id && o.view !== view.id));
         };
         ruleMatches(rule, view, {
           free,
@@ -699,6 +825,11 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       checkDeadline(deadline);
       const raw = views[0] ?? rawView(text);
       for (const seq of findBase64Sequences(text, b64Cfg, (s, e) => accepted.overlaps(s, e))) {
+        // SEC-005: printable base64 the limits left unscanned is masked whole (never a silent fail-open).
+        if (!seq.examined) {
+          if (accept(raw, seq.start, seq.end, UNEXAMINED)) stats.base64Unexamined++;
+          continue;
+        }
         const inner = rawView(seq.decoded);
         let hit: { type: string; rule: string } | null = null;
         for (const [value, type] of knownSecrets) {
@@ -718,19 +849,24 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         if (hit !== null && accept(raw, seq.start, seq.end, hit.type)) {
           stats.base64++;
           if (hit.rule !== 'conhecido') stats.rules[hit.rule] = (stats.rules[hit.rule] ?? 0) + 1;
+        } else if (hit === null && seq.truncated && accept(raw, seq.start, seq.end, UNEXAMINED)) {
+          stats.base64Unexamined++;
         }
       }
     }
 
     // 7. propagation of the accepted values to every other occurrence
-    const values = new Map<string, string>();
+    const values = new Map<string, Detection>();
     for (const d of detections) {
+      // Values longer than MAX_PROPAGATED_LENGTH are not propagated: their encodings cost O(n) each and a token that
+      // long is caught again by its own rule (PEM, JWT) wherever it appears.
+      if (d.viewEnd - d.viewStart > MAX_PROPAGATED_LENGTH) continue;
       const v = d.view.text.slice(d.viewStart, d.viewEnd);
-      if (codePointLength(v) >= MIN_KNOWN_SECRET_LENGTH && !values.has(v)) values.set(v, d.type);
+      if (codePointLength(v) >= MIN_KNOWN_SECRET_LENGTH && !values.has(v)) values.set(v, d);
     }
-    for (const [v, type] of values) {
+    for (const [v, d] of values) {
       collect?.add(v);
-      searchValue(v, type, 'propagated');
+      searchValue(v, d.type, 'propagated', d.tail);
     }
 
     if (state.unlocated) {

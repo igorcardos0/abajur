@@ -8,7 +8,19 @@
 import { dedupKey, resolveAgent, type ResolvedAgent } from '@escritorio/contracts';
 import type { RedactedEvent } from '../ports.ts';
 import { dedupAdd, dedupHas, emptyDedupSet } from './dedup.ts';
-import { getOwn, setOwn, withOwn } from './records.ts';
+import { verifiedEvent } from '../redacted.ts';
+import { getOwn, setOwn } from './records.ts';
+import {
+  addDistinct,
+  appended,
+  batchMemo,
+  hasDistinct,
+  inBatch,
+  peekMemo,
+  runBatch,
+  withKey,
+  writableRecord,
+} from './transient.ts';
 import { exitGroup, ownDeparture } from './timeline.ts';
 import {
   DEFAULT_TIMING,
@@ -143,9 +155,204 @@ function agentOf(d: Draft, key: string): AgentState | undefined {
   return getOwn(d.agents ?? d.s.agents, key);
 }
 
+/**
+ * Batch-local index of a session's agents (SEC-006), keyed by its `agentOrder` array: team agents by catalog name in
+ * arrival order, and the running agents waiting for a permission. Built lazily from the draft, then kept in sync by
+ * `put`, so instance numbering, supersede, the catalog parent and the permission alert look only at the agents that
+ * matter instead of scanning every agent of the session on every event.
+ */
+interface AgentIndex {
+  readonly byName: Map<string, string[]>;
+  readonly order: Map<string, number>;
+  readonly waiting: Set<string>;
+  /** Running team agents: name → instance → how many. */
+  readonly running: Map<string, Instances>;
+  /** Ended first instances still at their desk (what `supersede` sends away): name → keys. */
+  readonly seated: Map<string, Set<string>>;
+}
+
+function isSeated(agent: AgentState): boolean {
+  return (
+    agent.instance === 1 &&
+    agent.lifecycle === 'ended' &&
+    agent.departedMs === null &&
+    agent.exit === null &&
+    !agent.leavesAfterEnd
+  );
+}
+
+function trackSeated(index: AgentIndex, agent: AgentState, present: boolean): void {
+  const name = teamName(agent);
+  if (name === null) return;
+  let keys = index.seated.get(name);
+  if (present && isSeated(agent)) {
+    if (keys === undefined) {
+      keys = new Set();
+      index.seated.set(name, keys);
+    }
+    keys.add(agent.key);
+  } else keys?.delete(agent.key);
+}
+
+/**
+ * Instance numbers of the running agents of one name: how many hold each number, the next never-used number and a
+ * min-heap (lazy deletion) of the numbers below it that became free, so the smallest free one is O(log k).
+ */
+interface Instances {
+  readonly counts: Map<number, number>;
+  top: number;
+  readonly free: number[];
+}
+
+function heapPush(heap: number[], value: number): void {
+  heap.push(value);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parent = (i - 1) >>> 1;
+    const up = heap[parent] ?? 0;
+    if (up <= value) break;
+    heap[i] = up;
+    i = parent;
+  }
+  heap[i] = value;
+}
+
+function heapPop(heap: number[]): void {
+  const last = heap.pop();
+  if (last === undefined || heap.length === 0) return;
+  let i = 0;
+  for (;;) {
+    const left = 2 * i + 1;
+    if (left >= heap.length) break;
+    const right = left + 1;
+    const child = right < heap.length && (heap[right] ?? 0) < (heap[left] ?? 0) ? right : left;
+    const value = heap[child] ?? 0;
+    if (value >= last) break;
+    heap[i] = value;
+    i = child;
+  }
+  heap[i] = last;
+}
+
+/** Smallest number not held by any running agent of the name (after dropping stale heap entries). */
+function smallestFree(slot: Instances | undefined): number {
+  if (slot === undefined) return 1;
+  for (;;) {
+    const head = slot.free[0];
+    if (head === undefined) return slot.top;
+    if ((slot.counts.get(head) ?? 0) === 0) return head;
+    heapPop(slot.free);
+  }
+}
+
+function countRunning(index: AgentIndex, agent: AgentState, delta: number): void {
+  const name = teamName(agent);
+  if (name === null || !isRunning(agent)) return;
+  let slot = index.running.get(name);
+  if (slot === undefined) {
+    slot = { counts: new Map(), top: 1, free: [] };
+    index.running.set(name, slot);
+  }
+  const instance = agent.instance;
+  const next = (slot.counts.get(instance) ?? 0) + delta;
+  if (next > 0) slot.counts.set(instance, next);
+  else slot.counts.delete(instance);
+  if (delta > 0 && instance >= slot.top) {
+    // Numbers jumped over (an instance restored from elsewhere) are free.
+    for (let i = slot.top; i < instance; i += 1) heapPush(slot.free, i);
+    slot.top = instance + 1;
+  }
+  if (next <= 0 && instance < slot.top) heapPush(slot.free, instance);
+}
+
+function isWaiting(agent: AgentState): boolean {
+  return isRunning(agent) && agent.permission !== null;
+}
+
+function buildIndex(d: Draft): AgentIndex {
+  const index: AgentIndex = {
+    byName: new Map(),
+    order: new Map(),
+    waiting: new Set(),
+    running: new Map(),
+    seated: new Map(),
+  };
+  d.s.agentOrder.forEach((key, position) => {
+    index.order.set(key, position);
+    const agent = agentOf(d, key);
+    if (agent === undefined) return;
+    const name = teamName(agent);
+    if (name !== null) {
+      const list = index.byName.get(name);
+      if (list === undefined) index.byName.set(name, [key]);
+      else list.push(key);
+    }
+    if (isWaiting(agent)) index.waiting.add(key);
+    countRunning(index, agent, 1);
+    trackSeated(index, agent, true);
+  });
+  return index;
+}
+
+function indexOf(d: Draft): AgentIndex {
+  return batchMemo(d.s.agentOrder, () => buildIndex(d));
+}
+
+/** Keys of the team agents named `name`, in arrival order (live list: copy before calling `put` in a loop). */
+function sameName(d: Draft, name: string): readonly string[] {
+  return indexOf(d).byName.get(name) ?? [];
+}
+
+function insertInOrder(index: AgentIndex, list: string[], key: string, position: number): void {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const other = list[mid];
+    if (other !== undefined && (index.order.get(other) ?? 0) < position) lo = mid + 1;
+    else hi = mid;
+  }
+  list.splice(lo, 0, key);
+}
+
+function reindex(index: AgentIndex, old: AgentState | undefined, agent: AgentState): void {
+  const key = agent.key;
+  let position = index.order.get(key);
+  if (position === undefined) {
+    position = index.order.size;
+    index.order.set(key, position);
+  }
+  const before = old === undefined ? null : teamName(old);
+  const after = teamName(agent);
+  if (before !== after) {
+    const previous = before === null ? undefined : index.byName.get(before);
+    const at = previous?.indexOf(key) ?? -1;
+    if (previous !== undefined && at >= 0) previous.splice(at, 1);
+    if (after !== null) {
+      let list = index.byName.get(after);
+      if (list === undefined) {
+        list = [];
+        index.byName.set(after, list);
+      }
+      insertInOrder(index, list, key, position);
+    }
+  }
+  if (isWaiting(agent)) index.waiting.add(key);
+  else index.waiting.delete(key);
+  if (old !== undefined) {
+    countRunning(index, old, -1);
+    trackSeated(index, old, false);
+  }
+  countRunning(index, agent, 1);
+  trackSeated(index, agent, true);
+}
+
 function put(d: Draft, agent: AgentState): void {
-  d.agents ??= { ...d.s.agents };
+  d.agents ??= writableRecord(d.s.agents);
+  const old = getOwn(d.agents, agent.key);
   setOwn(d.agents, agent.key, agent);
+  const index = peekMemo(d.s.agentOrder) as AgentIndex | undefined;
+  if (index !== undefined) reindex(index, old, agent);
 }
 
 function agentsInOrder(d: Draft): AgentState[] {
@@ -206,28 +413,21 @@ function isRunning(agent: AgentState): boolean {
 
 /** Smallest instance number not used by a running agent with the same catalog name. */
 function nextInstance(d: Draft, name: string, selfKey: string): number {
-  const used: number[] = [];
-  for (const other of agentsInOrder(d)) {
-    if (other.key !== selfKey && isRunning(other) && teamName(other) === name)
-      used.push(other.instance);
+  const slot = indexOf(d).running.get(name);
+  const free = smallestFree(slot);
+  // The agent being placed does not hold its own number: it is free when nobody else holds it.
+  const self = agentOf(d, selfKey);
+  if (self !== undefined && isRunning(self) && teamName(self) === name && self.instance < free) {
+    if ((slot?.counts.get(self.instance) ?? 0) <= 1) return self.instance;
   }
-  let instance = 1;
-  while (used.includes(instance)) instance += 1;
-  return instance;
+  return free;
 }
 
 /** A new first instance takes the desk: an earlier run of the same agent, idle there, leaves the scene. */
 function supersede(d: Draft, name: string, selfKey: string): void {
-  for (const other of agentsInOrder(d)) {
-    if (
-      other.key !== selfKey &&
-      teamName(other) === name &&
-      other.instance === 1 &&
-      other.lifecycle === 'ended' &&
-      other.departedMs === null &&
-      other.exit === null &&
-      !other.leavesAfterEnd
-    ) {
+  for (const key of [...(indexOf(d).seated.get(name) ?? [])]) {
+    const other = agentOf(d, key);
+    if (other !== undefined && other.key !== selfKey && isSeated(other)) {
       put(d, { ...other, departedMs: d.ms });
     }
   }
@@ -256,7 +456,7 @@ function allocVisitor(d: Draft, key: string): Place {
     d.s.visitorWait = wait;
     return { kind: 'visitor-wait', index: spot };
   }
-  d.s.visitorOverflow = [...d.s.visitorOverflow, key];
+  d.s.visitorOverflow = appended(d.s.visitorOverflow, key);
   return { kind: 'visitor-overflow' };
 }
 
@@ -365,7 +565,7 @@ function createAgent(d: Draft, key: string, agentType: string | null): AgentStat
     messagesDelivered: 0,
     counters: EMPTY_COUNTERS,
   };
-  d.s.agentOrder = [...d.s.agentOrder, key];
+  d.s.agentOrder = appended(d.s.agentOrder, key);
   const placed = isMain ? agent : place(d, agent);
   put(d, placed);
   return placed;
@@ -421,8 +621,9 @@ function catalogParent(d: Draft, agent: AgentState): ParentLink | null {
   if (agent.identity.role === 'lead') return { key: MAIN_AGENT_KEY, source: 'catalog' };
   const lead = agent.identity.lead;
   if (agent.identity.role !== 'sub' || lead === null) return null;
-  for (const other of agentsInOrder(d)) {
-    if (other.key !== agent.key && isRunning(other) && teamName(other) === lead) {
+  for (const key of sameName(d, lead)) {
+    const other = agentOf(d, key);
+    if (other !== undefined && other.key !== agent.key && isRunning(other)) {
       return { key: other.key, source: 'catalog' };
     }
   }
@@ -525,12 +726,8 @@ function mark(e: RedactedEvent, ms: number): ToolMark {
   return { ms, tool: e.tool ?? null, target: e.target ?? null };
 }
 
-function addDistinct(list: readonly string[], value: string): readonly string[] {
-  return list.includes(value) ? list : [...list, value];
-}
-
 function without(list: readonly string[], value: string): readonly string[] {
-  return list.includes(value) ? list.filter((v) => v !== value) : list;
+  return hasDistinct(list, value) ? list.filter((v) => v !== value) : list;
 }
 
 /** Closes the pending tool with `toolUseId` (or, without id, the latest one of the same tool without id). */
@@ -581,7 +778,7 @@ function onToolStart(d: Draft, agent: AgentState, e: RedactedEvent): AgentState 
   let a = beginAction(agent);
   a = { ...a, counters: { ...a.counters, toolCalls: a.counters.toolCalls + 1 } };
   const id = e.tool_use_id ?? null;
-  if (id !== null && a.closedEarly.includes(id))
+  if (id !== null && hasDistinct(a.closedEarly, id))
     return { ...a, closedEarly: without(a.closedEarly, id) };
   if (a.stoppedMs !== null) {
     return id === null ? a : { ...a, deniedToolUseIds: addDistinct(a.deniedToolUseIds, id) };
@@ -601,7 +798,7 @@ function onToolStart(d: Draft, agent: AgentState, e: RedactedEvent): AgentState 
       startMs: d.ms,
       childKey: null,
     };
-    d.s.agentCalls = [...d.s.agentCalls, call];
+    d.s.agentCalls = appended(d.s.agentCalls, call);
   }
   return { ...a, pendingTools: [...a.pendingTools, pending] };
 }
@@ -611,7 +808,7 @@ function onToolClose(d: Draft, agent: AgentState, e: RedactedEvent): AgentState 
   const closed = closeTool(agent, id, e.tool ?? null);
   let a = closed.agent;
   if (!closed.found && id !== null) {
-    if (a.deniedToolUseIds.includes(id))
+    if (hasDistinct(a.deniedToolUseIds, id))
       a = { ...a, deniedToolUseIds: without(a.deniedToolUseIds, id) };
     else a = { ...a, closedEarly: addDistinct(a.closedEarly, id) };
   }
@@ -707,9 +904,8 @@ function onNotification(d: Draft, agent: AgentState, e: RedactedEvent): AgentSta
   if (e.agent_id === undefined) {
     // The main thread's hook announces any pending permission of the session: if an agent already waits for
     // one, the alert is that agent's (no second "precisa de você" on the main thread).
-    const waiting = agentsInOrder(d).some(
-      (other) => other.key !== agent.key && isRunning(other) && other.permission !== null,
-    );
+    const { waiting: others } = indexOf(d);
+    const waiting = others.size > (others.has(agent.key) ? 1 : 0);
     if (waiting) return agent;
   }
   return { ...agent, needsYouMs: d.ms };
@@ -887,6 +1083,13 @@ function toMs(ts: string, fallback: number): number {
  * another source) only increments `duplicates`.
  */
 export function reduceOffice(state: OfficeState, event: RedactedEvent): OfficeState {
+  return inBatch() ? applyEvent(state, event) : runBatch(() => applyEvent(state, event));
+}
+
+/** One event inside a batch (transient.ts): objects the batch created may be updated in place. */
+function applyEvent(state: OfficeState, input: RedactedEvent): OfficeState {
+  // SEC-009: an event not produced by redact (nor trusted explicitly) loses its free text before anything reads it.
+  const event = verifiedEvent(input);
   const sid = event.session_id;
   const previous = getOwn(state.sessions, sid);
   const ms = toMs(event.ts, previous?.lastEventMs ?? 0);
@@ -896,8 +1099,8 @@ export function reduceOffice(state: OfficeState, event: RedactedEvent): OfficeSt
     const session: SessionState = { ...base, duplicates: base.duplicates + 1 };
     return {
       ...state,
-      sessions: withOwn(state.sessions, sid, session),
-      sessionOrder: previous === undefined ? [...state.sessionOrder, sid] : state.sessionOrder,
+      sessions: withKey(state.sessions, sid, session),
+      sessionOrder: previous === undefined ? appended(state.sessionOrder, sid) : state.sessionOrder,
       duplicates: state.duplicates + 1,
     };
   }
@@ -921,17 +1124,22 @@ export function reduceOffice(state: OfficeState, event: RedactedEvent): OfficeSt
   if (d.agents !== null) d.s.agents = d.agents;
   return {
     ...state,
-    sessions: withOwn(state.sessions, sid, d.s),
-    sessionOrder: previous === undefined ? [...state.sessionOrder, sid] : state.sessionOrder,
+    sessions: withKey(state.sessions, sid, d.s),
+    sessionOrder: previous === undefined ? appended(state.sessionOrder, sid) : state.sessionOrder,
     events: state.events + 1,
   };
 }
 
-/** Applies `events` in order, starting from `state`. */
+/**
+ * Applies `events` in order, starting from `state`, as one transient batch (transient.ts): linear in the number of
+ * events (SEC-006), never mutating `state`. Prefer it to a loop of `reduceOffice`, which copies per event.
+ */
 export function reduceMany(state: OfficeState, events: Iterable<RedactedEvent>): OfficeState {
-  let current = state;
-  for (const event of events) current = reduceOffice(current, event);
-  return current;
+  return runBatch(() => {
+    let current = state;
+    for (const event of events) current = applyEvent(current, event);
+    return current;
+  });
 }
 
 /** `reduceMany(createOfficeState(options), events)`. */
