@@ -22,8 +22,8 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O2-IN-05 | lead-infra | 2 | Sonnet · alto | APROVADO_COM_RESSALVAS. Smoke com o app real e janela oculta reexecutado pelo techlead: PASS. O preload carrega e o ingestor, o controle e o host do SDK sobem. Pendências O4: instalação por usuário, fuses, asar com integridade, Electron 45.1 | relatorios/O2-IN-05-lead-infra.md |
 | O2-FE-02 | lead-frontend | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 899 testes conferidos pelo techlead. Fluxos 1-6 validados no Electron real (28 telas de evidência), 0 violações de CSP. Pedidos: P-6 (instalar hooks no dev), P-7 (sessão hospedada parada continua ativa), P-8 (duração parcial) | relatorios/O2-FE-02-lead-frontend.md |
 | O3-SE-00 | lead-seguranca | 3 | Opus · alto | APROVADO_COM_RESSALVAS. Gate preliminar REPROVADO: 33 achados, 2 ALTA (supply chain), 0 CRÍTICA e nenhum segredo real. Correções enviadas aos donos: infra #2 (SEC-001/002/012-014), infra (SEC-010/011/030-032), core (SEC-003/004/005/006/009), hooks (SEC-007/008 e BAIXAS) | relatorios/O3-SE-00-lead-seguranca.md |
-| O3-QA-01 | lead-qa | 3 | — | pendente | — |
-| O3-SE-02 | lead-seguranca | 3 | — | pendente | — |
+| O3-QA-01 | lead-qa | 3 | Sonnet · alto | em andamento (gate de qualidade) | — |
+| O3-SE-02 | lead-seguranca | 3 | Opus · alto | em andamento (gate de segurança) | — |
 | O4-IN-02 | lead-infra | 4 | — | pendente | — |
 | O4-QA-02 | lead-qa | 4 | — | pendente | — |
 
@@ -43,6 +43,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - D-05: o dedup_key continua TEXT.
 - L-07: o texto das mensagens ao agente não é persistido, só o hash (opção do threat model).
 - SR-103: "precisa de você" só para sessão confirmada.
+- P-8: a duração de um agente aberto aparece parcial, como "em andamento" (METRICS_VERSION 2).
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).
