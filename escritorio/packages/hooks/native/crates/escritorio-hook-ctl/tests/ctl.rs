@@ -121,12 +121,29 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        // Árvore inteira: com um launcher (`low-cmd.exe /c node …`) o `node` é neto e `kill()` só mataria o cmd.
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &self.child.id().to_string()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
 
 fn start_server(t: &Tmp, extra: &[&str]) -> Server {
+    start_server_with(t, extra, None)
+}
+
+/// Sem janela (regras §4.1).
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// `launcher` = executável que roda o `node` (ex.: uma cópia do `cmd.exe` rotulada com integridade baixa:
+/// `low-cmd.exe /c node …`, para que o servidor herde o rótulo).
+fn start_server_with(t: &Tmp, extra: &[&str], launcher: Option<&Path>) -> Server {
     let ready = t.path(&format!(
         "ready-{}",
         COUNTER.fetch_add(1, Ordering::Relaxed)
@@ -150,7 +167,16 @@ fn start_server(t: &Tmp, extra: &[&str]) -> Server {
         ready.to_string_lossy().into_owned(),
     ];
     args.extend(extra.iter().map(|s| s.to_string()));
-    let child = Command::new("node")
+    let mut cmd = match launcher {
+        Some(l) => {
+            use std::os::windows::process::CommandExt;
+            let mut c = Command::new(l);
+            c.arg("/c").arg("node").creation_flags(CREATE_NO_WINDOW);
+            c
+        }
+        None => Command::new("node"),
+    };
+    let child = cmd
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -377,6 +403,62 @@ fn neg_server_image_not_in_allowlist() {
     args.drain(i..i + 2);
     run(EXE, &args, &payload("PreToolUse.main-bash.json"), &t).silent("server-image-not-allowed");
     assert!(!s.log().contains("hook_event_name"));
+}
+
+/// `icacls` sem janela; falha o teste se o comando falhar.
+fn icacls(args: &[&str]) {
+    use std::os::windows::process::CommandExt;
+    let out = Command::new("icacls")
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .expect("icacls");
+    assert!(
+        out.status.success(),
+        "icacls {args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn neg_server_with_low_integrity_is_refused() {
+    // SEC-008: o servidor roda com a imagem permitida (node) e o mesmo SID, mas com rótulo de integridade baixo
+    // (herdado de um cmd.exe rotulado Low; CreateProcess usa min(pai, arquivo)). A pasta temporária recebe o rótulo
+    // Low para o servidor conseguir gravar o ready-file e o log.
+    let _g = serial();
+    let t = Tmp::new("lowil");
+    write_key(&t);
+    let low_cmd = t.path("low-cmd.exe");
+    std::fs::copy(r"C:\Windows\System32\cmd.exe", &low_cmd).expect("copy cmd.exe");
+    icacls(&[&t.0.to_string_lossy(), "/setintegritylevel", "(OI)(CI)Low"]);
+    icacls(&[&low_cmd.to_string_lossy(), "/setintegritylevel", "Low"]);
+    let s = start_server_with(&t, &["--mode", "deny"], Some(&low_cmd));
+    let o = ctl(&t, &[], &payload("PreToolUse.main-bash.json"));
+    o.silent("server-integrity-low");
+    assert!(!s.log().contains("hook_event_name"), "{}", s.log());
+    // O mesmo servidor com integridade normal é aceito (prova de que só o rótulo mudou).
+    drop(s);
+    let t2 = Tmp::new("medil");
+    write_key(&t2);
+    let s2 = start_server(&t2, &["--mode", "deny"]);
+    assert_eq!(ctl(&t2, &[], &payload("PreToolUse.main-bash.json")).stdout, DENY);
+    drop(s2);
+}
+
+#[test]
+fn neg_key_readable_by_everyone_is_refused() {
+    // SEC-021: chave com um ACE de permissão para Everyone (S-1-1-0) → `key-acl-weak`, antes do HELLO.
+    let _g = serial();
+    let t = Tmp::new("keyacl");
+    write_key(&t);
+    icacls(&[&t.s("ctl.key"), "/grant", "*S-1-1-0:R"]);
+    let s = start_server(&t, &["--mode", "deny"]);
+    ctl(&t, &[], &payload("PreToolUse.main-bash.json")).silent("key-acl-weak");
+    assert!(!s.log().contains("hook_event_name"), "{}", s.log());
+    // Removido o ACE, a mesma chave volta a ser aceita.
+    icacls(&[&t.s("ctl.key"), "/remove:g", "*S-1-1-0"]);
+    assert_eq!(ctl(&t, &[], &payload("PreToolUse.main-bash.json")).stdout, DENY);
 }
 
 #[test]

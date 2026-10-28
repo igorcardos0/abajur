@@ -7,6 +7,11 @@ publish.workspace = true
 description = "Motor de mascaramento (redact) do hook, dirigido pelo arquivo de regras compartilhado com o TypeScript (docs/contratos/redact-regras.md)."
 build = "build.rs"
 
+[features]
+# Só testes: permite trocar o arquivo de regras pela variável `ESCRITORIO_REDACT_RULES` no build (SEC-029). O build de
+# produção não a usa e só aceita packages/core/redact/rules.json.
+test-rules = []
+
 [dependencies]
 serde_json = { workspace = true }
 regex = { workspace = true }

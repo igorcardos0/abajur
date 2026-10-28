@@ -132,6 +132,7 @@ describe('backup (SR-014)', () => {
       backupDir: e.backupDir,
       binDir: e.binDir,
       dataDir: e.dataDir,
+      appExePath: join(e.root, 'Escritorio.exe'),
     };
     await install({ ...options, controlEnabled: false, now: clock }); // creates the file: no backup
     const seen: string[] = [];

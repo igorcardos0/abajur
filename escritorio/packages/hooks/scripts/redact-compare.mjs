@@ -25,6 +25,11 @@ const native = join(root, 'packages', 'hooks', 'native');
 const exe = join(native, 'target', 'release', 'examples', process.platform === 'win32' ? 'redact-cli.exe' : 'redact-cli');
 const rulesPath = join(root, 'packages', 'core', 'redact', 'rules.json');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
+// Output through the streams (lint `no-console`, same as bench/hooks-bench.mjs).
+const out = (line) => process.stdout.write(`${line}
+`);
+const err = (line) => process.stderr.write(`${line}
+`);
 
 if (process.argv.includes('--build')) {
   const b = spawnSync('cargo', ['build', '-j', '4', '--release', '-p', 'escritorio-redact', '--example', 'redact-cli'], {
@@ -35,7 +40,7 @@ if (process.argv.includes('--build')) {
   if (b.status !== 0) process.exit(1);
 }
 if (!existsSync(exe)) {
-  console.error(`redact-cli ausente: ${exe} (rode com --build)`);
+  err(`redact-cli ausente: ${exe} (rode com --build)`);
   process.exit(2);
 }
 
@@ -62,13 +67,13 @@ const fileText = readFileSync(rulesPath);
 const tsCanonical = canonicalizeRedactRules(JSON.parse(fileText.toString('utf8')));
 const tsSha = sha(tsCanonical);
 const catalog = JSON.parse(fileText.toString('utf8')).catalog_version;
-console.log(`rules.json no disco: catalog_version ${catalog} · sha256 do arquivo ${sha(fileText)}`);
-console.log(`forma canônica TS   sha256 ${tsSha} (${Buffer.byteLength(tsCanonical)} bytes) → REDACT_VERSION ${catalog}+${tsSha.slice(0, 12)}`);
-console.log(`forma canônica Rust sha256 ${info.rules_sha256} (fonte ${info.rules_source}) → REDACT_VERSION ${info.redact_version}`);
+out(`rules.json no disco: catalog_version ${catalog} · sha256 do arquivo ${sha(fileText)}`);
+out(`forma canônica TS   sha256 ${tsSha} (${Buffer.byteLength(tsCanonical)} bytes) → REDACT_VERSION ${catalog}+${tsSha.slice(0, 12)}`);
+out(`forma canônica Rust sha256 ${info.rules_sha256} (fonte ${info.rules_source}) → REDACT_VERSION ${info.redact_version}`);
 let failures = 0;
 if (tsSha !== info.rules_sha256) {
   failures += 1;
-  console.log('DIVERGE: forma canônica (o binário Rust foi compilado com outro rules.json? rode com --build)');
+  out('DIVERGE: forma canônica (o binário Rust foi compilado com outro rules.json? rode com --build)');
 }
 
 // ------------------------------------------------------------------------------------------------ inputs
@@ -95,7 +100,7 @@ const isJson = (c) => c.contexto === 'json' || c.contexto === 'json_escapado';
 
 const rustText = runRust(all.map((c) => ({ id: c.id, mode: 'text', input: c.entrada })));
 const rustEvent = runRust(all.filter(isJson).map((c) => ({ id: c.id, mode: 'event', input: JSON.parse(c.entrada) })));
-console.log(
+out(
   `entradas: ${all.length} (corpus ${cases.length}, regressão/conformidade ${all.length - cases.length}) · eventos JSON: ${rustEvent.length}`,
 );
 
@@ -113,14 +118,14 @@ for (const spec of ['@escritorio/core/redact', pathToFileURL(join(root, 'package
   }
 }
 if (!ts) {
-  console.log('TS indisponível: packages/core/src/redact ainda não exporta redactText/redactEvent (interface assumida:');
-  console.log('  redactText(text: string): string e redactEvent(value: unknown): unknown, de @escritorio/core/redact).');
-  console.log(failures === 0 ? 'RESULTADO: forma canônica igual; comparação de saídas pendente do lado TS.' : 'RESULTADO: divergência na forma canônica.');
+  out('TS indisponível: packages/core/src/redact ainda não exporta redactText/redactEvent (interface assumida:');
+  out('  redactText(text: string): string e redactEvent(value: unknown): unknown, de @escritorio/core/redact).');
+  out(failures === 0 ? 'RESULTADO: forma canônica igual; comparação de saídas pendente do lado TS.' : 'RESULTADO: divergência na forma canônica.');
   process.exit(failures === 0 ? 0 : 1);
 }
 if (ts.REDACT_VERSION !== undefined && ts.REDACT_VERSION !== info.redact_version) {
   failures += 1;
-  console.log(`DIVERGE: REDACT_VERSION TS ${ts.REDACT_VERSION} × Rust ${info.redact_version}`);
+  out(`DIVERGE: REDACT_VERSION TS ${ts.REDACT_VERSION} × Rust ${info.redact_version}`);
 }
 
 const canonical = (v) => {
@@ -162,10 +167,10 @@ all.filter(isJson).forEach((c, i) => {
 failures += textDiff.length + eventDiff.length;
 const comparable = all.length - unrepresentable.length;
 if (unrepresentable.length > 0)
-  console.log(`fora da comparação (surrogate solto, não representável em String Rust → o hook falha fechado): ${unrepresentable.join(' ')}`);
-console.log(`redactText byte a byte: ${comparable - textDiff.length}/${comparable} iguais · divergentes: ${textDiff.join(' ') || 'nenhum'}`);
-console.log(
+  out(`fora da comparação (surrogate solto, não representável em String Rust → o hook falha fechado): ${unrepresentable.join(' ')}`);
+out(`redactText byte a byte: ${comparable - textDiff.length}/${comparable} iguais · divergentes: ${textDiff.join(' ') || 'nenhum'}`);
+out(
   `redactEvent (JSON canônico): ${rustEvent.length - eventDiff.length}/${rustEvent.length} iguais · divergentes: ${eventDiff.join(' ') || 'nenhum'}`,
 );
-console.log(failures === 0 ? 'RESULTADO: Rust e TS iguais.' : `RESULTADO: ${failures} divergência(s).`);
+out(failures === 0 ? 'RESULTADO: Rust e TS iguais.' : `RESULTADO: ${failures} divergência(s).`);
 process.exit(failures === 0 ? 0 : 1);

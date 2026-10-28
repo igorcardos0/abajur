@@ -3,9 +3,9 @@
 //! `REDACT_VERSION`, and copies the validated file to `OUT_DIR` for `include_str!`. An invalid file FAILS the build.
 //!
 //! Lookup order (docs/techlead/tarefas/O1-BE-02b.2-backend-dados-cache.md, deliverable 1):
-//! 1. `ESCRITORIO_REDACT_RULES` (absolute path; tests only);
+//! 1. `ESCRITORIO_REDACT_RULES` (absolute path; only with the `test-rules` feature, SEC-029);
 //! 2. `packages/core/redact/rules.json` (production, source `core`);
-//! 3. `packages/contracts/redact/rules.v0.example.json` (source `example`, with a `cargo:warning`).
+//! 3. (no fallback: a missing production catalog fails the build, SEC-029)
 
 #[path = "src/schema.rs"]
 mod schema;
@@ -24,17 +24,19 @@ fn main() {
     // crates/escritorio-redact -> crates -> native -> hooks -> packages -> <repo root>
     let root = manifest.ancestors().nth(5).map(Path::to_path_buf).unwrap_or_else(|| fail("raiz do repo não encontrada"));
     let core = root.join("packages").join("core").join("redact").join("rules.json");
-    let example = root.join("packages").join("contracts").join("redact").join("rules.v0.example.json");
 
     println!("cargo::rerun-if-env-changed=ESCRITORIO_REDACT_RULES");
     println!("cargo::rerun-if-changed={}", core.display());
-    println!("cargo::rerun-if-changed={}", example.display());
     println!("cargo::rerun-if-changed=src/schema.rs");
     println!("cargo::rerun-if-changed=src/sha256.rs");
     println!("cargo::rustc-check-cfg=cfg(redact_catalog_v0)");
 
-    let (path, source) = match std::env::var_os("ESCRITORIO_REDACT_RULES") {
-        Some(p) if !p.is_empty() => {
+    // SEC-029 (SR-138, SR-067): o catálogo de produção é obrigatório; não há mais o exemplo v0 como reserva. A variável
+    // `ESCRITORIO_REDACT_RULES` só vale com a feature `test-rules` (CARGO_FEATURE_TEST_RULES); fora dela é ignorada com
+    // aviso, para um ambiente de build não conseguir trocar as regras do binário.
+    let test_rules = std::env::var_os("CARGO_FEATURE_TEST_RULES").is_some();
+    let (path, source) = match std::env::var_os("ESCRITORIO_REDACT_RULES").filter(|p| !p.is_empty()) {
+        Some(p) if test_rules => {
             let p = PathBuf::from(p);
             if !p.is_absolute() {
                 fail("ESCRITORIO_REDACT_RULES precisa ser um caminho absoluto");
@@ -42,15 +44,18 @@ fn main() {
             println!("cargo::rerun-if-changed={}", p.display());
             (p, "env")
         }
-        _ if core.is_file() => (core, "core"),
-        _ => {
-            println!(
-                "cargo::warning=packages/core/redact/rules.json ausente: usando o EXEMPLO v0 ({}) — não é o catálogo de produção",
-                example.display()
-            );
-            (example, "example")
+        Some(_) => {
+            println!("cargo::warning=ESCRITORIO_REDACT_RULES ignorada: só vale com a feature `test-rules` (SEC-029)");
+            (core, "core")
         }
+        None => (core, "core"),
     };
+    if !path.is_file() {
+        fail(&format!(
+            "arquivo de regras ausente: {} (o catálogo de produção packages/core/redact/rules.json é obrigatório; SEC-029)",
+            path.display()
+        ));
+    }
 
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| fail(&format!("não consegui ler {}: {e}", path.display())));

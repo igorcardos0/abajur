@@ -10,6 +10,15 @@ description = "escritorio-hook-ctl.exe: hook síncrono de controle em PreToolUse
 name = "escritorio-hook-ctl"
 path = "src/main.rs"
 
+[[test]]
+name = "ctl"
+path = "tests/ctl.rs"
+required-features = ["test-args"]
+
+[features]
+# Ver hook-common: `cargo test --features escritorio-hook-ctl/test-args` (pnpm test:native). O build de produção não a usa.
+test-args = ["hook-common/test-args"]
+
 [dependencies]
 hook-common = { path = "../hook-common" }
 serde_json = { workspace = true }

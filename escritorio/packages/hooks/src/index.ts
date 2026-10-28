@@ -2,6 +2,7 @@
 // Every function receives its paths explicitly; none has a default that points at a real Claude or Escritorio folder.
 export { install, uninstall, dryRun, verify, status } from './installer.ts';
 export type {
+  ControlStatus,
   DryRunEntry,
   DryRunOptions,
   DryRunResult,
@@ -26,17 +27,37 @@ export type { RestoreBackupOptions } from './backup.ts';
 export { ensureDataDirs } from './data-dirs.ts';
 export type { DataDirs, EnsureDataDirsOptions } from './data-dirs.ts';
 
-export { writeHookConfig, buildHookConfig, HOOK_CONFIG_FILE } from './hook-config.ts';
-export type { HookConfig, WriteHookConfigOptions } from './hook-config.ts';
+export {
+  writeHookConfig,
+  buildHookConfig,
+  readHookConfig,
+  parseHookConfig,
+  inspectControl,
+  HOOK_CONFIG_FILE,
+  HOOK_CONFIG_MAX_BYTES,
+  HOOK_CONFIG_MAX_IMAGES,
+} from './hook-config.ts';
+export type {
+  ControlInspection,
+  ControlWarning,
+  HookConfig,
+  ParsedHookConfig,
+  ReadHookConfigResult,
+  WriteHookConfigOptions,
+} from './hook-config.ts';
 
-export { createManifest, verifyManifest, MANIFEST_FILE } from './manifest.ts';
+export { createManifest, verifyManifest, updateManifestEntry, MANIFEST_FILE } from './manifest.ts';
 export type {
   CreateManifestOptions,
   Manifest,
   ManifestFileEntry,
   ManifestMismatch,
   ManifestMismatchReason,
+  ManifestUpdatableFile,
   ManifestVerification,
+  UpdateManifestEntryOptions,
+  UpdateManifestEntryResult,
+  VerifyManifestOptions,
 } from './manifest.ts';
 
 export {

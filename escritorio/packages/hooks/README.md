@@ -13,18 +13,21 @@ Claude (`%USERPROFILE%\.claude`, `CLAUDE_CONFIG_DIR`) nem para `%LOCALAPPDATA%\E
 
 ## API (`src/index.ts`, tudo assíncrono, exceto `resolveSettingsPath`)
 
-| Função                                                                                       | Retorno                                                                                  |
-| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `install({ settingsPath, backupDir, binDir, dataDir, controlEnabled, now?, skipManifest? })` | `{ changed, backupPath \| null, status }`                                                |
-| `uninstall({ settingsPath, backupDir })`                                                     | `{ changed, backupPath \| null, removed }`                                               |
-| `dryRun({ settingsPath, binDir, controlEnabled })`                                           | `{ ourEntriesBefore, ourEntriesAfter, diff: { added, removed, unchanged }, willChange }` |
-| `verify({ settingsPath, binDir, controlEnabled })`                                           | `{ settings: 'ok' \| 'missing' \| 'outdated' \| 'partial', manifest }`                   |
-| `status({ settingsPath, binDir, dataDir, controlEnabled })`                                  | `{ state, inactiveReasons, settingsPath, binDir, dataDirsOk, controlEnabled }`           |
-| `ensureDataDirs({ dataDir })`                                                                | cria e verifica `spool`, `backups`, `logs`                                               |
-| `writeHookConfig({ binDir, dataDir, appExePath, pipeName?, maxWaitMs? })`                    | grava `<binDir>\escritorio-hook.json`                                                    |
-| `createManifest({ binDir, version })` / `verifyManifest({ binDir })`                         | grava `<binDir>\manifest.json` / `{ ok, mismatches[], manifest }`                        |
-| `restoreBackup({ backupPath, settingsPath })`                                                | devolve o backup byte a byte pela escrita atômica                                        |
-| `resolveSettingsPath({ env })` (puro)                                                        | `<CLAUDE_CONFIG_DIR>\settings.json` ou `%USERPROFILE%\.claude\settings.json`             |
+| Função                                                                                                                          | Retorno                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `install({ settingsPath, backupDir, binDir, dataDir, appExePath, controlEnabled, pipeName?, maxWaitMs?, now?, skipManifest? })` | `{ changed, backupPath \| null, status }`                                                  |
+| `uninstall({ settingsPath, backupDir })`                                                                                        | `{ changed, backupPath \| null, removed }`                                                 |
+| `dryRun({ settingsPath, binDir, controlEnabled })`                                                                              | `{ ourEntriesBefore, ourEntriesAfter, diff: { added, removed, unchanged }, willChange }`   |
+| `verify({ settingsPath, binDir, controlEnabled })`                                                                              | `{ settings: 'ok' \| 'missing' \| 'outdated' \| 'partial', manifest, control }`            |
+| `status({ settingsPath, binDir, dataDir, controlEnabled })`                                                                     | `{ state, inactiveReasons, settingsPath, binDir, dataDirsOk, controlEnabled, control }`    |
+| `ensureDataDirs({ dataDir })`                                                                                                   | cria e verifica `spool`, `backups`, `logs`                                                 |
+| `writeHookConfig({ binDir, dataDir, appExePath, pipeName?, maxWaitMs? })`                                                       | grava `<binDir>\escritorio-hook.json`                                                      |
+| `readHookConfig(binDir)` / `parseHookConfig(bytes)`                                                                             | `{ ok: true, config } \| { ok: false, reason: 'missing' \| 'invalid' }` / `config \| null` |
+| `inspectControl(binDir)`                                                                                                        | `{ configured, allowedServerImages, warnings }` (o `control` de `status`/`verify`)         |
+| `createManifest({ binDir, version })` / `verifyManifest({ binDir, ignore? })`                                                   | grava `<binDir>\manifest.json` / `{ ok, mismatches[], manifest }`                          |
+| `updateManifestEntry({ binDir, file: 'escritorio-hook.json' })`                                                                 | regrava só a entrada desse arquivo no manifesto: `{ changed, entry }`                      |
+| `restoreBackup({ backupPath, settingsPath })`                                                                                   | devolve o backup byte a byte pela escrita atômica                                          |
+| `resolveSettingsPath({ env })` (puro)                                                                                           | `<CLAUDE_CONFIG_DIR>\settings.json` ou `%USERPROFILE%\.claude\settings.json`               |
 
 Erros são `HooksInstallError` com `code` em `SCREAMING_SNAKE_CASE` e `path`; a mensagem nunca traz o conteúdo do
 arquivo (HI-14), só o caminho e, em erro de sintaxe, linha e coluna. Em rollback, o erro traz também `backupPath`.
@@ -36,11 +39,12 @@ arquivo (HI-14), só o caminho e, em erro de sintaxe, linha e coluna. Em rollbac
 | `ausente`                 | Nenhuma entrada nossa no `settings.json` (ou arquivo inexistente)                                                                          |
 | `instalado_integro`       | As nossas entradas são exatamente o plano atual **e** os binários batem com o manifesto                                                    |
 | `instalado_desatualizado` | Há entradas nossas, mas diferentes do plano (outro caminho, `timeout`, `args`, controle ligado/desligado, versão antiga, faltando eventos) |
-| `instalado_corrompido`    | Um binário não bate com o manifesto (ou o manifesto falta/está inválido), ou o `settings.json` não parseia                                 |
+| `instalado_corrompido`    | Um binário ou o `escritorio-hook.json` não bate com o manifesto (ou o manifesto falta/está inválido), ou o `settings.json` não parseia     |
 
 `inactiveReasons` lista o que impediria os hooks de rodar mesmo instalados: `disableAllHooks`, `allowManagedHooksOnly`,
-`spool_ausente` e, quando o arquivo não parseia, `settings_invalido:<CODIGO>`. A verificação ativa (esperar o primeiro
-evento de uma sessão nova, SR-019) é do app.
+`spool_ausente`, `controle_sem_imagem` (controle ligado, mas sem imagem de servidor configurada: o hook de controle fica
+mudo) e, quando o arquivo não parseia, `settings_invalido:<CODIGO>`. A verificação ativa (esperar o primeiro evento de
+uma sessão nova, SR-019) é do app. O `control` (ver a seção do `escritorio-hook.json`) nunca muda o `state`.
 
 ## O que vai para o `settings.json`
 
@@ -103,7 +107,13 @@ pelo app, fora do pacote), o hook grava nela, subpastas novas incluídas. Em pro
 
 ## Configuração do hook nativo (`escritorio-hook.json`)
 
-Gravada por `writeHookConfig` ao lado dos executáveis, de forma atômica:
+**Quem grava e quando.** `install` grava `<binDir>\escritorio-hook.json` em **toda** instalação e atualização (via
+`writeHookConfig`, escrita atômica), com `allowed_server_images: [appExePath]`. `appExePath` é obrigatório: é o
+executável que serve o pipe de controle, a única imagem que o `escritorio-hook-ctl.exe` aceita. Em produção é o próprio
+app (o `utilityProcess` do Electron roda o mesmo exe, `<pasta de instalação>\Escritorio.exe`). Uma atualização em MSIX
+troca a pasta da versão, então o caminho muda e o arquivo (e a sua entrada no manifesto) precisa ser regravado a cada
+instalação/atualização: basta chamar `install` de novo. Sem esse arquivo, ou com a lista vazia, o controle fica mudo sem
+erro visível.
 
 ```json
 {
@@ -119,6 +129,39 @@ Gravada por `writeHookConfig` ao lado dos executáveis, de forma atômica:
 ```
 
 `max_wait_ms` precisa ser inteiro, > 0 e ≤ `timeout` do controle − 30 s = 570 000 (SR-037). A chave `ctl.key` não é gerada aqui (O2).
+
+**Ordem do `install`** (nada no `settings.json` é tocado se um passo anterior falhar):
+
+1. os **binários** batem com o manifesto (`verifyManifest({ ignore: ['escritorio-hook.json'] })`: a entrada antiga da
+   configuração pode divergir, porque vai ser regravada; só entradas opcionais podem ser ignoradas, nunca um binário);
+2. `ensureDataDirs`;
+3. `writeHookConfig`;
+4. `updateManifestEntry` troca **só** `files["escritorio-hook.json"]` (`version`, `created_at` e as entradas dos binários
+   ficam byte a byte; manifesto ausente ou inválido = erro, nada gravado). Se este passo falha, a configuração anterior
+   volta (ou a nova é apagada), para o manifesto e a pasta continuarem de acordo;
+5. `verifyManifest` completo (`MANIFEST_VERIFICATION_FAILED` se não bater);
+6. merge no `settings.json`.
+
+`skipManifest: true` pula 1, 4 e 5, mas grava a configuração.
+
+**Leitura** (`readHookConfig`/`parseHookConfig`): parse estrito igual ao de `native/crates/hook-common/src/config.rs`
+(`schema_version` = 1 inteiro, só chaves conhecidas, caminhos absolutos com até 32 767 bytes e sem NUL, até 16 imagens,
+`pipe_name` válido, prazos nas faixas do Rust, arquivo ≤ 64 KiB). Tudo o que o Rust ignora vira `invalid`; além disso,
+recusa chave duplicada e BOM, que o instalador nunca grava.
+
+**`control` em `status`/`verify`** = `{ configured, allowedServerImages, warnings }`:
+
+| Aviso                | Significa                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `config_missing`     | Não há `escritorio-hook.json`: os hooks usam os padrões, cuja lista de imagens é vazia (controle mudo)            |
+| `config_invalid`     | O arquivo existe, mas o Rust o ignoraria inteiro (mesmo efeito)                                                   |
+| `images_empty`       | Arquivo válido sem nenhuma imagem                                                                                 |
+| `image_dev_electron` | Uma imagem é `electron.exe` (desenvolvimento, `electron .`): o controle só funciona se o servidor for essa imagem |
+| `image_not_found`    | Uma imagem não existe no disco (o app mudou de lugar sem reinstalar)                                              |
+
+`configured` é `true` quando o arquivo é válido e lista ao menos uma imagem. Com `controlEnabled` e `configured: false`,
+`inactiveReasons` ganha `controle_sem_imagem`. Uma configuração adulterada aparece como `instalado_corrompido` pelo
+manifesto.
 
 ## Manifesto de integridade (`manifest.json`)
 
@@ -136,7 +179,8 @@ Gravada por `writeHookConfig` ao lado dos executáveis, de forma atômica:
 ```
 
 Gerado no build: `node packages/hooks/scripts/make-manifest.mjs <binDir> <versão>` (sai com 0, 1 em falha, 2 em uso
-errado). Gere **depois** de `writeHookConfig` para o arquivo de configuração entrar na lista. `verifyManifest` recalcula
+errado). O build não conhece os caminhos de cada máquina, então o manifesto dele normalmente não lista a configuração:
+quem acrescenta (ou atualiza) essa entrada é o `install`, com `updateManifestEntry`. `verifyManifest` recalcula
 e devolve `{ ok, mismatches[] }` (`file_missing`, `hash_mismatch`, `size_mismatch`, `not_listed`, `invalid_name`,
 `manifest_missing`, `manifest_invalid`). `install` **recusa** instalar sem manifesto ou com hash divergente
 (`skipManifest: true` só em testes de merge).

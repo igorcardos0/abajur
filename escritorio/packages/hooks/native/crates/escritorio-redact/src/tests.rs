@@ -527,3 +527,208 @@ fn adversarial_one_mib_per_rule_timing() {
 fn adversarial_one_mib_whole_engine_timing() {
     adversarial_whole_engine(true);
 }
+
+// ------------------------------------------------------------------------- exclusion sets clipped by length bucket
+
+#[test]
+fn clip_repetitions_rewrites_only_non_nullable_bounded_repetitions() {
+    use crate::rules::clip_repetitions as clip;
+    let c = |p: &str, b: usize| clip(p, b).unwrap_or_else(|| format!("<none:{p}>"));
+    assert_eq!(c("^a{0,3000}$", 64), "^a{0,64}$");
+    assert_eq!(c("^[^\\r\\n]{1,1023}$", 32), "^[^\\r\\n]{1,32}$");
+    assert_eq!(c("^a{0,20}$", 64), "^a{0,20}$", "m ≤ B: as written");
+    assert_eq!(c("^a{100,3000}$", 64), "^a{100,100}$", "n > B: {{n,n}}, still needs > B code points");
+    assert_eq!(c("^a{7}$", 4), "^a{7}$");
+    assert_eq!(c("^(?:ab){0,500}$", 32), "^(?:ab){0,32}$");
+    assert_eq!(c("^(?<v>x|yz){0,500}$", 32), "^(?<v>x|yz){0,32}$", "every branch consumes");
+    assert_eq!(c("^(?:x|){0,500}$", 32), "^(?:x|){0,500}$", "nullable branch: untouched");
+    assert_eq!(c("^(?:a?){0,500}$", 32), "^(?:a?){0,500}$", "nullable body: untouched");
+    assert_eq!(c("^(?:){0,500}$", 32), "^(?:){0,500}$", "empty group: untouched");
+    assert_eq!(c("^(?:^){0,500}$", 32), "^(?:^){0,500}$", "zero-width body: untouched");
+    assert_eq!(c("^(?:a{0,9}b){0,500}$", 32), "^(?:a{0,9}b){0,32}$");
+    assert_eq!(c("^\\{x{0,99}\\}$", 32), "^\\{x{0,32}\\}$", "escaped braces are literals");
+    assert_eq!(c("^[{}]{0,99}$", 32), "^[{}]{0,32}$", "braces inside a class are literals");
+    assert_eq!(c("^[\\]{]{0,99}$", 32), "^[\\]{]{0,32}$");
+    assert_eq!(c("^\\x41{0,99}$", 32), "^\\x41{0,32}$");
+    assert_eq!(c("^a{0,99}?$", 32), "^a{0,32}?$", "lazy suffix kept");
+    for unknown in
+        ["^\\d{0,99}$", "^\\b{0,99}$", "(?i)a{0,99}", "[[:alpha:]]{0,99}", "[a&&b]{0,99}", "[]a]{0,99}", "a}", "{0,9}", "a{x}", "(a", "a)", "a{0,99"]
+    {
+        assert_eq!(clip(unknown, 32), None, "{unknown}: not modelled, kept as written");
+    }
+    // Every exclusion of the catalog is understood by the lexer (otherwise the clip would silently not apply).
+    for list in [&cat().identifier_exclusions, &cat().reference_exclusions] {
+        for (i, e) in list.items.iter().enumerate() {
+            for (b, &limit) in crate::rules::EXCLUSION_BUCKETS.iter().enumerate() {
+                let original = &list.bucket_patterns(crate::rules::EXCLUSION_BUCKETS.len())[i];
+                assert!(clip(original, limit).is_some(), "{}: padrão não reconhecido pelo recorte", e.id);
+                assert_eq!(list.bucket_patterns(b)[i], c(original, limit));
+            }
+        }
+    }
+    let small = cat().reference_exclusions.bucket_patterns(1);
+    assert!(small.iter().all(|p| !p.contains("1023")), "bucket 64 still has {{0,1023}}");
+}
+
+fn corpus_inputs() -> Vec<(String, String)> {
+    let root =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).ancestors().nth(5).map(std::path::PathBuf::from).unwrap_or_default();
+    let md = std::fs::read_to_string(root.join("docs/seguranca/corpus-segredos.md")).unwrap_or_else(|e| panic!("corpus: {e}"));
+    let mut inside = false;
+    let mut out = Vec::new();
+    for line in md.lines().map(|l| l.trim_end_matches('\r')) {
+        match line {
+            "<!-- corpus:begin -->" => inside = true,
+            "<!-- corpus:end -->" => inside = false,
+            l if inside && l.starts_with('{') => {
+                let v: Value = serde_json::from_str(l).unwrap_or_else(|e| panic!("linha do corpus inválida: {e}"));
+                out.push((v["id"].as_str().unwrap_or("?").to_owned(), v["entrada"].as_str().unwrap_or("").to_owned()));
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(out.len(), 135, "o corpus tem 135 casos");
+    let dir = root.join("tests/fixtures/spike/payloads/hooks");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect())
+        .unwrap_or_default();
+    files.sort();
+    assert_eq!(files.len(), 37, "37 payloads reais");
+    for f in files {
+        let id = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        out.push((id, std::fs::read_to_string(&f).unwrap_or_default()));
+    }
+    out
+}
+
+/// Every value the engine checks against an exclusion list while masking the corpus and the 37 real payloads
+/// (`redact_text` on the input and, when it is JSON, `redact_event`; each once more on its output).
+fn engine_candidates() -> Vec<String> {
+    crate::rules::CANDIDATES.with(|c| *c.borrow_mut() = Some(Vec::new()));
+    let budget = Duration::from_secs(30);
+    for (id, input) in corpus_inputs() {
+        let out = crate::redact_text(&input, budget).unwrap_or_else(|f| panic!("{id}: {f:?}"));
+        let _ = crate::redact_text(&out, budget);
+        if let Ok(v) = serde_json::from_str::<Value>(&input) {
+            let ev = crate::redact_event(v, budget).unwrap_or_else(|f| panic!("{id}: {f:?}"));
+            let _ = crate::redact_event(ev, budget);
+        }
+    }
+    let mut all = crate::rules::CANDIDATES.with(|c| c.borrow_mut().take()).unwrap_or_default();
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// Strings at the bucket edges (lengths B−1, B, B+1 for every B): each exclusion vector (and a few seeds made of the
+/// characters of the pattern classes) stretched to the target length by repeating each of its characters in place.
+fn edge_inputs() -> Vec<String> {
+    let f = file();
+    let mut seeds: Vec<String> =
+        ["/", "-", "A", "a", "0", "=", "a=b", "/home/a", "~/a", "C:\\a", "$a", "${a}", "${{a}}", "%a%", "<a>", "a.b", "a b=c", "x/y"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+    for key in ["identifier_exclusions", "reference_exclusions"] {
+        for e in f[key].as_array().into_iter().flatten() {
+            for t in ["match", "no_match"] {
+                seeds.extend(e["tests"][t].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for seed in &seeds {
+        let chars: Vec<char> = seed.chars().collect();
+        for b in crate::rules::EXCLUSION_BUCKETS {
+            for target in [b - 1, b, b + 1] {
+                if chars.len() > target {
+                    continue;
+                }
+                for k in 0..chars.len() {
+                    let mut s: String = chars[..k].iter().collect();
+                    s.extend(std::iter::repeat_n(chars[k], target - chars.len() + 1));
+                    s.extend(&chars[k + 1..]);
+                    out.push(s);
+                }
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn clipped_exclusions_equal_original() {
+    use crate::rules::{EXCLUSION_BUCKETS, ExclusionList, Projection, exclusion_bucket};
+    let f = file();
+    let mut vectors = Vec::new();
+    for key in ["identifier_exclusions", "reference_exclusions"] {
+        for e in f[key].as_array().into_iter().flatten() {
+            for t in ["match", "no_match"] {
+                vectors.extend(e["tests"][t].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
+            }
+        }
+    }
+    let candidates = engine_candidates();
+    let edges = edge_inputs();
+    let unbounded = EXCLUSION_BUCKETS.len();
+    let lists: [(&str, &ExclusionList); 2] =
+        [("identifier_exclusions", &cat().identifier_exclusions), ("reference_exclusions", &cat().reference_exclusions)];
+    let mut checks = 0usize;
+    for (name, list) in lists {
+        let original = list.set(unbounded).unwrap_or_else(|| panic!("{name}: conjunto original não compila"));
+        for (b, limit) in EXCLUSION_BUCKETS.iter().enumerate() {
+            assert!(list.set(b).is_some(), "{name}: conjunto do balde {limit} não compila");
+        }
+        // The original set = the patterns one by one (the loop of the contract), on the vectors and the candidates.
+        for text in vectors.iter().chain(&candidates) {
+            let proj = Projection::new(text, false);
+            let by_set: Vec<usize> = original.matches(proj.as_bytes()).into_iter().collect();
+            let by_one: Vec<usize> = (0..list.items.len()).filter(|&i| list.items[i].is_match(text) == Some(true)).collect();
+            assert_eq!(by_set, by_one, "{name}: conjunto ≠ padrões um a um (comprimento {})", text.chars().count());
+        }
+        // Clipped = original, per pattern, in the candidate's bucket and in every larger one.
+        let mut fails: Vec<String> = Vec::new();
+        for (kind, set) in [("vetor", &vectors), ("candidato do motor", &candidates), ("borda", &edges)] {
+            for text in set.iter() {
+                let proj = Projection::new(text, false);
+                let want: Vec<usize> = original.matches(proj.as_bytes()).into_iter().collect();
+                let first = exclusion_bucket(proj.as_bytes().len());
+                for (b, limit) in EXCLUSION_BUCKETS.iter().enumerate().skip(first) {
+                    let got: Vec<usize> =
+                        list.set(b).map(|s| s.matches(proj.as_bytes()).into_iter().collect()).unwrap_or_default();
+                    checks += 1;
+                    if got != want {
+                        // Ids and lengths only, never the value (it may come from the corpus).
+                        let ids = |v: &[usize]| v.iter().map(|&i| list.items[i].id.clone()).collect::<Vec<_>>();
+                        fails.push(format!(
+                            "{name} {kind} comprimento {} balde {}: original {:?} recortado {:?}",
+                            proj.as_bytes().len(),
+                            limit,
+                            ids(&want),
+                            ids(&got)
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(fails.is_empty(), "recorte divergiu:\n{}", fails.join("\n"));
+    }
+    let mut per_bucket = vec![0usize; unbounded + 1];
+    for c in &candidates {
+        if let Some(n) = per_bucket.get_mut(exclusion_bucket(c.chars().count())) {
+            *n += 1;
+        }
+    }
+    println!(
+        "recorte das exclusões: {} vetores, {} candidatos do motor (corpus + 37 payloads), {} entradas de borda; \
+         {checks} comparações por balde, 0 divergências; candidatos por balde {:?} = {per_bucket:?}",
+        vectors.len(),
+        candidates.len(),
+        edges.len(),
+        EXCLUSION_BUCKETS.iter().map(ToString::to_string).chain(["∞".to_owned()]).collect::<Vec<_>>()
+    );
+    // Sanity floor (49 distinct with catalog 1.0.3): the recorder must have seen the engine's candidates.
+    assert!(candidates.len() >= 40, "poucos candidatos coletados: {}", candidates.len());
+}

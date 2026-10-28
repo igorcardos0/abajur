@@ -1,5 +1,6 @@
 //! Campos estruturais do payload do hook (SR-064): extraídos e validados **antes** do `redact`, com os formatos do
 //! contrato (`packages/contracts/src/events.ts`). Campo fora do formato é tratado como texto livre (não é extraído).
+//! Payload acima do limite do parse completo: só o prefixo de nível 1 ([`meta_from_prefix`], SEC-007); nunca a cauda.
 
 use serde_json::{Map, Value};
 
@@ -109,46 +110,180 @@ pub fn meta_from_object(obj: &Map<String, Value>) -> Meta {
     m
 }
 
-/// Valor da string do primeiro (`last = false`) ou do último (`last = true`) `"<key>":"…"` sem espaços em `buf`.
-/// Usado só quando o payload é grande demais para o parse completo. Recusa valores com escape (`\`) ou com mais de
-/// 1.024 bytes; o formato de cada campo é validado depois por [`STRUCTURAL`].
-pub fn scan_str(buf: &[u8], key: &str, last: bool) -> Option<String> {
-    let pat = format!("\"{key}\":\"");
-    let pat = pat.as_bytes();
-    if buf.len() < pat.len() {
-        return None;
+/// Limite do token cru de uma chave de nível 1 que vale a pena decodificar (os nomes estruturais têm ≤ 15 bytes;
+/// sobra para escapes `\uHHHH`).
+const MAX_KEY_TOKEN: usize = 64;
+/// Limite do token cru de um valor estrutural (`agent_type` aceita ≤ 1.024 bytes decodificados).
+const MAX_VALUE_TOKEN: usize = 4 * 1024;
+
+fn skip_ws(buf: &[u8], mut i: usize) -> usize {
+    while matches!(buf.get(i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+        i += 1;
     }
-    let mut positions = buf
-        .windows(pat.len())
-        .enumerate()
-        .filter(|(_, w)| *w == pat);
-    let (i, _) = if last {
-        positions.next_back()?
-    } else {
-        positions.next()?
-    };
-    let rest = &buf[i + pat.len()..];
-    let end = rest.iter().take(1025).position(|&b| b == b'"')?;
-    let raw = &rest[..end];
-    if raw.contains(&b'\\') {
-        return None;
-    }
-    String::from_utf8(raw.to_vec()).ok()
+    i
 }
 
-/// Campos estruturais por varredura da cabeça (primeira ocorrência: no payload real eles vêm antes de `tool_input`) e,
-/// se faltar, da cauda (última ocorrência: `tool_use_id` vem depois de `tool_input`). Só valores no formato.
-pub fn meta_from_scan(head: &[u8], tail: &[u8]) -> Meta {
+/// Token de string JSON começando em `buf[i] == b'"'`: `(token cru com as aspas, índice seguinte)`. `None` = cortado
+/// antes das aspas de fecho.
+fn string_token(buf: &[u8], i: usize) -> Option<(&[u8], usize)> {
+    let mut j = i + 1;
+    loop {
+        match buf.get(j)? {
+            b'\\' => j += 2,
+            b'"' => return Some((&buf[i..=j], j + 1)),
+            _ => j += 1,
+        }
+    }
+}
+
+/// Pula um valor JSON qualquer começando em `i` (string, número, literal, objeto ou array, acompanhando a
+/// profundidade e as strings). Devolve o índice seguinte; `None` = cortado antes do fim do valor.
+fn skip_value(buf: &[u8], i: usize) -> Option<usize> {
+    match *buf.get(i)? {
+        b'"' => string_token(buf, i).map(|(_, n)| n),
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            let mut j = i;
+            loop {
+                match *buf.get(j)? {
+                    b'"' => j = string_token(buf, j)?.1,
+                    b'{' | b'[' => {
+                        depth += 1;
+                        j += 1;
+                    }
+                    b'}' | b']' => {
+                        depth = depth.checked_sub(1)?;
+                        j += 1;
+                        if depth == 0 {
+                            return Some(j);
+                        }
+                    }
+                    _ => j += 1,
+                }
+            }
+        }
+        _ => {
+            let mut j = i;
+            while let Some(b) = buf.get(j) {
+                if matches!(b, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r') {
+                    return Some(j);
+                }
+                j += 1;
+            }
+            None
+        }
+    }
+}
+
+fn decode(token: &[u8]) -> Option<String> {
+    serde_json::from_slice::<String>(token).ok()
+}
+
+/// Campos estruturais do **nível 1** de um prefixo de objeto JSON (SEC-007). Usado só quando o payload passou do limite
+/// do parse completo: um tokenizador que acompanha strings (com escapes) e a profundidade de `{}`/`[]`, lendo apenas os
+/// pares `"chave":"valor"` do próprio objeto e pulando qualquer outro valor. Nada dentro de `tool_input` (nem de qualquer
+/// string, objeto ou array aninhado) é promovido, por maior que seja a entrada. Para no `}` de fecho ou no corte do
+/// prefixo; o par em que o corte caiu é descartado (um `tool_use_id` depois de um `tool_input` enorme fica ausente, e o
+/// servidor trata `truncated:true` como o estado mais restritivo). Chave repetida: vale a última completa, como no parse
+/// inteiro do `serde_json`.
+pub fn meta_from_prefix(buf: &[u8]) -> Meta {
+    let mut found: [Option<String>; STRUCTURAL.len()] = Default::default();
+    let mut i = skip_ws(buf, 0);
+    if buf.get(i) != Some(&b'{') {
+        return Meta::default();
+    }
+    i += 1;
+    loop {
+        i = skip_ws(buf, i);
+        match buf.get(i) {
+            Some(b',') => {
+                i += 1;
+                continue;
+            }
+            Some(b'"') => {}
+            _ => break,
+        }
+        let Some((key_token, next)) = string_token(buf, i) else {
+            break;
+        };
+        i = skip_ws(buf, next);
+        if buf.get(i) != Some(&b':') {
+            break;
+        }
+        i = skip_ws(buf, i + 1);
+        let slot = if key_token.len() <= MAX_KEY_TOKEN {
+            decode(key_token).and_then(|k| STRUCTURAL.iter().position(|(n, _)| *n == k))
+        } else {
+            None
+        };
+        match buf.get(i) {
+            Some(b'"') => {
+                let Some((val_token, next)) = string_token(buf, i) else {
+                    break;
+                };
+                i = next;
+                if let Some(idx) = slot {
+                    let valid = STRUCTURAL[idx].1;
+                    found[idx] = if val_token.len() <= MAX_VALUE_TOKEN {
+                        decode(val_token).filter(|v| valid(v))
+                    } else {
+                        None
+                    };
+                }
+            }
+            Some(_) => {
+                let Some(next) = skip_value(buf, i) else {
+                    break;
+                };
+                i = next;
+                if let Some(idx) = slot {
+                    found[idx] = None;
+                }
+            }
+            None => break,
+        }
+    }
     let mut m = Meta::default();
-    for (name, valid) in STRUCTURAL {
-        let v = scan_str(head, name, false)
-            .filter(|v| valid(v))
-            .or_else(|| scan_str(tail, name, true).filter(|v| valid(v)));
-        if let Some(v) = v {
+    for (idx, (name, _)) in STRUCTURAL.iter().enumerate() {
+        if let Some(v) = found[idx].take() {
             m.0.push((name, v));
         }
     }
     m
+}
+
+/// Chaves de nível 1 de um objeto JSON **completo**, na ordem do texto e com repetições (SEC-023: o parse normal
+/// resolve chave repetida em silêncio, ficando com a última; aqui o chamador vê a repetição). `None` = o texto não é
+/// um único objeto bem formado.
+pub fn level_one_keys(buf: &[u8]) -> Option<Vec<String>> {
+    let mut keys = Vec::new();
+    let mut i = skip_ws(buf, 0);
+    if buf.get(i) != Some(&b'{') {
+        return None;
+    }
+    i = skip_ws(buf, i + 1);
+    if buf.get(i) == Some(&b'}') {
+        return (skip_ws(buf, i + 1) == buf.len()).then_some(keys);
+    }
+    loop {
+        i = skip_ws(buf, i);
+        if buf.get(i) != Some(&b'"') {
+            return None;
+        }
+        let (k, next) = string_token(buf, i)?;
+        keys.push(decode(k)?);
+        i = skip_ws(buf, next);
+        if buf.get(i) != Some(&b':') {
+            return None;
+        }
+        i = skip_value(buf, skip_ws(buf, i + 1))?;
+        i = skip_ws(buf, i);
+        match buf.get(i) {
+            Some(b',') => i += 1,
+            Some(b'}') => return (skip_ws(buf, i + 1) == buf.len()).then_some(keys),
+            _ => return None,
+        }
+    }
 }
 
 /// Nome de arquivo do spool para uma sessão (SR-004): o próprio id se for `[A-Za-z0-9_-]{1,64}`, senão o SHA-256 em
@@ -215,20 +350,79 @@ mod tests {
     }
 
     #[test]
-    fn scan_finds_head_first_and_tail_last() {
-        let head = br#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PreToolUse","tool_input":{"x":"#;
-        let tail =
-            br#"aaa\"tool_use_id\":\"fake\"","tool_use_id":"inner"},"tool_use_id":"toolu_real"}"#;
-        let m = meta_from_scan(head, tail);
+    fn prefix_reads_only_level_one_pairs() {
+        // SEC-007: chaves cruas dentro de tool_input (string ou objeto) nunca são promovidas.
+        let mut p = String::from(
+            r#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":"acf6f1dfcffb269d2","hook_event_name":"PreToolUse","tool_input":{"command":"x \"agent_id\":\"forjado\" ","agent_id":"forjado2","nested":[{"tool_use_id":"forjado3"}],"n":1,"b":true},"tool_name":"Bash","tool_response":""#,
+        );
+        p.push_str(&"y".repeat(10_000));
+        let m = meta_from_prefix(p.as_bytes());
         assert_eq!(
             m.get("session_id"),
             Some("2420a440-4efe-4f52-ba7b-770525fb8b92")
         );
+        assert_eq!(m.get("agent_id"), Some("acf6f1dfcffb269d2"));
         assert_eq!(m.get("hook_event_name"), Some("PreToolUse"));
-        assert_eq!(m.get("tool_use_id"), Some("toolu_real"));
-        assert_eq!(m.get("agent_id"), None);
-        assert_eq!(scan_str(br#""a":"x\"y""#, "a", false), None);
-        assert_eq!(scan_str(br#""a":"unterminated"#, "a", false), None);
+        assert_eq!(m.get("tool_name"), Some("Bash"));
+        assert_eq!(m.get("tool_use_id"), None);
+        // Corte no meio de um valor estrutural: o par é descartado.
+        let cut = br#"{"hook_event_name":"PreToolUse","tool_use_id":"toolu_0"#;
+        assert_eq!(meta_from_prefix(cut).get("tool_use_id"), None);
+        assert_eq!(
+            meta_from_prefix(cut).get("hook_event_name"),
+            Some("PreToolUse")
+        );
+        // Chave repetida: vale a última completa (como serde_json); valor não string anula.
+        assert_eq!(
+            meta_from_prefix(br#"{"tool_name":"A","tool_name":"B"}"#).get("tool_name"),
+            Some("B")
+        );
+        assert_eq!(
+            meta_from_prefix(br#"{"tool_name":"A","tool_name":7}"#).get("tool_name"),
+            None
+        );
+        // Escapes na chave e no valor são decodificados; formato inválido é descartado.
+        assert_eq!(
+            meta_from_prefix(br#"{"tool_\u006eame":"Re\u0061d"}"#).get("tool_name"),
+            Some("Read")
+        );
+        assert_eq!(
+            meta_from_prefix(br#"{"agent_id":"a b"}"#).get("agent_id"),
+            None
+        );
+        // Não é objeto, vazio ou cortado logo no início: nada.
+        assert!(meta_from_prefix(br#"[{"agent_id":"x"}]"#).is_empty());
+        assert!(meta_from_prefix(b"").is_empty());
+        assert!(meta_from_prefix(b"  {").is_empty());
+        // A ordem da saída é a de STRUCTURAL, não a do texto.
+        let m = meta_from_prefix(
+            br#"{"tool_use_id":"t1","session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92"}"#,
+        );
+        assert_eq!(m.0[0].0, "session_id");
+    }
+
+    #[test]
+    fn level_one_keys_sees_repetitions_and_rejects_malformed() {
+        assert_eq!(
+            level_one_keys(br#"{"action":"deny","action":"allow"}"#).unwrap(),
+            vec!["action", "action"]
+        );
+        assert_eq!(
+            level_one_keys(br#" { "a" : {"a":1,"a":2} , "b":[1,{"a":3}], "c":"}" , "d":null } "#).unwrap(),
+            vec!["a", "b", "c", "d"]
+        );
+        assert_eq!(level_one_keys(b"{}").unwrap(), Vec::<String>::new());
+        for bad in [
+            &b"{"[..],
+            br#"{"a":1"#,
+            br#"{"a":1}x"#,
+            br#"[{"a":1}]"#,
+            br#"{"a"}"#,
+            br#"{a:1}"#,
+            b"",
+        ] {
+            assert!(level_one_keys(bad).is_none(), "{}", String::from_utf8_lossy(bad));
+        }
     }
 
     #[test]

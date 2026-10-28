@@ -1,9 +1,9 @@
 //! Runtime model of the rules file embedded at build time (already validated by `build.rs` with `schema.rs`).
 //!
 //! The parse here is defensive, not strict: any surprise returns `Err` and the engine fails closed. Regexes are NOT
-//! compiled at start-up: each rule (and each exclusion) compiles on first use — when its literal pre-filter fires
-//! (contract §10 item 1), or ahead of the scan by `precompile` (lib.rs), in parallel — and stays cached for the life
-//! of the process (`OnceLock`).
+//! compiled at start-up: each rule compiles on first use — when its literal pre-filter fires (contract §10 item 1), or
+//! ahead of the scan by `precompile` (lib.rs) — and each exclusion set when the first candidate of its length bucket
+//! is checked ([`ExclusionList`]); all stay cached for the life of the process (`OnceLock`).
 //!
 //! **ASCII projection.** Every pattern of the subset is written over ASCII (explicit ASCII classes and literals, no
 //! `.`, no `\p`, no shorthand). Under Unicode semantics a non-ASCII code point therefore only ever matches a NEGATED
@@ -70,6 +70,11 @@ impl Projection {
         }
         offsets.push(text.len());
         Projection { bytes, offsets: Some(offsets) }
+    }
+
+    #[cfg(test)]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
     }
 
     fn offset(&self, i: usize) -> usize {
@@ -171,11 +176,6 @@ impl Exclusion {
         let re = self.compiled.get_or_init(|| Matcher::build(&self.pattern, false)).as_ref()?;
         Some(re.is_match(text, false))
     }
-
-    /// Compiles it now (parallel warm-up).
-    pub fn warm(&self) {
-        let _ = self.compiled.get_or_init(|| Matcher::build(&self.pattern, false));
-    }
 }
 
 pub struct Rule {
@@ -254,26 +254,57 @@ impl Catalog {
     }
 }
 
+/// Length buckets (code points = bytes of the projection) of the exclusion sets. A candidate of length L is checked
+/// by the smallest set ALREADY BUILT whose bucket B ≥ L, or else by a new set for the smallest B ≥ L; the patterns of
+/// bucket B have every `{n,m}` clipped to `{n, max(n, min(m, B))}` ([`clip_repetitions`]), exact for any L ≤ B.
+/// Candidates longer than the last bucket use the original patterns. Most candidates are ≤ 64 code points (45 of
+/// the 49 of the corpus and the 37 real payloads), and each set costs ~1 ms of fixed overhead, so the buckets are few.
+pub const EXCLUSION_BUCKETS: [usize; 3] = [64, 256, 1024];
+const SET_SLOTS: usize = EXCLUSION_BUCKETS.len() + 1;
+
+/// Index of the smallest bucket that holds a candidate of `len` code points (`EXCLUSION_BUCKETS.len()` = unbounded,
+/// the original patterns).
+pub fn exclusion_bucket(len: usize) -> usize {
+    EXCLUSION_BUCKETS.iter().position(|&b| len <= b).unwrap_or(EXCLUSION_BUCKETS.len())
+}
+
 /// An exclusion list, checked in ONE pass by a `RegexSet` over the projection (each pattern alone only as the
 /// fallback: a pattern that needs Unicode, or a set that does not build). A value is excluded when any pattern
 /// fully matches it (they are anchored), so "any match of the set" is the same answer as the loop.
+///
+/// **Start-up cost.** The `{0,1023}` of `path_value`/`kv_pair` (and `{1,448}` of `path_like`) make the full set cost
+/// 5–11 ms to compile in a fresh process — more than the rest of the work of a typical event. A match is never
+/// longer than the haystack, so the set that checks a candidate of length L only needs repetitions up to L: one set
+/// per length bucket ([`EXCLUSION_BUCKETS`]), built on first use with the clipped patterns. Same answers, proven by
+/// the unit test `clipped_exclusions_equal_original`.
 pub struct ExclusionList {
     pub items: Vec<Exclusion>,
-    set: OnceLock<Option<regex::bytes::RegexSet>>,
+    sets: [OnceLock<Option<regex::bytes::RegexSet>>; SET_SLOTS],
 }
 
 impl ExclusionList {
     fn new(items: Vec<Exclusion>) -> ExclusionList {
-        ExclusionList { items, set: OnceLock::new() }
+        ExclusionList { items, sets: std::array::from_fn(|_| OnceLock::new()) }
     }
 
-    fn set(&self) -> Option<&regex::bytes::RegexSet> {
-        self.set
+    /// The patterns of bucket `bucket` (clipped, or as written when the clip does not apply).
+    pub fn bucket_patterns(&self, bucket: usize) -> Vec<String> {
+        let limit = EXCLUSION_BUCKETS.get(bucket).copied();
+        self.items
+            .iter()
+            .map(|e| limit.and_then(|b| clip_repetitions(&e.pattern, b)).unwrap_or_else(|| e.pattern.clone()))
+            .collect()
+    }
+
+    /// The set of bucket `bucket`; `None` = no set (empty list, a pattern needs Unicode, or it does not build).
+    pub fn set(&self, bucket: usize) -> Option<&regex::bytes::RegexSet> {
+        self.sets
+            .get(bucket)?
             .get_or_init(|| {
                 if self.items.is_empty() || self.items.iter().any(|e| needs_unicode(&e.pattern)) {
                     return None;
                 }
-                regex::bytes::RegexSetBuilder::new(self.items.iter().map(|e| e.pattern.as_str()))
+                regex::bytes::RegexSetBuilder::new(self.bucket_patterns(bucket))
                     .unicode(false)
                     .size_limit(REGEX_SIZE_LIMIT)
                     .dfa_size_limit(DFA_SIZE_LIMIT)
@@ -283,10 +314,21 @@ impl ExclusionList {
             .as_ref()
     }
 
+    /// Builds the set of the first bucket now (compile warm-up of `precompile`, lib.rs).
+    pub fn warm(&self) {
+        let _ = self.set(0);
+    }
+
     /// `None` = a pattern failed to compile (the engine fails closed).
     pub fn any_match(&self, text: &str) -> Option<bool> {
-        if let Some(set) = self.set() {
-            return Some(set.is_match(&Projection::new(text, false).bytes));
+        #[cfg(test)]
+        record_candidate(text);
+        let proj = Projection::new(text, false);
+        let first = exclusion_bucket(proj.bytes.len());
+        // Any bucket ≥ L gives the same answer: reuse a set already built before building a smaller one.
+        let built = (first..SET_SLOTS).find_map(|b| self.sets.get(b).and_then(OnceLock::get).and_then(Option::as_ref));
+        if let Some(set) = built.or_else(|| self.set(first)) {
+            return Some(set.is_match(&proj.bytes));
         }
         for e in &self.items {
             if e.is_match(text)? {
@@ -295,15 +337,191 @@ impl ExclusionList {
         }
         Some(false)
     }
+}
 
-    /// Compiles it now (parallel warm-up).
-    pub fn warm(&self) {
-        if self.set().is_none() {
-            for e in &self.items {
-                e.warm();
+#[cfg(test)]
+thread_local! {
+    /// Candidates checked against an exclusion list on this thread, while recording (proof of the clip).
+    pub static CANDIDATES: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn record_candidate(text: &str) {
+    CANDIDATES.with(|c| {
+        if let Some(v) = c.borrow_mut().as_mut() {
+            v.push(text.to_owned());
+        }
+    });
+}
+
+/// Rewrites every bounded repetition `{n,m}` with `m > limit` whose repeated atom always consumes at least one code
+/// point into `{n, max(n, limit)}` (= `{n, max(n, min(m, limit))}`); everything else is copied as written.
+///
+/// **Exact for any haystack of at most `limit` code points** (one projected byte each): every iteration of such a
+/// repetition consumes ≥ 1 code point of the match, and a match is never longer than the haystack, so no matching
+/// path iterates more than `limit` times — the clipped pattern has exactly the same matches. If `n > limit`, both
+/// forms need more than `limit` code points and neither matches. The contract §5 already forbids `*`/`+`/`{n,}` and
+/// quantifiers or alternation inside a group repeated more than once, but the rewrite does not rely on it: it checks
+/// that the repeated atom (literal, escape, class or a group whose every branch consumes) is non-nullable, and leaves
+/// any other repetition untouched.
+///
+/// `None` = a construct this lexer does not model (inline flags, an escape such as `\d`/`\b`, nested or
+/// set-operation classes, `[]…]`, a stray `{`/`}`/`]`, a quantifier without atom, unbalanced groups): the caller keeps
+/// the original pattern. Never panics (no indexing).
+pub fn clip_repetitions(pattern: &str, limit: usize) -> Option<String> {
+    struct Frame {
+        /// The current branch has an element that always consumes.
+        seq: bool,
+        /// Every finished branch always consumes.
+        alts: bool,
+    }
+    fn commit(stack: &mut [Frame], pending: &mut Option<bool>) {
+        if let (Some(consumes), Some(top)) = (pending.take(), stack.last_mut()) {
+            top.seq |= consumes;
+        }
+    }
+    let p: Vec<char> = pattern.chars().collect();
+    let at = |i: usize| p.get(i).copied();
+    let digits = |i: &mut usize| -> Option<Option<usize>> {
+        let mut n: Option<usize> = None;
+        while let Some(d) = at(*i).and_then(|c| c.to_digit(10)) {
+            n = Some(n.unwrap_or(0).checked_mul(10)?.checked_add(usize::try_from(d).ok()?)?);
+            *i += 1;
+        }
+        Some(n)
+    };
+    let mut out = String::with_capacity(pattern.len());
+    let mut stack = vec![Frame { seq: false, alts: true }];
+    // The last atom, not yet committed to its branch: whether it always consumes (a quantifier may follow).
+    let mut pending: Option<bool> = None;
+    let mut i = 0usize;
+    while let Some(c) = at(i) {
+        match c {
+            '\\' => {
+                let n = at(i + 1)?;
+                let len = if n == 'x' && (2..4).all(|k| at(i + k).is_some_and(|h| h.is_ascii_hexdigit())) {
+                    4
+                } else if n == 'u' && (2..6).all(|k| at(i + k).is_some_and(|h| h.is_ascii_hexdigit())) {
+                    6
+                } else if matches!(n, 't' | 'n' | 'r') || n.is_ascii_punctuation() {
+                    2
+                } else {
+                    return None;
+                };
+                commit(&mut stack, &mut pending);
+                out.extend(p.get(i..i + len)?);
+                i += len;
+                pending = Some(true);
+            }
+            '[' => {
+                let mut j = i + 1;
+                if at(j) == Some('^') {
+                    j += 1;
+                }
+                if at(j) == Some(']') {
+                    return None;
+                }
+                loop {
+                    match at(j)? {
+                        '\\' => j += 2,
+                        '[' => return None,
+                        ']' => break,
+                        d @ ('&' | '-' | '~') if at(j + 1) == Some(d) => return None,
+                        _ => j += 1,
+                    }
+                }
+                commit(&mut stack, &mut pending);
+                out.extend(p.get(i..=j)?);
+                i = j + 1;
+                pending = Some(true);
+            }
+            '(' => {
+                let len = if at(i + 1) == Some('?') {
+                    match at(i + 2)? {
+                        ':' => 3,
+                        '<' | 'P' => (i + 2..p.len()).find(|&k| at(k) == Some('>'))? + 1 - i,
+                        _ => return None,
+                    }
+                } else {
+                    1
+                };
+                commit(&mut stack, &mut pending);
+                out.extend(p.get(i..i + len)?);
+                i += len;
+                stack.push(Frame { seq: false, alts: true });
+            }
+            ')' => {
+                commit(&mut stack, &mut pending);
+                if stack.len() < 2 {
+                    return None;
+                }
+                let f = stack.pop()?;
+                out.push(')');
+                i += 1;
+                pending = Some(f.alts && f.seq);
+            }
+            '|' => {
+                commit(&mut stack, &mut pending);
+                let top = stack.last_mut()?;
+                top.alts &= top.seq;
+                top.seq = false;
+                out.push('|');
+                i += 1;
+            }
+            '?' | '*' | '+' | '{' => {
+                let atom = pending?;
+                let min = if c == '{' {
+                    let mut j = i + 1;
+                    let n = digits(&mut j)??;
+                    match at(j)? {
+                        '}' => out.push_str(&format!("{{{n}}}")),
+                        ',' => {
+                            j += 1;
+                            match digits(&mut j)? {
+                                Some(m) if m > limit && atom => out.push_str(&format!("{{{n},{}}}", n.max(limit))),
+                                Some(m) => out.push_str(&format!("{{{n},{m}}}")),
+                                None => out.push_str(&format!("{{{n},}}")),
+                            }
+                            if at(j)? != '}' {
+                                return None;
+                            }
+                        }
+                        _ => return None,
+                    }
+                    i = j + 1;
+                    n
+                } else {
+                    out.push(c);
+                    i += 1;
+                    usize::from(c == '+')
+                };
+                if at(i) == Some('?') {
+                    out.push('?');
+                    i += 1;
+                }
+                pending = Some(atom && min >= 1);
+                commit(&mut stack, &mut pending);
+            }
+            '}' | ']' => return None,
+            '^' | '$' => {
+                commit(&mut stack, &mut pending);
+                out.push(c);
+                i += 1;
+                pending = Some(false);
+            }
+            _ => {
+                commit(&mut stack, &mut pending);
+                out.push(c);
+                i += 1;
+                pending = Some(true);
             }
         }
     }
+    commit(&mut stack, &mut pending);
+    if stack.len() != 1 {
+        return None;
+    }
+    Some(out)
 }
 
 // ----------------------------------------------------------------------------------------------------- parsing

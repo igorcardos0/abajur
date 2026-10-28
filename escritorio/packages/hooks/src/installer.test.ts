@@ -1,7 +1,7 @@
-import { readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { HooksInstallError } from './errors.ts';
 import { realFs, type FsOps } from './fs-ops.ts';
@@ -18,6 +18,16 @@ import { listNames, tickingClock, useTestEnv } from './test-utils/env.ts';
 const env = useTestEnv();
 const noSleep = (): Promise<void> => Promise.resolve();
 
+/** The fake app executable (the server image of the control pipe), created for every test. */
+function appExe(): string {
+  return join(env().root, 'Programs', 'Escritório', 'Escritorio.exe');
+}
+
+beforeEach(async () => {
+  await mkdir(dirname(appExe()), { recursive: true });
+  await writeFile(appExe(), 'MZ fake Escritorio.exe\n');
+});
+
 function base(controlEnabled = false) {
   const e = env();
   return {
@@ -25,6 +35,7 @@ function base(controlEnabled = false) {
     backupDir: e.backupDir,
     binDir: e.binDir,
     dataDir: e.dataDir,
+    appExePath: appExe(),
     controlEnabled,
     now: tickingClock(),
     sleep: noSleep,
@@ -104,23 +115,24 @@ describe('race with another writer (SR-018, HI-02)', () => {
 });
 
 describe('post-write verification and rollback (SR-019, HI-10)', () => {
-  /** A file system whose first read of the settings file after the rename returns `corrupt`. */
+  /**
+   * A file system whose first read of the settings file after its rename returns `corrupt`. Only renames onto the
+   * settings file count: `install` writes `escritorio-hook.json` and `manifest.json` before it.
+   */
   function corruptingFs(
     corrupt: Uint8Array,
     options: { failFurtherRenames?: boolean } = {},
   ): FsOps {
     let renamed = false;
-    let renames = 0;
     let corrupted = false;
     return {
       ...realFs,
       rename: async (from, to) => {
-        renames++;
         if (renamed && options.failFurtherRenames === true) {
           throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
         }
         await realFs.rename(from, to);
-        if (renames === 1) renamed = true;
+        if (to === env().settingsPath) renamed = true;
       },
       readFile: async (path) => {
         if (renamed && !corrupted && path === env().settingsPath) {
@@ -132,9 +144,44 @@ describe('post-write verification and rollback (SR-019, HI-10)', () => {
     };
   }
 
-  it('a corrupted write is detected and the backup is restored byte for byte', async () => {
+  /** A real concurrent writer: right after our rename onto the settings file, it writes `content` over it. */
+  function concurrentWriterFs(content: string): FsOps {
+    let done = false;
+    return {
+      ...realFs,
+      rename: async (from, to) => {
+        await realFs.rename(from, to);
+        if (!done && to === env().settingsPath) {
+          done = true;
+          await writeFile(to, content);
+        }
+      },
+    };
+  }
+
+  it('a write by somebody else right after ours is kept: the backup is not put back over it (SEC-015)', async () => {
     const e = env();
     const original = formatJson(fixtureData('04-sem-hooks.json'), LF2);
+    await writeFile(e.settingsPath, original);
+    const other = '{"fromOther":1}\n';
+    const error = (await install({ ...base(), fs: concurrentWriterFs(other) }).then(
+      () => undefined,
+      (err: unknown) => err,
+    )) as HooksInstallError;
+    expect(error).toBeInstanceOf(HooksInstallError);
+    expect(error.code).toBe('CONCURRENT_MODIFICATION');
+    expect(error.backupPath).toBeDefined();
+    expect(error.message).toContain(error.backupPath ?? 'missing');
+    expect(error.message).toContain('nothing of ours');
+    // The other writer's file survives; the backup still holds the previous content byte for byte.
+    expect(await readFile(e.settingsPath, 'utf8')).toBe(other);
+    expect(Buffer.compare(await readFile(error.backupPath ?? ''), original)).toBe(0);
+    expect(await listNames(e.settingsDir)).toEqual(['settings.json']);
+  });
+
+  it('a read-back that differs from what we wrote withdraws our entries from the current content', async () => {
+    const e = env();
+    const original = formatJson({ permissions: { deny: ['x'] }, model: 'm' }, LF2);
     await writeFile(e.settingsPath, original);
     const error = (await install({
       ...base(),
@@ -143,40 +190,28 @@ describe('post-write verification and rollback (SR-019, HI-10)', () => {
       () => undefined,
       (err: unknown) => err,
     )) as HooksInstallError;
-    expect(error).toBeInstanceOf(HooksInstallError);
-    expect(error.code).toBe('POST_WRITE_VERIFICATION_FAILED');
-    expect(error.backupPath).toBeDefined();
-    expect(error.message).toContain(error.backupPath ?? 'missing');
-    expect(Buffer.compare(await readFile(e.settingsPath), original)).toBe(0);
+    expect(error.code).toBe('CONCURRENT_MODIFICATION');
+    expect(error.message).toContain('withdrawn');
+    const current = nodeToValue(parseJson(decode(await readFile(e.settingsPath)))) as JsonObject;
+    expect(collectOurEntries(current)).toHaveLength(0);
+    expect(current.model).toBe('m');
+    expect(current.permissions).toEqual({ deny: ['x'] });
     expect(Buffer.compare(await readFile(error.backupPath ?? ''), original)).toBe(0);
-    expect(await listNames(e.settingsDir)).toEqual(['settings.json']);
   });
 
-  it('also detects a write that is valid JSON but lost something of the user', async () => {
+  it('when there was no file, a file somebody else created meanwhile is not removed', async () => {
     const e = env();
-    const original = formatJson({ permissions: { deny: ['x'] }, model: 'm' }, LF2);
-    await writeFile(e.settingsPath, original);
-    const plan = buildHooksPlan({ binDir: e.binDir, controlEnabled: false });
-    const lossy = {
-      hooks: Object.fromEntries(plan.map((p) => [p.event, [{ hooks: [p.handler] }]])),
-    };
-    await expect(
-      install({ ...base(), fs: corruptingFs(new TextEncoder().encode(JSON.stringify(lossy))) }),
-    ).rejects.toMatchObject({ code: 'POST_WRITE_VERIFICATION_FAILED' });
-    expect(Buffer.compare(await readFile(e.settingsPath), original)).toBe(0);
+    const other = '{"fromOther":1}\n';
+    const error = (await install({ ...base(), fs: concurrentWriterFs(other) }).then(
+      () => undefined,
+      (err: unknown) => err,
+    )) as HooksInstallError;
+    expect(error.code).toBe('CONCURRENT_MODIFICATION');
+    expect(error.backupPath).toBeUndefined();
+    expect(await readFile(e.settingsPath, 'utf8')).toBe(other);
   });
 
-  it('when there was no file, a failed verification removes the file it created', async () => {
-    const e = env();
-    await expect(
-      install({ ...base(), fs: corruptingFs(new TextEncoder().encode('[]')) }),
-    ).rejects.toMatchObject({
-      code: 'POST_WRITE_VERIFICATION_FAILED',
-    });
-    expect(await listNames(e.settingsDir)).toEqual([]);
-  });
-
-  it('if the rollback itself fails, the error says where the backup is', async () => {
+  it('if our entries cannot be withdrawn, the error still says where the backup is', async () => {
     const e = env();
     const original = '{"model":"m"}\n';
     await writeFile(e.settingsPath, original);
@@ -187,7 +222,8 @@ describe('post-write verification and rollback (SR-019, HI-10)', () => {
       () => undefined,
       (err: unknown) => err,
     )) as HooksInstallError;
-    expect(error.code).toBe('ROLLBACK_FAILED');
+    expect(error.code).toBe('CONCURRENT_MODIFICATION');
+    expect(error.message).toContain('could not be withdrawn');
     expect(error.backupPath).toBeDefined();
     expect(error.message).toContain(error.backupPath ?? 'missing');
     expect(await readFile(error.backupPath ?? '', 'utf8')).toBe(original);
@@ -213,12 +249,15 @@ describe('post-write verification and rollback (SR-019, HI-10)', () => {
         return realFs.readFile(path);
       },
     };
+    // The read-back (the old content) is not what we wrote: treated as a concurrent writer (SEC-015). Nothing is
+    // rolled back; the second look sees the real file, where our entries are already gone.
     await expect(
       uninstall({ settingsPath: e.settingsPath, backupDir: e.backupDir, fs }),
     ).rejects.toMatchObject({
-      code: 'POST_WRITE_VERIFICATION_FAILED',
+      code: 'CONCURRENT_MODIFICATION',
     });
-    expect(Buffer.compare(await readFile(e.settingsPath), installed)).toBe(0);
+    const current = nodeToValue(parseJson(decode(await readFile(e.settingsPath)))) as JsonObject;
+    expect(collectOurEntries(current)).toHaveLength(0);
   });
 });
 
@@ -412,6 +451,7 @@ describe('verify and status', () => {
       binDir: env().binDir,
       dataDirsOk: true,
       controlEnabled: true,
+      control: { configured: true, allowedServerImages: [appExe()], warnings: [] },
     });
     const verification = await verify(statusOptions(true));
     expect(verification.settings).toBe('ok');
@@ -575,6 +615,8 @@ describe('arguments', () => {
       { backupDir: 'backups' },
       { binDir: 'bin' },
       { dataDir: 'data' },
+      { appExePath: 'Escritorio.exe' },
+      { appExePath: '' },
     ]) {
       await expect(install({ ...base(), ...bad })).rejects.toMatchObject({
         code: 'INVALID_ARGUMENT',

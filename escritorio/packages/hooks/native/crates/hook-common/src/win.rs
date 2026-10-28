@@ -7,16 +7,30 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_INSUFFICIENT_BUFFER, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
 };
 use windows_sys::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSidToSidW, GetSecurityInfo, SE_KERNEL_OBJECT,
+    ConvertSidToStringSidW, ConvertStringSidToSidW, GetSecurityInfo, SE_FILE_OBJECT,
+    SE_KERNEL_OBJECT,
 };
 use windows_sys::Win32::Security::{
-    EqualSid, GetLengthSid, GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, EqualSid, GetAce,
+    GetLengthSid, GetSidSubAuthority,
+    GetSidSubAuthorityCount, GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+    TOKEN_USER, TokenIntegrityLevel, TokenIsAppContainer, TokenUser,
 };
+use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+
+/// RID do nível de integridade "médio" (`SECURITY_MANDATORY_MEDIUM_RID`, `winnt.h`). Abaixo disto (baixo, não
+/// confiável) o processo não pode ser o servidor de controle (SEC-008).
+pub const SECURITY_MANDATORY_MEDIUM_RID: u32 = 0x2000;
+/// Tamanho máximo aceito para uma informação de token.
+const MAX_TOKEN_INFO: u32 = 64 * 1024;
+/// `ACE_HEADER.AceType` (`winnt.h`; o `windows-sys` só os expõe em `System::SystemServices`).
+const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 
 /// String UTF-16 terminada em NUL para as APIs `W`.
 pub fn wide(s: &str) -> Vec<u16> {
@@ -62,32 +76,28 @@ unsafe fn copy_sid(p: PSID) -> Option<Sid> {
     }
 }
 
-/// SID do usuário do token de `process` (`TokenUser`).
+/// Uma informação do token `tok` (`GetTokenInformation`, duas chamadas), num buffer de `u64` (alinhado para qualquer
+/// estrutura `TOKEN_*`).
 ///
 /// # Safety
-/// `process` deve ser um handle de processo válido com `PROCESS_QUERY_LIMITED_INFORMATION` (ou o pseudo-handle atual).
-unsafe fn token_user_sid(process: HANDLE) -> Option<Sid> {
-    // SAFETY: buffers dimensionados pela própria API (duas chamadas); buffer de u64 garante o alinhamento do TOKEN_USER.
+/// `tok` deve ser um handle de token válido com `TOKEN_QUERY`.
+unsafe fn token_info(tok: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
+    // SAFETY: buffers dimensionados pela própria API; o chamador garante o handle.
     unsafe {
-        let mut tok: HANDLE = std::ptr::null_mut();
-        if OpenProcessToken(process, TOKEN_QUERY, &mut tok) == 0 {
-            return None;
-        }
-        let tok = OwnedHandle(tok);
         let mut need = 0u32;
-        if GetTokenInformation(tok.0, TokenUser, std::ptr::null_mut(), 0, &mut need) == 0
+        if GetTokenInformation(tok, class, std::ptr::null_mut(), 0, &mut need) == 0
             && GetLastError() != ERROR_INSUFFICIENT_BUFFER
         {
             return None;
         }
-        if need == 0 || need > 64 * 1024 {
+        if need == 0 || need > MAX_TOKEN_INFO {
             return None;
         }
         let mut buf = vec![0u64; (need as usize).div_ceil(8)];
         let mut len = 0u32;
         if GetTokenInformation(
-            tok.0,
-            TokenUser,
+            tok,
+            class,
             buf.as_mut_ptr() as *mut core::ffi::c_void,
             (buf.len() * 8) as u32,
             &mut len,
@@ -95,8 +105,36 @@ unsafe fn token_user_sid(process: HANDLE) -> Option<Sid> {
         {
             return None;
         }
+        Some(buf)
+    }
+}
+
+/// SID do usuário (`TokenUser`) do token `tok`.
+///
+/// # Safety
+/// `tok` deve ser um handle de token válido com `TOKEN_QUERY`.
+unsafe fn token_user_sid_of(tok: HANDLE) -> Option<Sid> {
+    // SAFETY: o buffer veio de `TokenUser` com o tamanho que a API pediu.
+    unsafe {
+        let buf = token_info(tok, TokenUser)?;
         let tu = &*(buf.as_ptr() as *const TOKEN_USER);
         copy_sid(tu.User.Sid)
+    }
+}
+
+/// SID do usuário do token de `process` (`TokenUser`).
+///
+/// # Safety
+/// `process` deve ser um handle de processo válido com `PROCESS_QUERY_LIMITED_INFORMATION` (ou o pseudo-handle atual).
+unsafe fn token_user_sid(process: HANDLE) -> Option<Sid> {
+    // SAFETY: handle garantido pelo chamador; o token é fechado por OwnedHandle.
+    unsafe {
+        let mut tok: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(process, TOKEN_QUERY, &mut tok) == 0 {
+            return None;
+        }
+        let tok = OwnedHandle(tok);
+        token_user_sid_of(tok.0)
     }
 }
 
@@ -104,6 +142,172 @@ unsafe fn token_user_sid(process: HANDLE) -> Option<Sid> {
 pub fn current_user_sid() -> Option<Sid> {
     // SAFETY: pseudo-handle do processo atual.
     unsafe { token_user_sid(GetCurrentProcess()) }
+}
+
+/// O que o cliente do pipe precisa saber do processo servidor, tudo tirado de **um** handle de processo e de **um**
+/// handle de token (SEC-019: nada de reabrir o PID entre um passo e outro).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessInfo {
+    /// Caminho da imagem (`QueryFullProcessImageNameW`, formato Win32).
+    pub image: String,
+    /// SID do usuário do token.
+    pub sid: Sid,
+    /// RID do rótulo de integridade do token (`TokenIntegrityLevel`): 0x1000 baixo, 0x2000 médio, 0x3000 alto…
+    pub integrity_rid: u32,
+    /// `TokenIsAppContainer`.
+    pub app_container: bool,
+}
+
+/// # Safety
+/// `h` deve ser um handle de processo válido com `PROCESS_QUERY_LIMITED_INFORMATION`.
+unsafe fn query_image(h: HANDLE) -> Option<String> {
+    // SAFETY: buffer com o tamanho informado à API.
+    unsafe {
+        let mut buf = vec![0u16; 32_768];
+        let mut len = buf.len() as u32;
+        if QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) == 0 {
+            return None;
+        }
+        Some(
+            OsString::from_wide(&buf[..len as usize])
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
+}
+
+/// Abre o processo `pid` uma única vez e lê imagem, SID, nível de integridade e AppContainer do mesmo handle.
+pub fn inspect_process(pid: u32) -> Option<ProcessInfo> {
+    // SAFETY: handles fechados por OwnedHandle; cada buffer vem de `token_info` com o tamanho pedido pela API; o SID do
+    // rótulo é validado por IsValidSid antes de ler as subautoridades.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let h = OwnedHandle(h);
+        let image = query_image(h.0)?;
+        let mut tok: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(h.0, TOKEN_QUERY, &mut tok) == 0 {
+            return None;
+        }
+        let tok = OwnedHandle(tok);
+        let sid = token_user_sid_of(tok.0)?;
+        let label = token_info(tok.0, TokenIntegrityLevel)?;
+        let tml = &*(label.as_ptr() as *const TOKEN_MANDATORY_LABEL);
+        let lsid = tml.Label.Sid;
+        if lsid.is_null() || IsValidSid(lsid) == 0 {
+            return None;
+        }
+        let count = *GetSidSubAuthorityCount(lsid);
+        if count == 0 {
+            return None;
+        }
+        let integrity_rid = *GetSidSubAuthority(lsid, u32::from(count) - 1);
+        let ac = token_info(tok.0, TokenIsAppContainer)?;
+        let app_container = (*ac.as_ptr() as u32) != 0;
+        Some(ProcessInfo {
+            image,
+            sid,
+            integrity_rid,
+            app_container,
+        })
+    }
+}
+
+/// SIDs com acesso permitido sem enfraquecer a chave: SYSTEM e BUILTIN\Administrators (os ACEs herdados do perfil).
+fn privileged_sids() -> [Option<Sid>; 2] {
+    [sid_from_string("S-1-5-18"), sid_from_string("S-1-5-32-544")]
+}
+
+/// Dono e DACL do arquivo aberto em `h` (SEC-021, SR-012): o dono tem de ser `me` e todo ACE de permissão tem de ser de
+/// `me`, SYSTEM ou Administrators. DACL nula (todo mundo), ACE de permissão de outro SID ou ACE de tipo que não sabemos
+/// ler (objeto, callback) → `Err("key-acl-weak")`; dono diferente → `Err("key-owner-mismatch")`.
+pub fn file_security_ok(f: &std::fs::File, me: &[u8]) -> Result<(), &'static str> {
+    use std::os::windows::io::AsRawHandle;
+    let h = f.as_raw_handle() as HANDLE;
+    let privileged = privileged_sids();
+    let allowed = |sid: &[u8]| {
+        sid_eq(sid, me)
+            || privileged
+                .iter()
+                .flatten()
+                .any(|p| sid_eq(sid, p))
+    };
+    // SAFETY: a API devolve um descritor alocado (liberado com LocalFree) com dono e DACL dentro dele; cada ACE é lido
+    // por GetAce dentro de AceCount; o SID de um ACCESS_ALLOWED_ACE começa em SidStart e é copiado após IsValidSid.
+    unsafe {
+        let mut owner: PSID = std::ptr::null_mut();
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let rc = GetSecurityInfo(
+            h,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &mut owner,
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut sd,
+        );
+        if rc != 0 {
+            return Err("key-security-query");
+        }
+        let result = (|| {
+            let owner = copy_sid(owner).ok_or("key-security-query")?;
+            if !sid_eq(&owner, me) {
+                return Err("key-owner-mismatch");
+            }
+            if dacl.is_null() {
+                return Err("key-acl-weak");
+            }
+            let count = (*dacl).AceCount;
+            for i in 0..u32::from(count) {
+                let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+                if GetAce(dacl, i, &mut ace) == 0 || ace.is_null() {
+                    return Err("key-security-query");
+                }
+                let header = &*(ace as *const ACE_HEADER);
+                match header.AceType {
+                    ACCESS_DENIED_ACE_TYPE => {}
+                    ACCESS_ALLOWED_ACE_TYPE => {
+                        let a = &*(ace as *const ACCESS_ALLOWED_ACE);
+                        let sid = copy_sid(std::ptr::addr_of!(a.SidStart) as PSID)
+                            .ok_or("key-acl-weak")?;
+                        if !allowed(&sid) {
+                            return Err("key-acl-weak");
+                        }
+                    }
+                    _ => return Err("key-acl-weak"),
+                }
+            }
+            Ok(())
+        })();
+        if !sd.is_null() {
+            LocalFree(sd as _);
+        }
+        result
+    }
+}
+
+/// Caminho final do arquivo aberto em `h` (`GetFinalPathNameByHandleW`, normalizado, com letra de unidade:
+/// `\\?\C:\…`), com toda junction, symlink e ponto de montagem do caminho já resolvidos (SEC-016).
+pub fn final_path(f: &std::fs::File) -> Option<String> {
+    use std::os::windows::io::AsRawHandle;
+    let h = f.as_raw_handle() as HANDLE;
+    // SAFETY: buffer com o tamanho informado; a API devolve o tamanho necessário quando não cabe.
+    unsafe {
+        let mut buf = vec![0u16; 32_768];
+        let n = GetFinalPathNameByHandleW(h, buf.as_mut_ptr(), buf.len() as u32, 0);
+        if n == 0 || n as usize >= buf.len() {
+            return None;
+        }
+        Some(
+            OsString::from_wide(&buf[..n as usize])
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
 }
 
 /// Cabeçalho do SID coerente com o tamanho do buffer (revisão 1, ≤ 15 subautoridades, 8 + 4·n bytes), antes de
@@ -205,41 +409,6 @@ pub fn object_owner_sid(h: &OwnedHandle) -> Option<Sid> {
     }
 }
 
-/// Caminho da imagem (`QueryFullProcessImageNameW`, formato Win32) do processo `pid`.
-pub fn process_image(pid: u32) -> Option<String> {
-    // SAFETY: handle fechado por OwnedHandle; buffer com o tamanho informado à API.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if h.is_null() {
-            return None;
-        }
-        let h = OwnedHandle(h);
-        let mut buf = vec![0u16; 32_768];
-        let mut len = buf.len() as u32;
-        if QueryFullProcessImageNameW(h.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) == 0 {
-            return None;
-        }
-        Some(
-            OsString::from_wide(&buf[..len as usize])
-                .to_string_lossy()
-                .into_owned(),
-        )
-    }
-}
-
-/// SID do usuário do token do processo `pid`.
-pub fn process_sid(pid: u32) -> Option<Sid> {
-    // SAFETY: handle fechado por OwnedHandle.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if h.is_null() {
-            return None;
-        }
-        let h = OwnedHandle(h);
-        token_user_sid(h.0)
-    }
-}
-
 /// Caminho canônico para comparação com a allowlist: `canonicalize` (resolve links, como o alias do fnm) e minúsculas.
 /// Se o caminho não existir, compara o texto em minúsculas (nunca casa com uma imagem real canonizada).
 pub fn canon(p: &str) -> String {
@@ -273,6 +442,36 @@ mod tests {
         assert!(!sid_eq(&me, &other_user));
         assert!(!sid_eq(&system, &admins));
         assert!(sid_eq(&system, &system.clone()));
+    }
+
+    #[test]
+    fn current_process_inspection_is_medium_and_not_app_container() {
+        let me = current_user_sid().expect("sid");
+        let info = inspect_process(std::process::id()).expect("inspect self");
+        assert!(sid_eq(&info.sid, &me));
+        assert!(info.integrity_rid >= SECURITY_MANDATORY_MEDIUM_RID, "{:#x}", info.integrity_rid);
+        assert!(!info.app_container);
+        assert!(info.image.to_lowercase().ends_with(".exe"), "{}", info.image);
+        assert!(inspect_process(0).is_none());
+    }
+
+    #[test]
+    fn file_security_accepts_own_temp_file_and_final_path_resolves() {
+        let me = current_user_sid().expect("sid");
+        let p = std::env::temp_dir().join(format!("escritorio-win-test-{}.key", std::process::id()));
+        std::fs::write(&p, [7u8; 32]).unwrap();
+        let f = std::fs::File::open(&p).unwrap();
+        assert_eq!(file_security_ok(&f, &me), Ok(()));
+        let other = sid_from_string("S-1-5-21-1-2-3-1001").unwrap();
+        assert_eq!(
+            file_security_ok(&f, &other),
+            Err("key-owner-mismatch")
+        );
+        let fp = final_path(&f).expect("final path");
+        let canon = std::fs::canonicalize(&p).unwrap().to_string_lossy().into_owned();
+        assert_eq!(fp.to_lowercase(), canon.to_lowercase());
+        drop(f);
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

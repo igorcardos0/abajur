@@ -61,12 +61,36 @@ Contratos: `docs/contratos/controle-pipe.md` v0.1 (pipe) e `docs/contratos/event
 - O `observe` faz `create_dir_all(<spool_dir>\<data>)`. Por causa da virtualização MSIX do Claude Desktop (spike, (b)), o
   instalador cria `%LOCALAPPDATA%\Escritorio\spool` **antes** de registrar os hooks; o hook não decide nada sobre o pacote.
 
-### Argumentos (só testes e bench)
+### Argumentos (só com a feature `test-args`: testes e bench)
 
-O instalador grava apenas `["observe","--escritorio-hook=v1"]` e `["ctl","--escritorio-hook=v1"]`. Para testes e bench:
-`--config <arquivo>` (substitui o arquivo ao lado do exe; ausente = padrões), `--spool-dir <abs>`, `--pipe <nome|\\.\pipe\…>`,
-`--key-file <abs>`, `--allow <imagem>` (repetível; **substitui** a lista do arquivo), `--connect-ms`, `--handshake-ms`,
-`--max-wait-ms`, `--trace`. Argumento desconhecido (como `--escritorio-hook=v1`) ou valor inválido = ignorado.
+O instalador grava apenas `["observe","--escritorio-hook=v1"]` e `["ctl","--escritorio-hook=v1"]`. **O binário de produção
+não compila nenhum argumento de configuração** (SEC-020, SR-008): ele só lê o `escritorio-hook.json` ao lado do exe e, sem
+arquivo (`config-absent`) ou com arquivo inválido (`config-ignored`), sai em silêncio: nunca cai nos padrões de `LOCALAPPDATA`.
+
+Com `--features escritorio-hook/test-args,escritorio-hook-ctl/test-args` (o que `pnpm test:native`, `clippy:native` e
+`bench:native` fazem; os testes de integração `tests/observe.rs` e `tests/ctl.rs` têm `required-features = ["test-args"]`
+e não existem sem ela): `--config <arquivo>` (substitui o arquivo ao lado do exe; ausente = padrões), `--spool-dir <abs>`,
+`--pipe <nome|\\.\pipe\…>`, `--key-file <abs>`, `--allow <imagem>` (repetível; **substitui** a lista do arquivo),
+`--connect-ms`, `--handshake-ms`, `--max-wait-ms`, `--trace`. Argumento desconhecido (como `--escritorio-hook=v1`) ou valor
+inválido = ignorado.
+
+Os dois builds saem em `target/release/` (o cargo refaz os exes ao trocar as features): gere o `manifest.json` de produção
+(`scripts/make-manifest.mjs`) **logo depois** de `pnpm build:native`, nunca depois de um `test:native`/`bench:native`.
+
+### Autenticação do servidor e da chave (`ctl`, SEC-008/019/021)
+
+O processo servidor do pipe é aberto **uma vez** (`win::inspect_process`): do mesmo handle saem imagem (allowlist),
+SID do token (= o do usuário), `TokenIsAppContainer` (recusado) e nível de integridade (`< Medium` recusado:
+`server-integrity-low`); o PID do servidor é reconferido depois (`server-pid-changed`). Antes do HELLO o cliente confere o
+dono e a DACL de `ctl.key`: dono ≠ usuário → `key-owner-mismatch`; ACE de permissão para qualquer SID além do usuário,
+SYSTEM e Administrators, DACL nula ou ACE de tipo desconhecido → `key-acl-weak`.
+
+### Spool sem reparse points (`observe`, SEC-016)
+
+A pasta do dia não pode ser junction/symlink e o caminho final do handle (`GetFinalPathNameByHandleW`) tem de ser exatamente
+`<spool_dir canônico>\<data>\<arquivo>`; caso contrário nada é gravado (`spool-reparse`). O próprio `spool_dir` pode ser um
+link (resolvido dos dois lados). Payload acima de 8 MiB: só os pares de **nível 1** do prefixo viram `meta` (SEC-007);
+a cauda não é lida.
 
 ## O que o instalador grava no `settings.json`
 

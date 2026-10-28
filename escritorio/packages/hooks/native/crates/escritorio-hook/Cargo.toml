@@ -10,6 +10,15 @@ description = "escritorio-hook.exe: hook assíncrono de observação (subcomando
 name = "escritorio-hook"
 path = "src/main.rs"
 
+[[test]]
+name = "observe"
+path = "tests/observe.rs"
+required-features = ["test-args"]
+
+[features]
+# Ver hook-common: `cargo test --features escritorio-hook/test-args` (pnpm test:native). O build de produção não a usa.
+test-args = ["hook-common/test-args"]
+
 [dependencies]
 hook-common = { path = "../hook-common" }
 escritorio-redact = { path = "../escritorio-redact" }

@@ -3,7 +3,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use hook_common::fields::{Meta, json_string, meta_from_object, meta_from_scan};
+use hook_common::fields::{Meta, json_string, meta_from_object, meta_from_prefix};
 use hook_common::stdin::Stdin;
 use serde_json::Value;
 
@@ -36,16 +36,13 @@ pub struct Classified {
 
 /// Classifica o stdin e aplica o `redact` (injetado para os testes). Os campos estruturais válidos são retirados do
 /// objeto **antes** do `redact` e recolocados depois (SR-064): o `redact` nunca os vê nem os altera.
-pub fn classify<E>(
-    st: &Stdin,
-    edge: usize,
-    redact: impl FnOnce(Value) -> Result<Value, E>,
-) -> Classified {
+pub fn classify<E>(st: &Stdin, redact: impl FnOnce(Value) -> Result<Value, E>) -> Classified {
     let error = |code, meta: Meta| Classified {
         session: meta.get("session_id").map(str::to_owned),
         payload: Payload::Error { code, meta },
     };
-    let scan = || meta_from_scan(&st.head[..st.head.len().min(edge)], &st.tail);
+    // SEC-007: acima do limite (ou JSON inválido) só o prefixo de nível 1 conta; a cauda nunca é lida.
+    let scan = || meta_from_prefix(&st.head);
     if st.truncated() {
         return error(TOO_BIG, scan());
     }
@@ -196,7 +193,7 @@ mod tests {
     fn structural_fields_bypass_the_redact() {
         let input = br#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PreToolUse","tool_name":"Bash","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Q","cwd":"C:\\x","tool_input":{"command":"echo"}}"#;
         let seen = std::cell::RefCell::new(None);
-        let c = classify(&st(input), 64 * 1024, |v: Value| -> Result<Value, ()> {
+        let c = classify(&st(input), |v: Value| -> Result<Value, ()> {
             *seen.borrow_mut() = Some(v.clone());
             Ok(mask_all(v))
         });
@@ -223,7 +220,7 @@ mod tests {
     #[test]
     fn invalid_structural_value_goes_through_the_redact() {
         let input = br#"{"session_id":"..\\..\\evil","hook_event_name":"PreToolUse"}"#;
-        let c = classify(&st(input), 64 * 1024, |v: Value| -> Result<Value, ()> {
+        let c = classify(&st(input), |v: Value| -> Result<Value, ()> {
             Ok(mask_all(v))
         });
         let Payload::Full(p) = c.payload else {
@@ -237,7 +234,7 @@ mod tests {
     #[test]
     fn redact_failure_writes_metadata_only() {
         let input = br#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PostToolUse","tool_response":"sk-ant-FAKE-secret"}"#;
-        let c = classify(&st(input), 64 * 1024, |_v: Value| -> Result<Value, ()> {
+        let c = classify(&st(input), |_v: Value| -> Result<Value, ()> {
             Err(())
         });
         let line = build_line(&env(), &c.payload, input.len() as u64);
@@ -247,7 +244,7 @@ mod tests {
             r#""meta":{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PostToolUse"}"#
         ));
         // Redact que devolve algo que não é objeto também é falha fechada.
-        let c = classify(&st(input), 64 * 1024, |_v: Value| -> Result<Value, ()> {
+        let c = classify(&st(input), |_v: Value| -> Result<Value, ()> {
             Ok(Value::Null)
         });
         assert!(matches!(
@@ -272,7 +269,7 @@ mod tests {
             (b"42", NOT_OBJECT),
             (b"null", NOT_OBJECT),
         ] {
-            let c = classify(&st(input), 64 * 1024, ok);
+            let c = classify(&st(input), ok);
             match c.payload {
                 Payload::Error { code: got, .. } => assert_eq!(got, code, "{input:?}"),
                 Payload::Full(_) => panic!("{input:?}"),
@@ -280,7 +277,7 @@ mod tests {
         }
         let big = read_from(&vec![b' '; 2000][..], 1000, 100);
         assert!(matches!(
-            classify(&big, 64, ok).payload,
+            classify(&big, ok).payload,
             Payload::Error { code: TOO_BIG, .. }
         ));
     }
@@ -288,7 +285,7 @@ mod tests {
     #[test]
     fn invalid_json_salvages_valid_meta_by_scan() {
         let input = br#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PreToolUse","tool_input":{"x":"#;
-        let c = classify(&st(input), 64 * 1024, |v: Value| -> Result<Value, ()> {
+        let c = classify(&st(input), |v: Value| -> Result<Value, ()> {
             Ok(v)
         });
         let Payload::Error { code, meta } = &c.payload else {

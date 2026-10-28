@@ -6,6 +6,12 @@ rust-version.workspace = true
 publish.workspace = true
 description = "Código compartilhado dos hooks do Escritório: Win32, CNG, stdin, envelope do spool, UUIDv7, configuração."
 
+[features]
+# Argumentos de teste/bench (`--config`, `--spool-dir`, `--pipe`, `--key-file`, `--allow`, …). Sem a feature (binário de
+# produção) os argumentos não existem e, sem `escritorio-hook.json` válido ao lado do exe, o hook sai em silêncio
+# (SEC-020, SR-008). Os testes de integração dos binários exigem a feature (`required-features`).
+test-args = []
+
 [dependencies]
 serde_json = { workspace = true }
 windows-sys = { workspace = true }

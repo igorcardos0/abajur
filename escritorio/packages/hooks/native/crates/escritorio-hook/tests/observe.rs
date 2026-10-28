@@ -315,9 +315,10 @@ fn failure_inputs_give_metadata_only_lines() {
     observe(&t, b"\xff\xfe\x00{", &[]).ok("observed-invalid_json");
     observe(&t, b"[1,2,3]", &[]).ok("observed-not_object");
     observe(&t, b"\"PreToolUse\"", &[]).ok("observed-not_object");
-    // 9 MiB (> 8 MiB): só metadados, com os campos estruturais salvos por varredura.
+    // 9 MiB (> 8 MiB): só metadados, com os campos estruturais do nível 1 do prefixo (SEC-007): os crus dentro de
+    // tool_response não são promovidos e o tool_use_id depois do corte fica ausente.
     let mut big = format!(
-        r#"{{"session_id":"{SESSION}","hook_event_name":"PostToolUse","tool_name":"Read","tool_response":{{"content":""#
+        r#"{{"session_id":"{SESSION}","hook_event_name":"PostToolUse","tool_name":"Read","tool_response":{{"agent_id":"forjado","content":"\"tool_use_id\":\"forjado\" "#
     );
     big.push_str(&"y".repeat(9 * 1024 * 1024));
     big.push_str(r#""},"tool_use_id":"toolu_big"}"#);
@@ -334,7 +335,10 @@ fn failure_inputs_give_metadata_only_lines() {
     let v: Value = serde_json::from_str(big_line).unwrap();
     assert_eq!(v["stdin_bytes"].as_u64().unwrap(), big.len() as u64);
     assert_eq!(v["meta"]["session_id"], SESSION);
-    assert_eq!(v["meta"]["tool_use_id"], "toolu_big");
+    assert_eq!(v["meta"]["tool_name"], "Read");
+    assert!(v["meta"].get("tool_use_id").is_none(), "{v}");
+    assert!(v["meta"].get("agent_id").is_none(), "{v}");
+    assert!(!big_line.contains("forjado"));
     let empty = lines
         .iter()
         .find(|l| l.contains("\"stdin_bytes\":0"))
@@ -639,6 +643,36 @@ fn environment_canary_never_reaches_spool_or_stderr() {
         assert!(!String::from_utf8_lossy(&b).contains(CANARY), "{f:?}");
     }
     assert!(spool_bytes > 0);
+}
+
+// ------------------------------------------------------------------------------------------------- reparse points (SEC-016)
+
+#[test]
+fn spool_day_folder_that_is_a_junction_is_refused() {
+    use std::os::windows::process::CommandExt;
+    let _g = serial();
+    let t = Tmp::new("junction");
+    let outside = t.path("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(t.spool()).unwrap();
+    let day = t.spool().join(utc_now().date);
+    let out = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(&day)
+        .arg(&outside)
+        .creation_flags(0x0800_0000)
+        .output()
+        .expect("mklink");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    observe(&t, &payload("PreToolUse.main-bash.json"), &[]).ok("spool-reparse");
+    assert!(
+        std::fs::read_dir(&outside).unwrap().next().is_none(),
+        "nothing may be written through the junction"
+    );
+    // A junction removida (rmdir não segue), a pasta real do dia volta a funcionar.
+    std::fs::remove_dir(&day).unwrap();
+    observe(&t, &payload("PreToolUse.main-bash.json"), &[]).ok("observed");
+    assert_eq!(all_lines(&t.spool()).len(), 1);
 }
 
 // ------------------------------------------------------------------------------------------------------------- rotação

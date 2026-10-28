@@ -10,7 +10,6 @@ fn canonical_form_equals_typescript() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).ancestors().nth(5).map(PathBuf::from).unwrap_or_default();
     let source = match escritorio_redact::RULES_SOURCE {
         "core" => root.join("packages/core/redact/rules.json"),
-        "example" => root.join("packages/contracts/redact/rules.v0.example.json"),
         _ => match option_env!("ESCRITORIO_REDACT_RULES") {
             Some(p) => PathBuf::from(p),
             None => return,

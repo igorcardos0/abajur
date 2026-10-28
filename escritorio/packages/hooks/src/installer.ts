@@ -1,14 +1,26 @@
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { atomicWriteFile } from './atomic-write.ts';
+import { atomicWriteFile, type AtomicWriteOptions } from './atomic-write.ts';
 import { createBackup, restoreBackup } from './backup.ts';
 import { inspectDataDirs, ensureDataDirs } from './data-dirs.ts';
-import { HooksInstallError, isHooksInstallError } from './errors.ts';
-import { realFs, type FsOps } from './fs-ops.ts';
+import { errnoCode, HooksInstallError, isHooksInstallError } from './errors.ts';
+import { realFs, sha256Hex, type FsOps } from './fs-ops.ts';
 import { buildHooksPlan, type HookPlanEntry } from './hooks-block.ts';
+import {
+  buildHookConfig,
+  HOOK_CONFIG_FILE,
+  inspectControl,
+  writeHookConfig,
+  type ControlInspection,
+} from './hook-config.ts';
 import { jsonEqual, stableStringify, type JsonObject } from './json.ts';
 import { maskHandler } from './mask.ts';
-import { assertManifestOk, verifyManifest, type ManifestVerification } from './manifest.ts';
+import {
+  assertManifestOk,
+  updateManifestEntry,
+  verifyManifest,
+  type ManifestVerification,
+} from './manifest.ts';
 import {
   mergeInstall,
   mergeUninstall,
@@ -52,8 +64,21 @@ export interface InstallOptions extends InternalOptions {
   readonly binDir: string;
   readonly dataDir: string;
   readonly controlEnabled: boolean;
+  /**
+   * Absolute path of the executable that serves the control pipe: in production the app itself (the Electron
+   * `utilityProcess` runs the same exe, `<install folder>\Escritorio.exe`); in development
+   * `node_modules\electron\dist\electron.exe`. Written to `escritorio-hook.json` as the only `allowed_server_images`.
+   */
+  readonly appExePath: string;
+  /** Name of the control pipe (default `escritorio-ctl`), written to `escritorio-hook.json`. */
+  readonly pipeName?: string;
+  /** Longest pause of the control hook in ms (default and maximum: hook timeout - 30 s). */
+  readonly maxWaitMs?: number;
   readonly now?: () => Date;
-  /** Skips the integrity-manifest check. For tests of the merge only. */
+  /**
+   * Skips the integrity-manifest check and update (the configuration is still written). For tests of the merge
+   * only.
+   */
   readonly skipManifest?: boolean;
 }
 
@@ -83,9 +108,16 @@ export interface StatusOptions extends VerifyOptions {
 
 export type SettingsVerification = 'ok' | 'missing' | 'outdated' | 'partial';
 
+/**
+ * Whether the control hook will accept the app as the server of its pipe (`escritorio-hook.json`,
+ * `allowed_server_images`). See `ControlWarning` in `hook-config.ts`.
+ */
+export type ControlStatus = ControlInspection;
+
 export interface VerifyResult {
   readonly settings: SettingsVerification;
   readonly manifest: ManifestVerification;
+  readonly control: ControlStatus;
 }
 
 export type InstallState =
@@ -93,12 +125,16 @@ export type InstallState =
 
 export interface StatusResult {
   readonly state: InstallState;
-  /** Why installed hooks would not run: `disableAllHooks`, `allowManagedHooksOnly`, `spool_ausente`, ... */
+  /**
+   * Why installed hooks would not run: `disableAllHooks`, `allowManagedHooksOnly`, `spool_ausente`, and
+   * `controle_sem_imagem` (control enabled but no server image configured: the control hook stays silent).
+   */
   readonly inactiveReasons: string[];
   readonly settingsPath: string;
   readonly binDir: string;
   readonly dataDirsOk: boolean;
   readonly controlEnabled: boolean;
+  readonly control: ControlStatus;
 }
 
 export interface InstallResult {
@@ -220,6 +256,38 @@ function verifyAfterWrite(
   return null;
 }
 
+/**
+ * SEC-015: the file read back is not the one we wrote. Our entries are removed from the **current** content (best
+ * effort, one atomic write, no further verification); the backup is never put back over somebody else's write.
+ * Returns the sentence appended to the `CONCURRENT_MODIFICATION` error.
+ */
+async function withdrawOurEntries(
+  settingsPath: string,
+  fs: FsOps,
+  sleepOptions: Pick<AtomicWriteOptions, 'sleep' | 'clock'>,
+): Promise<string> {
+  const current = await readSnapshot(settingsPath, fs);
+  if (!current.exists) return 'the file no longer exists';
+  let parsed: ParsedSettings;
+  try {
+    parsed = parseSnapshot(current, settingsPath);
+  } catch {
+    return 'the current content cannot be parsed, so it was left alone';
+  }
+  if (parsed.state !== 'content') return 'the current file is empty';
+  const removal = mergeUninstall(parsed.value);
+  if (removal.removed === 0) return 'nothing of ours is in the current content';
+  try {
+    await atomicWriteFile(settingsPath, renderSettings(parsed, removal.settings), {
+      fs,
+      ...sleepOptions,
+    });
+    return `${String(removal.removed)} handler(s) of ours were withdrawn from the current content`;
+  } catch {
+    return `${String(removal.removed)} handler(s) of ours are still in the current content and could not be withdrawn`;
+  }
+}
+
 async function transact(params: TransactParams): Promise<TransactResult> {
   const fs = params.fs ?? realFs;
   const { settingsPath, backupDir } = params;
@@ -273,13 +341,22 @@ async function transact(params: TransactParams): Promise<TransactResult> {
     await atomicWriteFile(settingsPath, bytes, { fs, ...sleepOptions });
 
     // SR-019: read it back and check it. Otherwise restore the backup and say where it is.
-    const problem = verifyAfterWrite(
-      settingsPath,
-      parsed,
-      await readSnapshot(settingsPath, fs),
-      params.expected,
-    );
+    const after = await readSnapshot(settingsPath, fs);
+    const problem = verifyAfterWrite(settingsPath, parsed, after, params.expected);
     if (problem !== null) {
+      // SEC-015 (SR-018, SR-019): only our own bytes may be rolled back. A different content means another process
+      // wrote right after us (or the disk did not keep what we wrote): putting the backup back would erase that
+      // write. Our entries are withdrawn from the current content instead, and the caller is told to retry.
+      if (!after.exists || after.sha256 !== sha256Hex(bytes)) {
+        const detail = await withdrawOurEntries(settingsPath, fs, sleepOptions);
+        throw new HooksInstallError(
+          'CONCURRENT_MODIFICATION',
+          `the settings file changed right after it was written (${problem}); it was not rolled back${
+            backupPath === null ? '' : ` and the backup is at ${backupPath}`
+          }; ${detail}`,
+          { path: settingsPath, backupPath: backupPath ?? undefined },
+        );
+      }
       try {
         if (backupPath !== null) {
           await restoreBackup({ backupPath, settingsPath, fs, ...sleepOptions });
@@ -315,18 +392,100 @@ async function transact(params: TransactParams): Promise<TransactResult> {
 // ---------------------------------------------------------------------------------------------------------------
 // Public operations
 
+/** Options of `writeHookConfig`/`buildHookConfig` taken from the install options. */
+function hookConfigOptions(options: InstallOptions) {
+  return {
+    binDir: options.binDir,
+    dataDir: options.dataDir,
+    appExePath: options.appExePath,
+    ...(options.pipeName === undefined ? {} : { pipeName: options.pipeName }),
+    ...(options.maxWaitMs === undefined ? {} : { maxWaitMs: options.maxWaitMs }),
+  };
+}
+
+async function readIfPresent(path: string, fs: FsOps): Promise<Uint8Array | null> {
+  try {
+    return await fs.readFile(path);
+  } catch (error) {
+    if (errnoCode(error) === 'ENOENT') return null;
+    throw new HooksInstallError(
+      'HOOK_CONFIG_WRITE_FAILED',
+      'could not read the previous configuration',
+      {
+        path,
+        cause: error,
+      },
+    );
+  }
+}
+
+/** Best effort: puts back the configuration that was there before (or removes the one we created). */
+async function restoreHookConfig(
+  path: string,
+  previous: Uint8Array | null,
+  fs: FsOps,
+): Promise<void> {
+  try {
+    if (previous === null) await fs.unlink(path);
+    else await atomicWriteFile(path, previous, { fs, errorCode: 'HOOK_CONFIG_WRITE_FAILED' });
+  } catch {
+    /* the manifest still describes the previous file: `status` reports `instalado_corrompido` */
+  }
+}
+
+/**
+ * Steps 3-5 of `install`: writes `escritorio-hook.json`, records it in the manifest (only its entry changes) and
+ * checks the whole manifest. When the manifest cannot be updated, the previous configuration is put back, so the
+ * manifest and the file on disk still agree.
+ */
+async function writeControlConfig(
+  options: InstallOptions,
+  fs: FsOps,
+  withManifest: boolean,
+): Promise<void> {
+  const path = join(options.binDir, HOOK_CONFIG_FILE);
+  const previous = withManifest ? await readIfPresent(path, fs) : null;
+  await writeHookConfig({ ...hookConfigOptions(options), fs });
+  if (!withManifest) return;
+  try {
+    await updateManifestEntry({ binDir: options.binDir, file: HOOK_CONFIG_FILE, fs });
+  } catch (error) {
+    await restoreHookConfig(path, previous, fs);
+    throw error;
+  }
+  assertManifestOk(await verifyManifest({ binDir: options.binDir, fs }), options.binDir);
+}
+
+/**
+ * Order (nothing in `settings.json` is touched when an earlier step fails):
+ * 1. the binaries match the manifest (its entry of `escritorio-hook.json` may differ: it is about to be rewritten);
+ * 2. the data folders exist and are writable;
+ * 3. `escritorio-hook.json` is written with `allowed_server_images: [appExePath]`;
+ * 4. its entry in `manifest.json` is updated (nothing else in the manifest changes);
+ * 5. the whole manifest verifies;
+ * 6. our entries are merged into `settings.json`.
+ * `skipManifest` skips 1, 4 and 5.
+ */
 export async function install(options: InstallOptions): Promise<InstallResult> {
   assertAbsolutePath('settingsPath', options.settingsPath);
   assertAbsolutePath('backupDir', options.backupDir);
   assertAbsolutePath('binDir', options.binDir);
   assertAbsolutePath('dataDir', options.dataDir);
+  assertAbsolutePath('appExePath', options.appExePath);
+  // Validates pipeName and maxWaitMs before anything is written.
+  buildHookConfig(hookConfigOptions(options));
   const fs = options.fs ?? realFs;
+  const withManifest = options.skipManifest !== true;
 
-  if (options.skipManifest !== true) {
-    assertManifestOk(await verifyManifest({ binDir: options.binDir, fs }), options.binDir);
+  if (withManifest) {
+    assertManifestOk(
+      await verifyManifest({ binDir: options.binDir, fs, ignore: [HOOK_CONFIG_FILE] }),
+      options.binDir,
+    );
   }
   // Before any hook can run: the MSIX virtualisation of Claude Desktop needs the real folders to exist.
   await ensureDataDirs({ dataDir: options.dataDir, fs });
+  await writeControlConfig(options, fs, withManifest);
 
   const plan = buildHooksPlan({ binDir: options.binDir, controlEnabled: options.controlEnabled });
   const result = await transact({
@@ -420,25 +579,39 @@ export async function verify(options: VerifyOptions): Promise<VerifyResult> {
   return {
     settings: classify(parsed, plan),
     manifest: await verifyManifest({ binDir: options.binDir, fs }),
+    control: await inspectControl(options.binDir, fs),
   };
 }
 
-function inactiveReasonsOf(parsed: ParsedSettings, spoolExists: boolean): string[] {
+/** The control hook is registered but cannot authenticate any server: it would stay silent. */
+function controlWithoutImage(controlEnabled: boolean, control: ControlStatus): boolean {
+  return controlEnabled && !control.configured;
+}
+
+function inactiveReasonsOf(
+  parsed: ParsedSettings,
+  spoolExists: boolean,
+  controlInactive: boolean,
+): string[] {
   const reasons: string[] = [];
   if (parsed.value.disableAllHooks === true) reasons.push('disableAllHooks');
   if (parsed.value.allowManagedHooksOnly === true) reasons.push('allowManagedHooksOnly');
   if (!spoolExists) reasons.push('spool_ausente');
+  if (controlInactive) reasons.push('controle_sem_imagem');
   return reasons;
 }
 
 async function getStatus(options: StatusOptions): Promise<StatusResult> {
   const fs = options.fs ?? realFs;
   const dirs = await inspectDataDirs(options.dataDir, fs);
+  const control = await inspectControl(options.binDir, fs);
+  const controlInactive = controlWithoutImage(options.controlEnabled, control);
   const base = {
     settingsPath: options.settingsPath,
     binDir: options.binDir,
     dataDirsOk: dirs.ok,
     controlEnabled: options.controlEnabled,
+    control,
   };
 
   let parsed: ParsedSettings;
@@ -453,6 +626,7 @@ async function getStatus(options: StatusOptions): Promise<StatusResult> {
         inactiveReasons: [
           `settings_invalido:${error.code}`,
           ...(dirs.spoolExists ? [] : ['spool_ausente']),
+          ...(controlInactive ? ['controle_sem_imagem'] : []),
         ],
       };
     }
@@ -461,7 +635,7 @@ async function getStatus(options: StatusOptions): Promise<StatusResult> {
 
   const plan = buildHooksPlan({ binDir: options.binDir, controlEnabled: options.controlEnabled });
   const settings = classify(parsed, plan);
-  const inactiveReasons = inactiveReasonsOf(parsed, dirs.spoolExists);
+  const inactiveReasons = inactiveReasonsOf(parsed, dirs.spoolExists, controlInactive);
   if (settings === 'missing') return { ...base, state: 'ausente', inactiveReasons };
 
   const manifest = await verifyManifest({ binDir: options.binDir, fs });
@@ -475,8 +649,9 @@ async function getStatus(options: StatusOptions): Promise<StatusResult> {
 /**
  * State of the installation (SR-008, SR-019, HI-12): `ausente`, `instalado_integro`, `instalado_desatualizado`
  * (our entries differ from the current plan: other path, timeout, args, control on/off) or `instalado_corrompido`
- * (a binary no longer matches the manifest, or the settings file cannot be parsed). `inactiveReasons` lists what
- * would stop installed hooks from running.
+ * (a file in `<binDir>` - a binary or `escritorio-hook.json` - no longer matches the manifest, or the settings file
+ * cannot be parsed). `inactiveReasons` lists what would stop installed hooks from running; `control` says whether
+ * the control hook will accept the app as the server of its pipe (it never changes `state`).
  */
 export async function status(options: StatusOptions): Promise<StatusResult> {
   assertAbsolutePath('settingsPath', options.settingsPath);

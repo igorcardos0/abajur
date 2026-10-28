@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -34,28 +35,37 @@ function userHandlers(groups: unknown): unknown[] {
   return out;
 }
 
+/** `FIXTURE_BIN_DIR` as it appears inside a JSON string. */
+const FIXTURE_BIN_JSON = JSON.stringify(FIXTURE_BIN_DIR).slice(1, -1);
+
+/**
+ * Writes the scenario file. The "already installed" fixture was generated for a fixed folder: its paths are pointed
+ * at this test's binDir, so the install runs the whole flow (manifest and hook configuration included) inside the
+ * temporary folder and never writes to the fixed one.
+ */
 async function setup(scenario: { bytes: Uint8Array | null }): Promise<void> {
-  if (scenario.bytes !== null) await writeFile(env().settingsPath, scenario.bytes);
+  if (scenario.bytes === null) return;
+  const text = Buffer.from(scenario.bytes).toString('utf8');
+  const bytes = text.includes(FIXTURE_BIN_JSON)
+    ? Buffer.from(text.split(FIXTURE_BIN_JSON).join(JSON.stringify(env().binDir).slice(1, -1)))
+    : scenario.bytes;
+  await writeFile(env().settingsPath, bytes);
 }
 
-function opts(controlEnabled: boolean, binDir?: string) {
+function opts(controlEnabled: boolean) {
   const e = env();
   return {
     settingsPath: e.settingsPath,
     backupDir: e.backupDir,
-    binDir: binDir ?? e.binDir,
+    binDir: e.binDir,
     dataDir: e.dataDir,
+    appExePath: join(e.root, 'Escritorio.exe'),
     controlEnabled,
     now: tickingClock(),
   };
 }
 
 describe.each(acceptedScenarios())('accepted scenario $id: $name', (scenario: AcceptedScenario) => {
-  // The "already installed" fixture was generated for a fixed folder; use it with the manifest skipped.
-  const isInstalledFixture = scenario.name === 'ja instalado';
-  const binDir = isInstalledFixture ? FIXTURE_BIN_DIR : undefined;
-  const extra = isInstalledFixture ? { skipManifest: true } : {};
-
   it.each([false, true])(
     'installs (control %s), keeps the rest and the format, uninstalls',
     async (control) => {
@@ -64,12 +74,12 @@ describe.each(acceptedScenarios())('accepted scenario $id: $name', (scenario: Ac
       const original = scenario.bytes === null ? null : await readFile(e.settingsPath);
       const isBlank = original === null || decode(original).trim() === '';
 
-      const result = await install({ ...opts(control, binDir), ...extra });
+      const result = await install(opts(control));
       const afterBytes = await readFile(e.settingsPath);
       const after = valueOf(afterBytes);
 
       // Our entries are exactly the plan.
-      const plan = buildHooksPlan({ binDir: binDir ?? e.binDir, controlEnabled: control });
+      const plan = buildHooksPlan({ binDir: e.binDir, controlEnabled: control });
       expect(collectOurEntries(after)).toHaveLength(plan.length);
       expect(result.status.dataDirsOk).toBe(true);
 
@@ -129,10 +139,10 @@ describe.each(acceptedScenarios())('accepted scenario $id: $name', (scenario: Ac
   it('is idempotent: a second install changes nothing and makes no backup', async () => {
     await setup(scenario);
     const e = env();
-    await install({ ...opts(false, binDir), ...extra });
+    await install(opts(false));
     const first = await readFile(e.settingsPath);
     const backups = await listNames(e.backupDir);
-    const again = await install({ ...opts(false, binDir), ...extra });
+    const again = await install(opts(false));
     expect(again.changed).toBe(false);
     expect(again.backupPath).toBeNull();
     expect(Buffer.compare(await readFile(e.settingsPath), first)).toBe(0);

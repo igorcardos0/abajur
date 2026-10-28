@@ -10,10 +10,11 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build:native": "cargo build --release --locked --manifest-path native/Cargo.toml",
-    "test:native": "cargo test --release --manifest-path native/Cargo.toml",
-    "clippy:native": "cargo clippy --release --manifest-path native/Cargo.toml -- -D warnings",
-    "bench:native": "node bench/hooks-bench.mjs"
+    "build:native": "cargo build --release --locked -j 4 --manifest-path native/Cargo.toml",
+    "build:native:test": "cargo build --release --locked -j 4 --features escritorio-hook/test-args,escritorio-hook-ctl/test-args --manifest-path native/Cargo.toml",
+    "test:native": "cargo test --release -j 4 --workspace --features escritorio-hook/test-args,escritorio-hook-ctl/test-args --manifest-path native/Cargo.toml",
+    "clippy:native": "cargo clippy --release -j 4 --workspace --all-targets --features escritorio-hook/test-args,escritorio-hook-ctl/test-args --manifest-path native/Cargo.toml -- -D warnings",
+    "bench:native": "pnpm run build:native:test && node bench/hooks-bench.mjs"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",

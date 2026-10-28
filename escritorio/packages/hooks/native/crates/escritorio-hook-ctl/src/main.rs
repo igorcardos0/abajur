@@ -26,7 +26,7 @@ use windows_sys::Win32::System::Pipes::{GetNamedPipeServerProcessId, WaitNamedPi
 
 use crate::protocol::{
     CHALLENGE_LEN, CTX_CLIENT, CTX_RESP, CTX_SERVER, Decision, MAGIC, MAX_RESPONSE,
-    RESPONSE_HEADER_LEN, STDIN_EDGE, STDIN_FULL_PARSE_LIMIT, T_CHALLENGE, T_RESPONSE,
+    RESPONSE_HEADER_LEN, STDIN_FULL_PARSE_LIMIT, T_CHALLENGE, T_RESPONSE,
 };
 
 const NAME: &str = "escritorio-hook-ctl";
@@ -48,10 +48,14 @@ fn ctl(args: &[String]) -> ! {
     run::arm(STDIN_MS);
     run::start_watchdog(true);
     let cfg = config::load(args);
+    // SEC-020: em produção, sem `escritorio-hook.json` válido ao lado do exe, o cliente não conecta a nada.
+    if let Some(code) = config::production_gate(&cfg) {
+        run::silent(code);
+    }
     if cfg.source == config::Source::FileIgnored {
         run::trace("config-ignored");
     }
-    let input = stdin::read_stdin(STDIN_FULL_PARSE_LIMIT, STDIN_EDGE);
+    let input = stdin::read_stdin(STDIN_FULL_PARSE_LIMIT, 0);
     let req = protocol::build_request(&input).unwrap_or_else(|code| run::silent(code));
     drop(input);
     if req.hook_event_name.as_deref() != Some("PreToolUse") {
@@ -69,7 +73,7 @@ fn ctl(args: &[String]) -> ! {
     if let Err(code) = authenticate_server(&pipe, &me, &cfg.allowed_server_images) {
         run::silent(code);
     }
-    let key = read_key(cfg.key_file.as_deref()).unwrap_or_else(|| run::silent("key-unreadable"));
+    let key = read_key(cfg.key_file.as_deref(), &me).unwrap_or_else(|code| run::silent(code));
     let mut nc = [0u8; 32];
     if !crypto::random_bytes(&mut nc) {
         run::silent("rng");
@@ -170,8 +174,9 @@ fn open_pipe(name: &str, connect_ms: u64) -> Result<OwnedHandle, &'static str> {
     Err("pipe-busy")
 }
 
-/// Passos 2 a 4 do contrato §4: dono do pipe = meu SID; PID do servidor → imagem canônica na allowlist; SID do token
-/// do servidor = meu SID.
+/// Passos 2 a 4 do contrato §4, com SEC-008 e SEC-019: dono do pipe = meu SID; o processo servidor é aberto **uma**
+/// vez (`inspect_process`) e do mesmo handle saem imagem, SID do token, AppContainer e nível de integridade; o PID do
+/// servidor é reconferido depois da inspeção (um PID reaproveitado entre as duas leituras recusa).
 fn authenticate_server(
     pipe: &OwnedHandle,
     me: &[u8],
@@ -181,28 +186,55 @@ fn authenticate_server(
     if !win::sid_eq(&owner, me) {
         return Err("owner-mismatch");
     }
+    let pid = server_pid(pipe)?;
+    let info = win::inspect_process(pid).ok_or("server-process")?;
+    if server_pid(pipe)? != pid {
+        return Err("server-pid-changed");
+    }
+    check_server(&info, me, allow)
+}
+
+fn server_pid(pipe: &OwnedHandle) -> Result<u32, &'static str> {
     let mut pid = 0u32;
     // SAFETY: handle de pipe válido; saída em `pid`.
     if unsafe { GetNamedPipeServerProcessId(pipe.0, &mut pid) } == 0 || pid == 0 {
         return Err("server-pid");
     }
-    let image = win::process_image(pid).ok_or("server-image")?;
-    let image = win::canon(&image);
+    Ok(pid)
+}
+
+/// Decisão pura sobre o processo servidor: imagem canônica na allowlist, SID do token = meu SID, fora de AppContainer e
+/// integridade ≥ média (SEC-008). Separada do I/O para os testes.
+fn check_server(info: &win::ProcessInfo, me: &[u8], allow: &[String]) -> Result<(), &'static str> {
+    let image = win::canon(&info.image);
     if !allow.iter().any(|a| win::canon(a) == image) {
         return Err("server-image-not-allowed");
     }
-    match win::process_sid(pid) {
-        Some(sid) if win::sid_eq(&sid, me) => Ok(()),
-        _ => Err("server-token-sid-mismatch"),
+    if !win::sid_eq(&info.sid, me) {
+        return Err("server-token-sid-mismatch");
     }
+    if info.app_container {
+        return Err("server-appcontainer");
+    }
+    if info.integrity_rid < win::SECURITY_MANDATORY_MEDIUM_RID {
+        return Err("server-integrity-low");
+    }
+    Ok(())
 }
 
-/// Chave de 32 bytes exatos (arquivo com mais ou menos bytes = recusado).
-fn read_key(path: Option<&std::path::Path>) -> Option<Vec<u8>> {
-    let f = std::fs::File::open(path?).ok()?;
+/// Chave de 32 bytes exatos (arquivo com mais ou menos bytes = recusado). Antes de ler, dono e DACL do arquivo têm de
+/// ser os do usuário (SEC-021, SR-012): uma chave legível por outra conta não autentica ninguém.
+fn read_key(path: Option<&std::path::Path>, me: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let f = std::fs::File::open(path.ok_or("key-unreadable")?).map_err(|_| "key-unreadable")?;
+    win::file_security_ok(&f, me)?;
     let mut key = Vec::with_capacity(KEY_LEN + 1);
-    f.take(KEY_LEN as u64 + 1).read_to_end(&mut key).ok()?;
-    (key.len() == KEY_LEN).then_some(key)
+    f.take(KEY_LEN as u64 + 1)
+        .read_to_end(&mut key)
+        .map_err(|_| "key-unreadable")?;
+    if key.len() != KEY_LEN {
+        return Err("key-unreadable");
+    }
+    Ok(key)
 }
 
 fn write_all(h: HANDLE, data: &[u8]) -> bool {
@@ -241,4 +273,52 @@ fn read_exact(h: HANDLE, buf: &mut [u8]) -> bool {
         off += n as usize;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(image: &str, sid: &[u8], rid: u32, ac: bool) -> win::ProcessInfo {
+        win::ProcessInfo {
+            image: image.to_string(),
+            sid: sid.to_vec(),
+            integrity_rid: rid,
+            app_container: ac,
+        }
+    }
+
+    #[test]
+    fn server_checks_refuse_low_integrity_app_container_other_sid_and_other_image() {
+        let me = win::current_user_sid().unwrap();
+        let other = win::sid_from_string("S-1-5-21-1-2-3-1001").unwrap();
+        let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let allow = vec![exe.clone()];
+        assert_eq!(check_server(&info(&exe, &me, 0x2000, false), &me, &allow), Ok(()));
+        assert_eq!(check_server(&info(&exe, &me, 0x3000, false), &me, &allow), Ok(()));
+        assert_eq!(
+            check_server(&info(&exe, &me, 0x1000, false), &me, &allow),
+            Err("server-integrity-low")
+        );
+        assert_eq!(
+            check_server(&info(&exe, &me, 0x0000, false), &me, &allow),
+            Err("server-integrity-low")
+        );
+        assert_eq!(
+            check_server(&info(&exe, &me, 0x2000, true), &me, &allow),
+            Err("server-appcontainer")
+        );
+        assert_eq!(
+            check_server(&info(&exe, &other, 0x2000, false), &me, &allow),
+            Err("server-token-sid-mismatch")
+        );
+        assert_eq!(
+            check_server(&info(r"C:\Windows\System32\cmd.exe", &me, 0x2000, false), &me, &allow),
+            Err("server-image-not-allowed")
+        );
+        assert_eq!(
+            check_server(&info(&exe, &me, 0x2000, false), &me, &[]),
+            Err("server-image-not-allowed")
+        );
+    }
 }

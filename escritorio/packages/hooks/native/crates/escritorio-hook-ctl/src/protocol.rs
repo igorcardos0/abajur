@@ -20,9 +20,8 @@ pub const RESPONSE_HEADER_LEN: usize = 41;
 pub const MAX_RESPONSE: usize = 16 * 1024;
 /// `additionalContext` máximo, em unidades UTF-16 (como o `length` do JavaScript; teto do Claude Code: 10.000).
 pub const MAX_CONTEXT_UNITS: usize = 9_000;
-/// Acima disso o stdin não é parseado: só metadados por varredura de cabeça/cauda.
+/// Acima disso o stdin não é parseado inteiro: só os pares de nível 1 do prefixo (`meta_from_prefix`, SEC-007).
 pub const STDIN_FULL_PARSE_LIMIT: usize = 1024 * 1024;
-pub const STDIN_EDGE: usize = 64 * 1024;
 /// SR-038: motivo constante, sem interpolação.
 pub const DENY_REASON: &str = "Parado pelo usuário via Escritório.";
 
@@ -43,11 +42,12 @@ pub struct Request {
 }
 
 /// Monta o JSON da mensagem 3 só com os campos do contrato (SR-033). Cada campo passa pelo formato do contrato de
-/// eventos (SR-064); ausente ou fora do formato → `null`. `Err` = stdin ≤ 1 MiB que não é um objeto JSON.
+/// eventos (SR-064); ausente ou fora do formato → `null`. `Err` = stdin ≤ 1 MiB que não é um objeto JSON. Acima de
+/// 1 MiB só o nível 1 do prefixo conta (SEC-007): nada dentro de `tool_input` pode forjar `agent_id`/`tool_use_id`.
 pub fn build_request(st: &Stdin) -> Result<Request, &'static str> {
     let truncated = st.truncated();
     let meta: Meta = if truncated {
-        fields::meta_from_scan(&st.head[..st.head.len().min(STDIN_EDGE)], &st.tail)
+        fields::meta_from_prefix(&st.head)
     } else {
         match serde_json::from_slice::<Value>(&st.head) {
             Ok(Value::Object(o)) => fields::meta_from_object(&o),
@@ -103,10 +103,33 @@ pub enum Decision {
     Message(String),
 }
 
-/// Remove controles C0/C1 (Unicode `Cc`), exceto `\n` e `\t`.
+/// Caracteres de formato (`Cf`) que o Claude Code renderizaria em silêncio e serviriam para esconder ou reordenar
+/// texto no `additionalContext` (SEC-023, SR-036): controles bidi (U+061C, U+200E, U+200F, U+202A–U+202E,
+/// U+2066–U+2069), largura zero e invisíveis (U+00AD, U+180E, U+200B–U+200D, U+2060–U+2064, U+FEFF, U+FFF9–U+FFFB),
+/// tags (U+E0001, U+E0020–U+E007F) e os de formato musical (U+1D173–U+1D17A).
+fn is_invisible_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+            | '\u{1D173}'..='\u{1D17A}'
+    )
+}
+
+/// Remove controles C0/C1 (Unicode `Cc`), exceto `\n` e `\t`, e os caracteres de formato invisíveis/bidi
+/// ([`is_invisible_format`]).
 pub fn clean_text(text: &str) -> String {
     text.chars()
-        .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+        .filter(|c| *c == '\n' || *c == '\t' || (!c.is_control() && !is_invisible_format(*c)))
         .collect()
 }
 
@@ -118,6 +141,15 @@ pub fn decide(body: &[u8]) -> Result<Decision, &'static str> {
     }
     let resp: Value = serde_json::from_slice(body).map_err(|_| "response-invalid")?;
     let obj = resp.as_object().ok_or("response-not-object")?;
+    // SEC-023: chave repetida (o parse ficaria com a última em silêncio) → resposta inteira recusada.
+    let keys = fields::level_one_keys(body).ok_or("response-invalid")?;
+    if keys
+        .iter()
+        .enumerate()
+        .any(|(i, k)| keys[..i].contains(k))
+    {
+        return Err("response-duplicate-key");
+    }
     let action = obj.get("action").and_then(Value::as_str).unwrap_or("");
     let allowed: &[&str] = match action {
         "none" | "deny" => &["action"],
@@ -165,7 +197,7 @@ mod tests {
     use hook_common::stdin::read_from;
 
     fn st(b: &[u8]) -> Stdin {
-        read_from(b, STDIN_FULL_PARSE_LIMIT, STDIN_EDGE)
+        read_from(b, STDIN_FULL_PARSE_LIMIT, 0)
     }
 
     #[test]
@@ -207,19 +239,22 @@ mod tests {
     }
 
     #[test]
-    fn truncated_stdin_uses_head_and_tail_scan() {
+    fn truncated_stdin_uses_only_level_one_of_the_prefix() {
+        // SEC-007: `agent_id`/`tool_use_id` crus dentro de tool_input (> 1 MiB) não são promovidos; o `tool_use_id`
+        // real vem depois do corte e fica `null` (o servidor aplica o estado mais restritivo com `truncated:true`).
         let mut p = String::from(
-            r#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":""#,
+            r#"{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"agent_id":"forjado","tool_use_id":"forjado","command":"\"agent_id\":\"forjado2\" "#,
         );
         p.push_str(&"x".repeat(2 * 1024 * 1024));
-        p.push_str(r#""},"tool_use_id":"toolu_tail"}"#);
+        p.push_str(r#""},"agent_id":"depois","tool_use_id":"toolu_tail"}"#);
         let r = build_request(&st(p.as_bytes())).unwrap();
         let json = String::from_utf8(r.json).unwrap();
         assert!(
-            json.contains(r#""tool_use_id":"toolu_tail","truncated":true"#),
+            json.contains(r#""session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","agent_id":null,"agent_type":null,"tool_name":"Bash","tool_use_id":null,"truncated":true"#),
             "{json}"
         );
         assert!(json.contains(&format!(r#""stdin_bytes":{}"#, p.len())));
+        assert_eq!(r.hook_event_name.as_deref(), Some("PreToolUse"));
     }
 
     #[test]
@@ -229,6 +264,13 @@ mod tests {
         assert_eq!(
             decide(br#"{"action":"message","text":"a\u0007b\nc\td\u0085e\u001b[31m"}"#),
             Ok(Decision::Message("ab\nc\tde[31m".into()))
+        );
+        // SEC-023: bidi, largura zero, BOM, soft hyphen e tags somem; letras, acentos, emoji e CJK ficam.
+        assert_eq!(
+            decide(
+                "{\"action\":\"message\",\"text\":\"a\u{202E}b\u{200B}c\u{FEFF}d\u{00AD}e\u{2066}f\u{200F}g\u{E0041}h 😀 ação 中\"}".as_bytes()
+            ),
+            Ok(Decision::Message("abcdefgh 😀 ação 中".into()))
         );
     }
 
@@ -250,6 +292,11 @@ mod tests {
             (br#"{"action":"message","text":5}"#, "message-no-text"),
             (br#"{"action":"message","text":""}"#, "message-size"),
             (br#"{"action":"message","text":"\u0000\u0001"}"#, "message-size"),
+            // SEC-023: só caracteres invisíveis/bidi → vazio; chave repetida → recusada mesmo que a última seja válida.
+            ("{\"action\":\"message\",\"text\":\"\u{200B}\u{200E}\u{202E}\u{2066}\u{FEFF}\u{00AD}\"}".as_bytes(), "message-size"),
+            (br#"{"action":"deny","action":"none"}"#, "response-duplicate-key"),
+            (br#"{"action":"allow","action":"deny"}"#, "response-duplicate-key"),
+            (br#"{"action":"message","text":"a","text":"b"}"#, "response-duplicate-key"),
             (br#"{"action":1}"#, "response-unknown-action"),
             (br#"{"hookSpecificOutput":{"permissionDecision":"allow"}}"#, "response-unknown-action"),
             (br#"[{"action":"deny"}]"#, "response-not-object"),

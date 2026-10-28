@@ -9,9 +9,10 @@ em `redactText`, como prova o comparador.
 
 `build.rs` procura o arquivo nesta ordem:
 
-1. `ESCRITORIO_REDACT_RULES` (caminho absoluto, só para testes; `RULES_SOURCE = "env"`);
-2. `packages/core/redact/rules.json` (produção; `RULES_SOURCE = "core"`);
-3. `packages/contracts/redact/rules.v0.example.json` (com `cargo:warning`; `RULES_SOURCE = "example"`).
+1. `ESCRITORIO_REDACT_RULES` (caminho absoluto; **só com a feature `test-rules`**, senão é ignorada com aviso;
+   `RULES_SOURCE = "env"`);
+2. `packages/core/redact/rules.json` (produção; `RULES_SOURCE = "core"`). Ausente → **o build falha** (SEC-029): não
+   existe mais o exemplo v0 como reserva.
 
 O arquivo passa por um **parse estrito** (`src/schema.rs`), equivalente ao `RedactRulesFileSchema` (zod):
 
@@ -64,7 +65,8 @@ Constantes públicas: `REDACT_VERSION`, `RULES_SOURCE`, `CATALOG_VERSION`, `RULE
 | codificações, base64, entropia (SR-059) | `src/codec.rs` |
 | §6 semântica: prioridades, pós-filtros, substituição no original, `nao_localizado`, continuação, ponto fixo | `src/engine.rs` |
 | walker, imagens (SR-053, SR-063) | `src/walker.rs` |
-| falha fechada, segredos conhecidos, pré-compilação paralela | `src/lib.rs` |
+| exclusões por balde de comprimento (`clip_repetitions`) | `src/rules.rs` |
+| falha fechada, segredos conhecidos, aquecimento em threads destacadas | `src/lib.rs` |
 
 ## Semântica (igual à do TS)
 
@@ -126,28 +128,70 @@ O evento de saída tem as chaves de topo ordenadas (`serde_json` sem `preserve_o
 
 ## Custo de partida
 
-O hook é um processo por evento, então cada evento compila as regras de que precisa. São três medidas:
+O hook é um processo por evento, então cada evento compila as regex de que precisa. São quatro medidas:
 
 1. **Sob demanda.** Só compilam as regras cujo literal ocorre no payload. A mediana nos 37 payloads reais é 1 regra.
 2. **Projeção ASCII** (`src/rules.rs`). Todo padrão do subconjunto é escrito sobre ASCII, então ele roda em
    `regex::bytes` com `unicode(false)` sobre uma projeção do texto: 1 byte por code point, `0xFF` para não-ASCII,
    `K`/`ſ` → `k`/`s` nas regras sem caixa. Os resultados são os mesmos do `regex` Unicode (teste
    `projection_equals_unicode_regex`), com cerca de metade do tempo de compilação e da memória.
-3. **Pré-compilação paralela.** Antes da varredura, as regras acionadas e as listas de exclusão (cada lista num
-   `RegexSet`) compilam em até 8 threads.
+3. **Exclusões por balde de comprimento** (`ExclusionList`, `src/rules.rs`). Cada lista de exclusão é um `RegexSet`,
+   e o `{0,1023}` de `path_value`/`kv_pair` fazia a lista de referência custar 3,5–11 ms numa compilação. Um casamento
+   nunca é mais longo que o texto, então o candidato de L code points é testado por um conjunto cujos `{n,m}` foram
+   recortados para `{n, max(n, min(m, B))}`, com B ≥ L e B ∈ {64, 256, 1024} (acima disso, os padrões originais).
+   **Por que é exato:** cada iteração de uma repetição cujo corpo não é anulável consome ≥ 1 code point, e nenhum
+   casamento num texto de L ≤ B code points itera mais que B vezes. O recorte (`clip_repetitions`) só toca repetições
+   cujo corpo ele prova não anulável (literal, escape, classe ou grupo com todo ramo consumindo). Construções que ele
+   não modela, como `\d`, flags, classes aninhadas ou chave solta, deixam o padrão como está. Cada conjunto é montado
+   no primeiro uso; um candidato usa o menor conjunto **já montado** com B ≥ L, e só monta o do seu balde se não
+   houver nenhum. O teste `clipped_exclusions_equal_original` compara, padrão a padrão, o conjunto recortado de cada
+   balde ≥ L com o original. Ele cobre os vetores do arquivo, todos os candidatos que o motor gera no corpus e nos
+   37 payloads reais (só comprimentos e ids nas mensagens) e entradas nas bordas B−1, B e B+1. Resultado: 0
+   divergências.
+4. **Aquecimento em threads destacadas** (`precompile`, `src/lib.rs`). Antes da varredura, a mesma pré-filtragem
+   por literais estima o trabalho: as regras acionadas mais o conjunto do primeiro balde de cada lista de exclusão
+   que elas usam. Com esse trabalho, decide quantas threads compensam: mais uma thread só entra enquanto o ganho dela,
+   `trabalho / (k(k+1))`, supera os ~250 µs de criação. O teto é **4 threads**, a da varredura incluída.
+   - As threads compilam o mais caro primeiro, e a varredura começa na hora.
+   - Os `OnceLock` fazem a varredura esperar só pela regex que ainda está sendo montada, ou montá-la ela mesma, então
+     o resultado não muda.
+   - Pouco trabalho fica sob demanda. É o caso da maioria dos eventos reais, com uma regra barata.
+   - Aquecimento em série perdeu nas medições: é o mesmo trabalho que o sob demanda, só que antes. Por isso não é um
+     modo. `set_warm_up_threads` (`#[doc(hidden)]`) existe só para o bench; o hook nunca lê variável de ambiente.
 
-O `observe-rules` do bench caiu de p95 interno 121 ms / 27 MB para 20 ms / 14 MB.
+Medido em 2026-10-28 com `startup-cost` e 40 processos por configuração, intercalados. A máquina estava em uso
+(CPU 19–43 %, processo vazio p50 19 ms). Redact interno p50 / p95 em ms:
+
+| Payload | Desligado | Até 4 threads (padrão) | Até 8 threads |
+|---|---|---|---|
+| `observe-rules` | 10,3 / 16,2 | 5,6 / 8,8 | 5,6 / 7,1 |
+| PostToolUse 64 KiB | 13,4 / 19,4 | 8,1 / 12,1 | 9,6 / 14,4 |
+
+Nos 37 payloads reais, o padrão deu p50 1,3 / p95 4,1 ms. O histórico e a comparação com a versão anterior estão no
+relatório O1-BE-02b.2. No 64 KiB, o piso é a própria varredura (walker e passada final, cada um até o ponto fixo):
+2,9 ms com tudo compilado no mesmo processo e 4–5 ms num processo novo.
 
 ## Como rodar
 
+Na pasta `packages\hooks\native`:
+
 ```powershell
-cd packages\hooks\native
-cargo test -j 4 --release -p escritorio-redact -- --test-threads=1 --nocapture   # vetores, corpus (5 métricas), API, canônica × TS
-cargo test -j 4 --release -p escritorio-redact -- --ignored --test-threads=1      # limites de tempo (máquina ociosa)
-cargo clippy -j 4 -p escritorio-redact --release -- -D warnings
-cargo run -j 4 --release -p escritorio-redact --example startup-cost -- 20        # custo de partida (processos novos)
-node packages\hooks\scripts\redact-compare.mjs --build                            # na raiz: Rust × TS byte a byte
+cargo test -j 4 --release -p escritorio-redact -- --nocapture                       # vetores, corpus (5 métricas), recorte, API, canônica × TS
+cargo test -j 4 --release -p escritorio-redact --test corpus -- --nocapture         # só o corpus (SR-068)
+cargo test -j 4 --release -p escritorio-redact -- --ignored --test-threads=1        # limites de tempo SR-071/SR-062 (máquina ociosa)
+cargo clippy -j 4 --release -p escritorio-redact --all-targets -- -D warnings
+cargo run -j 4 --release -p escritorio-redact --example startup-cost -- 40          # custo de partida e política do aquecimento
 ```
+
+Na raiz do repositório, o comparador Rust × TS byte a byte (`--build` recompila o `redact-cli`):
+
+```powershell
+node packages\hooks\scripts\redact-compare.mjs --build
+```
+
+`ESCRITORIO_REDACT_RULES=<caminho absoluto>` troca o arquivo de regras **só em build de teste**, com
+`cargo test -p escritorio-redact --features test-rules`; o `build.rs` o lê e o `RULES_SOURCE` vira `env`. Sem a feature
+(todo build de produção) a variável é ignorada com `cargo:warning` (SEC-029). Nunca é lida em runtime.
 
 ## Limitações
 

@@ -15,15 +15,13 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use hook_common::{config, fields, run, stdin, time};
+use hook_common::{config, fields, run, stdin, time, win};
 
 use crate::spool::{Envelope, Payload};
 
 const NAME: &str = "escritorio-hook";
 /// `fail_closed.max_input_bytes` do arquivo de regras (8 MiB no catálogo atual), exportado pelo `escritorio-redact`.
 const MAX_INPUT_BYTES: usize = escritorio_redact::MAX_INPUT_BYTES;
-/// Cabeça/cauda varridas para salvar `meta` de um payload grande demais ou inválido.
-const SCAN_EDGE: usize = 64 * 1024;
 /// SR-003: o processo some em ≤ 2 s em qualquer caso.
 const WATCHDOG_MS: u64 = 2_000;
 /// Orçamento do `redact` dentro dos 2 s.
@@ -60,15 +58,19 @@ fn observe(args: &[String]) -> ! {
     // watchdog do `observe` vigia só o prazo.
     run::start_watchdog(false);
     let cfg = config::load(args);
+    // SEC-020: em produção, sem `escritorio-hook.json` válido ao lado do exe, nada é gravado (nem em LOCALAPPDATA).
+    if let Some(code) = config::production_gate(&cfg) {
+        run::silent(code);
+    }
     if cfg.source == config::Source::FileIgnored {
         run::trace("config-ignored");
     }
-    let input = stdin::read_stdin(MAX_INPUT_BYTES, SCAN_EDGE);
+    let input = stdin::read_stdin(MAX_INPUT_BYTES, 0);
     let stamp = time::utc_now();
     let event_id = time::uuid_v7(stamp.unix_ms).unwrap_or_else(|| run::silent("rng"));
     let project_dir = hook_common::project_dir();
 
-    let classified = spool::classify(&input, SCAN_EDGE, |v| {
+    let classified = spool::classify(&input, |v| {
         escritorio_redact::redact_event(v, REDACT_BUDGET)
     });
     let line = spool::build_line(
@@ -104,22 +106,42 @@ fn observe(args: &[String]) -> ! {
 /// Acrescenta a linha ao arquivo do dia: `create_dir_all`, escolha com rotação, verificação de caminho, um único
 /// `write_all` em modo append (`FILE_APPEND_DATA`: a linha inteira vai para o fim do arquivo) e `sync_data`
 /// (`FlushFileBuffers`).
+///
+/// SEC-016: nenhum reparse point abaixo de `spool_dir` é seguido. A pasta do dia não pode ser junction/symlink
+/// (`symlink_metadata`, antes de criar qualquer arquivo) e, depois de aberto, o caminho final do handle
+/// (`GetFinalPathNameByHandleW`) tem de ser exatamente `<spool_dir canônico>\<data>\<arquivo>`: uma junction ou um
+/// symlink de arquivo levariam a outro lugar e a linha não é gravada (`spool-reparse`). O próprio `spool_dir` pode
+/// ser um link (o instalador decide onde ele fica): os dois lados são resolvidos antes de comparar.
 fn append(spool_dir: &Path, date: &str, name: &str, line: &[u8]) -> Result<(), &'static str> {
     if !spool_dir.is_absolute() {
         return Err("spool-dir-invalid");
     }
     let day = spool_dir.join(date);
     std::fs::create_dir_all(&day).map_err(|_| "spool-dir")?;
+    if std::fs::symlink_metadata(&day)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(true)
+    {
+        return Err("spool-reparse");
+    }
     let path =
         spool::choose_file(&day, name, spool::ROTATE_BYTES).ok_or("spool-rotate-exhausted")?;
     if !spool::inside(spool_dir, &path) {
         return Err("spool-path");
     }
+    let expected = std::fs::canonicalize(spool_dir)
+        .map_err(|_| "spool-dir")?
+        .join(date)
+        .join(path.file_name().ok_or("spool-path")?);
     let mut f = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .open(&path)
         .map_err(|_| "spool-open")?;
+    let actual = win::final_path(&f).ok_or("spool-path")?;
+    if actual.to_lowercase() != expected.to_string_lossy().to_lowercase() {
+        return Err("spool-reparse");
+    }
     f.write_all(line).map_err(|_| "spool-write")?;
     f.sync_data().map_err(|_| "spool-sync")?;
     Ok(())

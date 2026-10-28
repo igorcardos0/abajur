@@ -11,9 +11,11 @@
 //! `key_file` = `%LOCALAPPDATA%\Escritorio\ctl.key`, `pipe_name` = `escritorio-ctl`, `allowed_server_images` = `[]`
 //! (o `ctl` não autentica ninguém), 20 / 100 / 570.000 ms.
 //!
-//! Argumentos (só testes e bench; o instalador grava apenas `observe|ctl --escritorio-hook=v1`): `--config <arquivo>`,
-//! `--spool-dir`, `--pipe`, `--key-file`, `--allow <imagem>` (repetível; substitui a lista do arquivo), `--connect-ms`,
-//! `--handshake-ms`, `--max-wait-ms`, `--trace`. Argumento desconhecido ou valor inválido = ignorado.
+//! Argumentos (**só com a feature `test-args`**, para testes e bench; o instalador grava apenas
+//! `observe|ctl --escritorio-hook=v1`): `--config <arquivo>`, `--spool-dir`, `--pipe`, `--key-file`, `--allow <imagem>`
+//! (repetível; substitui a lista do arquivo), `--connect-ms`, `--handshake-ms`, `--max-wait-ms`, `--trace`. Argumento
+//! desconhecido ou valor inválido = ignorado. O binário de produção não compila nenhum deles e, sem arquivo válido ao
+//! lado do exe, sai em silêncio ([`production_gate`], SEC-020).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -162,27 +164,34 @@ fn read_limited(path: &Path) -> Option<Vec<u8>> {
     (buf.len() as u64 <= MAX_CONFIG_BYTES).then_some(buf)
 }
 
+#[cfg(any(feature = "test-args", test))]
 fn value_of(args: &[String], i: usize) -> Option<&str> {
     args.get(i + 1).map(String::as_str)
 }
 
+#[cfg(any(feature = "test-args", test))]
 fn parse_ms(s: Option<&str>, range: std::ops::RangeInclusive<u64>) -> Option<u64> {
     s?.parse::<u64>().ok().filter(|n| range.contains(n))
 }
 
-/// Configuração efetiva: padrões → arquivo (`--config` ou o que fica ao lado do exe) → argumentos.
+/// Configuração efetiva: padrões → arquivo ao lado do exe → (só com a feature `test-args`) `--config` e os demais
+/// argumentos. No binário de produção (sem a feature) os argumentos não existem (SEC-020, SR-008).
 pub fn load(args: &[String]) -> Config {
     let defaults = Config::defaults();
+    #[cfg(feature = "test-args")]
     let explicit = args
         .iter()
         .position(|a| a == "--config")
         .and_then(|i| value_of(args, i))
         .map(PathBuf::from);
+    #[cfg(not(feature = "test-args"))]
+    let explicit: Option<PathBuf> = None;
     let file = explicit.or_else(|| {
         std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.join(CONFIG_FILE_NAME)))
     });
+    #[cfg_attr(not(feature = "test-args"), allow(unused_mut))]
     let mut c = match file.as_deref().and_then(read_limited) {
         None => defaults,
         Some(bytes) => parse_file(&bytes, &defaults).unwrap_or(Config {
@@ -190,11 +199,29 @@ pub fn load(args: &[String]) -> Config {
             ..defaults
         }),
     };
+    #[cfg(feature = "test-args")]
     apply_args(&mut c, args);
+    #[cfg(not(feature = "test-args"))]
+    let _ = args;
     c
 }
 
-/// Sobrescreve com os argumentos de teste.
+/// Produção (sem a feature `test-args`): sem `escritorio-hook.json` válido ao lado do exe o hook não faz nada — nem
+/// cai nos padrões de `LOCALAPPDATA` (SEC-020). Devolve o código de saída silenciosa, ou `None` para seguir.
+/// Com a feature, sempre `None` (testes e bench passam tudo por argumento).
+pub fn production_gate(c: &Config) -> Option<&'static str> {
+    if cfg!(feature = "test-args") {
+        return None;
+    }
+    match c.source {
+        Source::Defaults => Some("config-absent"),
+        Source::FileIgnored => Some("config-ignored"),
+        Source::File => None,
+    }
+}
+
+/// Sobrescreve com os argumentos de teste (só com a feature `test-args`).
+#[cfg(any(feature = "test-args", test))]
 pub fn apply_args(c: &mut Config, args: &[String]) {
     let mut allow: Vec<String> = Vec::new();
     let mut i = 0;
@@ -363,6 +390,26 @@ mod tests {
         assert_eq!(c.max_wait_ms, 300);
         assert_eq!(c.connect_ms, 20);
         assert_eq!(c.pipe_name, r"\\.\pipe\test-1");
+    }
+
+    #[test]
+    fn production_gate_requires_a_valid_file_unless_test_args() {
+        let mut c = base();
+        let expect = |src: Source, code: Option<&'static str>| {
+            if cfg!(feature = "test-args") { None } else { code }.map(|_| src)
+        };
+        c.source = Source::Defaults;
+        assert_eq!(
+            production_gate(&c),
+            expect(Source::Defaults, Some("config-absent")).map(|_| "config-absent")
+        );
+        c.source = Source::FileIgnored;
+        assert_eq!(
+            production_gate(&c),
+            expect(Source::FileIgnored, Some("config-ignored")).map(|_| "config-ignored")
+        );
+        c.source = Source::File;
+        assert_eq!(production_gate(&c), None);
     }
 
     #[test]
