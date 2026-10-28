@@ -52,24 +52,90 @@ function run(
 
 describe('webPreferencesViolations', () => {
   it('accepts exactly the table and reports each weakened or missing preference', () => {
+    const dev = { isPackaged: false };
+    const base = { preload: 'C:/app/dist/preload/index.cjs', devTools: false };
+    expect(webPreferencesViolations({ ...REQUIRED_WEB_PREFERENCES, ...base }, dev)).toEqual([]);
     expect(
-      webPreferencesViolations({ ...REQUIRED_WEB_PREFERENCES, preload: 'x', devTools: false }),
-    ).toEqual([]);
-    expect(webPreferencesViolations({ ...REQUIRED_WEB_PREFERENCES, sandbox: false })).toEqual([
-      'sandbox',
-    ]);
+      webPreferencesViolations({ ...REQUIRED_WEB_PREFERENCES, ...base, sandbox: false }, dev),
+    ).toEqual(['sandbox']);
     expect(
-      webPreferencesViolations({
-        ...REQUIRED_WEB_PREFERENCES,
-        nodeIntegration: true,
-        webviewTag: true,
-      }),
+      webPreferencesViolations(
+        { ...REQUIRED_WEB_PREFERENCES, ...base, nodeIntegration: true, webviewTag: true },
+        dev,
+      ),
     ).toEqual(['nodeIntegration', 'webviewTag']);
     const { contextIsolation: _omitted, ...missing } = REQUIRED_WEB_PREFERENCES;
-    expect(webPreferencesViolations(missing)).toEqual(['contextIsolation']);
+    expect(webPreferencesViolations({ ...missing, ...base }, dev)).toEqual(['contextIsolation']);
+    // Nothing at all: every fixed value plus the preload.
     expect(webPreferencesViolations(undefined)).toHaveLength(
-      Object.keys(REQUIRED_WEB_PREFERENCES).length,
+      Object.keys(REQUIRED_WEB_PREFERENCES).length + 1,
     );
+  });
+
+  describe('SEC-055: the 15 lines of §4.12, an allowlist of keys and the context rules', () => {
+    const PRELOAD = 'C:/Program Files/Escritorio/resources/app.asar/dist/preload/index.cjs';
+    const OK = { ...REQUIRED_WEB_PREFERENCES, preload: PRELOAD, devTools: false };
+    const packaged = { isPackaged: true };
+
+    it('the table has the 13 fixed values (the other two lines are preload and devTools)', () => {
+      expect(REQUIRED_WEB_PREFERENCES).toStrictEqual({
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        webviewTag: false,
+        experimentalFeatures: false,
+        navigateOnDragDrop: false,
+        spellcheck: false,
+        safeDialogs: true,
+        enableWebSQL: false,
+      });
+      expect(webPreferencesViolations(OK, packaged)).toEqual([]);
+    });
+
+    it.each([
+      ['spellcheck', true],
+      ['safeDialogs', false],
+      ['enableWebSQL', true],
+    ])('%s = %s is a violation', (name, value) => {
+      expect(webPreferencesViolations({ ...OK, [name]: value }, packaged)).toEqual([name]);
+    });
+
+    it.each(['plugins', 'enableBlinkFeatures', 'partition', 'javascript', 'zoomFactor'])(
+      'an extra key (%s) is a violation',
+      (name) => {
+        expect(webPreferencesViolations({ ...OK, [name]: true }, packaged)).toEqual([name]);
+      },
+    );
+
+    it('packaged: DevTools on, or a preload outside the ASAR or relative, is a violation', () => {
+      expect(webPreferencesViolations({ ...OK, devTools: true }, packaged)).toEqual(['devTools']);
+      expect(webPreferencesViolations({ ...OK, preload: 'C:/tmp/p.cjs' }, packaged)).toEqual([
+        'preload',
+      ]);
+      expect(
+        webPreferencesViolations({ ...OK, preload: 'dist/p.cjs' }, { isPackaged: false }),
+      ).toEqual(['preload']);
+      // Without a context the packaged rules apply.
+      expect(webPreferencesViolations({ ...OK, devTools: true })).toEqual(['devTools']);
+      expect(webPreferencesViolations({ ...OK, devTools: true }, { isPackaged: false })).toEqual(
+        [],
+      );
+    });
+
+    it('additionalArguments only with --escritorio-* switches; backgroundThrottling only boolean', () => {
+      const args = (a: unknown) =>
+        webPreferencesViolations({ ...OK, additionalArguments: a }, packaged);
+      expect(args(['--escritorio-perf=1'])).toEqual([]);
+      expect(args(['--inspect=9229'])).toEqual(['additionalArguments']);
+      expect(args('--escritorio-perf=1')).toEqual(['additionalArguments']);
+      expect(webPreferencesViolations({ ...OK, backgroundThrottling: 'no' }, packaged)).toEqual([
+        'backgroundThrottling',
+      ]);
+    });
   });
 });
 

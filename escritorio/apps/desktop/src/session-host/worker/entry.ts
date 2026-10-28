@@ -5,17 +5,23 @@
 //
 // Anything but a valid `attach` with exactly one port is ignored (the main times out and kills the process). The
 // first valid attach wins; later ones are ignored. Uncaught errors end the host with `fatal` + `exited(1)`.
+//
+// SDK choice (QA-211): the real `query()` always, unless the `attach` carries `testSdk` — the main's mark that it
+// approved a scripted SDK (not packaged + hidden test window). The host never reads a test variable from its own
+// environment.
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { uuidv7 } from '@escritorio/contracts';
 
 import type { HostPort } from '../manager.ts';
 import { resolveBundledClaudeExecutable } from '../options.ts';
-import { parseAttachMessage, PROTOCOL_VERSION } from '../protocol.ts';
+import { parseAttachMessage, PROTOCOL_VERSION, type AttachMessage } from '../protocol.ts';
 import {
   createSessionHostWorker,
   type SessionHostWorker,
   type SessionHostWorkerDeps,
 } from './host.ts';
+import { createScriptedQueryFnFromFile } from './scripted-sdk.ts';
+import type { QueryFn } from './sdk-adapter.ts';
 
 /** The slice of Electron's `MessagePortMain` used here. */
 export interface WorkerMessagePort {
@@ -35,8 +41,8 @@ export interface ParentPortLike {
 
 export interface WorkerEntryDeps {
   readonly parentPort: ParentPortLike;
-  /** Builds the core once the port is known (tests inject a fake SDK here). */
-  readonly createWorker: (port: HostPort) => SessionHostWorker;
+  /** Builds the core once the port is known (tests inject a fake SDK here). `attach` is the validated message. */
+  readonly createWorker: (port: HostPort, attach: AttachMessage) => SessionHostWorker;
 }
 
 function isWorkerPort(value: unknown): value is WorkerMessagePort {
@@ -76,13 +82,14 @@ export function attachWorker(deps: WorkerEntryDeps): Promise<SessionHostWorker> 
     let attached = false;
     deps.parentPort.on('message', (event) => {
       if (attached) return;
-      if (!parseAttachMessage(event.data).ok) return;
+      const attach = parseAttachMessage(event.data);
+      if (!attach.ok) return;
       const raw = event.ports.length === 1 ? event.ports[0] : undefined;
       if (!isWorkerPort(raw)) return;
       attached = true;
       const port = adaptWorkerPort(raw);
       // Listener first (the core installs it), then start: a MessagePortMain queues until started.
-      const worker = deps.createWorker(port);
+      const worker = deps.createWorker(port, attach.data);
       raw.start();
       port.postMessage({ v: PROTOCOL_VERSION, type: 'ready' });
       resolve(worker);
@@ -113,10 +120,22 @@ export function installCrashGuards(
 /** Delay between `exited` and `process.exit`, so the last messages leave the port. */
 const EXIT_DELAY_MS = 100;
 
-function realDeps(port: HostPort): SessionHostWorkerDeps {
+/**
+ * The `query()` of this host: the real SDK, or the scripted one when (and only when) the main's `attach` approved it.
+ * The scripted one reads its file at each session start; a bad file makes the start fail with a generic problem.
+ */
+export function selectQueryFn(
+  attach: AttachMessage,
+  real: QueryFn,
+  scripted: (scriptPath: string) => QueryFn = createScriptedQueryFnFromFile,
+): QueryFn {
+  return attach.testSdk === undefined ? real : scripted(attach.testSdk.scriptPath);
+}
+
+function realDeps(port: HostPort, attach: AttachMessage): SessionHostWorkerDeps {
   return {
     port,
-    query,
+    query: selectQueryFn(attach, query),
     now: Date.now,
     uuid: uuidv7,
     exit: (code) => {
@@ -146,7 +165,7 @@ if (parentPort !== undefined) {
   );
   void attachWorker({
     parentPort,
-    createWorker: (port) => createSessionHostWorker(realDeps(port)),
+    createWorker: (port, attach) => createSessionHostWorker(realDeps(port, attach)),
   }).then((w) => {
     worker = w;
   });

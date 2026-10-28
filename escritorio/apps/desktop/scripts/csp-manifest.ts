@@ -5,11 +5,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { buildCspManifest, CSP_MANIFEST_FILE } from '../src/main/csp-manifest.ts';
+import { resolveDistDir } from './lib/dist-dir.ts';
 import { log } from './lib/log.ts';
 
 const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
 const EXPORT_DIR = path.resolve(DESKTOP_DIR, '..', 'web', 'out');
-const OUTPUT = path.join(DESKTOP_DIR, 'dist', CSP_MANIFEST_FILE);
+// `dist/` or ESCRITORIO_DESKTOP_DIST_DIR (the test flavour of the installer, scripts/lib/dist-dir.ts).
+const OUTPUT = path.join(resolveDistDir(process.env), CSP_MANIFEST_FILE);
 
 if (!existsSync(path.join(EXPORT_DIR, 'index.html'))) {
   console.error(

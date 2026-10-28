@@ -21,6 +21,7 @@ import {
   runUninstallHooksMode,
   type HooksConfigOptions,
 } from './index.ts';
+import { pinnedHookBinDir } from '../ingest/test-support.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../..');
 const REAL_BIN = path.join(REPO_ROOT, 'packages/hooks/native/target/release');
@@ -61,7 +62,8 @@ async function fixture(settings: unknown = USER_SETTINGS): Promise<Fixture> {
   const binDir = path.join(root, 'bin');
   fs.mkdirSync(binDir);
   for (const exe of EXES) {
-    const real = path.join(REAL_BIN, exe);
+    // QA-122: the copy pinned by the globalSetup, not the target/ another front may be rebuilding.
+    const real = path.join(pinnedHookBinDir(), exe);
     if (fs.existsSync(real)) fs.copyFileSync(real, path.join(binDir, exe));
     else fs.writeFileSync(path.join(binDir, exe), `fake ${exe}`);
   }
@@ -192,7 +194,7 @@ describe('HooksConfig', () => {
     expect(f.warnings.filter((w) => w === 'control_image_dev_electron')).toHaveLength(1);
   });
 
-  it('L-05: a tampered executable makes the status broken on the next call; install refuses by code, no path', async () => {
+  it('L-05: a tampered executable makes the status broken on the next call; without a copy to repair from, install refuses with HOOKS_BINARIES_TAMPERED, no path', async () => {
     const f = await fixture();
     const cfg = createHooksConfig(f.options());
     await cfg.install();
@@ -205,10 +207,10 @@ describe('HooksConfig', () => {
     const r = await cfg.install();
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.error.code).toBe('CONFLICT');
-    expect(r.error.errors?.[0]?.code).toBe('MANIFEST_VERIFICATION_FAILED');
+    expect(r.error.code).toBe('HOOKS_BINARIES_TAMPERED');
+    expect(r.error.errors?.[0]?.code).toBe('EXECUTABLE_TAMPERED');
     expect(JSON.stringify(r.error)).not.toContain(f.root);
-    expect(f.warnings).toContain('install_failed:MANIFEST_VERIFICATION_FAILED');
+    expect(f.warnings).toContain('install_failed:EXECUTABLE_TAMPERED');
   });
 
   it('missing executable => executable_missing', async () => {
@@ -491,13 +493,14 @@ describe('HOOKS_BINARIES_MISSING (O2-BE-03e.1, P-6)', () => {
     expect(!r.ok && r.error.errors?.[0]?.code).toBe('EXECUTABLE_MISSING');
   });
 
-  it('a wrong hash is still CONFLICT (integrity), with the integrity text', async () => {
+  it('a wrong hash is never CONFLICT (QA-210): HOOKS_BINARIES_TAMPERED with the reinstall text', async () => {
     const f = await fixture();
     fs.appendFileSync(path.join(f.binDir, 'escritorio-hook.exe'), 'tampered');
     const r = await createHooksConfig(f.options()).install();
-    expect(!r.ok && r.error.code).toBe('CONFLICT');
-    expect(!r.ok && r.error.detail).toContain('não conferem com o manifesto de integridade');
-    expect(!r.ok && r.error.errors?.[0]?.code).toBe('MANIFEST_VERIFICATION_FAILED');
+    expect(!r.ok && r.error.code).toBe('HOOKS_BINARIES_TAMPERED');
+    expect(!r.ok && r.error.status).toBe(412);
+    expect(!r.ok && r.error.detail).toContain('Reinstale o');
+    expect(!r.ok && r.error.errors?.[0]?.code).toBe('EXECUTABLE_TAMPERED');
   });
 
   it('uninstall does not need the executables', async () => {
@@ -543,8 +546,11 @@ describe('HOOKS_BINARIES_MISSING (O2-BE-03e.1, P-6)', () => {
     expect(p.errors?.[0]?.code).toBe('MANIFEST_MISSING');
     expect(ProblemSchema.safeParse(p).success).toBe(true);
     expect(JSON.stringify(p)).not.toContain('secret');
-    // The other integrity codes keep CONFLICT.
+    // A hash mismatch is HOOKS_BINARIES_TAMPERED since QA-210; the other integrity codes keep CONFLICT.
     expect(hooksProblem(new HooksInstallError('MANIFEST_VERIFICATION_FAILED', 'x')).code).toBe(
+      'HOOKS_BINARIES_TAMPERED',
+    );
+    expect(hooksProblem(new HooksInstallError('MANIFEST_UPDATE_FAILED', 'x')).code).toBe(
       'CONFLICT',
     );
   });
@@ -614,5 +620,126 @@ describe('hooks location in development: variable -> staged -> monorepo (O2-BE-0
     expect(resolveHooksLocation(input).binSource).toBe('monorepo');
     fs.writeFileSync(path.join(dir, 'manifest.json'), '{}');
     expect(resolveHooksLocation(input).binDir).toBe(dir);
+  });
+});
+
+describe('QA-210: "Reparar hooks" over a tampered executable repairs from the app copy or explains', () => {
+  /** A pristine copy of the fixture's executables with its own manifest: what ships with the app. */
+  async function appCopy(f: Fixture): Promise<string> {
+    const source = path.join(f.root, 'app-hooks');
+    fs.mkdirSync(source);
+    for (const exe of EXES) fs.copyFileSync(path.join(f.binDir, exe), path.join(source, exe));
+    await createManifest({ binDir: source, version: '0.0.0-test' });
+    return source;
+  }
+
+  it('restores the installed executables from the app copy and ends "installed" (status re-verified)', async () => {
+    const f = await fixture();
+    const sourceDir = await appCopy(f);
+    const cfg = createHooksConfig(f.options({ sourceDir }));
+    expect((await cfg.install()).ok).toBe(true);
+    const original = fs.readFileSync(path.join(f.binDir, 'escritorio-hook.exe'));
+    fs.appendFileSync(path.join(f.binDir, 'escritorio-hook.exe'), Buffer.from([0]));
+    expect((await cfg.status()).ok && (await cfg.status())).toMatchObject({
+      data: { state: 'broken', issues: ['executable_hash_mismatch'] },
+    });
+    // The dialog's preview is allowed (the repair is possible).
+    expect((await cfg.preview('install')).ok).toBe(true);
+    const r = await cfg.install();
+    expect(r.ok).toBe(true);
+    expect(fs.readFileSync(path.join(f.binDir, 'escritorio-hook.exe')).equals(original)).toBe(true);
+    expect(await cfg.status()).toEqual({
+      ok: true,
+      data: { state: 'installed', version: '0.0.0-test', issues: [] },
+    });
+    expect(f.warnings).toContain('install_repaired_binaries');
+    // No temporary file left next to the executables; the source is untouched.
+    expect(fs.readdirSync(f.binDir).some((n) => n.endsWith('.repair-tmp'))).toBe(false);
+    expect(fs.readFileSync(path.join(sourceDir, 'escritorio-hook.exe')).equals(original)).toBe(
+      true,
+    );
+  });
+
+  it('a size change (truncated executable) is repaired too', async () => {
+    const f = await fixture();
+    const sourceDir = await appCopy(f);
+    const cfg = createHooksConfig(f.options({ sourceDir }));
+    await cfg.install();
+    fs.writeFileSync(path.join(f.binDir, 'escritorio-hook-ctl.exe'), 'x');
+    expect((await cfg.install()).ok).toBe(true);
+    expect((await cfg.status()).ok && (await cfg.status())).toMatchObject({
+      data: { state: 'installed' },
+    });
+  });
+
+  it('the app copy is tampered too: HOOKS_BINARIES_TAMPERED (SOURCE_TAMPERED) before the dialog, nothing copied, settings untouched', async () => {
+    const f = await fixture();
+    const sourceDir = await appCopy(f);
+    const cfg = createHooksConfig(f.options({ sourceDir }));
+    await cfg.install();
+    const settingsBefore = fs.readFileSync(f.settingsPath, 'utf8');
+    fs.appendFileSync(path.join(f.binDir, 'escritorio-hook.exe'), 'tampered');
+    fs.appendFileSync(path.join(sourceDir, 'escritorio-hook.exe'), 'tampered-too');
+    const tamperedBytes = fs.readFileSync(path.join(f.binDir, 'escritorio-hook.exe'));
+    const preview = await cfg.preview('install');
+    const r = await cfg.install();
+    for (const result of [preview, r]) {
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.error.code).toBe('HOOKS_BINARIES_TAMPERED');
+      expect(result.error.title).toBe('Os programas dos hooks foram alterados');
+      expect(result.error.errors?.[0]?.code).toBe('SOURCE_TAMPERED');
+      expect(ProblemSchema.safeParse(result.error).success).toBe(true);
+      expect(JSON.stringify(result.error)).not.toContain(f.root);
+    }
+    expect(fs.readFileSync(path.join(f.binDir, 'escritorio-hook.exe')).equals(tamperedBytes)).toBe(
+      true,
+    );
+    expect(fs.readFileSync(f.settingsPath, 'utf8')).toBe(settingsBefore);
+  });
+
+  it('packaged (the app copy is the installed one): HOOKS_BINARIES_TAMPERED, reinstall text without commands', async () => {
+    const f = await fixture();
+    const cfg = createHooksConfig(f.options({ sourceDir: f.binDir, packaged: true }));
+    await cfg.install();
+    fs.appendFileSync(path.join(f.binDir, 'escritorio-hook.exe'), 'tampered');
+    const r = await cfg.preview('install');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error.code).toBe('HOOKS_BINARIES_TAMPERED');
+    expect(r.error.errors?.[0]?.code).toBe('EXECUTABLE_TAMPERED');
+    expect(r.error.detail).toContain('Reinstale o');
+    expect(r.error.detail).not.toContain('pnpm');
+  });
+
+  it('a MANIFEST_VERIFICATION_FAILED thrown by the package anyway maps to HOOKS_BINARIES_TAMPERED, never CONFLICT', () => {
+    const p = hooksProblem(new HooksInstallError('MANIFEST_VERIFICATION_FAILED', 'C:\\x\\bin'));
+    expect(p.code).toBe('HOOKS_BINARIES_TAMPERED');
+    expect(p.status).toBe(412);
+    expect(JSON.stringify(p)).not.toContain('C:');
+  });
+
+  it('location: with ESCRITORIO_HOOKS_BIN_DIR the source is the staged copy (or the monorepo one); otherwise binDir itself', () => {
+    const appPath = path.join(REPO_ROOT, 'apps', 'desktop');
+    const staged = path.join(appPath, 'release', 'resources', 'hooks');
+    const base = { isPackaged: false, resourcesPath: 'C:\\r', appPath } as const;
+    const env = {
+      [SETTINGS_PATH_VARIABLE]: path.join(os.tmpdir(), 's.json'),
+      [HOOKS_BIN_DIR_VARIABLE]: path.join(os.tmpdir(), 'sandbox-bin'),
+    };
+    expect(resolveHooksLocation({ ...base, env, exists: () => true }).sourceDir).toBe(staged);
+    expect(resolveHooksLocation({ ...base, env, exists: () => false }).sourceDir).toBe(REAL_BIN);
+    const monorepo = resolveHooksLocation({
+      ...base,
+      env: { [SETTINGS_PATH_VARIABLE]: env[SETTINGS_PATH_VARIABLE] },
+    });
+    expect(monorepo.sourceDir).toBe(monorepo.binDir);
+    const packaged = resolveHooksLocation({
+      ...base,
+      isPackaged: true,
+      resourcesPath: 'C:\\Program Files\\Abajur\\resources',
+      env: { CLAUDE_CONFIG_DIR: 'C:\\c' },
+    });
+    expect(packaged.sourceDir).toBe(packaged.binDir);
   });
 });

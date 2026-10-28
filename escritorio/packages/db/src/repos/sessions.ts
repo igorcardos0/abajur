@@ -1,4 +1,5 @@
 import { SESSION_ID_PATTERN, uuidv7 } from '@escritorio/contracts';
+import type { RedactedString } from '@escritorio/core';
 import type { EscritorioDb } from '../client.ts';
 import { clearIngestCaches, handleState } from '../ingest/state.ts';
 import { resolveProject } from '../ingest/refs.ts';
@@ -129,13 +130,14 @@ export function getSession(db: EscritorioDb, sessionId: string): SessionSummary 
 export interface RegisterSessionInput {
   /** Must satisfy the contract's session id pattern. */
   readonly sessionId: string;
-  /** Folder of the session (`null` = none). */
-  readonly projectDir: string | null;
+  /** Folder of the session (`null` = none), passed through `redactText` (SR-051, SEC-054). */
+  readonly projectDir: RedactedString | null;
   /** Default `'hosted'`: the app registers the sessions it starts. */
   readonly origin?: SessionOrigin;
   /** Default `'active'`. */
   readonly status?: SessionStatus;
-  readonly title?: string | null;
+  /** Free text: must come out of `redactText` of `@escritorio/core/redact` (SR-051, SEC-054). */
+  readonly title?: RedactedString | null;
   /** Clock for `started_ms`, `last_event_ms`, `created_ms`. Default `Date.now()`. */
   readonly nowMs?: number;
   /** Generator of `project_id` when a project has to be created. Default: UUIDv7 of the contracts. */
@@ -217,8 +219,8 @@ function registerInTransaction(
 export interface LiveStateChange {
   readonly status?: SessionStatus;
   readonly needsAttention?: boolean;
-  /** Text, or `null` to clear it; omitted = unchanged. */
-  readonly title?: string | null;
+  /** Text masked by `redactText` (SR-051, SEC-054), or `null` to clear it; omitted = unchanged. */
+  readonly title?: RedactedString | null;
 }
 
 /**

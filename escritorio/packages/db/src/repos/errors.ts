@@ -21,7 +21,9 @@ export type RepoErrorCode =
   /** The write lock was not obtained within `busy_timeout`; nothing was written. */
   | 'BUSY'
   | 'READ_ONLY'
-  | 'IN_TRANSACTION';
+  | 'IN_TRANSACTION'
+  /** `saveSnapshot`: the state was not produced by `createSnapshot` of packages/core (SR-129, SEC-054). */
+  | 'NOT_REDACTED';
 
 export class RepoError extends Error {
   readonly code: RepoErrorCode;

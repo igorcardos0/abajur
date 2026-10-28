@@ -84,22 +84,40 @@ export const MAX_JSON_NODES = 1_000_000;
 /** SEC-039: most UTF-16 units of all strings and keys of one validated value (16 Mi: an 8 MiB event, escaped). */
 export const MAX_JSON_STRING_UNITS = 16 * 1024 * 1024;
 
+/** Why {@link jsonBoundsViolation} refused a value. */
+export type JsonBoundsViolation = 'too_deep' | 'too_many_nodes' | 'too_long' | 'not_plain';
+
+function isPlainObject(value: object): boolean {
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
  * SEC-039 (O3-CORR ciclo 1): iterative bounds check of an untrusted value BEFORE any recursive validation (`z.json()`
  * recurses and threw `RangeError` at depth 20 000): depth ≤ {@link MAX_JSON_DEPTH}, nodes ≤ {@link MAX_JSON_NODES},
  * string units ≤ {@link MAX_JSON_STRING_UNITS}. Returns the reason, or `null` when the value is within bounds. Never
  * throws, never recurses; types are left to the schema that runs after it.
+ *
+ * SEC-060 (O3-CORR ciclo 2): the children of a node are counted BEFORE they are pushed (`nodes + length`), so a sparse
+ * array of length 5e7 or an array pointing 200 000 times to itself is refused without growing the stack; a sparse
+ * array, an object whose prototype is not `Object.prototype`/`null` (class instance, `Proxy` of one), an accessor
+ * property (getter) and anything that throws while being read (`Proxy` traps) are `not_plain`. A structured clone of
+ * JSON keeps none of those, so valid JSON is unaffected.
  */
-export function jsonBoundsViolation(
-  input: unknown,
-): 'too_deep' | 'too_many_nodes' | 'too_long' | null {
+export function jsonBoundsViolation(input: unknown): JsonBoundsViolation | null {
+  try {
+    return boundsOf(input);
+  } catch {
+    return 'not_plain';
+  }
+}
+
+function boundsOf(input: unknown): JsonBoundsViolation | null {
   const stack: [unknown, number][] = [[input, 0]];
-  let nodes = 0;
+  let nodes = 1;
   let units = 0;
   for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
     const [value, depth] = top;
-    nodes += 1;
-    if (nodes > MAX_JSON_NODES) return 'too_many_nodes';
     if (typeof value === 'string') {
       units += value.length;
       if (units > MAX_JSON_STRING_UNITS) return 'too_long';
@@ -108,13 +126,26 @@ export function jsonBoundsViolation(
     if (value === null || typeof value !== 'object') continue;
     if (depth >= MAX_JSON_DEPTH) return 'too_deep';
     if (Array.isArray(value)) {
-      for (const item of value as unknown[]) stack.push([item, depth + 1]);
+      if (Object.getPrototypeOf(value) !== Array.prototype) return 'not_plain';
+      const items = value as unknown[];
+      nodes += items.length;
+      if (nodes > MAX_JSON_NODES) return 'too_many_nodes';
+      for (let i = 0; i < items.length; i += 1) {
+        if (!Object.hasOwn(items, i)) return 'not_plain';
+        stack.push([items[i], depth + 1]);
+      }
       continue;
     }
-    for (const key of Object.keys(value)) {
+    if (!isPlainObject(value)) return 'not_plain';
+    const keys = Object.keys(value);
+    nodes += keys.length;
+    if (nodes > MAX_JSON_NODES) return 'too_many_nodes';
+    for (const key of keys) {
       units += key.length;
       if (units > MAX_JSON_STRING_UNITS) return 'too_long';
-      stack.push([(value as Record<string, unknown>)[key], depth + 1]);
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor === undefined || !('value' in descriptor)) return 'not_plain';
+      stack.push([descriptor.value, depth + 1]);
     }
   }
   return null;

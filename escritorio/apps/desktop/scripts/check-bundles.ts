@@ -3,19 +3,34 @@
 //   - ingest worker: only `node:*`, `better-sqlite3` and `./chunks/*`;
 //   - main, control server and session host: their allowlists, see scripts/lib/bundle-checks.ts;
 //   - release hygiene (SEC-030): no source map, no sourceMappingURL, no development CSP and no dev renderer origin.
-//     `--dev` skips it, for the output of `build:dev`.
-// A missing bundle (for example the ingest worker) is a failure too. Usage: node scripts/check-bundles.ts [distDir]
+//     `--dev` skips it, for the output of `build:dev`;
+//   - flavour (GT-18, O4-IN-02.1): a release build has no test-only code (`__ESCRITORIO_TEST_BUILD__`, the line
+//     `[main] test build`); a test build (ESCRITORIO_TEST_BUILD=1) has the line. Then `dist/build-info.json` is written
+//     (`{ "flavor": "release" | "test", "dev": false | true }`), which the packager checks (scripts/package.ts).
+// A missing bundle (for example the ingest worker) is a failure too.
+// Usage: node scripts/check-bundles.ts [distDir] [--dev]   (default: dist/ or ESCRITORIO_DESKTOP_DIST_DIR)
+import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { checkBundles, checkReleaseHygiene } from './lib/bundle-checks.ts';
+import {
+  BUILD_INFO_FILE,
+  checkBuildFlavor,
+  checkBundles,
+  checkReleaseHygiene,
+  flavorFromEnv,
+  formatBuildInfo,
+} from './lib/bundle-checks.ts';
+import { resolveDistDir } from './lib/dist-dir.ts';
 import { log } from './lib/log.ts';
 
-const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const isDevBuild = args.includes('--dev');
-const distDir = path.resolve(
-  args.find((arg) => !arg.startsWith('--')) ?? path.join(DESKTOP_DIR, 'dist'),
-);
+const positional = args.find((arg) => !arg.startsWith('--'));
+const distDir = positional === undefined ? resolveDistDir(process.env) : path.resolve(positional);
+const flavor = flavorFromEnv(process.env);
+const buildInfoFile = path.join(distDir, BUILD_INFO_FILE);
+// A previous build-info.json never vouches for this build: it is written again only when every check passes.
+rmSync(buildInfoFile, { force: true });
 
 const reports = checkBundles(distDir);
 for (const report of reports) {
@@ -28,11 +43,22 @@ if (hygiene !== undefined) {
   log(`${hygiene.ok ? 'PASS' : 'FAIL'}  release hygiene (no source maps, no dev support)`);
   for (const problem of hygiene.problems) log(`      ${problem}`);
 }
+const flavorReport = checkBuildFlavor(distDir, flavor);
+log(
+  `${flavorReport.ok ? 'PASS' : 'FAIL'}  build flavour: ${flavor}${flavor === 'test' ? ' (packaged test build, GT-18)' : ' (no test-only code)'}`,
+);
+for (const problem of flavorReport.problems) log(`      ${problem}`);
+
 const failed = reports.filter((report) => !report.ok);
-if (failed.length > 0 || hygiene?.ok === false) {
+if (failed.length > 0 || hygiene?.ok === false || !flavorReport.ok) {
   console.error(
-    `Bundle check failed (${String(failed.length)} of ${String(reports.length)} bundles${hygiene?.ok === false ? ', release hygiene' : ''}). ` +
+    `Bundle check failed (${String(failed.length)} of ${String(reports.length)} bundles${hygiene?.ok === false ? ', release hygiene' : ''}${flavorReport.ok ? '' : ', build flavour'}). ` +
       'See docs/infra/runbook.md §12.1: bundle the package (BUNDLED_PACKAGES) or declare it external on purpose.',
   );
   process.exitCode = 1;
+} else {
+  writeFileSync(buildInfoFile, formatBuildInfo({ flavor, dev: isDevBuild }));
+  log(
+    `build info: ${path.relative(process.cwd(), buildInfoFile)} = { flavor: ${flavor}, dev: ${String(isDevBuild)} }`,
+  );
 }

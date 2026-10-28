@@ -17,8 +17,11 @@ import { MetricsV1Schema } from './metrics-v1.ts';
  * the preload validates outputs. Errors are RFC 9457 problems without stack, absolute paths or content.
  */
 
-/** Version of this contract (docs/contratos/ipc.md). v1.2 only adds methods and optional output fields. */
-export const IPC_CONTRACT_VERSION = '1.2';
+/**
+ * Version of this contract (docs/contratos/ipc.md). v1.2 only added methods and optional output fields; v1.3 adds
+ * `ConnectionState.lastErrorCode` (optional) and the `HOOKS_BINARIES_TAMPERED` problem.
+ */
+export const IPC_CONTRACT_VERSION = '1.3';
 
 // ------------------------------------------------------------------------------------------- limits
 
@@ -74,6 +77,11 @@ export const PROBLEM_CATALOG = {
   API_KEY_NOT_CONFIGURED: { status: 412, title: 'Chave da API não configurada' },
   /** v1.2 (O2-BE-03e.1, P-6): the hook executables or their manifest are not where the main looks; `installHooks`. */
   HOOKS_BINARIES_MISSING: { status: 412, title: 'Programas dos hooks não encontrados' },
+  /**
+   * v1.3 (O3-CORR-2.2, QA-210): the copy of the hook executables shipped with the app does not match its manifest, so
+   * the installed ones cannot be repaired from it; `installHooks`. The fix is to reinstall the app.
+   */
+  HOOKS_BINARIES_TAMPERED: { status: 412, title: 'Os programas dos hooks foram alterados' },
   PAYLOAD_TOO_LARGE: { status: 413, title: 'Conteúdo grande demais' },
   FOLDER_NOT_ALLOWED: { status: 422, title: 'Pasta não permitida para sessão hospedada' },
   PERMISSION_MODE_NOT_ALLOWED: { status: 422, title: 'Modo de permissão não permitido' },
@@ -378,6 +386,36 @@ export const InteractionResolvedSchema = z.strictObject({
   outcome: z.enum(['answered', 'denied', 'expired', 'aborted', 'session_closed']),
 });
 
+/**
+ * v1.3 (O3-CORR-2.2): every code the ingestor reports as `lastErrorCode` (apps/desktop/src/main/ingest/engine.ts and
+ * service.ts). A closed list (AUT-R1-i2): the main maps anything else to `null`, never forwards a free code.
+ *  - `disk_low` / `disk_critical`: warnings (SR-126); the ingestion goes on (`critical` stores events without payloads);
+ *  - `disk_full` / `io_error`: a write failed (no space / any other I/O error); the ingestor retries with backoff;
+ *  - `db_integrity_failed`: the database failed `quick_check` on open (SR-127): recovery mode, never reopened alone;
+ *  - `db_backup_failed`: the verified backup before the migrations failed; the open is retried;
+ *  - `db_open_failed`: the database could not be opened; the open is retried;
+ *  - `worker_crashed`: the ingestion worker crashed too often and was stopped for good (restart the app).
+ */
+export const INGEST_ERROR_CODES = [
+  'disk_low',
+  'disk_critical',
+  'disk_full',
+  'io_error',
+  'db_integrity_failed',
+  'db_backup_failed',
+  'db_open_failed',
+  'worker_crashed',
+] as const;
+export type IngestErrorCode = (typeof INGEST_ERROR_CODES)[number];
+export const IngestErrorCodeSchema = z.enum(INGEST_ERROR_CODES);
+
+/** Maps a raw ingestor code to the closed list; unknown, empty or non-string values become `null`. */
+export function toIngestErrorCode(value: unknown): IngestErrorCode | null {
+  return typeof value === 'string' && (INGEST_ERROR_CODES as readonly string[]).includes(value)
+    ? (value as IngestErrorCode)
+    : null;
+}
+
 export const ConnectionStateSchema = z.strictObject({
   ingest: z.enum(['live', 'catching_up', 'stopped']),
   controlServer: z.enum(['up', 'down']),
@@ -387,6 +425,12 @@ export const ConnectionStateSchema = z.strictObject({
   pendingEvents: z.int().nonnegative().optional(),
   /** v1.2 (L-14, SR-089): whether the embedded Electron still has upstream security support. */
   electronSupport: z.enum(['supported', 'eol']).optional(),
+  /**
+   * v1.3: stable code of the last problem of the ingestion (`INGEST_ERROR_CODES`), `null` when healthy. `disk_low` and
+   * `disk_critical` come with `ingest` still `live`/`catching_up` (warnings); the others usually with `stopped`.
+   * Absent = a v1.2 producer (treat as unknown, not as healthy).
+   */
+  lastErrorCode: IngestErrorCodeSchema.nullable().optional(),
 });
 
 export const HooksStatusSchema = z.strictObject({

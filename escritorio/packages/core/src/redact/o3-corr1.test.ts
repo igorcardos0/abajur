@@ -30,7 +30,7 @@ describe('SEC-035: the seven forms of the gate O3-SE-02 (COD-G05) are masked', (
 
   it('keeps what is not a password next to the new forms', () => {
     for (const s of [
-      'sshpass -f ~/.senha ssh -p 2222 deploy@h.example.test',
+      'sshpass -f ~/.senha ssh deploy@h.example.test',
       'net use Z: /delete',
       'net use \\\\srv\\share * /user:app',
       'redis-cli -h db ping',
@@ -39,6 +39,20 @@ describe('SEC-035: the seven forms of the gate O3-SE-02 (COD-G05) are masked', (
     ]) {
       expect(redactText(s), s).toBe(s);
     }
+  });
+
+  it('SEC-052 fallback (techlead): any `-p` in a text that cites sshpass, with 4+ options or options with arguments', () => {
+    for (const s of [
+      'sshpass -v -v -v -v -p EXEMPLOFALSO-fb-01 ssh h',
+      'sshpass -P Password: -o x -d 3 -v -p EXEMPLOFALSO-fb-02 ssh h',
+      'sshpass -v -P "Senha:" -o StrictHostKeyChecking=no -p"EXEMPLOFALSO-fb-03" ssh h',
+    ]) {
+      expect(redactText(s), s).not.toContain('EXEMPLOFALSO-fb');
+    }
+    // Security before preservation: the port of a later `ssh -p` is masked too.
+    expect(redactText('sshpass -f ~/.senha ssh -p 2222 deploy@h')).toBe(
+      'sshpass -f ~/.senha ssh -p [REDACTED:senha] deploy@h',
+    );
   });
 });
 

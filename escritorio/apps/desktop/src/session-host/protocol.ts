@@ -201,8 +201,29 @@ export type Command = z.output<typeof CommandSchema>;
 export type CommandType = Command['type'];
 export type CommandOf<T extends CommandType> = Extract<Command, { type: T }>;
 
+/**
+ * Test-only (QA-211): the main approved a scripted SDK for this host (not packaged + hidden test window, decided by
+ * `resolveTestSessionHost` in src/main/env.ts). This field IS the main's mark: the host never reads the variable
+ * from its own environment (the allowlist strips it anyway), and without this field it always loads the real SDK.
+ * Main -> utility only; never sent to a renderer.
+ */
+export const TestSdkAttachSchema = z.strictObject({
+  scriptPath: z
+    .string()
+    .min(1)
+    .max(1_024)
+    .regex(/^[A-Za-z]:[\\/].*\.json$/i)
+    // eslint-disable-next-line no-control-regex -- control characters are never part of a file name
+    .refine((p) => !/[\u0000-\u001f]/.test(p)),
+});
+export type TestSdkAttach = z.output<typeof TestSdkAttachSchema>;
+
 /** Message sent by the main through `child.postMessage` (not the port) to hand the port to the utility. */
-export const AttachMessageSchema = z.strictObject({ v: V, type: z.literal('attach') });
+export const AttachMessageSchema = z.strictObject({
+  v: V,
+  type: z.literal('attach'),
+  testSdk: TestSdkAttachSchema.optional(),
+});
 export type AttachMessage = z.output<typeof AttachMessageSchema>;
 
 // ------------------------------------------------------------------------------------ ack payloads

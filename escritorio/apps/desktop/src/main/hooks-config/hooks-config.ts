@@ -10,8 +10,15 @@
 //             step with the file. Over `broken`/`outdated` it repairs (same merge).
 // - uninstall = the package `uninstall()` (backup first).
 // - install/preview(install) first check the executables and their manifest (`verifyManifest`): absent => the specific
-//   `HOOKS_BINARIES_MISSING` problem (O2-BE-03e.1, P-6) BEFORE the confirmation dialog; a wrong hash stays `CONFLICT`.
+//   `HOOKS_BINARIES_MISSING` problem (O2-BE-03e.1, P-6) BEFORE the confirmation dialog.
+// - QA-210 (O3-CORR-2.2): an executable that does not match its manifest (hash/size, "Adulterado ou quebrado") is
+//   REPAIRED by `install` from the copy that ships with the app (`sourceDir`), when that copy matches its own manifest:
+//   both executables and the manifest are copied over (temp file + rename), verified again, then the normal install
+//   runs (config, manifest entry, merge, its own post-write verification). Without a usable copy (packaged: the app's
+//   copy IS the installed one; or the copy is tampered too) the answer is `HOOKS_BINARIES_TAMPERED` (412), before the
+//   dialog when it comes from `preview`; never `CONFLICT`.
 // Errors become problems by code, without paths (problems.ts). Diagnostics: stable codes only.
+import { copyFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -37,13 +44,23 @@ import type {
   HooksState,
   HooksStatusView,
 } from './ports.ts';
-import { binariesMissingDetail, hooksErrorCode, hooksProblem } from './problems.ts';
+import {
+  binariesMissingDetail,
+  binariesTamperedProblem,
+  hooksErrorCode,
+  hooksProblem,
+} from './problems.ts';
 
 export interface HooksConfigOptions {
   /** The `settings.json` of Claude Code (paths.ts; a temporary file in tests). */
   readonly settingsPath: string;
   /** Folder of `escritorio-hook.exe`, `escritorio-hook-ctl.exe`, `manifest.json` and `escritorio-hook.json`. */
   readonly binDir: string;
+  /**
+   * QA-210: the copy of the executables (with its `manifest.json`) that ships with the app, used to repair a tampered
+   * `binDir`. Absent or equal to `binDir` = nothing to repair from (`HOOKS_BINARIES_TAMPERED`).
+   */
+  readonly sourceDir?: string;
   /** `%LOCALAPPDATA%\Escritorio`: spool and control key (written to `escritorio-hook.json`). */
   readonly dataDir: string;
   /** Default `<dataDir>\backups`. */
@@ -75,6 +92,20 @@ const MISSING_REASONS: ReadonlySet<ManifestMismatchReason> = new Set([
   'file_missing',
   'not_listed',
 ]);
+
+/** Mismatches that mean "the file changed" (integrity), repaired from `sourceDir`. */
+const TAMPER_REASONS: ReadonlySet<ManifestMismatchReason> = new Set([
+  'hash_mismatch',
+  'size_mismatch',
+]);
+/** What a repair copies from `sourceDir`, executables first and the manifest last. */
+const REPAIR_FILES = ['escritorio-hook.exe', 'escritorio-hook-ctl.exe', 'manifest.json'] as const;
+const REPAIR_SUFFIX = '.repair-tmp';
+
+type TamperCheck =
+  | { readonly kind: 'intact' }
+  | { readonly kind: 'repairable'; readonly sourceDir: string }
+  | { readonly kind: 'problem'; readonly problem: Problem };
 
 const MAX_LINE = 200;
 const MARKER_PREFIX = '--escritorio-hook=';
@@ -180,6 +211,70 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
     });
   }
 
+  /**
+   * QA-210: is `binDir` tampered (an executable with another hash/size than its manifest) and, if so, can the app's copy
+   * repair it? `intact` also when the check itself cannot run (the package's install verifies again anyway).
+   */
+  async function tamperCheck(op: string): Promise<TamperCheck> {
+    let installed: ManifestVerification;
+    try {
+      installed = await verifyManifest({ binDir: options.binDir, ignore: [HOOK_CONFIG_FILE] });
+    } catch {
+      return { kind: 'intact' };
+    }
+    if (!installed.mismatches.some((m) => TAMPER_REASONS.has(m.reason))) return { kind: 'intact' };
+    const source = options.sourceDir;
+    if (source === undefined || sameImage(source, options.binDir)) {
+      sink(`${op}_failed:EXECUTABLE_TAMPERED`);
+      return { kind: 'problem', problem: binariesTamperedProblem('EXECUTABLE_TAMPERED', packaged) };
+    }
+    let original: ManifestVerification;
+    try {
+      original = await verifyManifest({ binDir: source, ignore: [HOOK_CONFIG_FILE] });
+    } catch {
+      original = { ok: false, mismatches: [], manifest: null };
+    }
+    if (!original.ok) {
+      sink(`${op}_failed:SOURCE_TAMPERED`);
+      return { kind: 'problem', problem: binariesTamperedProblem('SOURCE_TAMPERED', packaged) };
+    }
+    return { kind: 'repairable', sourceDir: source };
+  }
+
+  /** Copies the app's executables and manifest over `binDir` (temp file + rename each) and verifies the result. */
+  async function repairBinaries(sourceDir: string): Promise<Problem | null> {
+    for (const name of REPAIR_FILES) {
+      const target = path.join(options.binDir, name);
+      const temp = `${target}${REPAIR_SUFFIX}`;
+      try {
+        await copyFile(path.join(sourceDir, name), temp);
+        await rename(temp, target);
+      } catch {
+        await rm(temp, { force: true }).catch(() => undefined);
+        sink('install_failed:REPAIR_WRITE_FAILED');
+        return problem('INTERNAL_ERROR', {
+          detail:
+            'Não foi possível restaurar os programas dos hooks agora (algum pode estar em uso). Feche as sessões do Claude Code e tente de novo.',
+          errors: [
+            { path: 'hooks', code: 'REPAIR_WRITE_FAILED', message: 'falha ao copiar os programas' },
+          ],
+        });
+      }
+    }
+    let after: ManifestVerification;
+    try {
+      after = await verifyManifest({ binDir: options.binDir, ignore: [HOOK_CONFIG_FILE] });
+    } catch {
+      after = { ok: false, mismatches: [], manifest: null };
+    }
+    if (!after.ok) {
+      sink('install_failed:REPAIR_VERIFICATION_FAILED');
+      return binariesTamperedProblem('REPAIR_VERIFICATION_FAILED', packaged);
+    }
+    sink('install_repaired_binaries');
+    return null;
+  }
+
   async function readStatus(): Promise<HooksStatusView> {
     const status = await hooksStatus({ ...base, dataDir: options.dataDir });
     let manifest: ManifestVerification | null;
@@ -226,6 +321,9 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
         if (action === 'install' && options.skipManifest !== true) {
           const missing = await binariesMissing('preview');
           if (missing !== null) return { ok: false, error: missing };
+          // Before the dialog: a tampered executable without a usable copy cannot be repaired by confirming.
+          const tamper = await tamperCheck('preview');
+          if (tamper.kind === 'problem') return { ok: false, error: tamper.problem };
         }
         const dry = await dryRun(base);
         const data: HooksPreview =
@@ -251,6 +349,12 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
         if (options.skipManifest !== true) {
           const missing = await binariesMissing('install');
           if (missing !== null) return { ok: false, error: missing };
+          const tamper = await tamperCheck('install');
+          if (tamper.kind === 'problem') return { ok: false, error: tamper.problem };
+          if (tamper.kind === 'repairable') {
+            const failed = await repairBinaries(tamper.sourceDir);
+            if (failed !== null) return { ok: false, error: failed };
+          }
         }
         const r = await install({
           settingsPath: options.settingsPath,

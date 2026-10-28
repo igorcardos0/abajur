@@ -685,6 +685,7 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
       lastEventAt: h.ingest.state.lastEventAt,
       pendingEvents: 0,
       electronSupport: 'supported',
+      lastErrorCode: null,
     });
   },
 

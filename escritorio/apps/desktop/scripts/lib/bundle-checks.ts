@@ -13,6 +13,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { TEST_BUILD_LOG_LINE } from '../../src/main/app-identity.ts';
+
 export type ReferenceKind = 'static' | 'dynamic' | 'require';
 
 export interface ModuleReference {
@@ -277,4 +279,95 @@ export function checkReleaseHygiene(distDir: string): ReleaseHygieneReport {
     }
   }
   return { ok: problems.length === 0, problems };
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Build flavour (GT-18, task O4-IN-02.1): release or packaged test build, proved from the bundles themselves.
+// ------------------------------------------------------------------------------------------------------------------
+
+export type BuildFlavor = 'release' | 'test';
+
+/** Written by check-bundles next to the bundles; the packager (scripts/package.ts) reads it and refuses a mismatch. */
+export const BUILD_INFO_FILE = 'build-info.json';
+
+export interface BuildInfo {
+  readonly flavor: BuildFlavor;
+  /** `true` for `build:dev` / `pnpm dev` output, which must never be packaged. */
+  readonly dev: boolean;
+}
+
+/** The flavour the build was asked for: ESCRITORIO_TEST_BUILD=1 (same rule as tsdown.config.ts). */
+export function flavorFromEnv(env: Readonly<Record<string, string | undefined>>): BuildFlavor {
+  return env.ESCRITORIO_TEST_BUILD === '1' ? 'test' : 'release';
+}
+
+/**
+ * Identifiers that tsdown's `define` replaces (src/main/build-mode.ts). One of them left in a bundle means the bundle
+ * was not made by tsdown.config.ts, and the flavour cannot be trusted.
+ */
+export const BUILD_CONSTANT_IDENTIFIERS = [
+  '__ESCRITORIO_DEV_BUILD__',
+  '__ESCRITORIO_TEST_BUILD__',
+] as const;
+
+/** The line the packaged test build logs at start-up (`TEST_BUILD_LOG_LINE` of src/main/app-identity.ts). */
+export const TEST_BUILD_MARKER: string = TEST_BUILD_LOG_LINE;
+
+/**
+ * Release `dist/`: no build-constant identifier and no {@link TEST_BUILD_MARKER} anywhere (the test-only branches were
+ * compiled out). Test `dist/`: no identifier, and the marker present (the test branches were compiled in).
+ */
+export function checkBuildFlavor(distDir: string, flavor: BuildFlavor): ReleaseHygieneReport {
+  if (!existsSync(distDir)) return { ok: false, problems: [`${distDir} does not exist`] };
+  const problems: string[] = [];
+  let markerFiles = 0;
+  for (const file of walkFiles(distDir)) {
+    if (!/\.(mjs|cjs|js)$/.test(file)) continue;
+    const text = readFileSync(path.join(distDir, file), 'utf8');
+    for (const identifier of BUILD_CONSTANT_IDENTIFIERS) {
+      if (text.includes(identifier)) {
+        problems.push(`${file}: contains ${identifier} (the build constant was not replaced)`);
+      }
+    }
+    if (text.includes(TEST_BUILD_MARKER)) {
+      markerFiles++;
+      if (flavor === 'release') {
+        problems.push(
+          `${file}: contains "${TEST_BUILD_MARKER}" (test-only code in a release build)`,
+        );
+      }
+    }
+  }
+  if (flavor === 'test' && markerFiles === 0) {
+    problems.push(
+      `no bundle contains "${TEST_BUILD_MARKER}": this is not a test build (set ESCRITORIO_TEST_BUILD=1)`,
+    );
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+/** Strict reader of build-info.json (exactly `{ flavor, dev }`). Throws with the reason. */
+export function parseBuildInfo(text: string): BuildInfo {
+  const parsed: unknown = JSON.parse(text);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${BUILD_INFO_FILE} is not an object`);
+  }
+  const record = parsed as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  if (keys.join(',') !== 'dev,flavor') {
+    throw new Error(
+      `${BUILD_INFO_FILE} must have exactly "flavor" and "dev" (has ${keys.join(', ')})`,
+    );
+  }
+  if (record.flavor !== 'release' && record.flavor !== 'test') {
+    throw new Error(`${BUILD_INFO_FILE}: "flavor" must be "release" or "test"`);
+  }
+  if (typeof record.dev !== 'boolean')
+    throw new Error(`${BUILD_INFO_FILE}: "dev" must be a boolean`);
+  return { flavor: record.flavor, dev: record.dev };
+}
+
+/** The content written to `dist/build-info.json`. */
+export function formatBuildInfo(info: BuildInfo): string {
+  return `${JSON.stringify({ flavor: info.flavor, dev: info.dev }, null, 2)}\n`;
 }

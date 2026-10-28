@@ -13,6 +13,7 @@ import type { z } from 'zod';
 
 import type { HooksState } from '../hooks-config/ports.ts';
 import type { SessionInfo } from '../../session-host/manager.ts';
+import type { AuditTrail } from './audit-trail.ts';
 import type { Confirm, DialogGate } from './confirm.ts';
 import type { FolderTokens } from './folders.ts';
 import type { InteractionRegistry } from './interactions.ts';
@@ -46,6 +47,8 @@ export interface IpcContext {
   readonly sound: SoundSettingsStore;
   readonly hosted: Map<string, HostedMeta>;
   readonly pusher: Pusher;
+  /** RF-21/SR-040 trail of the privileged actions (`deps.audit`). */
+  readonly audit: AuditTrail;
   /** Latest status per message id (control + host), bounded. */
   rememberStatus(payload: MessageStatusPayload): void;
   findStatus(messageId: string): MessageStatusPayload | undefined;

@@ -23,6 +23,40 @@ const INTEGRITY: Mapping = {
   code: 'CONFLICT',
   detail: `Os executáveis dos hooks não conferem com o manifesto de integridade. Reinstale o ${APP_DISPLAY_NAME}.`,
 };
+
+/**
+ * Why a tampered executable could not be repaired (QA-210, `HOOKS_BINARIES_TAMPERED`, contract v1.3), in `errors[0].code`:
+ *  - `EXECUTABLE_TAMPERED`: there is no other copy to restore from (the app's own copy is the one that changed);
+ *  - `SOURCE_TAMPERED`: the copy shipped with the app does not match its manifest either;
+ *  - `REPAIR_VERIFICATION_FAILED`: after the copy, the executables still do not match (verification after writing).
+ */
+export type TamperedReason =
+  'EXECUTABLE_TAMPERED' | 'SOURCE_TAMPERED' | 'REPAIR_VERIFICATION_FAILED';
+
+const TAMPERED_MESSAGE: Readonly<Record<TamperedReason, string>> = {
+  EXECUTABLE_TAMPERED: 'programa dos hooks alterado, sem cópia íntegra para restaurar',
+  SOURCE_TAMPERED: 'a cópia dos programas que acompanha o app também foi alterada',
+  REPAIR_VERIFICATION_FAILED: 'os programas restaurados não conferem com o manifesto',
+};
+
+/** Text of `HOOKS_BINARIES_TAMPERED`: the program of the hooks was changed; reinstalling the app brings it back. */
+export function binariesTamperedDetail(packaged: boolean): string {
+  const base =
+    `Um programa dos hooks foi alterado depois de instalado e a cópia que acompanha o ${APP_DISPLAY_NAME} não serve ` +
+    `para restaurá-lo com segurança. Reinstale o ${APP_DISPLAY_NAME} para recuperar os programas originais.`;
+  if (packaged) return base;
+  return (
+    `${base} Em desenvolvimento, gere de novo os programas e o manifesto: pnpm --filter @escritorio/hooks build:native; ` +
+    'node packages/hooks/scripts/make-manifest.mjs packages/hooks/native/target/release <versão>.'
+  );
+}
+
+export function binariesTamperedProblem(reason: TamperedReason, packaged: boolean): Problem {
+  return problem('HOOKS_BINARIES_TAMPERED', {
+    detail: binariesTamperedDetail(packaged),
+    errors: [{ path: 'hooks', code: reason, message: TAMPERED_MESSAGE[reason] }],
+  });
+}
 /** Text of `HOOKS_BINARIES_MISSING`: the user can only reinstall when packaged; in development the build commands. */
 export function binariesMissingDetail(packaged: boolean): string {
   if (packaged) {
@@ -100,6 +134,14 @@ export function hooksProblem(
     return problem('HOOKS_BINARIES_MISSING', {
       detail: binariesMissingDetail(options.packaged ?? false),
       errors: [{ path: 'hooks', code: error.code, message: 'manifesto dos hooks ausente' }],
+    });
+  }
+  // QA-210: a binary that does not match its manifest is never `CONFLICT` ("algo mudou enquanto você agia"): it is the
+  // program that was changed. `install` repairs from the app's copy first; this is what is left when it cannot.
+  if (error.code === 'MANIFEST_VERIFICATION_FAILED') {
+    return problem('HOOKS_BINARIES_TAMPERED', {
+      detail: binariesTamperedDetail(options.packaged ?? false),
+      errors: [{ path: 'hooks', code: error.code, message: 'código do instalador de hooks' }],
     });
   }
   const mapping = BY_CODE[error.code];

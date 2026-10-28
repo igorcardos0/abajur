@@ -70,7 +70,8 @@ describe('pusher', () => {
     const counts: string[] = [];
     const pusher = createPusher({ getMainWindow: () => main.window, count: (c) => counts.push(c) });
     const list = events(2_500);
-    list[1_500] = { ...list[1_500], kind: 'nope' } as never;
+    // A registered (masked) event that fails the schema: dropped by the validation, not by the registry check.
+    list[1_500] = trustRedacted({ ...list[1_500], kind: 'nope' } as never, 'fixture');
     // @ts-expect-error SR-051: a raw NormalizedEvent never reaches the IPC push
     pusher.pushEvents([event()]);
     main.sent.length = 0;
@@ -79,6 +80,25 @@ describe('pusher', () => {
     const sizes = main.sent.map((s) => (s.payload as { events: unknown[] }).events.length);
     expect(sizes).toEqual([1_000, 999, 500]);
     expect(counts).toEqual(['push_invalid:onEvents']);
+  });
+
+  it('SEC-054: onEvents only through pushEvents, and only events of the core registry (a cast is dropped)', () => {
+    const main = fakeWindow();
+    const counts: string[] = [];
+    const pusher = createPusher({ getMainWindow: () => main.window, count: (c) => counts.push(c) });
+    const raw = event();
+    // @ts-expect-error SR-051: the generic push no longer accepts `onEvents`
+    expect(pusher.push('onEvents', { events: [raw] })).toBe(false);
+    // @ts-expect-error SR-051: nor does the untrusted one
+    expect(pusher.pushUntrusted('onEvents', { events: [raw] })).toBe(false);
+    pusher.pushEvents([raw as RedactedEvent, ...events(1)]);
+    expect(counts).toEqual([
+      'push_refused:onEvents',
+      'push_refused:onEvents',
+      'push_unredacted:onEvents',
+    ]);
+    expect(main.sent).toHaveLength(1);
+    expect((main.sent[0]?.payload as { events: unknown[] }).events).toHaveLength(1);
   });
 });
 
@@ -112,8 +132,23 @@ describe('wiring in registerIpc', () => {
         lastEventAt: null,
         pendingEvents: 42,
         electronSupport: 'supported',
+        lastErrorCode: null,
       },
     ]);
+  });
+
+  it('lastErrorCode crosses only from the closed list (v1.3); an unknown code becomes null', () => {
+    h = setup();
+    h.ingest.emitState({ ...h.ingest.state, ingest: 'stopped', lastErrorCode: 'disk_full' });
+    h.ingest.emitState({ ...h.ingest.state, ingest: 'live', lastErrorCode: 'disk_low' });
+    h.ingest.emitState({ ...h.ingest.state, ingest: 'stopped', lastErrorCode: 'disk_on_fire' });
+    const pushed = h.pushed('onConnectionState') as { ingest: string; lastErrorCode: unknown }[];
+    expect(pushed.map((c) => [c.ingest, c.lastErrorCode])).toEqual([
+      ['stopped', 'disk_full'],
+      ['live', 'disk_low'],
+      ['stopped', null],
+    ]);
+    expect(h.reg.stats().ingest_error_code_unknown).toBeGreaterThan(0);
   });
 
   it('control notices go to onControlNotice; an automatic release also to onControlState', () => {

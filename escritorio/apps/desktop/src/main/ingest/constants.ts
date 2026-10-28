@@ -60,6 +60,15 @@ export const JOB_LIMIT_MS = {
   delete: 600_000,
 } as const;
 export type JobKind = keyof typeof JOB_LIMIT_MS;
+/** Period of the watchdog tick of the service (main thread). */
+export const WATCHDOG_EVERY_MS = 250;
+/**
+ * O3-CORR-2.3 (QA-214): a watchdog tick that comes this much later than the previous one means the SUPERVISOR (the main
+ * thread) was stalled, not the worker: the timer of a stalled loop fires before the queued `MessagePort` messages are
+ * delivered, so a healthy worker would look silent for the whole stall. The tick forgives the stall (it gives the worker
+ * a fresh window) instead of killing it, which also keeps a starved machine from burning the restart budget.
+ */
+export const SUPERVISOR_STALL_MS = 2_000;
 /** Restarts of the worker allowed per minute before the service gives up (`stopped`, `worker_crashed`). */
 export const MAX_RESTARTS_PER_MINUTE = 3;
 /** How long `stop()` waits for the worker to flush and close the database. */

@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from '@escritorio/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { stateOf,
+import { maskedPayload, maskedText, stateOf,
   ingestTrusted as ingestBatch,
   counterIds,
   digestDb,
@@ -58,8 +58,8 @@ function maskValue(value: JsonValue): JsonValue {
 
 /** The "new rules": mask the marker in the target and everywhere in the payload. */
 const redact: RedactFn = ({ target, payload }) => ({
-  target: target === null ? null : maskText(target),
-  payload: maskValue(payload) as JsonObject,
+  target: target === null ? null : maskedText(maskText(target)),
+  payload: maskedPayload(maskValue(payload) as JsonObject),
 });
 
 interface World {
@@ -454,7 +454,7 @@ describe('reprocessRedaction', () => {
         if (input.payload.kind === 'array')
           return { target: null, payload: [] } as unknown as ReturnType<RedactFn>;
         if (input.payload.kind === 'grow')
-          return { target: 'x'.repeat(1500), payload: input.payload };
+          return { target: maskedText('x'.repeat(1500)), payload: maskedPayload(input.payload) };
         return redact(input);
       },
     });

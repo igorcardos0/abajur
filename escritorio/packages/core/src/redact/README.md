@@ -186,6 +186,16 @@ porte, tinha os três. Corrigidos igual nos dois (contrato §6.7; testes em `cor
 - Nenhum dos 495 casos que já existiam (corpus, regressão, conformidade) mudou de saída; só os vetores novos
   (`borda:corr04_*`, `P-R035`–`P-R037`).
 
+## 1.1.6: variantes do SEC-035 (SEC-052, O3-CORR ciclo 2, lead-backend)
+
+Só regras (o motor não mudou): CDATA, valor na linha seguinte e atributo `value=` no XML (`xml_element`, `xml_entry_key`,
+`xml_value_attribute`); tag e bloco depois da âncora no YAML (`yaml_anchor_value`, `yaml_anchor_block`); `/u:` e aspas no
+`net use`, `net user` (`cli_net_user`); `sshpass` com opção de argumento, 3 opções e o fallback linear pedido pelo techlead
+(`cli_sshpass_options`, `cli_sshpass_three_flags`, `cli_sshpass_fallback`: com `sshpass` no texto todo `-p <v>` é mascarado,
+inclusive a porta de um `ssh -p` depois) e `SSHPASS=` (`env_sshpass`); `.pgpass` com escapes `\:`/`\` e senha até o fim da
+linha. 22 casos novos em `regressao.jsonl` (P-R046..P-R067), conformidade regenerada (403 casos), `N-R007` sem o `-p`. recheck
+das regras novas: seguras nas 3 sementes; `redact-compare.mjs --build`: TS = Rust (613/613 e 30/30).
+
 ## Paridade com o Rust
 
 A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o

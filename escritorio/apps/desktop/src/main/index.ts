@@ -17,7 +17,7 @@ import { resolveDevRuntime } from './dev-runtime.ts';
 import { parseCspManifest, type CspManifest } from './csp-manifest.ts';
 import { resolveRendererTarget, resolveUserDataOverride, type RendererTarget } from './env.ts';
 import { isUninstallHooksMode, runUninstallHooksMode } from './hooks-config/index.ts';
-import { registerRuntime } from './ipc/runtime-electron.ts';
+import { prepareRuntime } from './ipc/runtime-electron.ts';
 import {
   resolveCspManifestPath,
   resolvePreloadPath,
@@ -194,11 +194,17 @@ function main(target: RendererTarget): void {
   app
     .whenReady()
     .then(() => {
-      const window = start(target);
       // SEC-037 / SR-080: with the dev renderer, the real runtime only with ESCRITORIO_DEV_RUNTIME=1.
       const runtime = resolveDevRuntime(process.env, target.mode);
       if (runtime.warning !== undefined) console.warn(`[main] ${runtime.warning}`);
-      if (!runtime.enabled) return;
+      // QA-212: every IPC handler exists before the window loads; early calls wait for the runtime (ipc-gate.ts).
+      const prepared = runtime.enabled ? prepareRuntime() : undefined;
+      const window = start(target);
+      if (prepared === undefined) return;
+      if (window === undefined) {
+        prepared.abort();
+        return;
+      }
       registerControl();
       // `[control] server up` once the control server is listening (src/main/control-up-log.ts).
       watchControlUp({
@@ -209,7 +215,7 @@ function main(target: RendererTarget): void {
       });
       // Ingestor, transcripts, API key, hooks, notifications, session host and IPC (O2-BE-03c); after the control
       // registration so the runtime finds `getControlApi()` at once.
-      if (window !== undefined) registerRuntime({ target, window });
+      prepared.start({ target, window });
     })
     .catch((error: unknown) => {
       exitWithError('Failed to start.', error);

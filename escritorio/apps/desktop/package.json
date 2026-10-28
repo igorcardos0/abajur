@@ -1,6 +1,6 @@
 {
   "name": "@escritorio/desktop",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "productName": "Escritorio",
@@ -19,7 +19,9 @@
     "smoke:dev": "node scripts/build-dev.ts && node scripts/smoke.ts --dev",
     "rebuild:native": "node scripts/rebuild-native.ts",
     "check:native": "node scripts/rebuild-native.ts --check",
-    "stage:hooks": "node scripts/stage-hooks.ts"
+    "stage:hooks": "node scripts/stage-hooks.ts",
+    "package": "node scripts/package.ts",
+    "notices": "node scripts/third-party-notices.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.310",
@@ -30,11 +32,14 @@
     "better-sqlite3": "catalog:"
   },
   "devDependencies": {
+    "@electron/asar": "catalog:",
+    "@electron/fuses": "catalog:",
     "@electron/rebuild": "catalog:",
     "@escritorio/config": "workspace:*",
     "@escritorio/web": "workspace:*",
     "@types/node": "catalog:",
     "electron": "catalog:",
+    "electron-builder": "catalog:",
     "eslint": "catalog:",
     "fast-check": "catalog:",
     "playwright-core": "catalog:",

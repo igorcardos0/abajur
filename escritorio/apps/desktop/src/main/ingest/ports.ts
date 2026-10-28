@@ -175,5 +175,10 @@ export interface IngestServiceOptions {
   readonly workerPath?: string;
   /** Diagnostic sink: stable codes only, never data. Default `console.warn`. */
   readonly warn?: (code: string) => void;
+  /**
+   * Boot timing, no data: `worker_ready +123ms` (the worker answered `ready` that long after it was spawned; once per
+   * spawn, restarts included). Default `console.warn('[ingest] <line>')` (the lint allows only warn and error). O3-CORR-2.3 (QA-214).
+   */
+  readonly info?: (line: string) => void;
   readonly now?: () => number;
 }

@@ -10,7 +10,7 @@ import { BACKUP_KEEP, backupDatabase, listBackups, removeBackups } from './backu
 import { DatabaseOpenError, openDatabase, type EscritorioDb } from './client.ts';
 import { DISK_CRITICAL_BYTES, DISK_LOW_BYTES, diskSpaceLevel, levelOf } from './disk.ts';
 import { IngestError, ingestBatch } from './ingest/index.ts';
-import { countRows, ingestTrusted, makeEvent } from './ingest/test-utils.ts';
+import { countRows, ingestTrusted, makeEvent, maskedPayload, maskedText } from './ingest/test-utils.ts';
 import { loadMigrationFiles, migrateUp } from './migrate.ts';
 import {
   PAYLOAD_STORE_MAX_BYTES,
@@ -148,18 +148,20 @@ describe('SR-129: ingestBatch only takes verified RedactedEvent', () => {
 });
 
 describe('SR-129 / SEC-054: saveSnapshot only takes RedactedState', () => {
-  it('a plain JSON object as the state does not compile', () => {
+  it('a plain JSON object as the state does not compile, and fails closed at runtime (NOT_REDACTED)', () => {
     const db = mem();
     ingestTrusted(db, [makeEvent({ n: 9_600, atMs: 0 })]);
     const seq = one<{ seq: number }>(db, 'SELECT seq FROM events').seq;
     const sid = one<{ session_id: string }>(db, 'SELECT session_id FROM sessions').session_id;
-    saveSnapshot(db, {
-      sessionId: sid,
-      anchorSeq: seq,
-      stateVersion: 1,
-      // @ts-expect-error SR-129: a raw object is not a RedactedState (only createSnapshot of core makes one)
-      state: { texto: 'cru' },
-    });
+    expect(() =>
+      saveSnapshot(db, {
+        sessionId: sid,
+        anchorSeq: seq,
+        stateVersion: 1,
+        // @ts-expect-error SR-129: a raw object is not a RedactedState (only createSnapshot of core makes one)
+        state: { texto: 'cru' },
+      }),
+    ).toThrow(expect.objectContaining({ code: 'NOT_REDACTED' }));
   });
 });
 
@@ -402,7 +404,10 @@ describe('SR-127: quick_check on open and backup before a migration', () => {
     expect(listBackups(path)).toHaveLength(1);
     const stats = reprocessRedaction(db, {
       currentVersion: 'v2',
-      redact: (input) => ({ target: input.target, payload: { a: 'novo' } }),
+      redact: (input) => ({
+        target: input.target === null ? null : maskedText(input.target),
+        payload: maskedPayload({ a: 'novo' }),
+      }),
     });
     expect(stats.changed).toBe(1);
     expect(listBackups(path)).toEqual([]);

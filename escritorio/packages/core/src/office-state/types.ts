@@ -403,8 +403,9 @@ declare const REDACTED_STATE: unique symbol;
 
 /**
  * SR-129 (O3-CORR ciclo 1, pedido O3-CORR-1-dados): a snapshot made by `createSnapshot`. Its state can only come from
- * the reducer, which accepts only `RedactedEvent` (SR-066), so it holds no unmasked text. A type brand (no runtime
- * mark): the write API of packages/db can require it for `saveSnapshot`, and a hand-built object does not compile.
+ * the reducer, which accepts only `RedactedEvent` (SR-066), so it holds no unmasked text. A type brand plus a runtime
+ * registry (SEC-054, ciclo 2: `isRedactedState` of `@escritorio/core/trusted`): packages/db `saveSnapshot` requires the
+ * type and refuses at runtime a state that `createSnapshot` did not produce (a cast fails closed).
  */
 export type RedactedState = OfficeSnapshot & { readonly [REDACTED_STATE]: true };
 

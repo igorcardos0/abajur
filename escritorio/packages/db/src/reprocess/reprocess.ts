@@ -1,4 +1,5 @@
 import type { JsonObject } from '@escritorio/contracts';
+import type { RedactedPayload, RedactedString } from '@escritorio/core';
 import { removeBackups } from '../backup.ts';
 import type { EscritorioDb } from '../client.ts';
 import { recomputeFirstPrompt, truncateChars } from '../ingest/refs.ts';
@@ -42,9 +43,10 @@ export interface RedactInput {
   readonly currentVersion: string;
 }
 
+/** Output of the redact: both values branded by `@escritorio/core/redact` (`redactText`, `redactPayload`), SEC-054. */
 export interface RedactOutput {
-  readonly target: string | null;
-  readonly payload: JsonObject;
+  readonly target: RedactedString | null;
+  readonly payload: RedactedPayload;
 }
 
 export type RedactFn = (input: RedactInput) => RedactOutput;

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { IPC_CONTRACT, ipcChannel, resultSchema, type IpcMethodName } from '@escritorio/contracts';
 
 import {
-  HOOK_EXE,
+  pinnedHookExe,
   HOOK_FIXTURES,
   dayDir,
   dbCounts,
@@ -72,7 +72,7 @@ function runHook(
 ): Promise<{ code: number | null; endedAt: number; durationMs: number; stdout: number }> {
   return new Promise((resolve, reject) => {
     const started = performance.now();
-    const child = spawn(HOOK_EXE, ['observe'], {
+    const child = spawn(pinnedHookExe(), ['observe'], {
       env: hookEnv(localAppData, projectDir),
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'ignore'],
@@ -174,7 +174,7 @@ function treeContains(dir: string, needle: string): string[] {
 
 describe('E2E: real hook -> spool -> ingestor (worker) -> database -> real IPC', () => {
   it('listSessions / getSession / getSessionTimeline valid by the contract, onEvents pushed, foreign senders rejected', async () => {
-    expect(fs.existsSync(HOOK_EXE)).toBe(true);
+    expect(fs.existsSync(pinnedHookExe())).toBe(true);
     const r = root('e2e');
     const h = await harness({ root: r });
     const projectDir = path.join(r, 'proj');

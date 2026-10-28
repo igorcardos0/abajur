@@ -1,7 +1,15 @@
 import { ProjectSummarySchema, SessionSummarySchema, dedupKey } from '@escritorio/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestTrusted as ingestBatch, BASE_TS, counterIds, makeEvent, must, sessionId } from '../ingest/test-utils.ts';
+import {
+  ingestTrusted as ingestBatch,
+  BASE_TS,
+  counterIds,
+  makeEvent,
+  maskedText,
+  must,
+  sessionId,
+} from '../ingest/test-utils.ts';
 import { cloneSession, readFixtureEvents } from '../test-support.ts';
 import { RepoError } from './errors.ts';
 import { getProject, listProjects } from './projects.ts';
@@ -140,7 +148,7 @@ describe('listSessions / getSession', () => {
     expect(listSessions(db, { status: 'active' }).items).toHaveLength(0);
     expect(code(() => listSessions(db, { status: 'bogus' as 'ended' }))).toBe('INVALID_ARGUMENT');
 
-    expect(setSessionLiveState(db, first.sessionId, { title: 'Meu título' })).toBe(true);
+    expect(setSessionLiveState(db, first.sessionId, { title: maskedText('Meu título') })).toBe(true);
     expect(getSession(db, first.sessionId)?.title).toBe('Meu título');
     expect(setSessionLiveState(db, first.sessionId, { title: null })).toBe(true);
     expect(getSession(db, first.sessionId)?.title).toContain('/techlead');
@@ -199,7 +207,7 @@ describe('listSessions / getSession', () => {
     expect(code(() => setSessionLiveState(db, sessionId(1), { status: 'bogus' as 'idle' }))).toBe(
       'INVALID_ARGUMENT',
     );
-    expect(code(() => setSessionLiveState(db, sessionId(1), { title: 'x'.repeat(257) }))).toBe(
+    expect(code(() => setSessionLiveState(db, sessionId(1), { title: maskedText('x'.repeat(257)) }))).toBe(
       'INVALID_ARGUMENT',
     );
     // a change of live state does not touch the aggregate state
@@ -214,14 +222,14 @@ describe('registerSession', () => {
     const db = memDb();
     const input = {
       sessionId: sessionId(5),
-      projectDir: 'C:\\Users\\usuario\\projetos\\novo',
-      title: 'Sessão do app',
+      projectDir: maskedText('C:\\Users\\usuario\\projetos\\novo'),
+      title: maskedText('Sessão do app'),
       nowMs: BASE_TS,
       newId: counterIds(),
     };
     const created = registerSession(db, input);
     expect(created).toMatchObject({ sessionId: sessionId(5), created: true });
-    expect(registerSession(db, { ...input, title: 'outro', projectDir: null })).toEqual({
+    expect(registerSession(db, { ...input, title: maskedText('outro'), projectDir: null })).toEqual({
       ...created,
       created: false,
     });
@@ -252,7 +260,7 @@ describe('registerSession', () => {
     );
     expect(
       code(() =>
-        registerSession(db, { sessionId: sessionId(1), projectDir: null, title: 'x'.repeat(300) }),
+        registerSession(db, { sessionId: sessionId(1), projectDir: null, title: maskedText('x'.repeat(300)) }),
       ),
     ).toBe('INVALID_ARGUMENT');
     expect(db.sqlite.prepare('SELECT count(*) FROM projects').pluck().get()).toBe(0);
@@ -263,7 +271,7 @@ describe('registerSession', () => {
     expect(() =>
       registerSession(db, {
         sessionId: sessionId(3),
-        projectDir: 'C:/x/b',
+        projectDir: maskedText('C:/x/b'),
         origin: 'bogus' as 'hosted',
       }),
     ).toThrow();

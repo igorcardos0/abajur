@@ -5,8 +5,14 @@
 //   - one idempotent routine (`preventDefault`, then `runtime.dispose()`, then `app.quit()` again) with a ceiling of
 //     SHUTDOWN_LIMIT_MS, after which `app.exit(0)` (nothing is lost: the spool checkpoint only moves after a commit).
 // Called from main/index.ts after `app.whenReady()`, the window and `registerControl()`. Never throws.
+//
+// QA-212: `prepareRuntime()` runs BEFORE the window is created: it registers every invoke channel at once through an
+// IPC gate (ipc-gate.ts), so a call the renderer makes while the runtime is still starting waits for it (with a
+// deadline) instead of failing with "No handler registered". Boot timings are logged without data:
+// `[boot] ipc_registered +<ms>ms` and `[boot] runtime_ready +<ms>ms` (ms since the process started).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 import {
   app,
@@ -18,7 +24,7 @@ import {
   type BrowserWindow,
 } from 'electron';
 
-import { createUuidV7Generator } from '@escritorio/contracts';
+import { createUuidV7Generator, ipcChannel } from '@escritorio/contracts';
 
 import { getControlApi, resolveControlDataDir } from '../control/index.ts';
 import { resolveHideWindow, type RendererTarget } from '../env.ts';
@@ -26,6 +32,8 @@ import { resolveHooksLocation } from '../hooks-config/index.ts';
 import { resolveMigrationsDir } from '../migrations-dir.ts';
 import type { NotificationFactoryLike } from '../notifications/index.ts';
 import { initSessionHostBridge } from '../session-host-bridge.ts';
+import { createIpcGate, type IpcGate } from './ipc-gate.ts';
+import { INVOKE_METHODS } from './register.ts';
 import { startRuntime, type Runtime } from './runtime.ts';
 
 /** Ceiling of the whole shutdown (host 15 s and ingestor 15 s each have their own limit inside). */
@@ -35,6 +43,48 @@ export const INGEST_WORKER_FILE = 'ingest-worker.mjs';
 
 function warn(code: string): void {
   console.warn(`[runtime] ${code}`);
+}
+
+/** `[boot] <step> +<ms>ms`: milliseconds since the process started; no data. */
+function bootLog(step: 'ipc_registered' | 'runtime_ready' | 'runtime_failed'): void {
+  console.warn(`[boot] ${step} +${String(Math.round(performance.now()))}ms`);
+}
+
+export interface PreparedRuntime {
+  /** Starts the runtime on the window (its IPC dispatcher replaces the gate's waiting answers). */
+  start(input: { readonly target: RendererTarget; readonly window: BrowserWindow }): void;
+  /** No runtime will come (no window): early calls answer `HOST_UNAVAILABLE` and the handlers are removed at quit. */
+  abort(): void;
+}
+
+/**
+ * Registers every invoke channel before the window loads (QA-212). Call after `app.whenReady()` and before
+ * `createMainWindow`; then `start` once the window exists.
+ */
+export function prepareRuntime(): PreparedRuntime {
+  const gate = createIpcGate({
+    ipcMain,
+    channels: INVOKE_METHODS.map((m) => ipcChannel(m)),
+    newId: createUuidV7Generator(),
+    warn,
+  });
+  bootLog('ipc_registered');
+  let used = false;
+  return {
+    start(input) {
+      if (used) return;
+      used = true;
+      registerRuntime({ ...input, gate });
+    },
+    abort() {
+      if (used) return;
+      used = true;
+      gate.fail();
+      app.on('will-quit', () => {
+        gate.dispose();
+      });
+    },
+  };
 }
 
 function isAbsoluteLocal(value: string | undefined): value is string {
@@ -104,12 +154,16 @@ const notifications: NotificationFactoryLike = {
 export function registerRuntime(input: {
   readonly target: RendererTarget;
   readonly window: BrowserWindow;
+  /** The early registration of prepareRuntime(); absent = the handlers are registered when the runtime is ready. */
+  readonly gate?: IpcGate;
 }): void {
+  const { gate } = input;
   let dataDir: string;
   try {
     dataDir = resolveControlDataDir(process.env);
   } catch {
     warn('localappdata_invalid');
+    gate?.fail();
     return;
   }
   const { window } = input;
@@ -125,6 +179,7 @@ export function registerRuntime(input: {
   let hooks: {
     settingsPath: string;
     binDir: string;
+    sourceDir: string;
     appExePath: string;
     packaged: boolean;
   } | null;
@@ -139,6 +194,7 @@ export function registerRuntime(input: {
     hooks = {
       settingsPath: location.settingsPath,
       binDir: location.binDir,
+      sourceDir: location.sourceDir,
       appExePath: process.execPath,
       packaged: app.isPackaged,
     };
@@ -159,7 +215,7 @@ export function registerRuntime(input: {
     workerPath,
     claudeConfigDir: claudeConfigDir(),
     hooks,
-    electron: { ipcMain, dialog, shell, safeStorage, notifications },
+    electron: { ipcMain: gate?.ipcMain ?? ipcMain, dialog, shell, safeStorage, notifications },
     getMainWindow,
     isWindowFocused: () => {
       const w = getMainWindow();
@@ -182,10 +238,18 @@ export function registerRuntime(input: {
     initSessionHost: (options) => initSessionHostBridge(options),
     newId: createUuidV7Generator(),
     warn,
-  }).catch(() => {
-    warn('start_failed');
-    return undefined;
-  });
+  }).then(
+    (runtime) => {
+      bootLog('runtime_ready');
+      return runtime;
+    },
+    () => {
+      warn('start_failed');
+      bootLog('runtime_failed');
+      gate?.fail();
+      return undefined;
+    },
+  );
 
   let phase: 'running' | 'stopping' | 'done' = 'running';
   app.on('will-quit', (event) => {
@@ -205,6 +269,7 @@ export function registerRuntime(input: {
       })
       .finally(() => {
         clearTimeout(ceiling);
+        gate?.dispose();
         if (phase === 'done') return;
         phase = 'done';
         app.quit();

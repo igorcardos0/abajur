@@ -13,9 +13,14 @@ describe('resolveRendererRoot', () => {
     );
   });
 
-  it('uses <resources>/renderer when packaged', () => {
-    const resourcesPath = path.resolve('/Program Files/Escritorio/resources');
-    expect(resolveRendererRoot({ isPackaged: true, appPath: '/ignored', resourcesPath })).toBe(
+  it('uses <app.asar>/renderer when packaged (SEC-030 / SR-135: the export lives inside the asar)', () => {
+    const resourcesPath = path.resolve('/Users/me/AppData/Local/Programs/Abajur/resources');
+    const appPath = path.join(resourcesPath, 'app.asar');
+    expect(resolveRendererRoot({ isPackaged: true, appPath, resourcesPath })).toBe(
+      path.join(resourcesPath, 'app.asar', 'renderer'),
+    );
+    // Never the old extraResources folder outside the asar (not covered by the asar integrity).
+    expect(resolveRendererRoot({ isPackaged: true, appPath, resourcesPath })).not.toBe(
       path.join(resourcesPath, 'renderer'),
     );
   });

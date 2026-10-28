@@ -8,6 +8,7 @@ import {
   type NormalizedEvent,
   type Result,
   type SubscribeMethodName,
+  type UserActionEvent,
 } from '@escritorio/contracts';
 import { vi } from 'vitest';
 
@@ -20,6 +21,12 @@ import type { SessionHostBridge } from '../session-host-bridge.ts';
 import type { SessionHostApi } from '../../session-host/api.ts';
 import type { ManagerEvent, SessionInfo } from '../../session-host/manager.ts';
 import type { SessionDocuments } from '../transcripts/ports.ts';
+import {
+  AppActionLineSchema,
+  createAuditTrail,
+  type AppActionLine,
+  type AuditTrail,
+} from './audit-trail.ts';
 import { registerIpc } from './register.ts';
 import type {
   BrowserWindowLike,
@@ -616,6 +623,41 @@ export function memoryFs(): IpcFs & { files: Map<string, string> } {
   };
 }
 
+export interface FakeAudit {
+  readonly trail: AuditTrail;
+  /** `user_action` events handed to the ingestor (actions with a session). */
+  readonly events: UserActionEvent[];
+  /** Lines of the local record (actions without a session), validated with the strict schema. */
+  readonly lines: AppActionLine[];
+  /** Every record, in order: events and local lines. */
+  all(): (UserActionEvent | AppActionLine)[];
+}
+
+/** The real trail (event building and validation) with in-memory sinks. */
+export function fakeAudit(newId: () => string, now: () => number): FakeAudit {
+  const events: UserActionEvent[] = [];
+  const lines: AppActionLine[] = [];
+  const all: (UserActionEvent | AppActionLine)[] = [];
+  const trail = createAuditTrail({
+    submit: (batch) => {
+      events.push(...batch);
+      all.push(...batch);
+    },
+    local: {
+      append: (line) => {
+        const parsed = AppActionLineSchema.parse(line);
+        lines.push(parsed);
+        all.push(parsed);
+      },
+      flush: () => Promise.resolve(),
+    },
+    newId,
+    now,
+    warn: () => undefined,
+  });
+  return { trail, events, lines, all: () => [...all] };
+}
+
 // ------------------------------------------------------------------------------------------ setup
 
 export interface Harness {
@@ -634,6 +676,7 @@ export interface Harness {
   readonly apiKey: ReturnType<typeof fakeApiKey>;
   readonly hooks: ReturnType<typeof fakeHooks>;
   readonly notifier: FakeNotifier;
+  readonly audit: FakeAudit;
   readonly fs: IpcFs;
   readonly logs: IpcLogRecord[];
   readonly warnings: string[];
@@ -671,6 +714,7 @@ export function setup(options: SetupOptions = {}): Harness {
   const apiKey = fakeApiKey();
   const hooks = fakeHooks();
   const notifier = fakeNotifier();
+  const audit = fakeAudit(newId, clock.now);
   const fs = options.fs ?? memoryFs();
   const logs: IpcLogRecord[] = [];
   const warnings: string[] = [];
@@ -682,6 +726,7 @@ export function setup(options: SetupOptions = {}): Harness {
     apiKey,
     hooks,
     notifier: notifier.notifier,
+    audit: audit.trail,
     electron: { ipcMain: ipc, dialog, shell },
     getMainWindow: () => win.window,
     allowedOrigins: [APP_ORIGIN],
@@ -718,6 +763,7 @@ export function setup(options: SetupOptions = {}): Harness {
     apiKey,
     hooks,
     notifier,
+    audit,
     fs,
     logs,
     warnings,

@@ -39,6 +39,13 @@ export interface HooksLocationInput {
 export interface HooksLocation {
   readonly settingsPath: string;
   readonly binDir: string;
+  /**
+   * QA-210: the copy of the executables that ships with the app, used by "Reparar hooks" to restore a tampered
+   * `binDir`. Equal to `binDir` when there is no other copy (packaged, staged, monorepo); with
+   * `ESCRITORIO_HOOKS_BIN_DIR` (development, E2E) it is the staged folder when it has `manifest.json`, else the monorepo
+   * release folder.
+   */
+  readonly sourceDir: string;
   /** Where each path came from (diagnostics; the values themselves are never logged). */
   readonly settingsSource: 'claude' | 'test_variable';
   readonly binSource: 'packaged' | 'variable' | 'staged' | 'monorepo';
@@ -71,6 +78,21 @@ export function resolveHooksLocation(input: HooksLocationInput): HooksLocation {
 
   let binDir: string;
   let binSource: HooksLocation['binSource'];
+  const stagedDir = path.resolve(input.appPath, ...STAGED_HOOKS_SEGMENTS);
+  const monorepoDir = path.resolve(
+    input.appPath,
+    '..',
+    '..',
+    'packages',
+    'hooks',
+    'native',
+    'target',
+    'release',
+  );
+  const stagedExists = (): boolean =>
+    input.exists?.(path.resolve(input.appPath, ...STAGED_HOOKS_SEGMENTS, MANIFEST_FILE_NAME)) ===
+    true;
+  let sourceDir: string | undefined;
   const variableBin = input.isPackaged
     ? undefined
     : readVariable(input.env, HOOKS_BIN_DIR_VARIABLE);
@@ -80,28 +102,18 @@ export function resolveHooksLocation(input: HooksLocationInput): HooksLocation {
   } else if (variableBin !== undefined) {
     binDir = absoluteOrThrow(variableBin);
     binSource = 'variable';
-  } else if (
-    input.exists?.(path.resolve(input.appPath, ...STAGED_HOOKS_SEGMENTS, MANIFEST_FILE_NAME)) ===
-    true
-  ) {
-    binDir = path.resolve(input.appPath, ...STAGED_HOOKS_SEGMENTS);
+    sourceDir = stagedExists() ? stagedDir : monorepoDir;
+  } else if (stagedExists()) {
+    binDir = stagedDir;
     binSource = 'staged';
   } else {
-    binDir = path.resolve(
-      input.appPath,
-      '..',
-      '..',
-      'packages',
-      'hooks',
-      'native',
-      'target',
-      'release',
-    );
+    binDir = monorepoDir;
     binSource = 'monorepo';
   }
   return {
     settingsPath,
     binDir,
+    sourceDir: sourceDir ?? binDir,
     settingsSource: testSettings === undefined ? 'claude' : 'test_variable',
     binSource,
   };

@@ -56,7 +56,7 @@ Todas as mensagens: objeto JSON com `v: 1` e `type`; `z.strictObject` dos dois l
 | `set_permission_mode` | `mode`, `permissiveConfirmedByMain?`                                                                                                                                                                                                                                                                                                                                                                               | `{ mode }`                                                              |
 | `stop`                | (nenhum)                                                                                                                                                                                                                                                                                                                                                                                                           | `{ outcome: 'stopping' }`                                               |
 
-Há ainda a mensagem `attach` (`{ v:1, type:'attach' }`), enviada por `child.postMessage` (não pela porta) com a porta 2 na lista de transferência.
+Há ainda a mensagem `attach` (`{ v:1, type:'attach', testSdk? }`), enviada por `child.postMessage` (não pela porta) com a porta 2 na lista de transferência. `testSdk: { scriptPath }` só existe em teste (ver "SDK de roteiro" abaixo).
 
 ### Host → main
 
@@ -103,6 +103,8 @@ sdk-adapter.ts    tudo que é do SDK 0.3.310: query(), interrupt({cancelQueued})
 interactions.ts   canUseTool -> cartões interaction com requestId/toolUseId/inputSha256; respostas de uso único
 event-pipeline.ts normalizeSdk* -> redactNormalizedEvent -> NormalizedEventSchema; dedup FIFO; parent_agent_id
 canonical.ts      JSON canônico (chaves ordenadas) e SHA-256 do input original
+scripted-sdk.ts   SDK de roteiro para o E2E (entra no bundle, mas só é usado com a marca do main no attach)
+scripts/          roteiros de exemplo (f4-roteiro.json: passos 8 a 17 da F4)
 test-fakes.ts     SDK falso, porta em memória e runtime em processo (só testes)
 ```
 
@@ -119,6 +121,86 @@ test-fakes.ts     SDK falso, porta em memória e runtime em processo (só testes
 - **Sem Electron**: nenhum import de `electron` em `worker/` (teste). `entry.ts` lê `process.parentPort` por um tipo local; sem ele (Node/Vitest) o módulo não faz nada.
 - **Teste real** (fora do caminho padrão; login do Claude Code, `haiku`, pasta temporária em `os.tmpdir()`, ~0,001 USD, ~9 s): `ABAJUR_SDK_REAL=1 pnpm --filter @escritorio/desktop exec vitest run src/session-host/worker/host.real.test.ts --maxWorkers=4`. Sem a variável ele é pulado (`describe.skipIf`).
 - **Execução direta**: o `entry.ts` roda no `utilityProcess` do Electron 45 sem bundle (Node 24 remove os tipos), o que foi usado na medição de memória; o empacotado é `dist/session-host/index.mjs` (entrada do `tsdown.config.ts`, com o SDK externo).
+
+## SDK de roteiro (só testes; QA-211, P-311)
+
+Troca o Agent SDK real por um roteiro determinístico, para o E2E alcançar pergunta (`AskUserQuestion`), plano
+(`ExitPlanMode`) e cartões de permissão (`Bash`) sem falar com nenhum serviço.
+
+### Variáveis (lidas pelo main, nunca pelo host)
+
+| Variável                                 | Valor                                                                                    | Efeito                                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ESCRITORIO_TEST_SDK_SCRIPT`             | caminho absoluto de um `.json` num disco local (sem UNC, sem `..`, até 1.024 caracteres) | as sessões hospedadas rodam o roteiro em vez do SDK real                                                |
+| `ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS` | inteiro de 1000 a 1800000                                                                | prazo dos cartões de permissão/pergunta (padrão 30 min, `DEFAULT_INTERACTION_TIMEOUT_MS`, que não muda) |
+
+**Condição de ativação**: as duas só valem com o app **não empacotado** **e** `ESCRITORIO_TEST_HIDE_WINDOW=1` (a mesma
+regra da janela oculta de teste). Quem decide é o main (`resolveTestSessionHost` em `src/main/env.ts`, chamado por
+`initSessionHostBridge`):
+
+- app empacotado (ou módulo `electron` sem `app`): as variáveis são ignoradas, mesmo inválidas, e o log registra
+  `test_switch_ignored {kind: <variável>, code: packaged}`;
+- não empacotado com a janela visível: ignoradas, `code: window_not_hidden`;
+- não empacotado com a janela oculta: valor inválido **impede o host de subir** (`initSessionHostBridge` rejeita; o app
+  segue sem sessões hospedadas): um teste que pediu o roteiro nunca cai no SDK real. Valor válido: log
+  `test_sdk_script_enabled` / `test_interaction_timeout_enabled` (o caminho nunca vai para o log).
+
+**Como chega ao host**: o manager põe `testSdk: { scriptPath }` no `attach` (essa é a marca do main) e o prazo no campo
+`interactionTimeoutMs` do `start` (quando a sessão não traz o seu). O host escolhe o `query()` em `entry.ts`
+(`selectQueryFn`): sem `testSdk` no `attach`, sempre o SDK real; ele não lê nenhuma variável de teste do próprio ambiente
+(a allowlist de `env.ts` nem as copia). Nenhum caminho do roteiro sai do host em mensagem ao main ou ao renderer.
+
+**Leitura do arquivo**: feita pelo host a cada `start`, só leitura, arquivo comum de no máximo 256 KiB, UTF-8 estrito
+(BOM aceito), JSON validado com zod estrito. Qualquer problema faz o `start` falhar com o problema genérico
+`HOST_UNAVAILABLE` "Não foi possível iniciar o Claude Code." (sem caminho, sem conteúdo).
+
+### Formato (versão 1)
+
+```json
+{
+  "version": 1,
+  "sessionId": "opcional; padrão: um UUID novo por sessão",
+  "model": "opcional (padrão claude-roteiro-de-teste)",
+  "afterSteps": "idle | end (padrão idle)",
+  "steps": [{ "type": "..." }]
+}
+```
+
+| `type`       | Campos                                                                                                                                                                   | O que o roteiro faz                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wait_input` | —                                                                                                                                                                        | espera a próxima mensagem do streaming input (a primeira é a descrição do projeto)                                                                                                              |
+| `init`       | `model?`, `tools?`                                                                                                                                                       | emite `system/init` (o host manda `started`; `cliVersion` = `roteiro-1`)                                                                                                                        |
+| `text`       | `text` (1 a 8.000)                                                                                                                                                       | mensagem do assistente com texto (a fala do TechLead)                                                                                                                                           |
+| `question`   | `toolUseId`, `questions` (1 a 4; cada uma com `question`, `header`, `multiSelect?`, `options` 2 a 4 com `label`, `description`, `preview?`), `afterAllow?`, `afterDeny?` | emite o `tool_use` e chama `canUseTool('AskUserQuestion')`; espera a resposta; devolve as respostas no `tool_result`                                                                            |
+| `plan`       | `toolUseId`, `plan` (até 20.000), `ifDenied` (`continue` \| `repeat`), `afterAllow?`, `afterDeny?`                                                                       | `canUseTool('ExitPlanMode')`; com `repeat`, um "pedir mudanças" propõe o plano de novo com `toolUseId` `<id>_r1`, `_r2`... (até 5 vezes)                                                        |
+| `permission` | `toolUseId`, `toolName`, `input` (objeto plano, até 32 campos), `title?`, `decisionReason?`, `afterAllow?`, `afterDeny?`                                                 | `canUseTool(<toolName>)`; **nunca executa** nada; com uma regra de sessão já aprovada para a mesma chamada (Bash/PowerShell: o comando exato; WebFetch: o domínio), não pede de novo (regra C1) |
+| `result`     | `text?`                                                                                                                                                                  | fim do turno (`result` `success`; a sessão fica ociosa)                                                                                                                                         |
+| `pause`      | `ms` (1 a 10.000)                                                                                                                                                        | espera real, interrompível                                                                                                                                                                      |
+| `end`        | —                                                                                                                                                                        | o CLI encerra o stream (o host reporta fim inesperado)                                                                                                                                          |
+
+`toolUseId`: `[A-Za-z0-9_-]{1,120}`, único no roteiro. `afterAllow`/`afterDeny`: fala do assistente depois da decisão
+(`afterDeny` vale para negar, expirar, interromper e encerrar). Depois do último passo, `idle` responde cada nova mensagem
+com um turno curto ("Mensagem recebida (roteiro de teste).") e `end` encerra.
+
+Comportamento do SDK 0.3.310 reproduzido: puxa o streaming input; emite o `tool_use` e espera o host lê-lo antes de
+pedir a permissão; `interrupt()` aborta o pedido pendente (o cartão vira `aborted`), responde o recibo
+(`still_queued`, ou `cancelled` com `cancelQueued`), fecha o turno com `result` `error_during_execution` e segue no
+próximo `wait_input`; ociosa (esperando entrada), a interrupção não faz nada; o stream termina no fim da entrada (stdin
+EOF), no `close()` e no `abortController`. `setPermissionMode` muda o modo informado no próximo `init`.
+
+### Exemplo: `worker/scripts/f4-roteiro.json` (F4, passos 8 a 17)
+
+Ordem dos cartões: pergunta de estilo (8-9) -> plano com `ifDenied: repeat` (10: "pedir mudanças" e depois aprovar) ->
+`Bash npm --version` (aprovar uma vez) -> `Bash npm run build` (aprovar para a sessão) -> `Bash npm run build` de novo
+(sem cartão, regra C1) -> `Bash rm -rf dist` (negar) (11-13) -> `Bash npm test` (deixar expirar, com
+`ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS` curto) -> `Bash npm run lint` (fica pendente ao fechar o app: vira
+`session_closed`) (14-17). Cada passo espera a decisão do anterior.
+
+```
+set ESCRITORIO_TEST_HIDE_WINDOW=1
+set ESCRITORIO_TEST_SDK_SCRIPT=C:\caminho\absoluto\f4-roteiro.json
+set ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS=5000
+```
 
 ## Decisões desta rodada
 

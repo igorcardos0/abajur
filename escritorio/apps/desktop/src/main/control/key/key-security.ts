@@ -141,6 +141,22 @@ export function parseApplyOutput(stdout: string): KeySecurity | KeySecurityFailu
   return { error: err?.[1] ?? 'output_invalid' };
 }
 
+/**
+ * QA-106: environment for Windows PowerShell 5.1 (`powershell.exe`). A `PSModulePath` inherited from PowerShell 7
+ * (the shell this project uses) points 5.1 at the 7.x module folders and `Get-Acl`/`Set-Acl` fail to load; without the
+ * variable, 5.1 builds its own default. Every other variable is kept. Case-insensitive, like Windows.
+ */
+export function windowsPowerShellEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  extra: Readonly<Record<string, string>> = {},
+): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() !== 'psmodulepath') out[key] = value;
+  }
+  return { ...out, ...extra };
+}
+
 function applyWithPowerShell(
   file: string,
   userSid: string,
@@ -171,7 +187,7 @@ function applyWithPowerShell(
           killSignal: 'SIGKILL',
           encoding: 'utf8',
           maxBuffer: 256 * 1024,
-          env: { ...process.env, [ENV_FILE]: target, [ENV_SID]: userSid },
+          env: windowsPowerShellEnv(process.env, { [ENV_FILE]: target, [ENV_SID]: userSid }),
         },
         (error, stdout) => {
           const e = error as (NodeJS.ErrnoException & { killed?: boolean }) | null;

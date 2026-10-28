@@ -5,7 +5,7 @@
  *
  * Pure module: no `node:*` import, no I/O, safe for the renderer.
  */
-import type { NormalizedEvent } from '@escritorio/contracts';
+import type { JsonObject, NormalizedEvent } from '@escritorio/contracts';
 
 declare const REDACTED: unique symbol;
 
@@ -17,6 +17,19 @@ declare const REDACTED: unique symbol;
  * reducer and the metrics drop the free text (`target`, `payload`) of an unverified event.
  */
 export type RedactedEvent = NormalizedEvent & { readonly [REDACTED]: true };
+
+declare const REDACTED_STRING: unique symbol;
+declare const REDACTED_PAYLOAD: unique symbol;
+
+/**
+ * SR-051 (SEC-054, O3-CORR ciclo 2): a text that came out of `redactText` (`@escritorio/core/redact`). Write APIs that
+ * store or show free text (session title of packages/db, reprocessed `target`) require it, so a raw string does not
+ * compile. Type brand only: a branded string is still a `string` for every reader.
+ */
+export type RedactedString = string & { readonly [REDACTED_STRING]: true };
+
+/** SR-051 (SEC-054): a JSON object that came out of `redactPayload` (`@escritorio/core/redact`). Type brand only. */
+export type RedactedPayload = JsonObject & { readonly [REDACTED_PAYLOAD]: true };
 
 // SEC-044 (O3-CORR ciclo 1): the legacy `assumeRedacted` left the main entry; it lives in `@escritorio/core/trusted`.
 

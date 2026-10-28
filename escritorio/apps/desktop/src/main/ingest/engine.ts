@@ -12,9 +12,9 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { problem, type JsonObject, type Result } from '@escritorio/contracts';
+import { problem, type Result } from '@escritorio/contracts';
 import type { RedactedEvent } from '@escritorio/core';
-import { REDACT_VERSION, redactEvent, redactText } from '@escritorio/core/redact';
+import { REDACT_VERSION, redactPayload, redactText } from '@escritorio/core/redact';
 import {
   BackupError,
   DatabaseOpenError,
@@ -251,14 +251,14 @@ function backupBeforeMigrations(
   }
 }
 
+// SEC-054: both values come branded from the core redact (`RedactedString`, `RedactedPayload`); a raw value does not
+// compile against `RedactFn` of packages/db.
 const reprocessRedact: RedactFn = (input) => {
-  const masked = redactEvent(input.payload);
-  if (typeof masked !== 'object' || masked === null || Array.isArray(masked)) {
-    throw new Error('redact did not return an object');
-  }
+  const masked = redactPayload(input.payload);
+  if (masked === null) throw new Error('redact did not return an object');
   return {
     target: input.target === null ? null : redactText(input.target),
-    payload: masked as JsonObject,
+    payload: masked,
   };
 };
 

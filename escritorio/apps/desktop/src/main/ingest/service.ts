@@ -16,6 +16,8 @@ import {
   QUERY_TIMEOUT_MS,
   STOP_TIMEOUT_MS,
   SUBMIT_QUEUE_MAX,
+  SUPERVISOR_STALL_MS,
+  WATCHDOG_EVERY_MS,
   WORKER_MAX_OLD_GENERATION_MB,
   type JobKind,
 } from './constants.ts';
@@ -154,6 +156,11 @@ function defaultWarn(code: string): void {
   console.warn(`[ingest] ${code}`);
 }
 
+/** The lint allows `warn` and `error` only; boot timing is not a problem, but it goes to the same stream. */
+function defaultInfo(line: string): void {
+  console.warn(`[ingest] ${line}`);
+}
+
 // --------------------------------------------------------------------------------------------- inline
 
 /** Extra knobs of the inline engine (tests only). */
@@ -257,6 +264,8 @@ export interface WorkerInternals {
   readonly jobLimitMs?: Partial<Record<JobKind, number>>;
   readonly maxRestartsPerMinute?: number;
   readonly readyTimeoutMs?: number;
+  /** A watchdog tick later than this since the previous one is a stalled supervisor (default `SUPERVISOR_STALL_MS`). */
+  readonly stallMs?: number;
   /** SR-012 guard of the data folders (default: the real one; `null` skips it). */
   readonly dataAcl?: DataAclGuard | null;
 }
@@ -281,10 +290,12 @@ export class WorkerIngestService implements IngestService {
   readonly queries: IngestQueries;
   private readonly listeners: Listeners;
   private readonly warn: (code: string) => void;
+  private readonly info: (line: string) => void;
   private readonly hangTimeoutMs: number;
   private readonly jobLimits: Record<JobKind, number>;
   private readonly maxRestarts: number;
   private readonly readyTimeoutMs: number;
+  private readonly stallMs: number;
   private readonly dataAcl: DataAclGuard | null;
 
   private worker: Worker | null = null;
@@ -295,6 +306,9 @@ export class WorkerIngestService implements IngestService {
   private stopping = false;
   private stoppedForGood = false;
   private spawnedAt = 0;
+  /** Supervisor stalls forgiven since the last spawn: they do not count against the `ready` deadline. */
+  private stallCreditMs = 0;
+  private lastTickAt = 0;
   private lastMessageAt = 0;
   private busyJob: JobKind | null = null;
   private busySince = 0;
@@ -321,8 +335,10 @@ export class WorkerIngestService implements IngestService {
   ) {
     this.options = options;
     this.warn = options.warn ?? defaultWarn;
+    this.info = options.info ?? defaultInfo;
     this.listeners = new Listeners(this.warn, options.onTargetEnded);
     this.hangTimeoutMs = internals.hangTimeoutMs ?? HANG_TIMEOUT_MS;
+    this.stallMs = internals.stallMs ?? SUPERVISOR_STALL_MS;
     this.jobLimits = { ...JOB_LIMIT_MS, ...internals.jobLimitMs };
     this.maxRestarts = internals.maxRestartsPerMinute ?? MAX_RESTARTS_PER_MINUTE;
     this.dataAcl = internals.dataAcl === undefined ? defaultDataAclGuard() : internals.dataAcl;
@@ -344,9 +360,10 @@ export class WorkerIngestService implements IngestService {
     }
     // SR-012, on this thread (the worker's engine gets no guard): protect/check the root and the spool. Never throws.
     await this.dataAcl?.secure(dataAclTargets(this.options.dataDir), this.warn);
+    this.lastTickAt = Date.now();
     this.watchdog = setInterval(() => {
       this.checkWorker();
-    }, 250);
+    }, WATCHDOG_EVERY_MS);
     this.watchdog.unref();
     this.spawn();
     await this.whenReady();
@@ -379,6 +396,7 @@ export class WorkerIngestService implements IngestService {
     this.ready = false;
     this.killing = false;
     this.spawnedAt = Date.now();
+    this.stallCreditMs = 0;
     this.lastMessageAt = this.spawnedAt;
     this.busyJob = null;
     port1.on('message', (raw: unknown) => {
@@ -415,6 +433,8 @@ export class WorkerIngestService implements IngestService {
     switch (message.t) {
       case 'ready':
         this.ready = true;
+        // Boot timing for the diagnosis of slow starts under load (QA-214): a number, no data.
+        this.info(`worker_ready +${String(Date.now() - this.spawnedAt)}ms`);
         this.resendUnacked();
         this.releaseWaiters();
         return;
@@ -464,10 +484,22 @@ export class WorkerIngestService implements IngestService {
   }
 
   private checkWorker(): void {
-    if (this.worker === null || this.stopping) return;
     const now = Date.now();
+    const sinceLastTick = now - this.lastTickAt;
+    this.lastTickAt = now;
+    if (this.worker === null || this.stopping) return;
+    if (sinceLastTick > this.stallMs) {
+      // QA-214: this thread did not run for a while (CPU starvation, a long synchronous task). The worker's messages
+      // are queued behind this timer, so its silence proves nothing: forgive the stall and judge it from now on.
+      this.warn('supervisor_stalled');
+      this.stallCreditMs += sinceLastTick;
+      this.lastMessageAt = now;
+      if (this.busyJob !== null) this.busySince = now;
+      return;
+    }
     if (!this.ready) {
-      if (now - this.spawnedAt > this.readyTimeoutMs) this.kill('worker_ready_timeout');
+      if (now - this.spawnedAt - this.stallCreditMs > this.readyTimeoutMs)
+        this.kill('worker_ready_timeout');
       return;
     }
     if (this.busyJob !== null) {

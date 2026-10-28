@@ -40,6 +40,8 @@ export interface InteractionRegistry {
     readonly kind: 'permission' | 'question';
   }): Claim;
   isPending(requestId: string): boolean;
+  /** The pending entry as the main stored it (trail, SD-10), without claiming it. */
+  peek(requestId: string): PendingEntry | undefined;
 }
 
 const MAX_PENDING = 1_000;
@@ -141,6 +143,10 @@ export function createInteractionRegistry(now: () => number): InteractionRegistr
     isPending(requestId) {
       const entry = pending.get(requestId);
       return entry !== undefined && !expired(entry);
+    },
+
+    peek(requestId) {
+      return pending.get(requestId);
     },
   };
 }

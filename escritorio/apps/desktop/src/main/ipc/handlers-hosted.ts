@@ -14,6 +14,7 @@ import {
 } from '@escritorio/contracts';
 
 import { assessSessionFolder, type FolderRejection } from '../../session-host/folder-policy.ts';
+import { audited, type AuditNote } from './audit-trail.ts';
 import { BUSY } from './confirm.ts';
 import type { IpcContext } from './context.ts';
 import { fail, ok } from './errors.ts';
@@ -23,7 +24,13 @@ import {
   isRootLevelFolder,
   type FolderInspection,
 } from './folders.ts';
-import { cancelled, hostUnavailable, type Handlers } from './handler-types.ts';
+import {
+  cancelled,
+  hostUnavailable,
+  type HandlerInput,
+  type HandlerOutput,
+  type Handlers,
+} from './handler-types.ts';
 import { c1AllowSession, c2c4Start, c3Elevate, MODE_RANK, type PreflightLists } from './texts.ts';
 
 type HostedHandlers = Pick<
@@ -82,8 +89,19 @@ const NO_PREFLIGHT: PreflightLists = {
   extensions: [],
 };
 
+function sha256Hex(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
 /** `settingsSha256` when the user confirmed loading a folder that has none of the settings files. */
-const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
+const EMPTY_SHA256 = sha256Hex('');
+
+/** Trail action of each card decision (RF-21). */
+const DECISION_ACTION = {
+  allow_once: 'approve_once',
+  allow_session: 'approve_session',
+  deny: 'deny',
+} as const;
 
 export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
   const { deps } = ctx;
@@ -113,7 +131,7 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
     );
   }
 
-  return {
+  const result: HostedHandlers = {
     async pickProjectFolder() {
       const window = deps.getMainWindow();
       if (window === null || window.isDestroyed()) return ok(cancelled);
@@ -162,107 +180,27 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
       return ok(await inspectFolder(ctx.fs, entry.cwd, entry.displayPath));
     },
 
-    async createHostedSession(input) {
-      const entry = tokens.peek(input.folderToken);
-      if (entry === undefined)
-        return fail('NOT_FOUND', 'A escolha da pasta expirou; escolha de novo.');
-      const host = deps.sessionHost();
-      if (host === undefined) return hostUnavailable();
-      const assessed = assessSessionFolder(entry.cwd, ctx.env);
-      if (!assessed.ok) return fail('FOLDER_NOT_ALLOWED', FOLDER_DETAIL[assessed.reason]);
-      if (input.access === 'api-key') {
-        const status = await deps.apiKey.status();
-        if (!status.ok) return status;
-        if (!status.data.configured) return fail('API_KEY_NOT_CONFIGURED');
-      }
-      const initialPrompt = `${TECHLEAD_COMMAND}${input.description}`;
-      if (codePointLength(initialPrompt) > MAX_MESSAGE_CHARS) {
-        return {
-          ok: false,
-          error: problem('VALIDATION_FAILED', {
-            detail: `A descrição com o comando do TechLead passa de ${String(MAX_MESSAGE_CHARS)} caracteres.`,
-            errors: [{ path: 'description', code: 'TOO_BIG', message: 'grande demais' }],
-          }),
-        };
-      }
-      const permissive = isPermissive(input.permissionMode);
-      let inspection: FolderInspection | null = null;
-      if (input.loadProjectSettings) {
-        inspection = await inspectFolder(ctx.fs, assessed.cwd, entry.displayPath);
-        if (!inspectionIsComplete(inspection)) {
-          return fail(
-            'FOLDER_NOT_ALLOWED',
-            'Não deu para ler todas as configurações do projeto para você conferir; comece sem carregá-las.',
-          );
-        }
-      }
-      if (permissive || inspection !== null) {
-        const answer = await ctx.confirm(
-          c2c4Start({
-            mode: input.permissionMode,
-            permissive,
-            loadSettings: inspection !== null,
-            project: path.win32.basename(assessed.cwd),
-            folder: entry.displayPath,
-            rootWarning: isRootLevelFolder(assessed.cwd, deps.knownFolders ?? []),
-            preflight: inspection === null ? NO_PREFLIGHT : preflightLists(inspection),
-          }),
-        );
-        if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
-        if (answer === 'cancelled') return ok(cancelled);
-      }
-      const r = await host.api.start({
-        cwd: assessed.cwd,
-        access: input.access,
-        permissionMode: input.permissionMode,
-        ...(permissive ? { permissiveConfirmedByMain: true } : {}),
-        projectSettings:
-          inspection === null
-            ? { load: false }
-            : {
-                load: true,
-                confirmedByMain: true,
-                settingsSha256: inspection.settingsSha256 ?? EMPTY_SHA256,
-              },
-        initialPrompt,
-      });
-      if (!r.ok) return r;
-      tokens.consume(input.folderToken);
-      ctx.hosted.set(r.data.hostedSessionId, {
-        loadProjectSettings: inspection !== null,
-        cwd: assessed.cwd,
-      });
-      return ok({
-        outcome: 'created',
-        hostedSessionId: r.data.hostedSessionId,
-        sessionId: r.data.sessionId,
-      });
-    },
+    createHostedSession: (input) =>
+      audited(
+        ctx.audit,
+        {
+          action: 'create_session',
+          sessionId: null,
+          payload: {
+            access: input.access,
+            permission_mode: input.permissionMode,
+            load_project_settings: input.loadProjectSettings,
+          },
+        },
+        (note) => createHostedSession(input, note),
+      ),
 
-    async setSessionPermissionMode(input) {
-      const hosted = ctx.hostedSession(input.sessionId);
-      if (hosted === undefined)
-        return fail('SESSION_NOT_FOUND', 'Sessão hospedada não encontrada.');
-      const host = deps.sessionHost();
-      if (host === undefined) return hostUnavailable();
-      if (hosted.state !== 'running') return fail('SESSION_NOT_ACTIVE');
-      const elevation = MODE_RANK[input.mode] > MODE_RANK[hosted.permissionMode];
-      if (elevation) {
-        const answer = await ctx.confirm(
-          c3Elevate({ mode: input.mode, project: await ctx.projectLabel(input.sessionId) }),
-        );
-        if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
-        if (answer === 'cancelled') return ok(cancelled);
-      }
-      // A permissive target needs the main's word: confirmed now, or a lowering from an even more permissive mode
-      // the user already confirmed (auto -> acceptEdits).
-      const r = await host.api.setPermissionMode({
-        hostedSessionId: hosted.hostedSessionId,
-        mode: input.mode,
-        ...(isPermissive(input.mode) ? { permissiveConfirmedByMain: true } : {}),
-      });
-      return r.ok ? ok({ outcome: 'applied', mode: r.data.mode }) : r;
-    },
+    setSessionPermissionMode: (input) =>
+      audited(
+        ctx.audit,
+        { action: 'set_permission_mode', sessionId: input.sessionId, payload: { to: input.mode } },
+        (note) => setSessionPermissionMode(input, note),
+      ),
 
     getHostedSessionInfo(input) {
       const hosted = ctx.hostedSession(input.sessionId);
@@ -292,87 +230,259 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
       return r.ok ? ok({ outcome: 'interrupted' }) : r;
     },
 
-    async answerQuestion(input) {
-      const host = deps.sessionHost();
-      if (host === undefined) return hostUnavailable();
-      const claim = ctx.interactions.claim({ ...input, kind: 'question' });
-      if (!claim.ok) return fail(claim.code);
-      let used = false;
-      try {
-        if (!windowFocused()) return fail('WINDOW_NOT_FOCUSED');
-        if (ctx.now() - claim.entry.receivedAt < CARD_MIN_AGE_MS) return fail('CARD_TOO_RECENT');
-        const questions = claim.entry.interaction.questions;
-        if (questions !== undefined) {
-          const known = new Set(questions.map((q) => q.question));
-          if (Object.keys(input.answers).some((q) => !known.has(q))) {
-            return {
-              ok: false,
-              error: problem('VALIDATION_FAILED', {
-                detail: 'A resposta não corresponde às perguntas exibidas.',
-                errors: [
-                  { path: 'answers', code: 'UNKNOWN_QUESTION', message: 'pergunta desconhecida' },
-                ],
-              }),
-            };
-          }
-        }
-        const r = await host.api.answerQuestion({
-          hostedSessionId: claim.entry.hostedSessionId,
-          requestId: input.requestId,
-          toolUseId: input.toolUseId,
-          inputSha256: input.inputSha256,
-          answers: input.answers,
-          ...(input.annotations === undefined ? {} : { annotations: input.annotations }),
-        });
-        used = r.ok || terminal(r);
-        return r.ok ? ok({ outcome: 'answered' }) : r;
-      } finally {
-        claim.release(used);
-      }
-    },
+    answerQuestion: (input) =>
+      audited(
+        ctx.audit,
+        {
+          action: 'answer_question',
+          sessionId: input.sessionId,
+          confirmation: 'card',
+          payload: { request_id: input.requestId, answers: Object.keys(input.answers).length },
+        },
+        (note) => {
+          noteStoredRequest(note, input.requestId);
+          return answerQuestion(input);
+        },
+      ),
 
-    async answerPermission(input) {
-      const host = deps.sessionHost();
-      if (host === undefined) return hostUnavailable();
-      const claim = ctx.interactions.claim({ ...input, kind: 'permission' });
-      if (!claim.ok) return fail(claim.code);
-      let used = false;
-      try {
-        if (!windowFocused()) return fail('WINDOW_NOT_FOCUSED');
-        if (ctx.now() - claim.entry.receivedAt < CARD_MIN_AGE_MS) return fail('CARD_TOO_RECENT');
-        const allowSession = input.decision === 'allow_session';
-        if (allowSession) {
-          const rule = claim.entry.interaction.sessionRule;
-          if (rule === undefined)
-            return fail('CONFLICT', 'Este pedido não tem uma regra de sessão.');
-          const answer = await ctx.confirm(
-            c1AllowSession({
-              tool: claim.entry.interaction.toolName,
-              rule:
-                rule.ruleContent === undefined
-                  ? rule.toolName
-                  : `${rule.toolName}(${rule.ruleContent})`,
-              project: await ctx.projectLabel(input.sessionId),
-            }),
-          );
-          if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
-          if (answer === 'cancelled') return ok(cancelled);
-          if (!ctx.interactions.isPending(input.requestId)) return fail('REQUEST_EXPIRED');
-        }
-        const r = await host.api.answerPermission({
-          hostedSessionId: claim.entry.hostedSessionId,
-          requestId: input.requestId,
-          toolUseId: input.toolUseId,
-          inputSha256: input.inputSha256,
-          decision: input.decision,
-          ...(input.message === undefined ? {} : { message: input.message }),
-          ...(allowSession ? { sessionRuleConfirmedByMain: true } : {}),
-        });
-        used = r.ok || terminal(r);
-        return r.ok ? ok({ outcome: 'applied' }) : r;
-      } finally {
-        claim.release(used);
-      }
-    },
+    answerPermission: (input) =>
+      audited(
+        ctx.audit,
+        {
+          action: DECISION_ACTION[input.decision],
+          sessionId: input.sessionId,
+          confirmation: 'card',
+          payload: { request_id: input.requestId, decision: input.decision },
+        },
+        (note) => {
+          noteStoredRequest(note, input.requestId);
+          return answerPermission(input, note);
+        },
+      ),
   };
+  return result;
+
+  /**
+   * SD-10: the trail binds a card decision to what the MAIN stored for the request (tool, tool use, agent and the
+   * SHA-256 of the displayed input), never to what the renderer sent. Unknown request: only the request id stays.
+   */
+  function noteStoredRequest(note: AuditNote, requestId: string): void {
+    const stored = ctx.interactions.peek(requestId)?.interaction;
+    // A request of another session is "not found" for this one: nothing of it goes to this session's line.
+    if (stored?.sessionId !== note.sessionId) return;
+    note.agentId = stored.agentId;
+    note.toolUseId = stored.toolUseId;
+    note.tool = stored.toolName;
+    note.contentSha256 = stored.inputSha256;
+  }
+
+  async function createHostedSession(
+    input: HandlerInput<'createHostedSession'>,
+    note: AuditNote,
+  ): Promise<Result<HandlerOutput<'createHostedSession'>>> {
+    const entry = tokens.peek(input.folderToken);
+    if (entry === undefined)
+      return fail('NOT_FOUND', 'A escolha da pasta expirou; escolha de novo.');
+    const host = deps.sessionHost();
+    if (host === undefined) return hostUnavailable();
+    const assessed = assessSessionFolder(entry.cwd, ctx.env);
+    if (!assessed.ok) return fail('FOLDER_NOT_ALLOWED', FOLDER_DETAIL[assessed.reason]);
+    if (input.access === 'api-key') {
+      const status = await deps.apiKey.status();
+      if (!status.ok) return status;
+      if (!status.data.configured) return fail('API_KEY_NOT_CONFIGURED');
+    }
+    const initialPrompt = `${TECHLEAD_COMMAND}${input.description}`;
+    // The content of the action: the initial prompt, by its hash only (never the description).
+    note.contentSha256 = sha256Hex(initialPrompt);
+    if (codePointLength(initialPrompt) > MAX_MESSAGE_CHARS) {
+      return {
+        ok: false,
+        error: problem('VALIDATION_FAILED', {
+          detail: `A descrição com o comando do TechLead passa de ${String(MAX_MESSAGE_CHARS)} caracteres.`,
+          errors: [{ path: 'description', code: 'TOO_BIG', message: 'grande demais' }],
+        }),
+      };
+    }
+    const permissive = isPermissive(input.permissionMode);
+    let inspection: FolderInspection | null = null;
+    if (input.loadProjectSettings) {
+      inspection = await inspectFolder(ctx.fs, assessed.cwd, entry.displayPath);
+      if (!inspectionIsComplete(inspection)) {
+        return fail(
+          'FOLDER_NOT_ALLOWED',
+          'Não deu para ler todas as configurações do projeto para você conferir; comece sem carregá-las.',
+        );
+      }
+    }
+    if (permissive || inspection !== null) {
+      const answer = await ctx.confirm(
+        c2c4Start({
+          mode: input.permissionMode,
+          permissive,
+          loadSettings: inspection !== null,
+          project: path.win32.basename(assessed.cwd),
+          folder: entry.displayPath,
+          rootWarning: isRootLevelFolder(assessed.cwd, deps.knownFolders ?? []),
+          preflight: inspection === null ? NO_PREFLIGHT : preflightLists(inspection),
+        }),
+      );
+      if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
+      note.confirmation = 'native_dialog';
+      if (answer === 'cancelled') return ok(cancelled);
+    }
+    if (inspection?.settingsSha256 != null)
+      note.payload.settings_sha256 = inspection.settingsSha256;
+    const r = await host.api.start({
+      cwd: assessed.cwd,
+      access: input.access,
+      permissionMode: input.permissionMode,
+      ...(permissive ? { permissiveConfirmedByMain: true } : {}),
+      projectSettings:
+        inspection === null
+          ? { load: false }
+          : {
+              load: true,
+              confirmedByMain: true,
+              settingsSha256: inspection.settingsSha256 ?? EMPTY_SHA256,
+            },
+      initialPrompt,
+    });
+    if (!r.ok) return r;
+    tokens.consume(input.folderToken);
+    ctx.hosted.set(r.data.hostedSessionId, {
+      loadProjectSettings: inspection !== null,
+      cwd: assessed.cwd,
+    });
+    note.payload.hosted_session_id = r.data.hostedSessionId;
+    // With the Claude Code session id the line goes to the ingestor (with the folder, so the session gets its
+    // project); without it (not known yet) to the local record.
+    if (r.data.sessionId !== null) {
+      note.sessionId = r.data.sessionId;
+      note.projectDir = assessed.cwd;
+    }
+    return ok({
+      outcome: 'created',
+      hostedSessionId: r.data.hostedSessionId,
+      sessionId: r.data.sessionId,
+    });
+  }
+
+  async function setSessionPermissionMode(
+    input: HandlerInput<'setSessionPermissionMode'>,
+    note: AuditNote,
+  ): Promise<Result<HandlerOutput<'setSessionPermissionMode'>>> {
+    const hosted = ctx.hostedSession(input.sessionId);
+    if (hosted === undefined) return fail('SESSION_NOT_FOUND', 'Sessão hospedada não encontrada.');
+    const host = deps.sessionHost();
+    if (host === undefined) return hostUnavailable();
+    if (hosted.state !== 'running') return fail('SESSION_NOT_ACTIVE');
+    const elevation = MODE_RANK[input.mode] > MODE_RANK[hosted.permissionMode];
+    note.payload.from = hosted.permissionMode;
+    note.payload.elevation = elevation;
+    if (elevation) {
+      const answer = await ctx.confirm(
+        c3Elevate({ mode: input.mode, project: await ctx.projectLabel(input.sessionId) }),
+      );
+      if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
+      note.confirmation = 'native_dialog';
+      if (answer === 'cancelled') return ok(cancelled);
+    }
+    // A permissive target needs the main's word: confirmed now, or a lowering from an even more permissive mode
+    // the user already confirmed (auto -> acceptEdits).
+    const r = await host.api.setPermissionMode({
+      hostedSessionId: hosted.hostedSessionId,
+      mode: input.mode,
+      ...(isPermissive(input.mode) ? { permissiveConfirmedByMain: true } : {}),
+    });
+    return r.ok ? ok({ outcome: 'applied', mode: r.data.mode }) : r;
+  }
+
+  async function answerQuestion(
+    input: HandlerInput<'answerQuestion'>,
+  ): Promise<Result<HandlerOutput<'answerQuestion'>>> {
+    const host = deps.sessionHost();
+    if (host === undefined) return hostUnavailable();
+    const claim = ctx.interactions.claim({ ...input, kind: 'question' });
+    if (!claim.ok) return fail(claim.code);
+    let used = false;
+    try {
+      if (!windowFocused()) return fail('WINDOW_NOT_FOCUSED');
+      if (ctx.now() - claim.entry.receivedAt < CARD_MIN_AGE_MS) return fail('CARD_TOO_RECENT');
+      const questions = claim.entry.interaction.questions;
+      if (questions !== undefined) {
+        const known = new Set(questions.map((q) => q.question));
+        if (Object.keys(input.answers).some((q) => !known.has(q))) {
+          return {
+            ok: false,
+            error: problem('VALIDATION_FAILED', {
+              detail: 'A resposta não corresponde às perguntas exibidas.',
+              errors: [
+                { path: 'answers', code: 'UNKNOWN_QUESTION', message: 'pergunta desconhecida' },
+              ],
+            }),
+          };
+        }
+      }
+      const r = await host.api.answerQuestion({
+        hostedSessionId: claim.entry.hostedSessionId,
+        requestId: input.requestId,
+        toolUseId: input.toolUseId,
+        inputSha256: input.inputSha256,
+        answers: input.answers,
+        ...(input.annotations === undefined ? {} : { annotations: input.annotations }),
+      });
+      used = r.ok || terminal(r);
+      return r.ok ? ok({ outcome: 'answered' }) : r;
+    } finally {
+      claim.release(used);
+    }
+  }
+
+  async function answerPermission(
+    input: HandlerInput<'answerPermission'>,
+    note: AuditNote,
+  ): Promise<Result<HandlerOutput<'answerPermission'>>> {
+    const host = deps.sessionHost();
+    if (host === undefined) return hostUnavailable();
+    const claim = ctx.interactions.claim({ ...input, kind: 'permission' });
+    if (!claim.ok) return fail(claim.code);
+    let used = false;
+    try {
+      if (!windowFocused()) return fail('WINDOW_NOT_FOCUSED');
+      if (ctx.now() - claim.entry.receivedAt < CARD_MIN_AGE_MS) return fail('CARD_TOO_RECENT');
+      const allowSession = input.decision === 'allow_session';
+      if (allowSession) {
+        const rule = claim.entry.interaction.sessionRule;
+        if (rule === undefined) return fail('CONFLICT', 'Este pedido não tem uma regra de sessão.');
+        const answer = await ctx.confirm(
+          c1AllowSession({
+            tool: claim.entry.interaction.toolName,
+            rule:
+              rule.ruleContent === undefined
+                ? rule.toolName
+                : `${rule.toolName}(${rule.ruleContent})`,
+            project: await ctx.projectLabel(input.sessionId),
+          }),
+        );
+        if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
+        note.confirmation = 'native_dialog';
+        if (answer === 'cancelled') return ok(cancelled);
+        if (!ctx.interactions.isPending(input.requestId)) return fail('REQUEST_EXPIRED');
+      }
+      const r = await host.api.answerPermission({
+        hostedSessionId: claim.entry.hostedSessionId,
+        requestId: input.requestId,
+        toolUseId: input.toolUseId,
+        inputSha256: input.inputSha256,
+        decision: input.decision,
+        ...(input.message === undefined ? {} : { message: input.message }),
+        ...(allowSession ? { sessionRuleConfirmedByMain: true } : {}),
+      });
+      used = r.ok || terminal(r);
+      return r.ok ? ok({ outcome: 'applied' }) : r;
+    } finally {
+      claim.release(used);
+    }
+  }
 }

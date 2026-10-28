@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PERF_SWITCH,
   createShellInfo,
+  deterministicAdditionalArguments,
   perfAdditionalArguments,
   perfEnabled,
 } from './shell-info.ts';
@@ -44,5 +45,45 @@ describe('escritorioShell marker', () => {
     ];
     expect(createShellInfo(argv).perfHook).toBe(true);
     expect(createShellInfo(['electron.exe', ...perfAdditionalArguments({})]).perfHook).toBe(false);
+  });
+});
+
+describe('escritorioShell.deterministic (QA-220, P-312)', () => {
+  it('only from a valid switch; frozen; absent otherwise', () => {
+    const info = createShellInfo(['x', '--escritorio-deterministic=7:600']);
+    expect(info.deterministic).toEqual({ seed: 7, minuteOfDay: 600 });
+    expect(Object.isFrozen(info.deterministic)).toBe(true);
+    expect(createShellInfo(['x']).deterministic).toBeUndefined();
+    for (const bad of ['7:1440', 'a:1', '99999999999:1', '7', '-1:5']) {
+      expect(
+        createShellInfo(['x', `--escritorio-deterministic=${bad}`]).deterministic,
+      ).toBeUndefined();
+    }
+  });
+
+  it('the main side: 1 = defaults, <seed>:<minute>, ignored outside a hidden allowed window', () => {
+    const on = { hidden: true, allowed: true };
+    expect(deterministicAdditionalArguments({ ESCRITORIO_TEST_DETERMINISTIC: '1' }, on)).toEqual([
+      '--escritorio-deterministic=1:720',
+    ]);
+    expect(deterministicAdditionalArguments({}, on)).toEqual([]);
+    expect(deterministicAdditionalArguments({ ESCRITORIO_TEST_DETERMINISTIC: '0' }, on)).toEqual(
+      [],
+    );
+    expect(
+      deterministicAdditionalArguments(
+        { ESCRITORIO_TEST_DETERMINISTIC: '1' },
+        { hidden: false, allowed: true },
+      ),
+    ).toEqual([]);
+    expect(
+      deterministicAdditionalArguments(
+        { ESCRITORIO_TEST_DETERMINISTIC: 'x' },
+        { hidden: true, allowed: false },
+      ),
+    ).toEqual([]);
+    expect(() =>
+      deterministicAdditionalArguments({ ESCRITORIO_TEST_DETERMINISTIC: '1:2000' }, on),
+    ).toThrow(/not allowed/);
   });
 });

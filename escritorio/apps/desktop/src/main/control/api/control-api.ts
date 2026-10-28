@@ -144,8 +144,23 @@ export interface ControlApi {
   }): Promise<ApiResult<{ failedMessageIds: readonly string[] }>>;
   getState(): ControlStateView;
   onEvent(listener: (e: ControlApiEvent) => void): () => void;
+  /**
+   * SR-034 / PI-06: the spool of the session did not show the `tool_use_id` of a delivered message in time (the
+   * delivery confirmer, delivery-confirm.ts, decides that). Emits `message_status: unconfirmed` and a `user_action`
+   * `message`/`unconfirmed` (no text, the same `content_sha256` as the delivery, `payload.message_id`). Idempotent:
+   * returns `false`, emitting nothing, for an unknown message, one that is no longer `delivered`, an invalid id or a
+   * disposed API. Optional in the interface because test doubles of other fronts implement `ControlApi`;
+   * `createControlApi` always provides it.
+   */
+  markUnconfirmed?(messageId: string): boolean;
   dispose(): Promise<void>;
 }
+
+/** What `createControlApi` returns: the interface with `markUnconfirmed` always present. */
+export type ControlApiImpl = ControlApi & Required<Pick<ControlApi, 'markUnconfirmed'>>;
+
+/** Delivered messages remembered for a later `markUnconfirmed` (FIFO, oldest dropped). */
+export const MAX_DELIVERED_TRACKED = 10_000;
 
 export interface ControlApiOptions {
   readonly transport: ControlTransport;
@@ -292,7 +307,7 @@ interface PendingCommand {
 
 const EMPTY_SNAPSHOT: ControlSnapshot = { targets: [], messages: [], stoppedSessions: [] };
 
-export function createControlApi(opts: ControlApiOptions): ControlApi {
+export function createControlApi(opts: ControlApiOptions): ControlApiImpl {
   const { transport } = opts;
   const now = opts.now ?? Date.now;
   const newId = opts.newId ?? createUuidV7Generator({ now });
@@ -311,6 +326,8 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
   const pending = new Map<number, PendingCommand>();
   /** Hash and target of messages enqueued by this API instance (audit of the later delivery). */
   const sent = new Map<string, { sha: string; target: AgentTarget }>();
+  /** Messages whose status is `delivered` now: what `markUnconfirmed` needs to audit them (never the text). */
+  const delivered = new Map<string, { sha: string | undefined; target: AgentTarget }>();
 
   let nextCommandId = 1;
   let server: ControlServerState = 'starting';
@@ -364,7 +381,8 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
 
   function userAction(p: {
     readonly action: 'message' | 'pause' | 'resume' | 'stop_agent' | 'stop_session';
-    readonly outcome: 'queued' | 'delivered' | 'applied' | 'failed' | 'rejected' | 'cancelled';
+    readonly outcome:
+      'queued' | 'delivered' | 'unconfirmed' | 'applied' | 'failed' | 'rejected' | 'cancelled';
     readonly target: AgentTarget;
     readonly confirmation?: StopConfirmation;
     readonly sha?: string | undefined;
@@ -491,6 +509,12 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
             const known = sent.get(event.messageId);
             sent.delete(event.messageId);
             const sha = known?.sha ?? findMessage(event.messageId)?.contentSha256;
+            delivered.delete(event.messageId);
+            delivered.set(event.messageId, { sha, target: event.target });
+            if (delivered.size > MAX_DELIVERED_TRACKED) {
+              const oldest = delivered.keys().next();
+              if (oldest.done !== true) delivered.delete(oldest.value);
+            }
             messageStatus({ messageId: event.messageId, status: 'delivered', updatedAt: event.at });
             userAction({
               action: 'message',
@@ -841,9 +865,29 @@ export function createControlApi(opts: ControlApiOptions): ControlApi {
       };
     },
 
+    markUnconfirmed(messageId) {
+      if (disposed || typeof messageId !== 'string') return false;
+      const entry = delivered.get(messageId);
+      if (entry === undefined) return false;
+      delivered.delete(messageId);
+      messageStatus({ messageId, status: 'unconfirmed', updatedAt: iso(now()) });
+      // No `tool_use_id` here: the trail's cross-source key of a `user_action` with one is
+      // `tool|<session>|<tool_use_id>|user_action`, the SAME as the `delivered` record, so the ingestor would drop this
+      // one as a duplicate. `payload.message_id` joins the two records.
+      userAction({
+        action: 'message',
+        outcome: 'unconfirmed',
+        target: entry.target,
+        sha: entry.sha,
+        payload: { message_id: messageId },
+      });
+      return true;
+    },
+
     async dispose() {
       if (disposed) return;
       disposed = true;
+      delivered.clear();
       failPending('control_unavailable');
       unsubscribe();
       listeners.clear();

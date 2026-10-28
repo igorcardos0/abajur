@@ -2,9 +2,15 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.3 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-async-integracoes, O2-BE-03e.2) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
+| 1.3.1 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-api, O3-CORR-2.2; 1.3: backend-async-integracoes, O2-BE-03e.2) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
 
 ## Changelog
+- **1.3.1 (2026-10-28, backend-api, O3-CORR-2.2, QA-102)** — só documentação e um registro local; nenhum schema de evento
+  mudou (o `schema_version` continua `1`):
+  - **Trilha das 16 ações** (`user_action`, RF-21/SR-040): o main grava também as ações da camada IPC (cartões, sessões
+    hospedadas, modo de permissão, hooks, chave, apagar projeto), com `redact_version = USER_ACTION_REDACT_VERSION`. Ver a
+    tabela em `docs/contratos/ipc.md` ("Trilha").
+  - **Trilha fora de `events`** (seção nova): as ações sem sessão vão para `<dataDir>/audit/app-actions.jsonl`.
 - **1.3 (2026-10-28, backend-async-integracoes, O2-BE-03e.2, achado P-7)** — mudança compatível (o `schema_version`
   continua `1`; nenhum schema mudou, `dedupKey` não mudou):
   - **`session_end` de origem `sdk`** (novo produtor): o stream do SDK não tem mensagem de fim de sessão, então o host da
@@ -250,6 +256,29 @@ ser retomadas (`resume`) com o mesmo `session_id`.
 
 `tool_use_id` igual nos hooks e no stream do SDK: provado no spike g3 (`toolu_01NEzC8TjzmY65WouqPWHz4Y` no bloco `tool_use`, no
 `PreToolUse` e no `PostToolUse`) e no g7/g9 (subagente e callback programático).
+
+## Trilha fora de `events` (`app-actions.jsonl`, v1.3.1)
+`user_action` exige `session_id`, e `delete_project` não pode ficar numa sessão que a própria exclusão apaga
+(`docs/dados/ingestao.md` §6). As ações sem sessão (`install_hooks`, `uninstall_hooks`, `set_api_key`,
+`remove_api_key`, `delete_project` e o `create_session` cuja sessão ainda não tem id) viram **uma linha JSON** em
+`%LOCALAPPDATA%\Escritorio\audit\app-actions.jsonl` (`<dataDir>\audit`), só de acréscimo
+(`apps/desktop/src/main/ipc/audit-trail.ts`, `AppActionLineSchema`, estrito):
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `v` | `1` | versão da linha |
+| `id` | UUIDv7 | gerado no main |
+| `ts` | ISO 8601 UTC | horário da ação |
+| `source` | `"app"` | |
+| `redact_version` | `"control-api-no-text-v1"` | `USER_ACTION_REDACT_VERSION` |
+| `action`, `outcome`, `confirmation` | os mesmos enums do `user_action` | |
+| `content_sha256` | hex, opcional | SHA-256 do conteúdo (ex.: o prompt inicial de `create_session`); nunca a chave da API nem um hash dela |
+| `payload` | objeto, ≤ 16 chaves `^[a-z][a-z0-9_]{0,31}$` | valores: número, booleano, `null` ou **token** `^[A-Za-z0-9_.:-]{0,128}$` (ids, enums, códigos, hashes): sem espaço, sem barra, logo sem texto livre e sem caminho. Payload fora disso vira `{ payload_invalid: true }` (a linha fica) |
+
+Sem `session_id`, `agent_id`, `project_dir` nem caminho. Teto de 1 MiB: ao passar, o arquivo vira `app-actions.1.jsonl`
+(o anterior é substituído), então o registro guarda até ~2 MiB. Falha de disco = `warn('audit_local_write_failed')` (ou
+`audit_local_rotate_failed`), a ação **não** é desfeita, e a gravação seguinte tenta de novo. O mesmo payload restrito vale
+para os `user_action` que o main manda ao ingestor; um evento que o contrato recusar também cai neste arquivo.
 
 ## O que vem de cada origem
 | Informação | Hook (spool) | SDK (sessão hospedada) | Transcript |

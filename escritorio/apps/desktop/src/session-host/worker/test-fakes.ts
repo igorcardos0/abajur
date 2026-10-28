@@ -7,7 +7,7 @@ import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import type { Options, PermissionResult, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import type { ForkFn, ForkOptions, HostChannel, HostChild, HostPort } from '../manager.ts';
-import type { HostMessage } from '../protocol.ts';
+import type { AttachMessage, HostMessage } from '../protocol.ts';
 import { attachWorker, type WorkerMessagePort } from './entry.ts';
 import type { SessionHostWorker } from './host.ts';
 import type { QueryFn, QueryLike } from './sdk-adapter.ts';
@@ -369,11 +369,12 @@ export interface InProcessRuntime {
 
 /**
  * Manager-facing runtime where each "utilityProcess" is the REAL host core (through the real `attachWorker` of
- * entry.ts) running in this process over `node:worker_threads` ports. `build(port, exit)` creates the core; the
- * core's `exit(code)` ends the fake child.
+ * entry.ts) running in this process over `node:worker_threads` ports. `build(port, exit, attach)` creates the core
+ * (`attach` is the validated attach message, e.g. with the main's `testSdk`); the core's `exit(code)` ends the fake
+ * child.
  */
 export function createInProcessRuntime(
-  build: (port: HostPort, exit: (code: number) => void) => SessionHostWorker,
+  build: (port: HostPort, exit: (code: number) => void, attach: AttachMessage) => SessionHostWorker,
 ): InProcessRuntime {
   const children: InProcessChild[] = [];
   const forkCalls: ForkOptions[] = [];
@@ -438,7 +439,7 @@ export function createInProcessRuntime(
       };
       void attachWorker({
         parentPort: { on: (_event, listener) => parentListeners.push(listener) },
-        createWorker: (port) => build(port, emitExit),
+        createWorker: (port, attach) => build(port, emitExit, attach),
       }).then((worker) => {
         child.worker = worker;
       });

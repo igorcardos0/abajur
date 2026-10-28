@@ -8,6 +8,7 @@
 import { AGENT_AREAS, AGENT_ROLES, VISITOR_REASONS } from '@escritorio/contracts';
 import { z } from 'zod';
 import type { RedactedEvent } from '../ports.ts';
+import { markRedactedState } from '../redacted.ts';
 import { isDedupSet } from './dedup.ts';
 import { createOfficeState, reduceMany } from './reducer.ts';
 import { getOwn } from './records.ts';
@@ -60,7 +61,8 @@ export function createSnapshot(state: OfficeState): RedactedState {
     position: state.events + state.duplicates,
     state: cloneJson(state),
   };
-  return snapshot as RedactedState;
+  // SR-129 runtime half (SEC-054): packages/db `saveSnapshot` checks `isRedactedState`.
+  return markRedactedState(snapshot) as RedactedState;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

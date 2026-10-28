@@ -4,6 +4,7 @@
 import { RedactRulesFileSchema } from '@escritorio/contracts';
 import { check } from 'recheck';
 import { describe, expect, it } from 'vitest';
+import { expectWithinBudget } from '../test-utils/budget.ts';
 import { RULES_FILE, redactText } from './index.ts';
 
 const file = RedactRulesFileSchema.parse(RULES_FILE);
@@ -123,17 +124,32 @@ describe('ReDoS — static analysis (recheck 4.5.0)', () => {
     })),
   ];
   it(`all ${String(patterns.length)} regexes are safe (${String(RECHECK_SEEDS.length)} seeds)`, async () => {
-    const results: { id: string; status: string; complexity: string }[] = [];
+    const results: { id: string; status: string; complexity: string; attack: string }[] = [];
     // Two queues: with the native/Java backend they run in parallel; with "pure" they simply alternate.
     const queue = [...patterns];
     const worker = async (): Promise<void> => {
       for (let p = queue.shift(); p; p = queue.shift()) {
         for (const randomSeed of RECHECK_SEEDS) {
-          const d = await check(p.pattern, p.flags, { timeout: 180_000, randomSeed });
+          // QA-104: recheck's fuzzer also stops on WALL-CLOCK limits (`incubationTimeout` 250 ms, `attackTimeout`
+          // 1 s, `seedingTimeout` 100 ms by default): on a loaded machine a slow-but-linear run crossed them and became
+          // "vulnerable, polynomial" in 2 of 4 suite runs (0 of 18 isolated). With them off, every decision comes from
+          // the step limits (`incubationLimit`, `attackLimit`): the same seed gives the same verdict under any load.
+          const d = await check(p.pattern, p.flags, {
+            timeout: 180_000,
+            randomSeed,
+            incubationTimeout: null,
+            attackTimeout: null,
+            seedingTimeout: null,
+          });
           results.push({
             id: `${p.id}@${String(randomSeed)}`,
             status: d.status,
             complexity: d.status === 'unknown' ? d.error.kind : d.complexity.type,
+            // QA-104: the attack string recheck found, so a real finding can be reproduced (synthetic, no secrets).
+            attack:
+              d.status === 'vulnerable'
+                ? JSON.stringify(d.attack.pattern).slice(0, 300)
+                : '',
           });
         }
       }
@@ -141,7 +157,7 @@ describe('ReDoS — static analysis (recheck 4.5.0)', () => {
     await Promise.all(Array.from({ length: 2 }, worker));
     const unsafe = results.filter((r) => r.status !== 'safe');
     process.stdout.write(
-      `recheck: ${String(results.length - unsafe.length)}/${String(results.length)} safe${unsafe.length ? `; não seguras: ${unsafe.map((u) => `${u.id} (${u.status}, ${u.complexity})`).join(', ')}` : ''}\n`,
+      `recheck: ${String(results.length - unsafe.length)}/${String(results.length)} safe${unsafe.length ? `; não seguras: ${unsafe.map((u) => `${u.id} (${u.status}, ${u.complexity}${u.attack ? `, ataque ${u.attack}` : ''})`).join(', ')}` : ''}\n`,
     );
     expect(unsafe).toEqual([]);
   }, 1_500_000); // 3 seeds × 69 regexes with the pure backend: ~7 min on this machine
@@ -188,8 +204,8 @@ describe('ReDoS — adversarial 1 MiB per rule (≤ 50 ms)', () => {
         denseWall: top.wall,
         denseInput: JSON.stringify(top.s),
       });
-      expect(dense, `${rule.id} denso`).toBeLessThanOrEqual(200);
-      expect(max, `${rule.id} ${JSON.stringify(which)}`).toBeLessThanOrEqual(50);
+      expectWithinBudget(dense, 200, `${rule.id} denso`);
+      expectWithinBudget(max, 50, `${rule.id} ${JSON.stringify(which)}`);
     },
     120_000,
   );
@@ -217,6 +233,6 @@ describe('ReDoS — adversarial 1 MiB per rule (≤ 50 ms)', () => {
         `pior denso: ${topDense.map((w) => `${w.id} ${w.dense.toFixed(1)} ms CPU / ${w.denseWall.toFixed(1)} ms parede ${w.denseInput}`).join('; ')}\n` +
         `pior engine completo: ${max.toFixed(0)} ms CPU ${JSON.stringify(which)}\n`,
     );
-    expect(max, `pior engine completo: ${JSON.stringify(which)}`).toBeLessThanOrEqual(200);
+    expectWithinBudget(max, 200, `pior engine completo: ${JSON.stringify(which)}`);
   }, 600_000);
 });

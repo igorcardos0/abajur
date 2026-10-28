@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "catalog_version": "1.1.5",
+  "catalog_version": "1.1.6",
   "marker": {
     "prefix": "[REDACTED:",
     "suffix": "]",
@@ -1520,8 +1520,8 @@
       "priority": 55,
       "marker_type": "senha",
       "case_insensitive": true,
-      "description": "SEC-035: senha do `net use [X:] \\\\servidor\\pasta <senha> [/user:...]` (ou depois do `/user:`). O compartilhamento começa com `\\`; `*` (pedir a senha) e opções `/...` não são senha.",
-      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_])net[ \\t]{1,8}use[ \\t]{1,8}(?:[A-Za-z]:[ \\t]{1,8})?\\\\[^ \\t\\r\\n]{1,512}[ \\t]{1,8}(?:/user:[^ \\t\\r\\n]{1,256}[ \\t]{1,8})?)(?<secret>[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})",
+      "description": "SEC-035: senha do `net use [X:] \\\\servidor\\pasta <senha> [/user:...]` (ou depois do `/user:`). O compartilhamento começa com `\\`; `*` (pedir a senha) e opções `/...` não são senha. SEC-052 (1.1.6): `/u:`, compartilhamento e senha entre aspas.",
+      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_])net[ \\t]{1,8}use[ \\t]{1,8}(?:[A-Za-z]:[ \\t]{1,8})?(?:\\\\[^ \\t\\r\\n\"]{1,512}|\"\\\\[^\"\\r\\n]{1,512}\")[ \\t]{1,8}(?:/(?:user|u):[^ \\t\\r\\n]{1,256}[ \\t]{1,8})?[\"']?)(?<secret>[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})",
       "mask_group": "secret",
       "preserve_groups": ["ctx"],
       "literals": ["net use"],
@@ -1536,13 +1536,61 @@
             "input": "NET USE \\\\srv\\share /user:app EXEMPLOFALSO-net-02",
             "masked": ["EXEMPLOFALSO-net-02"],
             "preserved": ["NET USE \\\\srv\\share /user:app "]
+          },
+          {
+            "input": "net use \\\\srv\\share /u:app EXEMPLOFALSO-net-03",
+            "masked": ["EXEMPLOFALSO-net-03"],
+            "preserved": ["net use \\\\srv\\share /u:app "]
+          },
+          {
+            "input": "net use Z: \"\\\\srv\\share\" \"EXEMPLOFALSO-net-04\" /user:app",
+            "masked": ["EXEMPLOFALSO-net-04"],
+            "preserved": ["net use Z: \"\\\\srv\\share\" \"", "\" /user:app"]
           }
         ],
         "negative": [
           "net use \\\\srv\\share * /user:app",
           "net use Z: /delete",
           "net use \\\\srv\\share /persistent:yes",
-          "a dica: net use to map drives"
+          "a dica: net use to map drives",
+          "net use Z: \"\\\\srv\\share\" * /user:app",
+          "net use Z: \"\\\\srv\\share\" /persistent:no"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "cli_net_user",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": true,
+      "description": "SEC-052 (1.1.6): senha do `net user <conta> <senha> [/add]`. `*` (pedir a senha) e opções `/...` não são senha.",
+      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_])net[ \\t]{1,8}user[ \\t]{1,8}[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255}[ \\t]{1,8}[\"']?)(?<secret>[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx"],
+      "literals": ["net user"],
+      "tests": {
+        "positive": [
+          {
+            "input": "net user app EXEMPLOFALSO-nu-01 /add",
+            "masked": ["EXEMPLOFALSO-nu-01"],
+            "preserved": ["net user app ", " /add"]
+          },
+          {
+            "input": "NET USER svc \"EXEMPLOFALSO-nu-02\"",
+            "masked": ["EXEMPLOFALSO-nu-02"],
+            "preserved": ["NET USER svc \"", "\""]
+          }
+        ],
+        "negative": [
+          "net user app * /add",
+          "net user app /delete",
+          "net user administrator /active:yes",
+          "net user $USER $SENHA"
         ],
         "corpus_refs": []
       }
@@ -1592,7 +1640,7 @@
       "priority": 55,
       "marker_type": "senha",
       "case_insensitive": false,
-      "description": "SEC-035: senha do `sshpass -p<senha>` / `sshpass -p <senha>` (até duas opções antes do `-p`; o `-p` do comando depois, como a porta do ssh, não conta).",
+      "description": "SEC-035: senha do `sshpass -p<senha>` / `sshpass -p <senha>` (até duas opções antes do `-p`; o `-p` do comando depois, como a porta do ssh, não conta). SEC-052: 3 opções e opção com argumento em `cli_sshpass_options`.",
       "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_-])sshpass(?:[ \\t]{1,4}-[A-Za-z][^ \\t\\r\\n]{0,64})?(?:[ \\t]{1,4}-[A-Za-z][^ \\t\\r\\n]{0,64})?[ \\t]{1,4}-p[ \\t]{0,4}[\"']?)(?<secret>[^ \\t\\r\\n\"'-][^ \\t\\r\\n\"']{0,255})",
       "mask_group": "secret",
       "preserve_groups": ["ctx"],
@@ -1610,11 +1658,135 @@
             "preserved": ["sshpass -v -p", " scp a h:/b"]
           }
         ],
-        "negative": [
-          "sshpass -f senha.txt ssh -p 2222 app@h",
-          "sshpass -e ssh -p 22 app@h",
-          "sshpass -p $SENHA ssh h"
+        "negative": ["sshpass -p $SENHA ssh h", "instale o sshpass e rode de novo"],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "cli_sshpass_options",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "SEC-052 (1.1.6): `sshpass` com uma opção de argumento separado antes do `-p` (`-P Password:`, `-o x`), com ou sem uma opção simples antes, ou com 3 opções simples (`-v -v -v -p`). Sem janela opcional repetida (SR-062).",
+      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_-])sshpass(?:[ \\t]{1,4}-[A-Za-oq-z][^ \\t\\r\\n]{0,64})?[ \\t]{1,4}-[dfoP][ \\t]{1,4}[^- \\t\\r\\n][^ \\t\\r\\n]{0,64}[ \\t]{1,4}-p[ \\t]{0,4}[\"']?)(?<secret>[^ \\t\\r\\n\"'-][^ \\t\\r\\n\"']{0,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx"],
+      "literals": ["sshpass"],
+      "tests": {
+        "positive": [
+          {
+            "input": "sshpass -P Password: -p EXEMPLOFALSO-ssh-04 ssh h",
+            "masked": ["EXEMPLOFALSO-ssh-04"],
+            "preserved": ["sshpass -P Password: -p ", " ssh h"]
+          },
+          {
+            "input": "sshpass -v -o x -p 'EXEMPLOFALSO-ssh-05' ssh h",
+            "masked": ["EXEMPLOFALSO-ssh-05"],
+            "preserved": ["sshpass -v -o x -p '", "' ssh h"]
+          }
         ],
+        "negative": ["sshpass -e ssh app@h", "sshpass -f senha.txt ssh app@h"],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "cli_sshpass_three_flags",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "SEC-052 (1.1.6): `sshpass` com exatamente 3 opções simples antes do `-p` (`-v -v -v -p v`).",
+      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_-])sshpass[ \\t]{1,4}-[A-Za-oq-z][^ \\t\\r\\n]{0,64}[ \\t]{1,4}-[A-Za-oq-z][^ \\t\\r\\n]{0,64}[ \\t]{1,4}-[A-Za-oq-z][^ \\t\\r\\n]{0,64}[ \\t]{1,4}-p[ \\t]{0,4}[\"']?)(?<secret>[^ \\t\\r\\n\"'-][^ \\t\\r\\n\"']{0,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx"],
+      "literals": ["sshpass"],
+      "tests": {
+        "positive": [
+          {
+            "input": "sshpass -v -v -v -p EXEMPLOFALSO-ssh-03 ssh h",
+            "masked": ["EXEMPLOFALSO-ssh-03"],
+            "preserved": ["sshpass -v -v -v -p ", " ssh h"]
+          }
+        ],
+        "negative": ["sshpass -e ssh app@h", "sshpass -f senha.txt ssh app@h"],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "cli_sshpass_fallback",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "SEC-052 (1.1.6, decisão do techlead): fallback linear. Com `sshpass` no texto, todo `-p <v>`/`-p<v>` é mascarado, com qualquer número de opções antes (4+, com argumento). Um `-p` de outro comando (a porta do `ssh -p 2222`) também: segurança antes da preservação.",
+      "pattern": "(?<flag>(?:^|[ \\t])-p[ \\t]{0,4}[\"']?)(?<secret>[^ \\t\\r\\n\"'-][^ \\t\\r\\n\"']{0,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["flag"],
+      "literals": ["sshpass"],
+      "tests": {
+        "positive": [
+          {
+            "input": "sshpass -v -v -v -v -p EXEMPLOFALSO-ssh-06 ssh h",
+            "masked": ["EXEMPLOFALSO-ssh-06"],
+            "preserved": ["sshpass -v -v -v -v -p ", " ssh h"]
+          },
+          {
+            "input": "sshpass -P Password: -o x -d 3 -v -p EXEMPLOFALSO-ssh-07 ssh h",
+            "masked": ["EXEMPLOFALSO-ssh-07"],
+            "preserved": ["sshpass -P Password: -o x -d 3 -v -p ", " ssh h"]
+          },
+          {
+            "input": "sshpass -f senha.txt ssh -p 2222 app@h",
+            "masked": ["2222"],
+            "preserved": ["sshpass -f senha.txt ssh -p ", " app@h"]
+          }
+        ],
+        "negative": [
+          "sshpass -e ssh app@h",
+          "sshpass -p $SENHA ssh h",
+          "instale o sshpass e rode de novo"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "env_sshpass",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": true,
+      "description": "SEC-052 (1.1.6): variável `SSHPASS` (o `sshpass -e` lê a senha dela). `PGPASSWORD`, `MYSQL_PWD` e `REDISCLI_AUTH` já casam em `assignment_keyword` (`password`, `_pwd`, `auth`).",
+      "pattern": "(?<name>(?:^|[^A-Za-z0-9_])sshpass)(?<op>[ \\t]{0,8}=[ \\t]{0,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\]{1,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "op"],
+      "literals": ["sshpass"],
+      "tests": {
+        "positive": [
+          {
+            "input": "SSHPASS=EXEMPLOFALSO-env-01 sshpass -e ssh h",
+            "masked": ["EXEMPLOFALSO-env-01"],
+            "preserved": ["SSHPASS=", " sshpass -e ssh h"]
+          },
+          {
+            "input": "export SSHPASS='EXEMPLOFALSO-env-02'",
+            "masked": ["EXEMPLOFALSO-env-02"],
+            "preserved": ["export SSHPASS='", "'"]
+          }
+        ],
+        "negative": ["SSHPASS=$SENHA sshpass -e ssh h", "MY_SSHPASS_FILE=x"],
         "corpus_refs": []
       }
     },
@@ -1627,8 +1799,8 @@
       "priority": 55,
       "marker_type": "senha",
       "case_insensitive": false,
-      "description": "SEC-035: linha de `.pgpass` (`host:porta:banco:usuario:senha`, `*` como curinga), no começo de uma linha; a senha vai até o primeiro branco. Pré-filtro: `:` seguido do primeiro caractere da porta (dígito ou `*`).",
-      "pattern": "(?<ctx>(?:^|[\\r\\n])(?:[A-Za-z0-9._-]{1,253}|\\*):(?:[0-9]{1,5}|\\*):(?:[A-Za-z0-9_.$-]{1,63}|\\*):(?:[A-Za-z0-9_.@$-]{1,63}|\\*):)(?<secret>[^ \\t\\r\\n:][^ \\t\\r\\n]{0,255})",
+      "description": "SEC-035/052: linha de `.pgpass` (`host:porta:banco:usuario:senha`, `*` curinga, até 2 escapes `\\:` ou `\\\\` por campo) no começo da linha; a senha vai até o fim da linha (aceita espaço). Pré-filtro: `:` e o 1º caractere da porta.",
+      "pattern": "(?<ctx>(?:^|[\\r\\n])(?:[A-Za-z0-9._-]{0,253}(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?|\\*):(?:[0-9]{1,5}|\\*):(?:[A-Za-z0-9_.$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?|\\*):(?:[A-Za-z0-9_.@$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?|\\*):)(?<secret>[^ \\t\\r\\n:][^\\r\\n]{0,255})",
       "mask_group": "secret",
       "preserve_groups": ["ctx"],
       "literals": [":0", ":1", ":2", ":3", ":4", ":5", ":6", ":7", ":8", ":9", ":*"],
@@ -1643,6 +1815,16 @@
             "input": "# ~/.pgpass\n*:*:*:postgres:EXEMPLOFALSO-pg-02\nlocalhost:5432:loja:app:EXEMPLOFALSO-pg-03\n",
             "masked": ["EXEMPLOFALSO-pg-02", "EXEMPLOFALSO-pg-03"],
             "preserved": ["# ~/.pgpass\n*:*:*:postgres:", "\nlocalhost:5432:loja:app:", "\n"]
+          },
+          {
+            "input": "h:5432:my\\:db:u:EXEMPLOFALSO-pg-04",
+            "masked": ["EXEMPLOFALSO-pg-04"],
+            "preserved": ["h:5432:my\\:db:u:"]
+          },
+          {
+            "input": "\\:\\:1:5432:db:CORP\\\\u:abc EXEMPLOFALSO-pg-05",
+            "masked": ["abc EXEMPLOFALSO-pg-05"],
+            "preserved": ["\\:\\:1:5432:db:CORP\\\\u:"]
           }
         ],
         "negative": [
@@ -2039,8 +2221,8 @@
       "priority": 50,
       "marker_type": "segredo",
       "case_insensitive": true,
-      "description": "SEC-035: valor YAML depois de uma âncora (`password: &pw v`): a âncora fica, o valor é mascarado.",
-      "pattern": "(?<name>(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:^|[^A-Za-z0-9])(?:pass|pwd))(?<op>[\"']?[ \\t]{0,8}:[ \\t]{1,8}&[A-Za-z0-9_-]{1,64}[ \\t]{1,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\]{1,512})",
+      "description": "SEC-035: valor YAML depois de uma âncora (`password: &pw v`): a âncora fica, o valor é mascarado. SEC-052 (1.1.6): também com tag (`&pw !!str v`, `!!str &pw v`, `!!str v`); `|`/`>` (bloco) ficam para `yaml_anchor_block`.",
+      "pattern": "(?<name>(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:^|[^A-Za-z0-9])(?:pass|pwd))(?<op>[\"']?[ \\t]{0,8}:[ \\t]{1,8}(?:&[A-Za-z0-9_-]{1,64}[ \\t]{1,8}(?:!!?[A-Za-z0-9_-]{1,64}[ \\t]{1,8})?|!!?[A-Za-z0-9_-]{1,64}[ \\t]{1,8}(?:&[A-Za-z0-9_-]{1,64}[ \\t]{1,8})?)[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\|][^ \\t\\r\\n\"'`<>$%{};&\\\\]{0,511})",
       "mask_group": "secret",
       "preserve_groups": ["name", "op"],
       "literals": [
@@ -2066,9 +2248,72 @@
             "input": "db:\n  password: &pw EXEMPLOFALSO-ancora-01\n",
             "masked": ["EXEMPLOFALSO-ancora-01"],
             "preserved": ["db:\n  password: &pw ", "\n"]
+          },
+          {
+            "input": "password: &pw !!str EXEMPLOFALSO-ancora-02",
+            "masked": ["EXEMPLOFALSO-ancora-02"],
+            "preserved": ["password: &pw !!str "]
+          },
+          {
+            "input": "password: !!str &pw EXEMPLOFALSO-ancora-03",
+            "masked": ["EXEMPLOFALSO-ancora-03"],
+            "preserved": ["password: !!str &pw "]
           }
         ],
-        "negative": ["password: *pw", "password: &pw ${DB_PASSWORD}", "passwordPolicy: &pp forte"],
+        "negative": [
+          "password: *pw",
+          "password: &pw ${DB_PASSWORD}",
+          "passwordPolicy: &pp forte",
+          "password: !!null",
+          "passwordPolicy: !!str forte"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "yaml_anchor_block",
+      "kind": "assignment",
+      "priority": 50,
+      "marker_type": "segredo",
+      "case_insensitive": true,
+      "description": "SEC-052 (1.1.6): bloco YAML (`|`, `>`, com `-`/`+`) depois de âncora ou tag (`password: &pw |\\n  v`): o valor é a primeira linha do bloco, como em `assignment_next_line`.",
+      "pattern": "(?<name>(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:^|[^A-Za-z0-9])(?:pass|pwd))(?<op>[\"']?[ \\t]{0,8}:[ \\t]{1,8}(?:&[A-Za-z0-9_-]{1,64}[ \\t]{1,8}(?:!!?[A-Za-z0-9_-]{1,64}[ \\t]{1,8})?|!!?[A-Za-z0-9_-]{1,64}[ \\t]{1,8}(?:&[A-Za-z0-9_-]{1,64}[ \\t]{1,8})?)[|>][-+]?[0-9]?[ \\t]{0,8}\\r?\\n[ \\t]{1,64}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>{}\\\\]{0,511}[^ \\t\\r\\n\"'`<>{}\\\\:])(?<end>[\"']?[ \\t]{0,8}(?:\\r?\\n|$))",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "op", "end"],
+      "literals": [
+        "pass",
+        "pwd",
+        "secret",
+        "token",
+        "auth",
+        "senha",
+        "credential",
+        "api_key",
+        "apikey",
+        "access_key",
+        "accesskey",
+        "private_key",
+        "privatekey",
+        "connection_string",
+        "connectionstring"
+      ],
+      "tests": {
+        "positive": [
+          {
+            "input": "password: &pw |\n  EXEMPLOFALSO-bloco-01\n",
+            "masked": ["EXEMPLOFALSO-bloco-01"],
+            "preserved": ["password: &pw |\n  ", "\n"]
+          },
+          {
+            "input": "client_secret: !!binary >-\n  EXEMPLOFALSO-bloco-02",
+            "masked": ["EXEMPLOFALSO-bloco-02"],
+            "preserved": ["client_secret: !!binary >-\n  "]
+          }
+        ],
+        "negative": ["password: &pw |\n  ${DB_PASSWORD}\n", "passwordPolicy: &pp |\n  forte\n"],
         "corpus_refs": []
       }
     },
@@ -2081,8 +2326,8 @@
       "priority": 50,
       "marker_type": "senha",
       "case_insensitive": true,
-      "description": "SEC-003: elemento XML cujo nome termina numa palavra-chave (`<password>v</password>`, `<db.password>`, settings.xml do Maven). SEC-035 (1.1.5): aceita atributos depois do nome (`<password type=\"plain\">v</password>`); elemento autofechado (`/>`) nunca é valor.",
-      "pattern": "(?<open><(?:[A-Za-z0-9_.:-]{0,64}?(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:[A-Za-z0-9_.:-]{0,63}[_.:-])?(?:pass|pwd))(?:[ \\t][^<>\\r\\n]{0,199}[^<>\\r\\n/])?>)(?<secret>[^<\\r\\n]{1,512})(?<close></)",
+      "description": "SEC-003/035/052: elemento XML cujo nome termina numa palavra-chave (`<password>v</password>`, `<db.password>`, Maven), com atributos depois do nome, valor em CDATA (o `]]>` entra no trecho mascarado) ou na linha seguinte; autofechado (`/>`) nunca é valor.",
+      "pattern": "(?<open><(?:[A-Za-z0-9_.:-]{0,64}?(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:[A-Za-z0-9_.:-]{0,63}[_.:-])?(?:pass|pwd))(?:[ \\t][^<>\\r\\n]{0,199}[^<>\\r\\n/])?>(?:[ \\t]{0,64}\\r?\\n[ \\t]{0,64})?(?:<!\\[CDATA\\[)?)(?<secret>[^<\\r\\n]{1,512})(?<close>(?:\\]\\]>)?(?:[ \\t]{0,64}\\r?\\n[ \\t]{0,64})?</)",
       "mask_group": "secret",
       "preserve_groups": ["open", "close"],
       "literals": [
@@ -2118,6 +2363,16 @@
             "input": "<password type=\"plain\">EXEMPLOFALSO-xml-03</password>",
             "masked": ["EXEMPLOFALSO-xml-03"],
             "preserved": ["<password type=\"plain\">", "</password>"]
+          },
+          {
+            "input": "<password><![CDATA[EXEMPLOFALSO-xml-04]]></password>",
+            "masked": ["EXEMPLOFALSO-xml-04]]>"],
+            "preserved": ["<password><![CDATA[", "</password>"]
+          },
+          {
+            "input": "<password>\n  EXEMPLOFALSO-xml-05\n</password>",
+            "masked": ["EXEMPLOFALSO-xml-05"],
+            "preserved": ["<password>\n  ", "\n</password>"]
           }
         ],
         "negative": [
@@ -2125,7 +2380,9 @@
           "<passwordPolicy>forte</passwordPolicy>",
           "<token></token>",
           "<secret name=\"x\"/>texto comum</p>",
-          "<passwordPolicy minLength=\"12\">forte</passwordPolicy>"
+          "<passwordPolicy minLength=\"12\">forte</passwordPolicy>",
+          "<token>\n  <inner/>\n</token>",
+          "<password>\n</password>"
         ],
         "corpus_refs": []
       }
@@ -2168,8 +2425,8 @@
       "priority": 50,
       "marker_type": "senha",
       "case_insensitive": true,
-      "description": "SEC-035: `<entry key=\"db.password\">v</entry>` do XML de propriedades do Java (`Properties.storeToXML`).",
-      "pattern": "(?<ctx><entry[ \\t]{1,8}key=[\"'](?:(?:[A-Za-z0-9_.:-]{0,64}?(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:[A-Za-z0-9_.:-]{0,63}[_.:-])?(?:pass|pwd)))[\"'][ \\t]{0,8}>)(?<secret>[^<\\r\\n]{1,512})(?<close></)",
+      "description": "SEC-035: `<entry key=\"db.password\">v</entry>` do XML de propriedades do Java (`Properties.storeToXML`). SEC-052 (1.1.6): valor em CDATA e na linha seguinte, como em `xml_element`.",
+      "pattern": "(?<ctx><entry[ \\t]{1,8}key=[\"'](?:(?:[A-Za-z0-9_.:-]{0,64}?(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:[A-Za-z0-9_.:-]{0,63}[_.:-])?(?:pass|pwd)))[\"'][ \\t]{0,8}>(?:[ \\t]{0,64}\\r?\\n[ \\t]{0,64})?(?:<!\\[CDATA\\[)?)(?<secret>[^<\\r\\n]{1,512})(?<close>(?:\\]\\]>)?(?:[ \\t]{0,64}\\r?\\n[ \\t]{0,64})?</)",
       "mask_group": "secret",
       "preserve_groups": ["ctx", "close"],
       "literals": ["<entry"],
@@ -2179,11 +2436,52 @@
             "input": "<entry key=\"db.password\">EXEMPLOFALSO-prop-01</entry>",
             "masked": ["EXEMPLOFALSO-prop-01"],
             "preserved": ["<entry key=\"db.password\">", "</entry>"]
+          },
+          {
+            "input": "<entry key=\"db.password\"><![CDATA[EXEMPLOFALSO-prop-02]]></entry>",
+            "masked": ["EXEMPLOFALSO-prop-02]]>"],
+            "preserved": ["<entry key=\"db.password\"><![CDATA[", "</entry>"]
           }
         ],
         "negative": [
           "<entry key=\"db.url\">jdbc:x</entry>",
           "<entry key=\"password.min\"></entry>"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": true,
+      "reference_exclusions": true,
+      "id": "xml_value_attribute",
+      "kind": "assignment",
+      "priority": 50,
+      "marker_type": "senha",
+      "case_insensitive": true,
+      "description": "SEC-052 (1.1.6): atributo `value=` de um elemento cujo nome termina numa palavra-chave (`<password value=\"v\"/>`, `<db.password value=\"v\">`). O nome tem de acabar na palavra-chave (`<passwordPolicy value=...>` não casa).",
+      "pattern": "(?<ctx><(?:[A-Za-z0-9_.:-]{0,64}?(?:connection_string|connectionstring|client_secret|private_key|credentials|passphrase|privatekey|secret_key|access_key|credential|accesskey|secretkey|password|api_key|passwd|apikey|secret|senha|token|auth)|(?:[A-Za-z0-9_.:-]{0,63}[_.:-])?(?:pass|pwd))(?:[ \\t][^<>\\r\\n]{0,199})?[ \\t]value=[\"'])(?<secret>[^\"'<>\\r\\n]{1,512})(?<close>[\"'])",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx", "close"],
+      "literals": ["value="],
+      "tests": {
+        "positive": [
+          {
+            "input": "<password value=\"EXEMPLOFALSO-attr-01\"/>",
+            "masked": ["EXEMPLOFALSO-attr-01"],
+            "preserved": ["<password value=\"", "\"/>"]
+          },
+          {
+            "input": "<db.password type='x' value='EXEMPLOFALSO-attr-02'></db.password>",
+            "masked": ["EXEMPLOFALSO-attr-02"],
+            "preserved": ["<db.password type='x' value='", "'></db.password>"]
+          }
+        ],
+        "negative": [
+          "<passwordPolicy value=\"12\"/>",
+          "<option value=\"x\">",
+          "<password value=\"\"/>",
+          "<password value=\"${DB_PASSWORD}\"/>"
         ],
         "corpus_refs": []
       }

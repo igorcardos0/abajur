@@ -118,6 +118,17 @@ export interface SessionHostManagerDeps {
   readonly maxSessions?: number;
   /** Total time `dispose()` waits before killing what is left. */
   readonly disposeTimeoutMs?: number;
+  /**
+   * Test-only switches the MAIN approved (`resolveTestSessionHost`: not packaged + hidden test window). Absent in
+   * production. `sdkScriptPath` goes to the host in the `attach` (the host's only way to load the scripted SDK);
+   * `interactionTimeoutMs` is the card expiry of every session that does not set its own.
+   */
+  readonly testHooks?: SessionHostTestHooks;
+}
+
+export interface SessionHostTestHooks {
+  readonly sdkScriptPath?: string;
+  readonly interactionTimeoutMs?: number;
 }
 
 // ------------------------------------------------------------------------------------- public API
@@ -634,7 +645,15 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
         handleExit(created, code);
       });
       records.set(id, rec);
-      child.postMessage({ v: PROTOCOL_VERSION, type: 'attach' }, [channel.port2]);
+      const sdkScriptPath = deps.testHooks?.sdkScriptPath;
+      child.postMessage(
+        {
+          v: PROTOCOL_VERSION,
+          type: 'attach',
+          ...(sdkScriptPath === undefined ? {} : { testSdk: { scriptPath: sdkScriptPath } }),
+        },
+        [channel.port2],
+      );
     } catch {
       log.error('fork_failed', { hostedSessionId: id });
       const existing = records.get(id);
@@ -687,7 +706,7 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
           maxTurns: input.maxTurns,
           tools: input.tools,
           persistSession: input.persistSession,
-          interactionTimeoutMs: input.interactionTimeoutMs,
+          interactionTimeoutMs: input.interactionTimeoutMs ?? deps.testHooks?.interactionTimeoutMs,
           stopGraceMs: input.stopGraceMs,
         }),
       );

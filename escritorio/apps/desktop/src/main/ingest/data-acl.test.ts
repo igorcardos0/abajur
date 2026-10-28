@@ -17,7 +17,7 @@ import {
 import { parseSddl, readSddlByIcacls } from '../secrets/win-security.ts';
 import { InlineIngestService, WorkerIngestService } from './service.ts';
 import {
-  HOOK_EXE,
+  pinnedHookExe,
   HOOK_FIXTURES,
   WORKER_ENTRY,
   dbCounts,
@@ -198,7 +198,7 @@ describe('ingestor → SR-012 guard', { timeout: 60_000 }, () => {
   });
 
   it('the REAL hook (escritorio-hook.exe observe) still writes into the protected spool, and it is ingested', async () => {
-    expect(fs.existsSync(HOOK_EXE)).toBe(true);
+    expect(fs.existsSync(pinnedHookExe())).toBe(true);
     const local = tempDir('acl-hook');
     dirs.push(local);
     const dataDir = path.join(local, 'Escritorio');
@@ -210,7 +210,7 @@ describe('ingestor → SR-012 guard', { timeout: 60_000 }, () => {
     const fixtures = fs.readdirSync(HOOK_FIXTURES).filter((f) => f.endsWith('.json'));
     expect(fixtures.length).toBeGreaterThan(0);
     for (const fixture of fixtures) {
-      const r = spawnSync(HOOK_EXE, ['observe'], {
+      const r = spawnSync(pinnedHookExe(), ['observe'], {
         input: fs.readFileSync(path.join(HOOK_FIXTURES, fixture)),
         env: {
           SystemRoot: process.env.SystemRoot ?? 'C:\\Windows',

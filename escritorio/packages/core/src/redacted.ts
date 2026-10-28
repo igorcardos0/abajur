@@ -12,6 +12,7 @@
  * Pure module: no `node:*`, safe for the renderer.
  */
 import type { NormalizedEvent } from '@escritorio/contracts';
+import type { RedactedState } from './office-state/types.ts';
 import type { RedactedEvent } from './ports.ts';
 
 const VERIFIED = new WeakSet<object>();
@@ -54,6 +55,32 @@ export function trustRedacted(event: NormalizedEvent, _source: TrustedSource): R
   VERIFIED.add(copy);
   TRUSTED.set(event, copy);
   return copy;
+}
+
+// ------------------------------------------------------------------------------------------------- states
+// SR-129 / SEC-054 (O3-CORR ciclo 2, pedido O3-CORR-1-dados §4): the runtime half of `RedactedState`. `createSnapshot`
+// is the only producer; packages/db `saveSnapshot` refuses a state that is not in this registry, so a cast
+// (`as RedactedState`) fails closed at runtime too.
+const VERIFIED_STATES = new WeakSet<object>();
+
+/** Registers a snapshot made by `createSnapshot`. Internal: never re-exported by an entry point. */
+export function markRedactedState<T extends object>(state: T): T {
+  VERIFIED_STATES.add(state);
+  return state;
+}
+
+/** True when `value` is a snapshot produced by `createSnapshot` (or passed through `trustRedactedState`). */
+export function isRedactedState(value: unknown): value is RedactedState {
+  return typeof value === 'object' && value !== null && VERIFIED_STATES.has(value);
+}
+
+/**
+ * Trust boundary for snapshot states that did not come from `createSnapshot` in this process: versioned fixtures,
+ * benches and tests (`fixture`), or a state read back from the store (`store`). Same rule as {@link trustRedacted}.
+ */
+export function trustRedactedState(state: object, _source: TrustedSource): RedactedState {
+  VERIFIED_STATES.add(state);
+  return state as RedactedState;
 }
 
 /**

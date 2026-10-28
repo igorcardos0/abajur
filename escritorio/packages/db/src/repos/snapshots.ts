@@ -1,5 +1,6 @@
 import type { JsonObject, NormalizedEvent } from '@escritorio/contracts';
 import type { RedactedState } from '@escritorio/core';
+import { isRedactedState } from '@escritorio/core/trusted';
 import type { EscritorioDb } from '../client.ts';
 import { withSecureDelete } from '../ingest/secure-delete.ts';
 import { PayloadCodecError, decodePayload, encodePayload } from '../payload-codec.ts';
@@ -34,8 +35,8 @@ export interface SaveSnapshotInput {
   readonly anchorSeq: number;
   /**
    * State of the reducer, produced by `createSnapshot` of packages/core (SR-129 / SEC-054): it can only be built from
-   * `RedactedEvent`s. A plain object does not compile. The brand is type-only (core keeps no runtime registry for
-   * states), so the guard is the type.
+   * `RedactedEvent`s. A plain object does not compile, and a cast fails at runtime with `NOT_REDACTED` (the core
+   * registry `isRedactedState`, SEC-054 ciclo 2).
    */
   readonly state: RedactedState;
   /** Version of the state format; the reader of the snapshot decides what to do with an old one. */
@@ -106,6 +107,10 @@ export function saveSnapshot(db: EscritorioDb, input: SaveSnapshotInput): Snapsh
   }
   if (!Number.isSafeInteger(input.anchorSeq) || input.anchorSeq < 0) {
     throw new RepoError('INVALID_ARGUMENT', 'anchorSeq must be a non-negative integer');
+  }
+  // SR-129 runtime half (SEC-054): only a state made by `createSnapshot` (or an explicit trust boundary) is stored.
+  if (!isRedactedState(input.state)) {
+    throw new RepoError('NOT_REDACTED', 'state was not produced by createSnapshot');
   }
   const encoded = encodePayload(input.state as unknown as JsonObject, { dictionary: false });
   const sqlite = db.sqlite;

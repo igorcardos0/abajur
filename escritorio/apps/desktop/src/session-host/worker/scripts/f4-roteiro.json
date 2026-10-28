@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "afterSteps": "idle",
+  "steps": [
+    { "type": "wait_input" },
+    { "type": "init" },
+    {
+      "type": "text",
+      "text": "Olá! Sou o TechLead. Li a descrição do projeto e, antes de planejar, preciso de uma decisão sua."
+    },
+    {
+      "type": "question",
+      "toolUseId": "toolu_f4_pergunta",
+      "questions": [
+        {
+          "question": "Qual estilo visual a landing page deve ter?",
+          "header": "Estilo",
+          "multiSelect": false,
+          "options": [
+            {
+              "label": "Clean",
+              "description": "Fundo claro, tipografia simples e bastante espaço em branco."
+            },
+            {
+              "label": "Vibrante",
+              "description": "Cores fortes e chamadas grandes para as promoções."
+            }
+          ]
+        }
+      ],
+      "afterAllow": "Anotado. Vou montar o plano com esse estilo.",
+      "afterDeny": "Sem resposta à pergunta; sigo com o estilo Clean."
+    },
+    {
+      "type": "plan",
+      "toolUseId": "toolu_f4_plano",
+      "plan": "## Plano da landing page\n\n1. Estrutura da página: cabeçalho, catálogo e contato.\n2. Componentes do catálogo com filtro por categoria.\n3. Formulário de contato com validação.\n4. Testes e build de produção.",
+      "ifDenied": "repeat",
+      "afterAllow": "Plano aprovado. Começo pela estrutura da página.",
+      "afterDeny": "Entendido. Ajustei o plano e mando de novo."
+    },
+    {
+      "type": "permission",
+      "toolUseId": "toolu_f4_bash_uma_vez",
+      "toolName": "Bash",
+      "input": { "command": "npm --version", "description": "Conferir a versão do npm" },
+      "afterAllow": "O npm está instalado.",
+      "afterDeny": "Tudo bem, sigo sem conferir o npm."
+    },
+    {
+      "type": "permission",
+      "toolUseId": "toolu_f4_bash_sessao",
+      "toolName": "Bash",
+      "input": { "command": "npm run build", "description": "Gerar o build de produção" },
+      "afterAllow": "Build gerado.",
+      "afterDeny": "Sem o build por enquanto."
+    },
+    {
+      "type": "permission",
+      "toolUseId": "toolu_f4_bash_regra",
+      "toolName": "Bash",
+      "input": { "command": "npm run build", "description": "Gerar o build de novo" },
+      "afterAllow": "Build gerado de novo.",
+      "afterDeny": "Sem o segundo build."
+    },
+    {
+      "type": "permission",
+      "toolUseId": "toolu_f4_bash_negar",
+      "toolName": "Bash",
+      "input": { "command": "rm -rf dist", "description": "Apagar a pasta dist" },
+      "afterAllow": "Pasta dist apagada.",
+      "afterDeny": "Certo, não apago a pasta dist."
+    },
+    {
+      "type": "permission",
+      "toolUseId": "toolu_f4_bash_expira",
+      "toolName": "Bash",
+      "input": { "command": "npm test", "description": "Rodar os testes" },
+      "afterAllow": "Testes rodados.",
+      "afterDeny": "O pedido expirou; sigo sem rodar os testes."
+    },
+    {
+      "type": "permission",
+      "toolUseId": "toolu_f4_bash_pendente",
+      "toolName": "Bash",
+      "input": { "command": "npm run lint", "description": "Rodar o lint" },
+      "afterAllow": "Lint rodado.",
+      "afterDeny": "Sem o lint."
+    },
+    { "type": "result", "text": "Fim do roteiro F4." }
+  ]
+}

@@ -11,7 +11,7 @@ import {
 } from '@escritorio/contracts';
 import type { z } from 'zod';
 
-import type { RedactedEvent } from '@escritorio/core';
+import { isRedacted, type RedactedEvent } from '@escritorio/core';
 
 import type { BrowserWindowLike } from './types.ts';
 
@@ -19,12 +19,21 @@ export type PushPayload<K extends SubscribeMethodName> = z.input<
   (typeof IPC_CONTRACT)[K]['payload']
 >;
 
+/**
+ * Every push except `onEvents` (SR-051, SEC-054): events only go through {@link Pusher.pushEvents}, which requires
+ * `RedactedEvent` in the type and checks the core registry at runtime.
+ */
+export type GenericPushName = Exclude<SubscribeMethodName, 'onEvents'>;
+
 export interface Pusher {
-  push<K extends SubscribeMethodName>(name: K, payload: PushPayload<K>): boolean;
+  push<K extends GenericPushName>(name: K, payload: PushPayload<K>): boolean;
   /** Same as `push`, for payloads typed by another module (e.g. the notifier port): validated all the same. */
-  pushUntrusted(name: SubscribeMethodName, payload: unknown): boolean;
-  /** `onEvents` in pieces of at most 1 000 events; invalid events are dropped one by one. */
-  /** SR-051: only events masked by the main (`RedactedEvent`); a raw `NormalizedEvent` does not compile. */
+  pushUntrusted(name: GenericPushName, payload: unknown): boolean;
+  /**
+   * `onEvents` in pieces of at most 1 000 events; invalid events are dropped one by one.
+   * SR-051: only events masked by the main (`RedactedEvent`); a raw `NormalizedEvent` does not compile, and an event
+   * that is not in the core registry (`isRedacted`: a cast) is dropped and counted (`push_unredacted:onEvents`).
+   */
   pushEvents(events: readonly RedactedEvent[]): void;
 }
 
@@ -44,7 +53,12 @@ export function createPusher(deps: {
     }
   }
 
-  function pushUntrusted(name: SubscribeMethodName, payload: unknown): boolean {
+  function pushUntrusted(name: GenericPushName, payload: unknown): boolean {
+    // Runtime half of the type above: a caller that casts its way to `onEvents` is refused.
+    if ((name as SubscribeMethodName) === 'onEvents') {
+      deps.count('push_refused:onEvents');
+      return false;
+    }
     let parsed: { success: true; data: unknown } | { success: false };
     try {
       parsed = IPC_CONTRACT[name].payload.safeParse(payload);
@@ -62,8 +76,13 @@ export function createPusher(deps: {
     push: (name, payload) => pushUntrusted(name, payload),
     pushUntrusted,
     pushEvents(events) {
-      for (let i = 0; i < events.length; i += MAX_ARRAY_LENGTH) {
-        const chunk = events.slice(i, i + MAX_ARRAY_LENGTH);
+      const verified = events.filter((e) => {
+        if (isRedacted(e)) return true;
+        deps.count('push_unredacted:onEvents');
+        return false;
+      });
+      for (let i = 0; i < verified.length; i += MAX_ARRAY_LENGTH) {
+        const chunk = verified.slice(i, i + MAX_ARRAY_LENGTH);
         const whole = IPC_CONTRACT.onEvents.payload.safeParse({ events: chunk });
         if (whole.success) {
           send('onEvents', whole.data);

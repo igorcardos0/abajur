@@ -2,7 +2,7 @@
 // no I/O. See README.md in this folder (API, decisions, parity with the Rust hook).
 import { TARGET_MAX_LENGTH, type JsonObject, type NormalizedEvent } from '@escritorio/contracts';
 import rulesFile from '../../redact/rules.json' with { type: 'json' };
-import type { RedactedEvent } from '../ports.ts';
+import type { RedactedEvent, RedactedPayload, RedactedString } from '../ports.ts';
 import { markRedacted } from '../redacted.ts';
 import { createRedactor, type RedactOptions, type RedactStats, type Redactor } from './engine.ts';
 import { failClosedPayload, redactValue } from './walker.ts';
@@ -49,9 +49,27 @@ export const REDACT_VERSION: string = engine?.version ?? 'invalido+000000000000'
 
 const FAIL_TEXT = '[REDACTED:falha_redact]';
 
-/** Masks secrets in a text (views, rules, known secrets, idempotent). Never throws; fails closed. */
-export function redactText(text: string, options?: RedactOptions): string {
-  return engine ? engine.redactText(text, options) : FAIL_TEXT;
+const isJsonObject = (v: unknown): v is JsonObject =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Masks secrets in a text (views, rules, known secrets, idempotent). Never throws; fails closed. The result is a
+ * {@link RedactedString} (SR-051, SEC-054): the only producer of the type.
+ */
+export function redactText(text: string, options?: RedactOptions): RedactedString {
+  return (engine ? engine.redactText(text, options) : FAIL_TEXT) as RedactedString;
+}
+
+/**
+ * Masks a JSON object (same walk as {@link redactEvent}) and brands it {@link RedactedPayload} (SR-051, SEC-054): the
+ * only producer of the type. `null` when the walk did not give back an object (the caller keeps what it had).
+ */
+export function redactPayload(
+  payload: JsonObject,
+  options?: RedactOptions,
+): RedactedPayload | null {
+  const masked = redactEvent(payload, options);
+  return isJsonObject(masked) ? (masked as RedactedPayload) : null;
 }
 
 /** Masks any JSON-like value (keys and values, JSON inside strings, final pass). Never throws; fails closed. */
@@ -70,9 +88,6 @@ function fitTarget(text: string): string {
   if (c >= 0xd800 && c <= 0xdbff) cut -= 1;
   return `${text.slice(0, cut)}…`;
 }
-
-const isJsonObject = (v: unknown): v is JsonObject =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Masks `target` and `payload` of a normalized event and records `redact_version` (SR-064): the structural fields

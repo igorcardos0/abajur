@@ -11,7 +11,11 @@
 //   with `alwaysBundle`; scripts/check-bundles.ts fails the build if a `require` of anything else survives).
 // Each config owns its outDir: `clean: true` of one never erases the output of another.
 // Details, outputs and how to add a worker or a native module: docs/infra/runbook.md §11 and §12.
+import path from 'node:path';
+
 import { defineConfig, type UserConfig } from 'tsdown';
+
+import { resolveDistDir } from './scripts/lib/dist-dir.ts';
 
 /**
  * Native addons loaded at runtime from node_modules. They must never be bundled (a `.node` file cannot live
@@ -46,11 +50,24 @@ const NODE_TARGET = 'node24';
  */
 const DEV_BUILD = process.env.ESCRITORIO_DEV_BUILD === '1';
 
+/**
+ * Packaged TEST build (GT-18, task O4-IN-02.1): ESCRITORIO_TEST_BUILD=1 (the `test` flavour of `pnpm dist`) sets
+ * `__ESCRITORIO_TEST_BUILD__` (src/main/build-mode.ts). Any other value or none = `false`, and the test-only code is
+ * compiled out; scripts/check-bundles.ts proves which flavour `dist/` is and writes dist/build-info.json.
+ */
+const TEST_BUILD = process.env.ESCRITORIO_TEST_BUILD === '1';
+
+/** `apps/desktop/dist`, or ESCRITORIO_DESKTOP_DIST_DIR (a folder under `release/`, scripts/lib/dist-dir.ts). */
+const DIST_DIR = resolveDistDir(process.env);
+
 const shared = {
   platform: 'node',
   target: NODE_TARGET,
   sourcemap: DEV_BUILD,
-  define: { __ESCRITORIO_DEV_BUILD__: JSON.stringify(DEV_BUILD) },
+  define: {
+    __ESCRITORIO_DEV_BUILD__: JSON.stringify(DEV_BUILD),
+    __ESCRITORIO_TEST_BUILD__: JSON.stringify(TEST_BUILD),
+  },
   clean: true,
   hash: false,
   dts: false,
@@ -81,7 +98,7 @@ export default defineConfig([
       // src/main/ipc/runtime-electron.ts. Fixed entry: without the file the build fails.
       'ingest-worker': 'src/main/ingest/worker/entry.ts',
     },
-    outDir: 'dist/main',
+    outDir: path.join(DIST_DIR, 'main'),
     format: 'esm',
     deps: nodeDeps,
     // Code shared by the entries (zod, contracts, pipe protocol) goes to dist/main/chunks/, not beside them.
@@ -93,7 +110,7 @@ export default defineConfig([
     // Host of the Claude Agent SDK sessions (O2-BE-03a). `defaultWorkerPath` in src/main/session-host-bridge.ts
     // expects exactly dist/session-host/index.mjs.
     entry: { index: 'src/session-host/worker/entry.ts' },
-    outDir: 'dist/session-host',
+    outDir: path.join(DIST_DIR, 'session-host'),
     format: 'esm',
     deps: nodeDeps,
   },
@@ -101,7 +118,7 @@ export default defineConfig([
     ...shared,
     name: 'preload',
     entry: { index: 'src/preload/index.ts' },
-    outDir: 'dist/preload',
+    outDir: path.join(DIST_DIR, 'preload'),
     format: 'cjs',
     // CommonJS is required here (sandboxed preload), so tsdown's "prefer ESM" advice does not apply.
     checks: { legacyCjs: false },

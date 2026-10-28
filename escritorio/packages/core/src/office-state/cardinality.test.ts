@@ -16,6 +16,7 @@ import {
 } from './index.ts';
 import { runBatch } from './transient.ts';
 import { act, deepFreeze, ev, FIXTURES, loadFixture } from './test-utils/events.ts';
+import { BUDGET_RUN, expectWithinBudget } from '../test-utils/budget.ts';
 
 const agents = (n: number, type = 'frontend-ui'): RedactedEvent[] =>
   Array.from({ length: n }, (_, i) =>
@@ -88,7 +89,7 @@ describe('office-state cardinality (SEC-006)', () => {
       process.stdout.write(
         `cardinalidade ${label}: ${ms.toFixed(1)} ms (orçamento ${String(budget)})\n`,
       );
-      expect(ms).toBeLessThanOrEqual(budget);
+      expectWithinBudget(ms, budget, `cardinalidade ${label}`);
     });
   }
 
@@ -98,7 +99,9 @@ describe('office-state cardinality (SEC-006)', () => {
     process.stdout.write(
       `cardinalidade agentes 1 000 → 4 000: ${small.toFixed(1)} → ${large.toFixed(1)} ms\n`,
     );
-    expect(large).toBeLessThan(Math.max(8 * small, 40));
+    // QA-105: 8x (budget run) separates n log n (≈4.6x) from n² (16x); the ordinary run keeps 12x, which still
+    // catches a quadratic reducer.
+    expect(large).toBeLessThan(BUDGET_RUN ? Math.max(8 * small, 40) : Math.max(12 * small, 60));
   });
 
   it('4 000 dedup keys in the same 12-bit bucket: ≤ 200 ms inside a batch, exact membership', () => {
@@ -111,7 +114,7 @@ describe('office-state cardinality (SEC-006)', () => {
     const set = runBatch(() => keys.reduce(dedupAdd, emptyDedupSet()));
     const ms = performance.now() - start;
     process.stdout.write(`cardinalidade dedup 4 000 colisões: ${ms.toFixed(1)} ms\n`);
-    expect(ms).toBeLessThanOrEqual(200);
+    expectWithinBudget(ms, 200, 'cardinalidade dedup 4 000 colisões');
     expect(set.size).toBe(4_000);
     expect(keys.every((k) => dedupHas(set, k))).toBe(true);
     expect(dedupHas(set, 'tool|t-1|end')).toBe(false);

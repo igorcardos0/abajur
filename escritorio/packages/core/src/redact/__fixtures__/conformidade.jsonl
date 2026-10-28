@@ -1,4 +1,4 @@
-{"meta":true,"redact_version":"1.1.5+bdee269181d2","casos":356}
+{"meta":true,"redact_version":"1.1.6+fb5772c5da1d","casos":403}
 {"id":"private_key_pem:pos:0","input":"-----BEGIN PRIVATE KEY-----\nRVhFTVBMT0ZBTFNPLUNIQVZFLVBSSVZBREEtTkFPLVVTQVI=\n-----END PRIVATE KEY-----","output":"[REDACTED:chave_privada]"}
 {"id":"private_key_pem:pos:1","input":"chave:\r\n-----BEGIN RSA PRIVATE KEY-----\r\nRVhFTVBMT0ZBTFNPLVJTQQ==\r\n-----END RSA PRIVATE KEY-----\r\nfim","output":"chave:\r\n[REDACTED:chave_privada]\r\nfim"}
 {"id":"private_key_pem:pos:2","input":"{\"key\":\"-----BEGIN PRIVATE KEY-----\\nRVhFTVBMT0ZBTFNPLUpTT04tRVNDQVBBRE8=\\n-----END PRIVATE KEY-----\"}","output":"{\"key\":\"[REDACTED:chave_privada]\"}"}
@@ -140,10 +140,20 @@
 {"id":"netrc_password:neg:1","input":"machine x.example.test login y","output":"machine x.example.test login y"}
 {"id":"cli_net_use:pos:0","input":"net use Z: \\\\srv\\share EXEMPLOFALSO-net-01 /user:CORP\\app","output":"net use Z: \\\\srv\\share [REDACTED:senha] /user:CORP\\app"}
 {"id":"cli_net_use:pos:1","input":"NET USE \\\\srv\\share /user:app EXEMPLOFALSO-net-02","output":"NET USE \\\\srv\\share /user:app [REDACTED:senha]"}
+{"id":"cli_net_use:pos:2","input":"net use \\\\srv\\share /u:app EXEMPLOFALSO-net-03","output":"net use \\\\srv\\share /u:app [REDACTED:senha]"}
+{"id":"cli_net_use:pos:3","input":"net use Z: \"\\\\srv\\share\" \"EXEMPLOFALSO-net-04\" /user:app","output":"net use Z: \"\\\\srv\\share\" \"[REDACTED:senha]\" /user:app"}
 {"id":"cli_net_use:neg:0","input":"net use \\\\srv\\share * /user:app","output":"net use \\\\srv\\share * /user:app"}
 {"id":"cli_net_use:neg:1","input":"net use Z: /delete","output":"net use Z: /delete"}
 {"id":"cli_net_use:neg:2","input":"net use \\\\srv\\share /persistent:yes","output":"net use \\\\srv\\share /persistent:yes"}
 {"id":"cli_net_use:neg:3","input":"a dica: net use to map drives","output":"a dica: net use to map drives"}
+{"id":"cli_net_use:neg:4","input":"net use Z: \"\\\\srv\\share\" * /user:app","output":"net use Z: \"\\\\srv\\share\" * /user:app"}
+{"id":"cli_net_use:neg:5","input":"net use Z: \"\\\\srv\\share\" /persistent:no","output":"net use Z: \"\\\\srv\\share\" /persistent:no"}
+{"id":"cli_net_user:pos:0","input":"net user app EXEMPLOFALSO-nu-01 /add","output":"net user app [REDACTED:senha] /add"}
+{"id":"cli_net_user:pos:1","input":"NET USER svc \"EXEMPLOFALSO-nu-02\"","output":"NET USER svc \"[REDACTED:senha]\""}
+{"id":"cli_net_user:neg:0","input":"net user app * /add","output":"net user app * /add"}
+{"id":"cli_net_user:neg:1","input":"net user app /delete","output":"net user app /delete"}
+{"id":"cli_net_user:neg:2","input":"net user administrator /active:yes","output":"net user administrator /active:yes"}
+{"id":"cli_net_user:neg:3","input":"net user $USER $SENHA","output":"net user $USER $SENHA"}
 {"id":"cli_redis_password:pos:0","input":"redis-cli -h db -p 6379 -a EXEMPLOFALSO-redis-01 ping","output":"redis-cli -h db -p 6379 -a [REDACTED:senha] ping"}
 {"id":"cli_redis_password:pos:1","input":"redis-cli -a EXEMPLOFALSO-redis-02 -n 0 ping","output":"redis-cli -a [REDACTED:senha] -n 0 ping"}
 {"id":"cli_redis_password:neg:0","input":"redis-cli -h db ping","output":"redis-cli -h db ping"}
@@ -152,11 +162,29 @@
 {"id":"cli_redis_password:neg:3","input":"redis-cli -h db -a","output":"redis-cli -h db -a"}
 {"id":"cli_sshpass:pos:0","input":"sshpass -p EXEMPLOFALSO-ssh-01 ssh app@h.example.test","output":"sshpass -p [REDACTED:senha] ssh app@h.example.test"}
 {"id":"cli_sshpass:pos:1","input":"sshpass -v -pEXEMPLOFALSO-ssh-02 scp a h:/b","output":"sshpass -v -p[REDACTED:senha] scp a h:/b"}
-{"id":"cli_sshpass:neg:0","input":"sshpass -f senha.txt ssh -p 2222 app@h","output":"sshpass -f senha.txt ssh -p 2222 app@h"}
-{"id":"cli_sshpass:neg:1","input":"sshpass -e ssh -p 22 app@h","output":"sshpass -e ssh -p 22 app@h"}
-{"id":"cli_sshpass:neg:2","input":"sshpass -p $SENHA ssh h","output":"sshpass -p $SENHA ssh h"}
+{"id":"cli_sshpass:neg:0","input":"sshpass -p $SENHA ssh h","output":"sshpass -p $SENHA ssh h"}
+{"id":"cli_sshpass:neg:1","input":"instale o sshpass e rode de novo","output":"instale o sshpass e rode de novo"}
+{"id":"cli_sshpass_options:pos:0","input":"sshpass -P Password: -p EXEMPLOFALSO-ssh-04 ssh h","output":"sshpass -P Password: [REDACTED:segredo] [REDACTED:senha] ssh h"}
+{"id":"cli_sshpass_options:pos:1","input":"sshpass -v -o x -p 'EXEMPLOFALSO-ssh-05' ssh h","output":"sshpass -v -o x -p '[REDACTED:senha]' ssh h"}
+{"id":"cli_sshpass_options:neg:0","input":"sshpass -e ssh app@h","output":"sshpass -e ssh app@h"}
+{"id":"cli_sshpass_options:neg:1","input":"sshpass -f senha.txt ssh app@h","output":"sshpass -f senha.txt ssh app@h"}
+{"id":"cli_sshpass_three_flags:pos:0","input":"sshpass -v -v -v -p EXEMPLOFALSO-ssh-03 ssh h","output":"sshpass -v -v -v -p [REDACTED:senha] ssh h"}
+{"id":"cli_sshpass_three_flags:neg:0","input":"sshpass -e ssh app@h","output":"sshpass -e ssh app@h"}
+{"id":"cli_sshpass_three_flags:neg:1","input":"sshpass -f senha.txt ssh app@h","output":"sshpass -f senha.txt ssh app@h"}
+{"id":"cli_sshpass_fallback:pos:0","input":"sshpass -v -v -v -v -p EXEMPLOFALSO-ssh-06 ssh h","output":"sshpass -v -v -v -v -p [REDACTED:senha] ssh h"}
+{"id":"cli_sshpass_fallback:pos:1","input":"sshpass -P Password: -o x -d 3 -v -p EXEMPLOFALSO-ssh-07 ssh h","output":"sshpass -P Password: [REDACTED:segredo] x -d 3 -v -p [REDACTED:senha] ssh h"}
+{"id":"cli_sshpass_fallback:pos:2","input":"sshpass -f senha.txt ssh -p 2222 app@h","output":"sshpass -f senha.txt ssh -p [REDACTED:senha] app@h"}
+{"id":"cli_sshpass_fallback:neg:0","input":"sshpass -e ssh app@h","output":"sshpass -e ssh app@h"}
+{"id":"cli_sshpass_fallback:neg:1","input":"sshpass -p $SENHA ssh h","output":"sshpass -p $SENHA ssh h"}
+{"id":"cli_sshpass_fallback:neg:2","input":"instale o sshpass e rode de novo","output":"instale o sshpass e rode de novo"}
+{"id":"env_sshpass:pos:0","input":"SSHPASS=EXEMPLOFALSO-env-01 sshpass -e ssh h","output":"SSHPASS=[REDACTED:senha] sshpass -e ssh h"}
+{"id":"env_sshpass:pos:1","input":"export SSHPASS='EXEMPLOFALSO-env-02'","output":"export SSHPASS='[REDACTED:senha]'"}
+{"id":"env_sshpass:neg:0","input":"SSHPASS=$SENHA sshpass -e ssh h","output":"SSHPASS=$SENHA sshpass -e ssh h"}
+{"id":"env_sshpass:neg:1","input":"MY_SSHPASS_FILE=x","output":"MY_SSHPASS_FILE=x"}
 {"id":"pgpass_line:pos:0","input":"db.example.test:5432:app:appuser:EXEMPLOFALSO-pg-01","output":"db.example.test:5432:app:appuser:[REDACTED:senha]"}
 {"id":"pgpass_line:pos:1","input":"# ~/.pgpass\n*:*:*:postgres:EXEMPLOFALSO-pg-02\nlocalhost:5432:loja:app:EXEMPLOFALSO-pg-03\n","output":"# ~/.pgpass\n*:*:*:postgres:[REDACTED:senha]\nlocalhost:5432:loja:app:[REDACTED:senha]\n"}
+{"id":"pgpass_line:pos:2","input":"h:5432:my\\:db:u:EXEMPLOFALSO-pg-04","output":"h:5432:my\\:db:u:[REDACTED:senha]"}
+{"id":"pgpass_line:pos:3","input":"\\:\\:1:5432:db:CORP\\\\u:abc EXEMPLOFALSO-pg-05","output":"\\:\\:1:5432:db:CORP\\\\u:[REDACTED:senha]"}
 {"id":"pgpass_line:neg:0","input":"12:30:45","output":"12:30:45"}
 {"id":"pgpass_line:neg:1","input":"db.example.test:5432:app:appuser:","output":"db.example.test:5432:app:appuser:"}
 {"id":"pgpass_line:neg:2","input":"url http://h:80/a:b:c:d mais texto","output":"url http://h:80/a:b:c:d mais texto"}
@@ -211,23 +239,42 @@
 {"id":"assignment_next_line:neg:3","input":"tokens:\n  - a\n","output":"tokens:\n  - a\n"}
 {"id":"assignment_next_line:neg:4","input":"secrets:\n  db:\n","output":"secrets:\n  db:\n"}
 {"id":"yaml_anchor_value:pos:0","input":"db:\n  password: &pw EXEMPLOFALSO-ancora-01\n","output":"db:\n  password: &pw [REDACTED:segredo]\n"}
+{"id":"yaml_anchor_value:pos:1","input":"password: &pw !!str EXEMPLOFALSO-ancora-02","output":"password: &pw !!str [REDACTED:segredo]"}
+{"id":"yaml_anchor_value:pos:2","input":"password: !!str &pw EXEMPLOFALSO-ancora-03","output":"password: [REDACTED:segredo] &pw [REDACTED:segredo]"}
 {"id":"yaml_anchor_value:neg:0","input":"password: *pw","output":"password: [REDACTED:segredo]"}
 {"id":"yaml_anchor_value:neg:1","input":"password: &pw ${DB_PASSWORD}","output":"password: &pw ${DB_PASSWORD}"}
 {"id":"yaml_anchor_value:neg:2","input":"passwordPolicy: &pp forte","output":"passwordPolicy: &pp forte"}
+{"id":"yaml_anchor_value:neg:3","input":"password: !!null","output":"password: [REDACTED:segredo]"}
+{"id":"yaml_anchor_value:neg:4","input":"passwordPolicy: !!str forte","output":"passwordPolicy: !!str forte"}
+{"id":"yaml_anchor_block:pos:0","input":"password: &pw |\n  EXEMPLOFALSO-bloco-01\n","output":"password: &pw |\n  [REDACTED:segredo]\n"}
+{"id":"yaml_anchor_block:pos:1","input":"client_secret: !!binary >-\n  EXEMPLOFALSO-bloco-02","output":"client_secret: [REDACTED:segredo] >-\n  [REDACTED:segredo]"}
+{"id":"yaml_anchor_block:neg:0","input":"password: &pw |\n  ${DB_PASSWORD}\n","output":"password: &pw |\n  ${DB_PASSWORD}\n"}
+{"id":"yaml_anchor_block:neg:1","input":"passwordPolicy: &pp |\n  forte\n","output":"passwordPolicy: &pp |\n  forte\n"}
 {"id":"xml_element:pos:0","input":"<server><password>EXEMPLOFALSO-xml-01</password></server>","output":"<server><password>[REDACTED:senha]</password></server>"}
 {"id":"xml_element:pos:1","input":"<db.password>EXEMPLOFALSO-xml-02</db.password>","output":"<db.password>[REDACTED:senha]</db.password>"}
 {"id":"xml_element:pos:2","input":"<password type=\"plain\">EXEMPLOFALSO-xml-03</password>","output":"<password type=\"plain\">[REDACTED:senha]</password>"}
+{"id":"xml_element:pos:3","input":"<password><![CDATA[EXEMPLOFALSO-xml-04]]></password>","output":"<password><![CDATA[[REDACTED:senha]</password>"}
+{"id":"xml_element:pos:4","input":"<password>\n  EXEMPLOFALSO-xml-05\n</password>","output":"<password>\n  [REDACTED:senha]\n</password>"}
 {"id":"xml_element:neg:0","input":"<author>Fulano</author>","output":"<author>Fulano</author>"}
 {"id":"xml_element:neg:1","input":"<passwordPolicy>forte</passwordPolicy>","output":"<passwordPolicy>forte</passwordPolicy>"}
 {"id":"xml_element:neg:2","input":"<token></token>","output":"<token></token>"}
 {"id":"xml_element:neg:3","input":"<secret name=\"x\"/>texto comum</p>","output":"<secret name=\"x\"/>texto comum</p>"}
 {"id":"xml_element:neg:4","input":"<passwordPolicy minLength=\"12\">forte</passwordPolicy>","output":"<passwordPolicy minLength=\"12\">forte</passwordPolicy>"}
+{"id":"xml_element:neg:5","input":"<token>\n  <inner/>\n</token>","output":"<token>\n  <inner/>\n</token>"}
+{"id":"xml_element:neg:6","input":"<password>\n</password>","output":"<password>\n</password>"}
 {"id":"xml_add_key_value:pos:0","input":"<add key=\"DbPassword\" value=\"EXEMPLOFALSO-cfg-01\" />","output":"<add key=\"DbPassword\" value=\"[REDACTED:senha]\" />"}
 {"id":"xml_add_key_value:neg:0","input":"<add key=\"Theme\" value=\"escuro\" />","output":"<add key=\"Theme\" value=\"escuro\" />"}
 {"id":"xml_add_key_value:neg:1","input":"<add key=\"PasswordMinLength\" value=\"12\" />","output":"<add key=\"PasswordMinLength\" value=\"12\" />"}
 {"id":"xml_entry_key:pos:0","input":"<entry key=\"db.password\">EXEMPLOFALSO-prop-01</entry>","output":"<entry key=\"db.password\">[REDACTED:senha]</entry>"}
+{"id":"xml_entry_key:pos:1","input":"<entry key=\"db.password\"><![CDATA[EXEMPLOFALSO-prop-02]]></entry>","output":"<entry key=\"db.password\"><![CDATA[[REDACTED:senha]</entry>"}
 {"id":"xml_entry_key:neg:0","input":"<entry key=\"db.url\">jdbc:x</entry>","output":"<entry key=\"db.url\">jdbc:x</entry>"}
 {"id":"xml_entry_key:neg:1","input":"<entry key=\"password.min\"></entry>","output":"<entry key=\"password.min\"></entry>"}
+{"id":"xml_value_attribute:pos:0","input":"<password value=\"EXEMPLOFALSO-attr-01\"/>","output":"<password value=\"[REDACTED:senha]\"/>"}
+{"id":"xml_value_attribute:pos:1","input":"<db.password type='x' value='EXEMPLOFALSO-attr-02'></db.password>","output":"<db.password type='x' value='[REDACTED:senha]'></db.password>"}
+{"id":"xml_value_attribute:neg:0","input":"<passwordPolicy value=\"12\"/>","output":"<passwordPolicy value=\"12\"/>"}
+{"id":"xml_value_attribute:neg:1","input":"<option value=\"x\">","output":"<option value=\"x\">"}
+{"id":"xml_value_attribute:neg:2","input":"<password value=\"\"/>","output":"<password value=\"\"/>"}
+{"id":"xml_value_attribute:neg:3","input":"<password value=\"${DB_PASSWORD}\"/>","output":"<password value=\"${DB_PASSWORD}\"/>"}
 {"id":"markdown_table_cell:pos:0","input":"| password | EXEMPLOFALSO-md-001 |","output":"| password | [REDACTED:segredo] |"}
 {"id":"markdown_table_cell:pos:1","input":"password | EXEMPLOFALSO-md-002","output":"password | [REDACTED:segredo]"}
 {"id":"markdown_table_cell:neg:0","input":"| campo | tipo |\n| --- | --- |","output":"| campo | tipo |\n| --- | --- |"}

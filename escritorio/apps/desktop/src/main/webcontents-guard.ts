@@ -4,7 +4,7 @@
 // WebContents (`type: 'remote'`) of the unpackaged app in development mode.
 // Pure module (no `electron` import): the Electron glue passes the lookups, so it is testable without Electron.
 
-/** webPreferences every window must have (threat model §4.12; window.ts writes them explicitly). */
+/** webPreferences every window must have, with this exact value (threat model §4.12; window.ts writes them all). */
 export const REQUIRED_WEB_PREFERENCES = {
   contextIsolation: true,
   sandbox: true,
@@ -16,15 +16,86 @@ export const REQUIRED_WEB_PREFERENCES = {
   webviewTag: false,
   experimentalFeatures: false,
   navigateOnDragDrop: false,
+  spellcheck: false,
+  safeDialogs: true,
+  enableWebSQL: false,
 } as const;
 
-/** Names of the required preferences that `prefs` misses or contradicts (absent counts: no implicit defaults). */
+/**
+ * Keys the factory may write besides {@link REQUIRED_WEB_PREFERENCES} (SEC-055): each one has its own rule below.
+ * Any other key (`enableBlinkFeatures`, `plugins`, `partition`, `session`, `javascript`...) is a violation: §4.12 says
+ * "explicit table", so an unknown preference is never accepted silently.
+ */
+export const OPTIONAL_WEB_PREFERENCES = [
+  'preload',
+  'devTools',
+  'additionalArguments',
+  'backgroundThrottling',
+] as const;
+
+export interface WebPreferencesContext {
+  /** `app.isPackaged`: a packaged app never has DevTools and its preload lives inside the ASAR (§4.12). */
+  readonly isPackaged: boolean;
+}
+
+/** Separator-agnostic "is inside app.asar" (Windows and POSIX paths). */
+function insideAsar(file: string): boolean {
+  return /[\\/]app\.asar[\\/]/i.test(file);
+}
+
+/** Drive path (`C:\`), UNC (`\\server`) or POSIX root. */
+function isAbsolutePath(file: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(file) || file.startsWith('/') || file.startsWith('\\\\');
+}
+
+/**
+ * Names of the preferences of `prefs` that break the §4.12 table (SR-079, SEC-055): a required one missing or with
+ * another value (absent counts: no implicit defaults), a key outside the allowlist, `devTools` on in a packaged app,
+ * a `preload` that is not an absolute path (inside the ASAR when packaged), `additionalArguments` other than
+ * `--escritorio-*` switches, a non-boolean `backgroundThrottling`. Without `context`, the packaged rules apply.
+ */
 export function webPreferencesViolations(
   prefs: Readonly<Record<string, unknown>> | undefined,
+  context: WebPreferencesContext = { isPackaged: true },
 ): string[] {
-  return Object.entries(REQUIRED_WEB_PREFERENCES)
+  const violations = Object.entries(REQUIRED_WEB_PREFERENCES)
     .filter(([name, value]) => prefs?.[name] !== value)
     .map(([name]) => name);
+  if (prefs === undefined) return [...violations, 'preload'];
+  const allowed = new Set<string>([
+    ...Object.keys(REQUIRED_WEB_PREFERENCES),
+    ...OPTIONAL_WEB_PREFERENCES,
+  ]);
+  for (const name of Object.keys(prefs)) if (!allowed.has(name)) violations.push(name);
+  const preload = prefs.preload;
+  if (
+    typeof preload !== 'string' ||
+    !isAbsolutePath(preload) ||
+    (context.isPackaged && !insideAsar(preload))
+  ) {
+    violations.push('preload');
+  }
+  const devTools = prefs.devTools;
+  if (
+    devTools !== undefined &&
+    (typeof devTools !== 'boolean' || (context.isPackaged && devTools))
+  ) {
+    violations.push('devTools');
+  }
+  const args = prefs.additionalArguments;
+  if (
+    args !== undefined &&
+    !(
+      Array.isArray(args) &&
+      args.every((a) => typeof a === 'string' && a.startsWith('--escritorio-'))
+    )
+  ) {
+    violations.push('additionalArguments');
+  }
+  if (prefs.backgroundThrottling !== undefined && typeof prefs.backgroundThrottling !== 'boolean') {
+    violations.push('backgroundThrottling');
+  }
+  return violations;
 }
 
 /** The part of a WebContents the guard reads (Electron's `WebContents` satisfies it). */

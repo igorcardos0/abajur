@@ -5,14 +5,17 @@
 //   node packages/hooks/scripts/make-manifest.mjs packages/hooks/native/target/release <version>
 //   pnpm --filter @escritorio/desktop stage:hooks                             # this script
 //
-// Usage: node scripts/stage-hooks.ts [--bin-dir <dir>]   (default: packages/hooks/native/target/release)
+// Usage: node scripts/stage-hooks.ts [--bin-dir <dir>] [--dest <dir>]
+//   --bin-dir  default: packages/hooks/native/target/release
+//   --dest     default: apps/desktop/release/resources/hooks (what the unpackaged app and the E2E use). The installer
+//              pipeline (scripts/dist.ts, O4-IN-02.1) passes its own folder, so `pnpm dist` and `pnpm dist:snapshot`
+//              never compete with the default staging folder.
 // Fails with the exact commands to run when a file is missing, when an executable is the `test-args` build, or when
 // the manifest does not match. Details: docs/infra/runbook.md §12.8.
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 
 import { log } from './lib/log.ts';
-import { StageHooksError, stageHooks } from './lib/stage-hooks.ts';
+import { parseStageHooksArgs, StageHooksError, stageHooks } from './lib/stage-hooks.ts';
 
 const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
 const DEFAULT_BIN_DIR = path.resolve(
@@ -25,14 +28,16 @@ const DEFAULT_BIN_DIR = path.resolve(
   'target',
   'release',
 );
-/** The packager copies this folder to `<resources>\hooks` (extraResources, task O4). */
-const DEST_DIR = path.join(DESKTOP_DIR, 'release', 'resources', 'hooks');
+/** Default staging folder (the unpackaged app looks here, `STAGED_HOOKS_SEGMENTS` in hooks-config/paths.ts). */
+const DEFAULT_DEST_DIR = path.join(DESKTOP_DIR, 'release', 'resources', 'hooks');
 
-const { values } = parseArgs({ options: { 'bin-dir': { type: 'string' } } });
-const binDir = path.resolve(values['bin-dir'] ?? DEFAULT_BIN_DIR);
+const { binDir, destDir } = parseStageHooksArgs(process.argv.slice(2), {
+  binDir: DEFAULT_BIN_DIR,
+  destDir: DEFAULT_DEST_DIR,
+});
 
 try {
-  const result = await stageHooks({ binDir, destDir: DEST_DIR });
+  const result = await stageHooks({ binDir, destDir });
   log(
     `Hooks staged for the packager (manifest version ${result.version}, REDACT_VERSION ${result.redactVersion}):`,
   );

@@ -11,6 +11,8 @@ import {
   IPC_METHOD_NAMES,
   ipcChannel,
   resultSchema,
+  toIngestErrorCode,
+  type IngestErrorCode,
   type InvokeMethodName,
   type Problem,
   type Result,
@@ -99,6 +101,7 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
     let ingest: ConnectionState['ingest'] = 'stopped';
     let lastEventAt: string | null = null;
     let pendingEvents = 0;
+    let lastErrorCode: IngestErrorCode | null = null;
     try {
       const s = deps.ingest.getState();
       ingest = s.ingest;
@@ -106,6 +109,9 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
       pendingEvents = Number.isFinite(s.pendingEvents)
         ? Math.max(0, Math.floor(s.pendingEvents))
         : 0;
+      // v1.3: closed list only (AUT-R1-i2); a code the contract does not know crosses as `null`.
+      lastErrorCode = toIngestErrorCode(s.lastErrorCode);
+      if (lastErrorCode === null && s.lastErrorCode !== null) count('ingest_error_code_unknown');
     } catch {
       count('ingest_state_failed');
     }
@@ -122,6 +128,7 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
       lastEventAt,
       pendingEvents,
       electronSupport: deps.electronSupport,
+      lastErrorCode,
     };
   }
 
@@ -166,6 +173,7 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
     sound: createSoundSettingsStore({ fs, dir: deps.settingsDir, newId: deps.newId, warn }),
     hosted,
     pusher,
+    audit: deps.audit,
     ...createMessageStatusCache(),
     hooksState: () => hooksState,
     setHooksState: (state) => {

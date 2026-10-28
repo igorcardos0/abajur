@@ -7,7 +7,10 @@ import {
   parseDevRendererUrl,
   resolveHideWindow,
   resolveRendererTarget,
+  resolveTestSessionHost,
   resolveUserDataOverride,
+  TEST_INTERACTION_TIMEOUT_VARIABLE,
+  TEST_SDK_SCRIPT_VARIABLE,
   USER_DATA_DIR_VARIABLE,
 } from './env.ts';
 
@@ -177,5 +180,124 @@ describe('resolveUserDataOverride (ESCRITORIO_USER_DATA_DIR)', () => {
       expect(result.path).toBeUndefined();
       expect(result.warning).toMatch(/ignored in the packaged app/);
     }
+  });
+});
+
+describe('resolveTestSessionHost (ESCRITORIO_TEST_SDK_SCRIPT, ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS)', () => {
+  const SCRIPT = String.raw`C:\Users\igord\AppData\Local\Temp\e2e\f4-roteiro.json`;
+  const hidden = { ESCRITORIO_TEST_HIDE_WINDOW: '1' };
+
+  it('nothing set: real SDK, default expiry, nothing to report', () => {
+    expect(resolveTestSessionHost({}, false)).toEqual({ ignored: [] });
+    expect(resolveTestSessionHost({ ...hidden, [TEST_SDK_SCRIPT_VARIABLE]: '  ' }, false)).toEqual({
+      ignored: [],
+    });
+  });
+
+  it('the packaged app ignores both, even with the hidden window and even when invalid', () => {
+    for (const env of [
+      {
+        ...hidden,
+        [TEST_SDK_SCRIPT_VARIABLE]: SCRIPT,
+        [TEST_INTERACTION_TIMEOUT_VARIABLE]: '5000',
+      },
+      {
+        ...hidden,
+        [TEST_SDK_SCRIPT_VARIABLE]: 'relativo.txt',
+        [TEST_INTERACTION_TIMEOUT_VARIABLE]: 'x',
+      },
+      { ESCRITORIO_TEST_HIDE_WINDOW: 'talvez', [TEST_SDK_SCRIPT_VARIABLE]: SCRIPT },
+    ]) {
+      const r = resolveTestSessionHost(env, true);
+      expect(r.sdkScriptPath).toBeUndefined();
+      expect(r.interactionTimeoutMs).toBeUndefined();
+      expect(r.ignored.every((i) => i.reason === 'packaged')).toBe(true);
+      expect(r.ignored.map((i) => i.variable)).toContain(TEST_SDK_SCRIPT_VARIABLE);
+      expect(JSON.stringify(r)).not.toContain('roteiro');
+    }
+  });
+
+  it('not packaged but with a visible window: ignored as well', () => {
+    for (const hide of [undefined, '0', 'false']) {
+      const r = resolveTestSessionHost(
+        {
+          ...(hide === undefined ? {} : { ESCRITORIO_TEST_HIDE_WINDOW: hide }),
+          [TEST_SDK_SCRIPT_VARIABLE]: SCRIPT,
+          [TEST_INTERACTION_TIMEOUT_VARIABLE]: '5000',
+        },
+        false,
+      );
+      expect(r).toEqual({
+        ignored: [
+          { variable: TEST_SDK_SCRIPT_VARIABLE, reason: 'window_not_hidden' },
+          { variable: TEST_INTERACTION_TIMEOUT_VARIABLE, reason: 'window_not_hidden' },
+        ],
+      });
+    }
+  });
+
+  it('not packaged with the hidden window: the script path (normalized) and the expiry', () => {
+    expect(
+      resolveTestSessionHost(
+        {
+          ...hidden,
+          [TEST_SDK_SCRIPT_VARIABLE]: ' C:/Users/igord/AppData/Local/Temp/e2e/f4-roteiro.JSON ',
+          [TEST_INTERACTION_TIMEOUT_VARIABLE]: '5000',
+        },
+        false,
+      ),
+    ).toEqual({
+      sdkScriptPath: String.raw`C:\Users\igord\AppData\Local\Temp\e2e\f4-roteiro.JSON`,
+      interactionTimeoutMs: 5_000,
+      ignored: [],
+    });
+    expect(
+      resolveTestSessionHost({ ...hidden, [TEST_INTERACTION_TIMEOUT_VARIABLE]: '1000' }, false),
+    ).toEqual({
+      interactionTimeoutMs: 1_000,
+      ignored: [],
+    });
+    expect(
+      resolveTestSessionHost({ ...hidden, [TEST_INTERACTION_TIMEOUT_VARIABLE]: '1800000' }, false)
+        .interactionTimeoutMs,
+    ).toBe(1_800_000);
+  });
+
+  it.each([
+    ['relative', 'roteiro.json'],
+    ['UNC', String.raw`\\servidor\share\roteiro.json`],
+    ['device', String.raw`\\?\C:\roteiro.json`],
+    ['dot-dot', String.raw`C:\Users\..\roteiro.json`],
+    ['not json', String.raw`C:\Temp\roteiro.txt`],
+    ['control char', String.raw`C:\Temp\rot` + '\u0007' + 'eiro.json'],
+    ['invalid char', String.raw`C:\Temp\rot?eiro.json`],
+    ['too long', 'C:' + String.fromCharCode(92) + 'a'.repeat(1_100) + '.json'],
+  ])('throws on a %s script path without echoing it', (_name, value) => {
+    expect(() =>
+      resolveTestSessionHost({ ...hidden, [TEST_SDK_SCRIPT_VARIABLE]: value }, false),
+    ).toThrow(/ESCRITORIO_TEST_SDK_SCRIPT is not allowed/);
+    try {
+      resolveTestSessionHost({ ...hidden, [TEST_SDK_SCRIPT_VARIABLE]: value }, false);
+    } catch (err) {
+      expect((err as Error).message).not.toContain('roteiro');
+    }
+  });
+
+  it.each(['999', '1800001', 'abc', '1e4', '-5', '5000.5', '99999999999'])(
+    'throws on the expiry %s',
+    (value) => {
+      expect(() =>
+        resolveTestSessionHost({ ...hidden, [TEST_INTERACTION_TIMEOUT_VARIABLE]: value }, false),
+      ).toThrow(/ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS is not allowed/);
+    },
+  );
+
+  it('an invalid hide value throws like resolveHideWindow', () => {
+    expect(() =>
+      resolveTestSessionHost(
+        { ESCRITORIO_TEST_HIDE_WINDOW: 'talvez', [TEST_SDK_SCRIPT_VARIABLE]: SCRIPT },
+        false,
+      ),
+    ).toThrow(/ESCRITORIO_TEST_HIDE_WINDOW/);
   });
 });

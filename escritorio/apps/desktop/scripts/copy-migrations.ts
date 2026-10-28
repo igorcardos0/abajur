@@ -2,12 +2,14 @@
 // hashes. Usage: node scripts/copy-migrations.ts. Convention for the consumers: docs/infra/runbook.md §12.3.
 import path from 'node:path';
 
+import { resolveDistDir } from './lib/dist-dir.ts';
 import { log } from './lib/log.ts';
 import { copyMigrations, MIGRATIONS_DIST_DIRNAME } from './lib/migrations.ts';
 
 const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
 const SOURCE = path.resolve(DESKTOP_DIR, '..', '..', 'packages', 'db', 'src', 'migrations');
-const DEST = path.join(DESKTOP_DIR, 'dist', MIGRATIONS_DIST_DIRNAME);
+// `dist/` or ESCRITORIO_DESKTOP_DIST_DIR (the test flavour of the installer, scripts/lib/dist-dir.ts).
+const DEST = path.join(resolveDistDir(process.env), MIGRATIONS_DIST_DIRNAME);
 
 try {
   const { files } = await copyMigrations(SOURCE, DEST);

@@ -18,7 +18,7 @@
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 
 import { REDACT_VERSION } from './core-runtime.mjs';
 import { MANIFEST_FILE, verifyManifest } from '@escritorio/hooks';
@@ -328,4 +328,85 @@ export async function stageHooks(options: StageHooksOptions): Promise<StageHooks
     files.push({ name, bytes: (await readFile(path.join(destDir, name))).length });
   }
   return { destDir, version, redactVersion: expectedRedact, files, kinds };
+}
+
+export interface StageHooksPaths {
+  readonly binDir: string;
+  readonly destDir: string;
+}
+
+/**
+ * Command line of scripts/stage-hooks.ts: `[--bin-dir <dir>] [--dest <dir>]` (O4-IN-02.1 added `--dest`, so the
+ * installer pipeline stages into its own folder). Relative paths resolve against `cwd`; defaults are the cargo
+ * `target/release` of the monorepo and `apps/desktop/release/resources/hooks`. Unknown options throw.
+ */
+export function parseStageHooksArgs(
+  argv: readonly string[],
+  defaults: StageHooksPaths,
+  cwd: string = process.cwd(),
+): StageHooksPaths {
+  const { values } = parseArgs({
+    args: [...argv],
+    options: { 'bin-dir': { type: 'string' }, dest: { type: 'string' } },
+    strict: true,
+    allowPositionals: false,
+  });
+  return {
+    binDir: path.resolve(cwd, values['bin-dir'] ?? defaults.binDir),
+    destDir: path.resolve(cwd, values.dest ?? defaults.destDir),
+  };
+}
+
+export interface VerifyStagedHooksOptions {
+  /** REDACT_VERSION the hook must report. Default: the one of `@escritorio/core/redact`. */
+  readonly expectedRedactVersion?: string;
+  /** Reads the version of an executable. Default: {@link runHookVersion}. */
+  readonly readHookVersion?: (exe: string) => Promise<HookVersionInfo>;
+}
+
+/**
+ * Read-only check of an already staged folder (the packager, O4-IN-02.1): exactly the three {@link STAGED_FILES},
+ * both executables the production build, the manifest matching them, no `escritorio-hook.json`, and the REDACT_VERSION
+ * of the main process. Nothing is copied or deleted. Throws {@link StageHooksError}.
+ */
+export async function verifyStagedHooks(
+  dir: string,
+  options: VerifyStagedHooksOptions = {},
+): Promise<Omit<StageHooksResult, 'destDir'>> {
+  let entries: string[];
+  try {
+    entries = await readdir(dir);
+  } catch {
+    throw new StageHooksError('BIN_DIR_MISSING', `The folder ${dir} does not exist.`, REBUILD_HINT);
+  }
+  const missing = STAGED_FILES.filter((name) => !entries.includes(name));
+  if (missing.length > 0) {
+    throw new StageHooksError(
+      'FILES_MISSING',
+      `${dir} is missing: ${missing.join(', ')}.`,
+      REBUILD_HINT,
+    );
+  }
+  const extra = entries.filter((name) => !(STAGED_FILES as readonly string[]).includes(name));
+  if (extra.length > 0) {
+    throw new StageHooksError(
+      'DEST_NOT_EMPTY',
+      `${dir} holds files that must not ship: ${extra.join(', ')}.`,
+      [`Stage the hooks again into an empty folder (stage:hooks --dest <dir>).`],
+    );
+  }
+  const kinds = await assertProduction(dir);
+  const version = await assertManifest(dir, REBUILD_HINT);
+  const expectedRedact = options.expectedRedactVersion ?? REDACT_VERSION;
+  await assertRedactVersion(
+    dir,
+    expectedRedact,
+    options.readHookVersion ?? runHookVersion,
+    REBUILD_HINT,
+  );
+  const files: StagedFile[] = [];
+  for (const name of STAGED_FILES) {
+    files.push({ name, bytes: (await readFile(path.join(dir, name))).length });
+  }
+  return { version, files, redactVersion: expectedRedact, kinds };
 }

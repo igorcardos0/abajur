@@ -22,8 +22,10 @@ import {
   type ManagerListener,
   type SessionHostManager,
   type SessionHostManagerDeps,
+  type SessionHostTestHooks,
   type SessionInfo,
 } from '../session-host/manager.ts';
+import { resolveTestSessionHost } from './env.ts';
 
 export interface SessionHostBridge {
   /** Typed, validated API for the IPC handlers. */
@@ -69,6 +71,8 @@ export interface UtilityProcessLike {
 
 /** The slice of the `electron` module the adapter uses. */
 export interface ElectronLike {
+  /** `app.isPackaged` gates the test switches; a module without `app` counts as packaged (fail closed). */
+  readonly app?: { readonly isPackaged: boolean };
   readonly utilityProcess: {
     fork(
       modulePath: string,
@@ -154,6 +158,39 @@ export interface InitSessionHostBridgeOptions {
   readonly disposeTimeoutMs?: number;
   /** Test seam: where `electron` comes from. Default: `import("electron")`. */
   readonly loadElectron?: () => Promise<ElectronLike>;
+  /** Default `electron.app.isPackaged` (`true` when unknown). Only gates the test switches below. */
+  readonly isPackaged?: boolean;
+}
+
+/**
+ * The test switches of the session host (QA-211), decided HERE, in the main: `ESCRITORIO_TEST_SDK_SCRIPT` and
+ * `ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS` count only when the app is not packaged and the test window is hidden.
+ * Ignored variables are logged by name and reason, never by value. An invalid value with the switches active throws
+ * (the bridge does not start: a test that asked for the scripted SDK never falls back to the real one).
+ */
+export function resolveSessionHostTestHooks(
+  env: SourceEnv,
+  isPackaged: boolean,
+  logger: Logger,
+): SessionHostTestHooks | undefined {
+  const resolved = resolveTestSessionHost(env, isPackaged);
+  for (const ignored of resolved.ignored) {
+    logger.warn('test_switch_ignored', { kind: ignored.variable, code: ignored.reason });
+  }
+  const hooks: { sdkScriptPath?: string; interactionTimeoutMs?: number } = {};
+  if (resolved.sdkScriptPath !== undefined) {
+    hooks.sdkScriptPath = resolved.sdkScriptPath;
+    // A warning on purpose: a scripted SDK must never go unnoticed in a log. The path itself is not logged.
+    logger.warn('test_sdk_script_enabled', { kind: 'sdk_script' });
+  }
+  if (resolved.interactionTimeoutMs !== undefined) {
+    hooks.interactionTimeoutMs = resolved.interactionTimeoutMs;
+    logger.warn('test_interaction_timeout_enabled', {
+      kind: 'interaction_timeout',
+      durationMs: resolved.interactionTimeoutMs,
+    });
+  }
+  return Object.keys(hooks).length === 0 ? undefined : hooks;
 }
 
 /** Layout of `dist/`: the main bundle is `dist/main/index.mjs`, the host entry `dist/session-host/index.mjs`. */
@@ -176,11 +213,18 @@ export async function initSessionHostBridge(
 ): Promise<SessionHostBridge> {
   const electron = await (options.loadElectron ?? loadElectronModule)();
   const adapters = createElectronAdapters(electron);
+  const env = options.env ?? process.env;
+  const testHooks = resolveSessionHostTestHooks(
+    env,
+    options.isPackaged ?? electron.app?.isPackaged ?? true,
+    options.logger,
+  );
   return createSessionHostBridge({
     ...adapters,
     getApiKey: options.getApiKey,
     workerPath: options.workerPath ?? defaultWorkerPath(import.meta.dirname),
-    env: options.env ?? process.env,
+    env,
+    ...(testHooks === undefined ? {} : { testHooks }),
     now: Date.now,
     uuid: uuidv7,
     logger: options.logger,

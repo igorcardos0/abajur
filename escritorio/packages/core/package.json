@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:budget": "vitest run --mode budget --maxWorkers=1 src/redact/redos.test.ts src/office-state/cardinality.test.ts",
     "bench": "vitest bench --run"
   },
   "dependencies": {

@@ -12,7 +12,7 @@ import { openDatabase } from '@escritorio/db';
 import type { IngestedBatch } from './ports.ts';
 import { WorkerIngestService, buildIngestService, type WorkerInternals } from './service.ts';
 import {
-  HOOK_EXE,
+  pinnedHookExe,
   HOOK_FIXTURES,
   WORKER_ENTRY,
   dayDir,
@@ -87,7 +87,7 @@ async function writeSessions(
 
 describe('worker mode', () => {
   it('real escritorio-hook.exe observe -> spool -> worker -> database -> listSessions/getSessionTimeline', async () => {
-    expect(fs.existsSync(HOOK_EXE)).toBe(true);
+    expect(fs.existsSync(pinnedHookExe())).toBe(true);
     const local = tempDir('hook');
     dirs.push(local);
     const dataDir = path.join(local, 'Escritorio');
@@ -98,7 +98,7 @@ describe('worker mode', () => {
     expect(fs.existsSync(path.join(dataDir, 'spool'))).toBe(true);
     const fixtures = fs.readdirSync(HOOK_FIXTURES).filter((f) => f.endsWith('.json'));
     for (const fixture of fixtures) {
-      const r = spawnSync(HOOK_EXE, ['observe'], {
+      const r = spawnSync(pinnedHookExe(), ['observe'], {
         input: fs.readFileSync(path.join(HOOK_FIXTURES, fixture)),
         env: hookEnv(local, projectDir),
         windowsHide: true,
@@ -289,7 +289,7 @@ describe('worker mode', () => {
     await exeService.start();
     for (let i = 0; i < 30; i += 1) {
       const payload = toolPayload(sessionId(50 + (i % 5)), i);
-      spawnSync(HOOK_EXE, ['observe'], {
+      spawnSync(pinnedHookExe(), ['observe'], {
         input: JSON.stringify(payload),
         env: hookEnv(local, local),
         windowsHide: true,

@@ -521,6 +521,24 @@ describe('ack payloads, attach and cmdId helpers', () => {
     expect(parseAttachMessage(null).ok).toBe(false);
   });
 
+  it('the attach may carry the main-approved test SDK script (QA-211), and nothing else', () => {
+    const scriptPath = 'C:/Temp/e2e/f4-roteiro.json';
+    const ok = parseAttachMessage({ v: 1, type: 'attach', testSdk: { scriptPath } });
+    expect(ok.ok && ok.data.testSdk?.scriptPath).toBe(scriptPath);
+    for (const testSdk of [
+      { scriptPath: 'roteiro.json' },
+      { scriptPath: 'C:/Temp/roteiro.txt' },
+      { scriptPath: '//servidor/share/roteiro.json' },
+      { scriptPath: 'C:/Temp/rot' + String.fromCharCode(7) + 'eiro.json' },
+      { scriptPath: 'C:/' + 'a'.repeat(1_100) + '.json' },
+      { scriptPath, extra: true },
+      { path: scriptPath },
+      scriptPath,
+    ]) {
+      expect(parseAttachMessage({ v: 1, type: 'attach', testSdk }).ok).toBe(false);
+    }
+  });
+
   it('extracts a cmdId only when it is a UUID', () => {
     expect(extractCmdId({ cmdId: SAMPLE_CMD_ID })).toBe(SAMPLE_CMD_ID);
     expect(extractCmdId({ cmdId: 'x' })).toBeUndefined();

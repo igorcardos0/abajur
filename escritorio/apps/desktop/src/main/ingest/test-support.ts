@@ -8,10 +8,39 @@ import { uuidv7 } from '@escritorio/contracts';
 import { openDatabase } from '@escritorio/db';
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../..');
-export const HOOK_EXE = path.join(
-  REPO_ROOT,
-  'packages/hooks/native/target/release/escritorio-hook.exe',
-);
+
+/**
+ * Folder with the copy of the native hook made once per run by the Vitest globalSetup (src/testing/
+ * pinned-hook-global-setup.ts; QA-122, P-323): `escritorio-hook*.exe` and `escritorio-hook.json`, verified against
+ * `packages/hooks/native/target/release` when copied. Tests spawn this copy, never the live `target/release`, which
+ * another build may replace in the middle of the run. Throws a clear message when the globalSetup did not run
+ * (Vitest started with another config) so nothing falls back to the live folder in silence.
+ */
+export function pinnedHookBinDir(): string {
+  const dir = process.env.ESCRITORIO_TEST_PINNED_HOOK_DIR;
+  if (dir === undefined || dir === '' || !fs.existsSync(dir)) {
+    throw new Error(
+      'ESCRITORIO_TEST_PINNED_HOOK_DIR is not set or its folder is gone: the globalSetup of apps/desktop/vitest.config.ts did not run',
+    );
+  }
+  return dir;
+}
+
+/**
+ * The pinned `escritorio-hook.exe`. Throws, with the reason, when it could not be pinned (not built, or still being
+ * rebuilt for the whole wait): the tests that need the hook fail with that message and do not skip.
+ */
+export function pinnedHookExe(): string {
+  const exe = path.join(pinnedHookBinDir(), 'escritorio-hook.exe');
+  if (!fs.existsSync(exe)) {
+    throw new Error(
+      process.env.ESCRITORIO_TEST_PINNED_HOOK_ERROR ??
+        'escritorio-hook.exe is missing from the pinned hook folder',
+    );
+  }
+  return exe;
+}
+
 export const HOOK_FIXTURES = path.join(REPO_ROOT, 'tests/fixtures/spike/payloads/hooks');
 export const WORKER_ENTRY = path.join(import.meta.dirname, 'worker', 'entry.ts');
 

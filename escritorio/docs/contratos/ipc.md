@@ -2,9 +2,27 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.2 | 2026-10-28 | lead-backend (backend-api, O2-BE-03c.1) | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `IPC_CONTRACT_VERSION`, `EscritorioApi`), `metrics-v1.ts` (`MetricsV1Schema`) |
+| 1.3 | 2026-10-28 | lead-backend (backend-api, O3-CORR-2.2) | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `IPC_CONTRACT_VERSION`, `EscritorioApi`), `metrics-v1.ts` (`MetricsV1Schema`) |
 
 ## Changelog
+- **1.3 (2026-10-28, backend-api, O3-CORR-2.2)** — mudança **compatível** (só acréscimos: um campo opcional numa saída e
+  um código de erro novo; nenhuma entrada mudou). Exporta `IPC_CONTRACT_VERSION = '1.3'`. Sobe a versão (em vez de entrar
+  na 1.2, como o `HOOKS_BINARIES_MISSING`) porque a 1.2 já foi consumida e auditada pelo gate O3-QA-01 (renderer, adaptador
+  de fixtures e e2e): um renderer pode precisar saber se o produtor manda `lastErrorCode` (campo ausente = produtor 1.2,
+  "desconhecido", não "saudável"). Nada no monorepo compara a versão em tempo de execução, então nenhum consumidor quebra.
+  - **`ConnectionState.lastErrorCode`** (opcional, `IngestErrorCode | null`; pedido O3-CORR-1b-lead-frontend): o código do
+    último problema do ingestor, em `getConnectionState` e `onConnectionState`. Lista **fechada** (`INGEST_ERROR_CODES`,
+    recomendação AUT-R1-i2 do lead-seguranca: nunca código livre): `disk_low`, `disk_critical` (avisos, a ingestão segue;
+    `critical` grava sem payload), `disk_full`, `io_error` (falha de escrita, o ingestor tenta de novo com espera),
+    `db_integrity_failed` (banco falhou o `quick_check`, modo de recuperação, SR-127), `db_backup_failed`, `db_open_failed`
+    (abertura do banco, tentada de novo) e `worker_crashed` (o worker caiu vezes demais e parou: reiniciar o app). Código
+    que o ingestor produzir fora da lista atravessa como `null` (o main conta `ingest_error_code_unknown`);
+    `toIngestErrorCode()` faz esse mapeamento.
+  - **Erro novo `HOOKS_BINARIES_TAMPERED`** (412, QA-210): ver "Configurações". O renderer que não conhecer o código trata
+    como qualquer `Problem` (usa `title`/`detail`). Um executável adulterado deixa de responder `CONFLICT` em
+    `installHooks` (o "Reparar hooks" repara a partir da cópia do app ou explica com este código).
+  - **Só comportamento do main** (sem mudança de schema): a trilha RF-21 cobre as 16 ações (ver "Trilha", QA-102) e os
+    handlers existem antes de a janela carregar (ver "Partida", QA-212).
 - **1.2 (2026-10-28, backend-api, O2-BE-03c.1)** — mudança **compatível** (só acréscimos; campo novo em saída existente é
   opcional; nenhum input existente ficou mais restrito; `answerPermission`/`answerQuestion` intocados). Exporta
   `IPC_CONTRACT_VERSION = '1.2'`.
@@ -160,7 +178,7 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
 |---|---|---|---|---|---|
 | `getHooksStatus` | — | `{ state: installed\|not_installed\|outdated\|broken, version \| null, issues[] }` | — | não | — |
-| `installHooks` | — | `{ outcome: "installed", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS`, `HOOKS_BINARIES_MISSING` (v1.2), `CONFLICT` | **sim** (diff das nossas entradas) | 1 por vez |
+| `installHooks` | — | `{ outcome: "installed", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS`, `HOOKS_BINARIES_MISSING` (v1.2), `HOOKS_BINARIES_TAMPERED` (v1.3), `CONFLICT` | **sim** (diff das nossas entradas) | 1 por vez |
 | `uninstallHooks` | — | `{ outcome: "uninstalled", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** | 1 por vez |
 | `getApiKeyStatus` | — | `{ configured: boolean }` | — | não | — |
 | `setApiKey` | `{ apiKey (20–512, sem espaços) }` | `{ outcome: "saved", configured: true }` \| cancelado | `ENCRYPTION_UNAVAILABLE` | **sim** | 1 por vez |
@@ -243,13 +261,29 @@ hooks (evento, `matcher` e comando **mascarados** pelo `redact` do core), servid
   vem se o `install` falhar por isso. `errors[0]` = `{ path: "hooks", code: "MANIFEST_MISSING" | "EXECUTABLE_MISSING" }`.
   `detail` (PT-BR, sem caminho) muda com o app: empacotado, "reinstale o Abajur"; em desenvolvimento, os comandos
   (`pnpm --filter @escritorio/hooks build:native`, `node packages/hooks/scripts/make-manifest.mjs <pasta> <versão>`, e opcionalmente
-  `stage:hooks`) ou a variável `ESCRITORIO_HOOKS_BIN_DIR`. Executável adulterado (hash/tamanho diferente) continua `CONFLICT`
-  (`errors[0].code = "MANIFEST_VERIFICATION_FAILED"`). `getHooksStatus` não muda: o mesmo caso é `issues: ["executable_missing"]`.
+  `stage:hooks`) ou a variável `ESCRITORIO_HOOKS_BIN_DIR`. `getHooksStatus` não muda: o mesmo caso é
+  `issues: ["executable_missing"]`.
+- `installHooks` sobre um executável **adulterado** (hash/tamanho diferente do `manifest.json`; `getHooksStatus` =
+  `broken` + `executable_hash_mismatch`; v1.3, QA-210): o "Reparar hooks" **restaura** os dois executáveis e o manifesto a
+  partir da cópia que acompanha o app (a pasta de origem, cujo `manifest.json` confere com os arquivos), copiando cada
+  arquivo para um temporário e renomeando por cima; confere de novo o manifesto, e só então segue a instalação normal
+  (configuração, entrada do manifesto, merge e a verificação pós-escrita do pacote). Termina `installed`. Sem cópia
+  utilizável a resposta é **`HOOKS_BINARIES_TAMPERED`** (412, nunca `CONFLICT`), já no `preview` (antes do diálogo) e no
+  `install`: `errors[0].code` = `EXECUTABLE_TAMPERED` (não há outra cópia: no app empacotado a cópia do app é a própria
+  pasta instalada `resources\hooks`), `SOURCE_TAMPERED` (a cópia do app também não confere) ou
+  `REPAIR_VERIFICATION_FAILED` (depois de copiar, ainda não confere); um `MANIFEST_VERIFICATION_FAILED` do pacote vira o
+  mesmo problema. `detail` (PT-BR, sem caminho): "Um programa dos hooks foi alterado... Reinstale o Abajur..." (em
+  desenvolvimento, com os comandos de build). Falha ao copiar (arquivo em uso) = `INTERNAL_ERROR`
+  (`REPAIR_WRITE_FAILED`), sem tocar no `settings.json`. A pasta de origem: empacotado, `staged` e `monorepo` = a própria
+  pasta dos executáveis; com `ESCRITORIO_HOOKS_BIN_DIR` (desenvolvimento, E2E) = `apps/desktop/release/resources/hooks`
+  quando tem `manifest.json`, senão `packages/hooks/native/target/release`.
   Em desenvolvimento a pasta dos executáveis é, nesta ordem: `ESCRITORIO_HOOKS_BIN_DIR`; `apps/desktop/release/resources/hooks`
   (saída do `stage:hooks`, só se tiver `manifest.json`); `packages/hooks/native/target/release`.
 - `getConnectionState`: `ingest`/`lastEventAt`/`pendingEvents` do ingestor; `controlServer: "up"` só com o servidor de
   controle `up` (`starting`, `down` e `pipe_in_use` → `down`); `hooks` é o último status conhecido (lido na abertura, a
-  cada 5 min, em `getHooksStatus` e depois de instalar/desinstalar); `electronSupport` vem do main (SR-089).
+  cada 5 min, em `getHooksStatus` e depois de instalar/desinstalar); `electronSupport` vem do main (SR-089);
+  `lastErrorCode` (v1.3) é o `lastErrorCode` do ingestor filtrado pela lista fechada `INGEST_ERROR_CODES` (fora dela →
+  `null`). Com `disk_low`/`disk_critical` o `ingest` continua `live`/`catching_up`; nos demais costuma vir `stopped`.
 - `getSoundSettings`/`setSoundSettings`: um JSON na pasta de configurações do app, gravado de forma atômica; arquivo
   ausente ou inválido = padrão `{ muted: false, volume: 0.6 }`.
 - `deleteProject` com uma sessão do projeto em andamento (`active`, `idle`, `waiting_user`, `stopping`) → `CONFLICT`, sem
@@ -269,9 +303,54 @@ hooks (evento, `matcher` e comando **mascarados** pelo `redact` do core), servid
 - **`USER_ACTION_REDACT_VERSION = 'control-api-no-text-v1'`**: `redact_version` dos eventos `user_action` do controle (eles
   nunca carregam texto livre; só ids, códigos e o SHA-256 da mensagem). Nesses eventos `project_dir: null` é preenchido
   pelo **ingestor** por junção com a sessão.
+- **Cobertura (v1.3, QA-102, SR-040/IP-07/SD-10)**: toda ação privilegiada deixa **uma** linha na trilha, com ação, alvo,
+  horário, desfecho, confirmação e SHA-256 do conteúdo, sem texto. Tabela método → ações em
+  `apps/desktop/src/main/ipc/privileged-actions.ts` (`PRIVILEGED_ACTIONS`; os demais métodos ficam em
+  `NON_PRIVILEGED_METHODS` com o motivo; o teste `privileged-actions.test.ts` percorre o `IPC_CONTRACT` e falha com um
+  método novo sem decisão ou um handler que deixe de gravar):
+
+  | Método | Ação(ões) | Quem grava |
+  |---|---|---|
+  | `sendMessage` | `message` | sessão hospedada (thread principal): o main; externa: o controle (o main só grava o que não chega a ele: controle fora, sessão/agente recusado) |
+  | `pauseAgent` / `resumeAgent` | `pause` / `resume` | o controle (o main grava `failed` com o controle fora) |
+  | `stopAgent` | `stop_agent` | o controle depois do diálogo; o main grava diálogo cancelado e controle fora |
+  | `stopSession` | `stop_session` | hospedada: o main; externa: o controle depois do diálogo (o main grava cancelado/recusado) |
+  | `createHostedSession` | `create_session` | o main (`content_sha256` = hash do prompt inicial; `payload`: `access`, `permission_mode`, `load_project_settings`, `hosted_session_id`, `settings_sha256`) |
+  | `setSessionPermissionMode` | `set_permission_mode` | o main (`payload`: `from`, `to`, `elevation`) |
+  | `answerPermission` | `approve_once` / `approve_session` / `deny` (pela decisão) | o main (SD-10) |
+  | `answerQuestion` | `answer_question` | o main (`payload.answers` = quantas respostas, nunca o texto) |
+  | `installHooks` / `uninstallHooks` | `install_hooks` / `uninstall_hooks` | o main (registro local) |
+  | `setApiKey` / `removeApiKey` | `set_api_key` / `remove_api_key` | o main (registro local; nunca a chave nem um hash dela) |
+  | `deleteProject` | `delete_project` | o main (registro local) |
+
+  Desfechos: `applied` (feito; mensagem hospedada: `queued`/`delivered`/... pelo status do host, `sent` → `queued`),
+  `cancelled` (o usuário cancelou o diálogo nativo), `rejected` (validação/precondição recusou: problema 4xx) e `failed`
+  (erro: problema 5xx ou exceção). Em erro, `payload.error` = o código do problema. Confirmação: `native_dialog` quando o
+  diálogo apareceu (confirmado ou cancelado), `card` nas decisões do cartão (`approve_session` com o diálogo nativo =
+  `native_dialog`), `none` nos demais. Recusas do próprio despachante (remetente, validação de entrada, limite de taxa,
+  uma-por-vez) não chegam ao handler e não geram linha.
+- **SD-10**: decisão de cartão grava `payload.request_id`, `payload.decision`, `tool`, `tool_use_id`, `agent_id` e
+  `content_sha256` = o `inputSha256` que o **main guardou** para o pedido (o recebido do host), nunca o que o renderer
+  mandou; pedido desconhecido fica só com o `request_id`.
+- **Sem sessão** (`install_hooks`, `uninstall_hooks`, `set_api_key`, `remove_api_key`, `delete_project`, e o
+  `create_session` cuja sessão ainda não tem id): uma linha em `<dataDir>/audit/app-actions.jsonl` (ver
+  `docs/contratos/eventos.md`, "Trilha fora de `events`"). `create_session` com o id da sessão vai ao ingestor com
+  `project_dir` = a pasta escolhida.
+- O `stop_session` de sessão hospedada leva o horário do pedido de parada (antes do `session_end` que ele causa), para o
+  status da sessão terminar `ended` (P-7).
 - **L-07**: o texto das mensagens do usuário **não é persistido**; a trilha guarda só o SHA-256 (`content_sha256`). Depois
   de recarregar, a UI mostra "Mensagem enviada" e o status (`getMessageStatus`), não o texto. Decisão final com o
   lead-seguranca.
+
+### Partida: handlers antes da janela (v1.3, QA-212)
+- O main registra **todos** os canais `invoke` antes do `loadURL` da janela (`prepareRuntime()` em
+  `apps/desktop/src/main/ipc/runtime-electron.ts`, portão em `ipc/ipc-gate.ts`). Uma chamada feita enquanto o runtime ainda
+  sobe (banco, ingestor, host) **espera** o despachante, até 30 s, e então passa pelas mesmas checagens (remetente,
+  entrada, limites) e recebe a resposta certa. Nunca "No handler registered".
+- Sem runtime a tempo (prazo vencido, partida falhou, desligamento, mais de 256 chamadas esperando): `HOST_UNAVAILABLE`
+  com `detail` "O app ainda está iniciando; tente de novo em instantes.".
+- Log de partida, sem dados: `[boot] ipc_registered +<ms>ms` e `[boot] runtime_ready +<ms>ms` (ou `runtime_failed`),
+  em milissegundos desde o início do processo.
 
 ### Replay (P-2)
 `ReplaySnapshot.seq` = `events.seq` do **último** evento aplicado ao `state` (ordem de ingestão, inteiro único e crescente
@@ -332,6 +411,7 @@ O schema rejeita `detail`/`title`/`errors[].message` com caminho absoluto (`C:\�
 | `REQUEST_EXPIRED` | 410 | Pedido expirado ou cancelado |
 | `API_KEY_NOT_CONFIGURED` | 412 | Chave da API não configurada |
 | `HOOKS_BINARIES_MISSING` (v1.2) | 412 | Programas dos hooks não encontrados |
+| `HOOKS_BINARIES_TAMPERED` (v1.3) | 412 | Os programas dos hooks foram alterados |
 | `PAYLOAD_TOO_LARGE` | 413 | Conteúdo grande demais |
 | `FOLDER_NOT_ALLOWED` | 422 | Pasta não permitida para sessão hospedada |
 | `PERMISSION_MODE_NOT_ALLOWED` | 422 | Modo de permissão não permitido |

@@ -4,7 +4,13 @@ import type { NormalizedEvent } from '@escritorio/contracts';
 import type { RedactedEvent } from './ports.ts';
 import { trustRedacted } from './redacted.ts';
 
-export { isRedacted, trustRedacted, type TrustedSource } from './redacted.ts';
+export {
+  isRedacted,
+  isRedactedState,
+  trustRedacted,
+  trustRedactedState,
+  type TrustedSource,
+} from './redacted.ts';
 
 /**
  * Legacy name of `trustRedacted(event, 'store')`. SEC-044 (O3-CORR ciclo 1): no longer exported by the main entry

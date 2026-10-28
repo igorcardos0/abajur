@@ -2,7 +2,11 @@
 // Electron default, so a review (or a future default change) never depends on implicit values.
 import { app, BrowserWindow } from 'electron';
 
-import { perfAdditionalArguments } from '../preload/shell-info.ts';
+import {
+  deterministicAdditionalArguments,
+  perfAdditionalArguments,
+} from '../preload/shell-info.ts';
+import { TEST_BUILD } from './build-mode.ts';
 import { resolveHideWindow } from './env.ts';
 import { createTrustedRegistry, webPreferencesViolations } from './webcontents-guard.ts';
 
@@ -41,7 +45,14 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   const webPreferences = {
     preload: options.preloadPath,
     // `--escritorio-perf=1` only with ESCRITORIO_PERF=1: the preload turns it into `escritorioShell.perfHook` (O2-BE-03d 2.1).
-    additionalArguments: perfAdditionalArguments(process.env),
+    // QA-220 (P-312): `--escritorio-deterministic=<seed>:<minute>` only in a hidden test window.
+    additionalArguments: [
+      ...perfAdditionalArguments(process.env),
+      ...deterministicAdditionalArguments(process.env, {
+        hidden,
+        allowed: !app.isPackaged || TEST_BUILD,
+      }),
+    ],
     contextIsolation: true,
     sandbox: true,
     nodeIntegration: false,
@@ -54,13 +65,14 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     navigateOnDragDrop: false,
     safeDialogs: true,
     spellcheck: false,
+    enableWebSQL: false,
     devTools: options.devTools,
     // A hidden window is not "visible" to Chromium: without this its timers and animation frames are throttled,
     // which would stall the automated run that asked for it. Visible windows keep the default.
     ...(hidden ? { backgroundThrottling: false } : {}),
   };
   // SR-079: the factory never builds a window outside the table (a future edit that weakens it fails here).
-  const violations = webPreferencesViolations(webPreferences);
+  const violations = webPreferencesViolations(webPreferences, { isPackaged: app.isPackaged });
   if (violations.length > 0) throw new Error(`unsafe webPreferences: ${violations.join(', ')}`);
   const window = new BrowserWindow({
     title: 'Escritório',

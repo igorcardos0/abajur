@@ -12,14 +12,21 @@ export interface AppLocation {
   readonly resourcesPath: string;
 }
 
+/** Folder of the static export inside the packaged app (`resources/app.asar/renderer`). */
+export const PACKAGED_RENDERER_DIR_NAME = 'renderer';
+
 /**
  * Root of the static export served by `app://`:
  * - not packaged: `apps/web/out`, next to `apps/desktop` in the monorepo;
- * - packaged: `<resources>/renderer` (the packager copies apps/web/out there, task O4).
+ * - packaged: `<appPath>/renderer`, i.e. `resources/app.asar/renderer` (SEC-030 / SR-135, task O4-IN-02.1): the export
+ *   lives INSIDE the asar, so the embedded asar integrity (fuse EnableEmbeddedAsarIntegrityValidation) covers the HTML
+ *   and scripts the window loads, like it covers `dist/renderer-csp.json`. The packager copies apps/web/out to
+ *   `<app>/renderer` (apps/desktop/scripts/lib/package-app.ts). `protocol-handler.ts` reads it through Electron's asar
+ *   support of `node:fs/promises` (`stat`, `realpath`, `readFile`; proved by src/main/protocol-asar.test.ts).
  */
 export function resolveRendererRoot(location: AppLocation): string {
   return location.isPackaged
-    ? path.join(location.resourcesPath, 'renderer')
+    ? path.join(location.appPath, PACKAGED_RENDERER_DIR_NAME)
     : path.resolve(location.appPath, '..', 'web', 'out');
 }
 

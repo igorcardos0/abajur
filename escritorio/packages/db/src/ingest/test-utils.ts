@@ -2,9 +2,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createUuidV7Generator, type NormalizedEvent } from '@escritorio/contracts';
-import type { RedactedState } from '@escritorio/core';
-import { trustRedacted } from '@escritorio/core/trusted';
+import {
+  createUuidV7Generator,
+  type JsonObject,
+  type NormalizedEvent,
+} from '@escritorio/contracts';
+import type { RedactedPayload, RedactedState, RedactedString } from '@escritorio/core';
+import { trustRedacted, trustRedactedState } from '@escritorio/core/trusted';
 import { openDatabase, type EscritorioDb } from '../client.ts';
 import { ingestBatch, type IngestOptions, type IngestResult } from './ingest-batch.ts';
 
@@ -185,5 +189,16 @@ export function ingestTrusted(
 
 /** A snapshot state for tests: any JSON object marked as the `RedactedState` the repos require (SR-129). */
 export function stateOf(state: Record<string, unknown>): RedactedState {
-  return state as unknown as RedactedState;
+  return trustRedactedState(state, 'fixture');
+}
+
+/**
+ * Test stand-ins for the core redact brands (SEC-054): the repository tests mask with their own small rules (or not at
+ * all, to check storage), so they brand plain values here. Never used by production code.
+ */
+export function maskedText(text: string): RedactedString {
+  return text as RedactedString;
+}
+export function maskedPayload(payload: JsonObject): RedactedPayload {
+  return payload as RedactedPayload;
 }

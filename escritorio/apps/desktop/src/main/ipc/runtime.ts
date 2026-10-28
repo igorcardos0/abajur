@@ -8,7 +8,7 @@
 //   1. API key store `open()`                 4. notifier (fed by the ingestor and by the host)
 //   2. ingestor `start()`                     5. control `user_action` -> ingestor (`app`)
 //   3. transcripts + session documents        6. session host bridge (`event` -> ingestor `sdk`, cards -> notifier)
-//   7. `registerIpc` with every dependency
+//   7. audit trail (ingestor `app` + `<dataDir>/audit/app-actions.jsonl`) and `registerIpc` with every dependency
 // Whatever fails becomes `warn('<code>')` (no data) and the app keeps what came up: a failed host => HOST_UNAVAILABLE
 // for hosted sessions, a failed ingestor => its queries answer with problems, and so on.
 //
@@ -21,6 +21,7 @@ import { problem, type Result, type Unsubscribe } from '@escritorio/contracts';
 import { registerKnownSecret, unregisterKnownSecret } from '@escritorio/core/redact';
 
 import type { ControlApi } from '../control/api/control-api.ts';
+import { attachDeliveryConfirmer } from '../control/api/delivery-confirm.ts';
 import { createHooksConfig } from '../hooks-config/index.ts';
 import type { HooksConfig } from '../hooks-config/ports.ts';
 import { createIngestService } from '../ingest/index.ts';
@@ -36,6 +37,8 @@ import type { Logger } from '../../session-host/logger.ts';
 import type { ManagerEvent } from '../../session-host/manager.ts';
 import { createSessionDocuments, createTranscriptReader } from '../transcripts/index.ts';
 import type { SessionDocuments, TranscriptReader } from '../transcripts/ports.ts';
+import { createAppActionLog, createAuditTrail, type AuditTrail } from './audit-trail.ts';
+import { createEndedTargetRelay } from './ended-targets.ts';
 import { registerIpc } from './register.ts';
 import type { BrowserWindowLike, IpcElectron, IpcLogRecord, IpcRegistration } from './types.ts';
 
@@ -66,6 +69,8 @@ export interface RuntimeOptions<W extends BrowserWindowLike = BrowserWindowLike>
   readonly hooks: {
     readonly settingsPath: string;
     readonly binDir: string;
+    /** QA-210: the app's own copy of the executables, to repair a tampered `binDir` (default: none). */
+    readonly sourceDir?: string;
     /** `process.execPath`: the image the control hook accepts as the pipe server. */
     readonly appExePath: string;
     /** `app.isPackaged`: picks the text of the `HOOKS_BINARIES_MISSING` problem (reinstall vs. build commands). */
@@ -111,6 +116,8 @@ export interface Runtime {
   readonly transcripts: TranscriptReader;
   readonly documents: SessionDocuments;
   readonly registration: IpcRegistration;
+  /** RF-21/SR-040 trail of the privileged actions of the IPC layer. */
+  readonly audit: AuditTrail;
   /** The session host bridge, `undefined` when it did not start. */
   sessionHost(): SessionHostBridge | undefined;
   /** Removes the IPC handlers and pushes only (first step of the shutdown, safe to call before `dispose`). */
@@ -185,6 +192,8 @@ export async function startRuntime<W extends BrowserWindowLike>(
   const sub = (scope: string) => (code: string) => {
     warn(`${scope}:${code}`);
   };
+  // Targets ended by the ingestor, handed to the control once it is up (techlead, O3-CORR ciclo 2).
+  const endedTargets = createEndedTargetRelay({ getControl: options.getControlApi, warn });
 
   // 1. API key (SR-065: registered before the first event is ingested). The registry relays every change to the
   //    redact of this thread AND to the ingestor, whose worker_thread has its own copy of the redact registry.
@@ -220,17 +229,9 @@ export async function startRuntime<W extends BrowserWindowLike>(
     mode: options.ingestMode,
     ...(options.workerPath === undefined ? {} : { workerPath: options.workerPath }),
     warn: sub('ingest'),
+    // Ended targets wait for the control to be up (boot replay of ended sessions, ended-targets.ts).
     onTargetEnded: (target) => {
-      const control = options.getControlApi();
-      if (control === undefined) return;
-      control.targetEnded(target).then(
-        (r) => {
-          if (!r.ok) warn(`control_target_ended:${r.error.code}`);
-        },
-        () => {
-          warn('control_target_ended_threw');
-        },
-      );
+      endedTargets.push(target);
     },
   });
   // The known secrets reach the ingestor before it reads the first spool line (SR-065).
@@ -301,12 +302,17 @@ export async function startRuntime<W extends BrowserWindowLike>(
           if (e.type === 'user_action') ingest.submit([e.event], 'app');
         }),
       );
+      // SR-034 / PI-06 (QA-101): delivered message whose tool_use_id the spool does not show in 60 s -> `unconfirmed`.
+      unsubscribes.push(attachDeliveryConfirmer({ control, ingest, warn: sub('control') }));
     } catch {
       warn('control_attach_failed');
     }
   }
   attachControl();
-  const attachTimer = setInterval(attachControl, options.attachPollMs ?? 2_000);
+  const attachTimer = setInterval(() => {
+    attachControl();
+    endedTargets.flush();
+  }, options.attachPollMs ?? 2_000);
   (attachTimer as { unref?: () => void }).unref?.();
 
   // 6. Session host (failure = hosted sessions unavailable, the app goes on).
@@ -369,13 +375,24 @@ export async function startRuntime<W extends BrowserWindowLike>(
     );
   }
 
-  // 7. Hooks configuration and the IPC layer.
+  // 7. Audit trail (RF-21/SR-040: actions with a session -> the ingestor as `app`, like step 5; without one -> the
+  //    local append-only record), hooks configuration and the IPC layer.
+  const audit = createAuditTrail({
+    submit: (events) => {
+      ingest.submit(events, 'app');
+    },
+    local: createAppActionLog({ dir: path.join(options.dataDir, 'audit'), warn: sub('audit') }),
+    newId: options.newId,
+    now,
+    warn: sub('audit'),
+  });
   const hooks: HooksConfig =
     options.hooks === null
       ? unavailableHooks()
       : createHooksConfig({
           settingsPath: options.hooks.settingsPath,
           binDir: options.hooks.binDir,
+          ...(options.hooks.sourceDir === undefined ? {} : { sourceDir: options.hooks.sourceDir }),
           dataDir: options.dataDir,
           appExePath: options.hooks.appExePath,
           ...(options.hooks.packaged === undefined ? {} : { packaged: options.hooks.packaged }),
@@ -389,6 +406,7 @@ export async function startRuntime<W extends BrowserWindowLike>(
     apiKey,
     hooks,
     notifier,
+    audit,
     electron: options.electron,
     getMainWindow: options.getMainWindow,
     allowedOrigins: options.allowedOrigins,
@@ -434,6 +452,9 @@ export async function startRuntime<W extends BrowserWindowLike>(
     await withTimeout(transcripts.stop(), stepTimeoutMs, () => {
       warn('transcripts_stop_timeout');
     });
+    await withTimeout(audit.flush(), stepTimeoutMs, () => {
+      warn('audit_flush_timeout');
+    });
     try {
       notifier.dispose();
     } catch {
@@ -452,6 +473,7 @@ export async function startRuntime<W extends BrowserWindowLike>(
     transcripts,
     documents,
     registration,
+    audit,
     sessionHost: () => bridge,
     detachIpc,
     dispose() {

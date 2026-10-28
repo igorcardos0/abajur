@@ -1106,7 +1106,8 @@ fn o3corr1_sec035_the_seven_password_forms_are_masked() {
         assert!(out.contains(kept) && out.contains("[REDACTED:"), "{out}");
     }
     for s in [
-        "sshpass -f ~/.senha ssh -p 2222 deploy@h.example.test",
+        // SEC-052 (1.1.6, techlead): with the sshpass fallback a later `ssh -p 2222` is masked too, see below.
+        "sshpass -f ~/.senha ssh deploy@h.example.test",
         "net use Z: /delete",
         "net use \\\\srv\\share * /user:app",
         "redis-cli -h db ping",
@@ -1115,6 +1116,38 @@ fn o3corr1_sec035_the_seven_password_forms_are_masked() {
     ] {
         assert_eq!(masked(s), s);
     }
+}
+
+/// SEC-052 (O3-CORR ciclo 2, catalog 1.1.6): the common variants of the SEC-035 forms, same cases as the TS
+/// `o3-corr1.test.ts` and the regression file (parity checked by `redact-compare.mjs`).
+#[test]
+fn o3corr2_sec052_variants_and_sshpass_fallback_are_masked() {
+    let v = "EXEMPLOFALSOsec052rs";
+    for input in [
+        format!("<password><![CDATA[{v}]]></password>"),
+        format!("<entry key=\"db.password\"><![CDATA[{v}]]></entry>"),
+        format!("<password>\n  {v}\n</password>"),
+        format!("<password value=\"{v}\"/>"),
+        format!("password: &pw !!str {v}"),
+        format!("password: !!str &pw {v}"),
+        format!("password: &pw |\n  {v}\n"),
+        format!("net use \\\\srv\\share /u:app {v}"),
+        format!("net use Z: \"\\\\srv\\share\" \"{v}\" /user:app"),
+        format!("net user app {v} /add"),
+        format!("sshpass -v -v -v -v -p {v} ssh h"),
+        format!("sshpass -P Password: -o x -d 3 -v -p {v} ssh h"),
+        format!("SSHPASS={v} sshpass -e ssh h"),
+        format!("export SSHPASS='{v}'"),
+        format!("h:5432:my\\:db:u:{v}"),
+        format!("\\:\\:1:5432:db:u:abc {v}"),
+    ] {
+        let out = masked(&input);
+        assert!(!out.contains(v), "vazou: {out}");
+    }
+    assert_eq!(
+        masked("sshpass -f ~/.senha ssh -p 2222 deploy@h"),
+        "sshpass -f ~/.senha ssh -p [REDACTED:senha] deploy@h"
+    );
 }
 
 #[test]

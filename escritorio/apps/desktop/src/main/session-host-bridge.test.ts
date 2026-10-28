@@ -100,13 +100,22 @@ function fakePortMain(raw: MessagePort): FakePortMain {
 interface FakeElectron {
   readonly electron: ElectronLike;
   readonly forks: { modulePath: string; args: string[]; options: Record<string, unknown> }[];
-  readonly children: { child: FakeChild; stdoutResume: ReturnType<typeof vi.fn>; stderrResume: ReturnType<typeof vi.fn>; errorHandlers: (() => void)[] }[];
+  readonly children: {
+    child: FakeChild;
+    stdoutResume: ReturnType<typeof vi.fn>;
+    stderrResume: ReturnType<typeof vi.fn>;
+    errorHandlers: (() => void)[];
+  }[];
+  /** Every message the main posted to a utility process (the `attach`). */
+  readonly posted: unknown[];
 }
 
-function fakeElectron(): FakeElectron {
+function fakeElectron(app?: { isPackaged: boolean }): FakeElectron {
   const forks: FakeElectron['forks'] = [];
   const children: FakeElectron['children'] = [];
+  const posted: unknown[] = [];
   const electron: ElectronLike = {
+    ...(app === undefined ? {} : { app }),
     utilityProcess: {
       fork: (modulePath, args, options) => {
         forks.push({ modulePath, args, options });
@@ -119,8 +128,12 @@ function fakeElectron(): FakeElectron {
           stdout: { resume: stdoutResume },
           stderr: { resume: stderrResume },
           postMessage: (message, transfer) => {
+            posted.push(structuredClone(message));
             // The raw MessagePort travels in the transfer list, like a MessagePortMain would.
-            child.postMessage(message, transfer?.map((p) => (p as FakePortMain).raw));
+            child.postMessage(
+              message,
+              transfer?.map((p) => (p as FakePortMain).raw),
+            );
           },
           kill: () => child.kill(),
           on: ((event: 'exit' | 'error', listener: () => void) => {
@@ -142,7 +155,7 @@ function fakeElectron(): FakeElectron {
       }
     },
   };
-  return { electron, forks, children };
+  return { electron, forks, children, posted };
 }
 
 describe('createElectronAdapters', () => {
@@ -153,7 +166,11 @@ describe('createElectronAdapters', () => {
     const child = fork({ workerPath: WORKER, env, serviceName: SERVICE_NAME });
 
     expect(fake.forks).toEqual([
-      { modulePath: WORKER, args: [], options: { env, serviceName: 'abajur-session-host', stdio: 'pipe' } },
+      {
+        modulePath: WORKER,
+        args: [],
+        options: { env, serviceName: 'abajur-session-host', stdio: 'pipe' },
+      },
     ]);
     expect(JSON.stringify(fake.forks[0]?.options)).not.toContain('DO-AMBIENTE');
     expect(fake.children[0]?.stdoutResume).toHaveBeenCalledTimes(1);
@@ -221,6 +238,108 @@ describe('initSessionHostBridge', () => {
     expect(defaultWorkerPath(path.join('C:', 'app', 'dist', 'main'))).toBe(
       path.join('C:', 'app', 'dist', 'session-host', 'index.mjs'),
     );
+  });
+});
+
+describe('initSessionHostBridge: test switches of the session host (QA-211)', () => {
+  const SCRIPT = 'C:/Users/igord/AppData/Local/Temp/e2e/f4-roteiro.json';
+  const SWITCHES = {
+    ESCRITORIO_TEST_SDK_SCRIPT: SCRIPT,
+    ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS: '5000',
+  };
+
+  async function startOne(
+    env: Record<string, string>,
+    over: { app?: { isPackaged: boolean }; isPackaged?: boolean } = {},
+  ) {
+    const fake = fakeElectron(over.app);
+    const { logger, entries } = createRecordingLogger();
+    const bridge = await initSessionHostBridge({
+      getApiKey: () => Promise.resolve(null),
+      logger,
+      workerPath: WORKER,
+      env,
+      loadElectron: () => Promise.resolve(fake.electron),
+      ...(over.isPackaged === undefined ? {} : { isPackaged: over.isPackaged }),
+      ackTimeoutMs: 250,
+      exitGraceMs: 80,
+    });
+    const started = await bridge.api.start(validStartInput() as never);
+    expect(started.ok).toBe(true);
+    const start = fake.children[0]?.child.host?.received.find(
+      (m) => (m as { type?: unknown }).type === 'start',
+    ) as Record<string, unknown> | undefined;
+    await bridge.dispose();
+    return { attach: fake.posted[0] as Record<string, unknown>, start, entries };
+  }
+
+  it('the packaged app ignores them: real SDK, default expiry, logged by name and reason only', async () => {
+    const r = await startOne(
+      { ...ENV, ESCRITORIO_TEST_HIDE_WINDOW: '1', ...SWITCHES },
+      { app: { isPackaged: true } },
+    );
+    expect(r.attach).toEqual({ v: 1, type: 'attach' });
+    expect(r.start?.interactionTimeoutMs).toBeUndefined();
+    expect(
+      r.entries
+        .filter((e) => e.event === 'test_switch_ignored')
+        .map((e) => [e.fields.kind, e.fields.code]),
+    ).toEqual([
+      ['ESCRITORIO_TEST_SDK_SCRIPT', 'packaged'],
+      ['ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS', 'packaged'],
+    ]);
+    expect(JSON.stringify(r.entries)).not.toContain('f4-roteiro');
+  });
+
+  it('an electron module without `app` counts as packaged (fail closed)', async () => {
+    const r = await startOne({ ...ENV, ESCRITORIO_TEST_HIDE_WINDOW: '1', ...SWITCHES });
+    expect(r.attach).toEqual({ v: 1, type: 'attach' });
+  });
+
+  it('not packaged but with a visible window: ignored too', async () => {
+    const r = await startOne({ ...ENV, ...SWITCHES }, { app: { isPackaged: false } });
+    expect(r.attach).toEqual({ v: 1, type: 'attach' });
+    expect(r.start?.interactionTimeoutMs).toBeUndefined();
+    expect(
+      r.entries.filter((e) => e.event === 'test_switch_ignored').map((e) => e.fields.code),
+    ).toEqual(['window_not_hidden', 'window_not_hidden']);
+  });
+
+  it('not packaged with the hidden window: the attach carries the script, the start the expiry', async () => {
+    const r = await startOne(
+      { ...ENV, ESCRITORIO_TEST_HIDE_WINDOW: '1', ...SWITCHES },
+      { isPackaged: false },
+    );
+    expect(r.attach).toEqual({
+      v: 1,
+      type: 'attach',
+      testSdk: { scriptPath: path.win32.normalize(SCRIPT) },
+    });
+    expect(r.start?.interactionTimeoutMs).toBe(5_000);
+    expect(r.entries.map((e) => e.event)).toEqual(
+      expect.arrayContaining(['test_sdk_script_enabled', 'test_interaction_timeout_enabled']),
+    );
+    // The path is never logged.
+    expect(JSON.stringify(r.entries)).not.toContain('f4-roteiro');
+  });
+
+  it('an invalid value with the switches active: the bridge does not start (never the real SDK instead)', async () => {
+    const fake = fakeElectron({ isPackaged: false });
+    const { logger } = createRecordingLogger();
+    await expect(
+      initSessionHostBridge({
+        getApiKey: () => Promise.resolve(null),
+        logger,
+        workerPath: WORKER,
+        env: {
+          ...ENV,
+          ESCRITORIO_TEST_HIDE_WINDOW: '1',
+          ESCRITORIO_TEST_SDK_SCRIPT: 'roteiro.json',
+        },
+        loadElectron: () => Promise.resolve(fake.electron),
+      }),
+    ).rejects.toThrow(/ESCRITORIO_TEST_SDK_SCRIPT is not allowed/);
+    expect(fake.forks).toHaveLength(0);
   });
 });
 

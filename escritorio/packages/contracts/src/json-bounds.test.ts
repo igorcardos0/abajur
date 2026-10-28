@@ -61,3 +61,53 @@ describe('bounded JSON schemas (SEC-039)', () => {
     expect(ReplaySnapshotSchema.safeParse({ ...base, state: { f: () => 1 } }).success).toBe(false);
   });
 });
+
+describe('SEC-060: children counted before they are pushed; sparse, accessor and exotic values refused', () => {
+  it('a structured-clone sparse array of length 5e7 is refused at once (no stack growth)', () => {
+    const sparse = structuredClone(new Array(50_000_000)) as unknown[];
+    const t0 = performance.now();
+    expect(jsonBoundsViolation(sparse)).toBe('too_many_nodes');
+    expect(JsonValueSchema.safeParse(sparse).success).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(500);
+    // Below the node budget, a hole is still refused.
+    const holed: unknown[] = [1];
+    holed[2] = 3; // index 1 is a hole
+    expect(jsonBoundsViolation(holed)).toBe('not_plain');
+  });
+
+  it('an array that points 1 000 000 times to itself: too_many_nodes, quickly', () => {
+    const self: unknown[] = [];
+    for (let i = 0; i < 1_000_000; i += 1) self.push(self);
+    const t0 = performance.now();
+    expect(jsonBoundsViolation(self)).toBe('too_many_nodes');
+    expect(JsonValueSchema.safeParse(self).success).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it('a getter that throws, a Proxy and a class instance give not_plain (safeParse never throws)', () => {
+    const getter = Object.defineProperty({}, 'x', {
+      enumerable: true,
+      get() {
+        throw new Error('boom');
+      },
+    });
+    expect(jsonBoundsViolation(getter)).toBe('not_plain');
+    expect(() => JsonObjectSchema.safeParse(getter)).not.toThrow();
+    expect(JsonObjectSchema.safeParse(getter).success).toBe(false);
+    const trap = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error('trap');
+        },
+      },
+    );
+    expect(jsonBoundsViolation(trap)).toBe('not_plain');
+    expect(JsonObjectSchema.safeParse(trap).success).toBe(false);
+    class Thing {
+      a = 1;
+    }
+    expect(jsonBoundsViolation(new Thing())).toBe('not_plain');
+    expect(jsonBoundsViolation(Object.assign(Object.create(null), { a: 1 }))).toBeNull();
+  });
+});

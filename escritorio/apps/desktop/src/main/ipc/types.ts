@@ -8,6 +8,7 @@ import type { Notifier } from '../notifications/ports.ts';
 import type { ApiKeyStore } from '../secrets/ports.ts';
 import type { SessionHostBridge } from '../session-host-bridge.ts';
 import type { SessionDocuments } from '../transcripts/ports.ts';
+import type { AuditTrail } from './audit-trail.ts';
 
 // ------------------------------------------------------------------------------------------ Electron slices
 
@@ -122,6 +123,11 @@ export interface IpcDeps<W extends BrowserWindowLike = BrowserWindowLike> {
   readonly apiKey: ApiKeyStore;
   readonly hooks: HooksConfig;
   readonly notifier: Notifier;
+  /**
+   * RF-21/SR-040: trail of the privileged actions (audit-trail.ts). The runtime builds it on the ingestor (`app`) and
+   * the local record `<dataDir>/audit/app-actions.jsonl`.
+   */
+  readonly audit: AuditTrail;
   readonly electron: IpcElectron<W>;
   readonly getMainWindow: () => W | null;
   /** `app://escritorio` in production; the `ESCRITORIO_RENDERER_URL` origin in development (src/main/env.ts). */

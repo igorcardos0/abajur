@@ -6,7 +6,7 @@ import { inspect } from 'node:util';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSddl, readSddlByIcacls } from '../../secrets/win-security.ts';
 import { CtlKeyError, loadOrCreateCtlKey, type KeySealer } from './ctl-key.ts';
-import { createKeySecurity, type KeySecurityPort } from './key-security.ts';
+import { createKeySecurity, windowsPowerShellEnv, type KeySecurityPort } from './key-security.ts';
 import { lowIntegrityCanRead } from './low-integrity-runner.ts';
 
 const SYSTEM_ROOT = process.env.SystemRoot ?? 'C:\\Windows';
@@ -88,10 +88,11 @@ function ownerOf(file: string): Promise<string> {
         windowsHide: true,
         timeout: 30_000,
         encoding: 'utf8',
-        env: { ...process.env, ESC_T: file },
+        // QA-106: without the PSModulePath of PowerShell 7 (same helper as the product).
+        env: windowsPowerShellEnv(process.env, { ESC_T: file }),
       },
-      (error, stdout) => {
-        if (error) reject(new Error('Get-Acl failed'));
+      (error, stdout, stderr) => {
+        if (error) reject(new Error(`Get-Acl failed: ${stderr.trim().slice(0, 400)}`));
         else resolve(stdout.trim());
       },
     );
