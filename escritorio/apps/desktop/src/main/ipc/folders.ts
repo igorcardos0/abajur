@@ -183,6 +183,23 @@ export const EXECUTABLE_SETTING_KEYS: ReadonlySet<string> = new Set([
   'forceLoginGatewayUrl',
   'gatewayInternalNetworks',
   'autoUpdatesChannel',
+  // Values that are a program, a path or glob of the disk, a URL/host or a marketplace/MCP source (O2-BE-03d review).
+  'diffTool',
+  'autoMemoryDirectory',
+  'plansDirectory',
+  'claudeMd',
+  'claudeMdExcludes',
+  'prUrlTemplate',
+  'sshHostAllowlist',
+  'allowedHttpHookUrls',
+  'allowedMcpServers',
+  'deniedMcpServers',
+  'blockedMarketplaces',
+  'strictKnownMarketplaces',
+  'pluginSuggestionMarketplaces',
+  'modelOverrides',
+  'autoMode',
+  'attribution',
 ]);
 
 /** Keys read by their own collector (hooks, permissions, env names, MCP servers) or pure metadata. */
@@ -196,29 +213,24 @@ const COLLECTED_KEYS: ReadonlySet<string> = new Set([
 
 /**
  * The other documented top-level keys (same page and date): data only. A nested `command`/`*Helper` inside them is
- * still shown (`collectNested`); a key outside the three sets makes the inspection incomplete (fail closed).
+ * shown whole when it holds any string (`hasStringLeaf`); a key outside the three sets makes the inspection incomplete.
  */
 export const DATA_SETTING_KEYS: ReadonlySet<string> = new Set([
   'advisorModel',
   'agent',
   'agentPushNotifEnabled',
-  'allowedHttpHookUrls',
-  'allowedMcpServers',
   'allowedProviders',
   'allowManagedHooksOnly',
   'allowManagedMcpServersOnly',
   'allowManagedPermissionRulesOnly',
   'alwaysThinkingEnabled',
   'askUserQuestionTimeout',
-  'attribution',
   'autoCompactEnabled',
   'autoCompactWindow',
   'autoConnectIde',
   'autoContinueAtUsageLimit',
   'autoInstallIdeExtension',
-  'autoMemoryDirectory',
   'autoMemoryEnabled',
-  'autoMode',
   'autoScrollEnabled',
   'availableModels',
   'availableModelsMatch',
@@ -226,23 +238,18 @@ export const DATA_SETTING_KEYS: ReadonlySet<string> = new Set([
   'axScreenReader',
   'bashEditDiffEnabled',
   'bashOutputMaxChars',
-  'blockedMarketplaces',
   'browserExternalPageTools',
   'channelsEnabled',
   'claudeInChromeDefaultEnabled',
-  'claudeMd',
-  'claudeMdExcludes',
   'cleanupPeriodDays',
   'companyAnnouncements',
   'copyFullResponse',
   'copyOnSelect',
   'crossSessionInbound',
   'defaultToAgentsView',
-  'deniedMcpServers',
   'deniedModels',
   'desktopSessionCleanupPeriodDays',
   'dialogExpiry',
-  'diffTool',
   'disableAgentView',
   'disableAllHooks',
   'disableArtifact',
@@ -290,22 +297,18 @@ export const DATA_SETTING_KEYS: ReadonlySet<string> = new Set([
   'maxProseWidth',
   'minimumVersion',
   'model',
-  'modelOverrides',
   'modelPicker',
   'modelPricing',
   'modelSettings',
   'outputStyle',
   'parentSettingsBehavior',
   'permissionExplainerEnabled',
-  'plansDirectory',
-  'pluginSuggestionMarketplaces',
   'pluginTrustMessage',
   'preferredNotifChannel',
   'prefersReducedMotion',
   'promptCacheTtl',
   'promptSuggestionEnabled',
   'prStatusFooterEnabled',
-  'prUrlTemplate',
   'remoteControlAtStartup',
   'requiredMaximumVersion',
   'requiredMinimumVersion',
@@ -323,8 +326,6 @@ export const DATA_SETTING_KEYS: ReadonlySet<string> = new Set([
   'spinnerTipsEnabled',
   'spinnerTipsOverride',
   'spinnerVerbs',
-  'sshHostAllowlist',
-  'strictKnownMarketplaces',
   'strictPluginOnlyCustomization',
   'subagentPromptCacheTtl',
   'switchModelsOnFlag',
@@ -355,6 +356,14 @@ export const DATA_SETTING_KEYS: ReadonlySet<string> = new Set([
 
 /** Shown for a key the app does not know (its value is never shown: it could be anything). */
 export const UNKNOWN_KEY_TEXT = '(configuração desconhecida: o Escritório não sabe o que ela faz)';
+
+/** `permissions` keys with their own list (`allow`, `defaultMode`) or that only restrict (`ask`, `deny`). */
+const PERMISSION_KEYS_SHOWN_ELSEWHERE: ReadonlySet<string> = new Set([
+  'allow',
+  'ask',
+  'deny',
+  'defaultMode',
+]);
 
 const MAX_WALK_DEPTH = 16;
 const MAX_WALK_NODES = 2_000;
@@ -432,31 +441,27 @@ function pushExecutable(file: SettingsFile, label: string, value: JsonValue, c: 
   });
 }
 
-/** `command`/`commands`/`*Helper` anywhere inside a data key (they run something even there). */
-function collectNested(file: SettingsFile, root: string, value: JsonValue, c: Collected): void {
+/**
+ * True when `value` holds a string anywhere (a name, a path, a program, a URL...). Data keys with strings are shown
+ * whole (general rule of the O2-BE-03d review); only booleans, numbers and null stay out of the dialog. A value too deep
+ * or too big to walk counts as "has strings", so it is shown and its cut line fails closed.
+ */
+function hasStringLeaf(value: JsonValue): boolean {
   let nodes = 0;
-  const walk = (v: JsonValue, at: string, depth: number): void => {
+  const walk = (v: JsonValue, depth: number): boolean => {
     nodes += 1;
-    if (depth > MAX_WALK_DEPTH || nodes > MAX_WALK_NODES) {
-      c.incomplete = true;
-      return;
-    }
-    if (Array.isArray(v)) {
-      v.forEach((item, i) => {
-        walk(item, `${at}[${String(i)}]`, depth + 1);
+    if (depth > MAX_WALK_DEPTH || nodes > MAX_WALK_NODES) return true;
+    if (typeof v === 'string') return true;
+    if (Array.isArray(v)) return v.some((item) => walk(item, depth + 1));
+    if (v !== null && typeof v === 'object') {
+      return Object.keys(v).some((key) => {
+        const child = v[key];
+        return child !== undefined && walk(child, depth + 1);
       });
-      return;
     }
-    if (v === null || typeof v !== 'object') return;
-    for (const key of Object.keys(v)) {
-      const child = v[key];
-      if (child === undefined) continue;
-      const here = `${at}.${key}`;
-      if (isExecutableField(key)) pushExecutable(file, here, child, c);
-      else walk(child, here, depth + 1);
-    }
+    return false;
   };
-  walk(value, root, 0);
+  return walk(value, 0);
 }
 
 /** Every top-level key that is not a hook, a rule, an env name or an MCP server. */
@@ -472,7 +477,7 @@ function collectOtherKeys(file: SettingsFile, json: JsonObject, c: Collected): v
       pushExecutable(file, key, value, c);
       c.incomplete = true;
     } else if (DATA_SETTING_KEYS.has(key)) {
-      collectNested(file, key, value, c);
+      if (hasStringLeaf(value)) pushExecutable(file, key, value, c);
     } else {
       pushUnknownKey(file, key, c);
     }
@@ -514,6 +519,14 @@ function collectSettings(file: SettingsFile, json: JsonObject, c: Collected): vo
     }
     const mode = str(permissions.defaultMode);
     if (mode !== null) c.defaultModes.push({ file, mode: masked(mode, 64) });
+    // `ask`/`deny` only restrict; every other key with strings (`additionalDirectories`: paths) is shown whole.
+    for (const key of Object.keys(permissions)) {
+      if (PERMISSION_KEYS_SHOWN_ELSEWHERE.has(key)) continue;
+      const value = permissions[key];
+      if (value !== undefined && hasStringLeaf(value)) {
+        pushExecutable(file, `permissions.${key}`, value, c);
+      }
+    }
   }
   const env = obj(json.env);
   if (env !== null) {

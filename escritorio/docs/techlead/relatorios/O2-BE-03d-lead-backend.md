@@ -101,6 +101,23 @@ Briefings: `docs/techlead/tarefas/O2-BE-03d._comum.md`, `O2-BE-03d.{1,2,3}-*.md`
   `EXIT_TOKEN_REFUSED`, `secrets/data-acl.ts` (`getDataAclFindings`), `ipc/external-allowlist.ts`,
   `preload/shell-info.ts`.
 
+## Adendo — correção MÉDIA da revisão do commit fc4291f (`ipc/folders.ts`)
+- 16 chaves cujo valor é programa, caminho/glob, URL/host ou fonte de marketplace/MCP saíram de `DATA_SETTING_KEYS`
+  para `EXECUTABLE_SETTING_KEYS` (doc oficial revista: `settings-reference`): `diffTool`, `autoMemoryDirectory`,
+  `plansDirectory`, `claudeMd`, `claudeMdExcludes`, `prUrlTemplate`, `sshHostAllowlist`, `allowedHttpHookUrls`,
+  `allowedMcpServers`, `deniedMcpServers`, `blockedMarketplaces`, `strictKnownMarketplaces`,
+  `pluginSuggestionMarketplaces`, `modelOverrides`, `autoMode`, `attribution`.
+- Regra geral: toda chave de dados com alguma folha string aparece inteira e mascarada no C4. Só booleanos, números
+  e null ficam de fora. Valor fundo ou grande demais conta como "tem string", e a linha cortada falha fechada.
+  `permissions.*` que não sejam `allow`/`ask`/`deny`/`defaultMode` também aparecem (`additionalDirectories`).
+- Testes: um por chave movida (16, `it.each`), mais mascaramento, regra geral e `permissions.additionalDirectories`.
+  Com o `folders.ts` anterior, 21 falham.
+- `pnpm --filter @escritorio/desktop lint typecheck test`:
+  - lint e typecheck → 0;
+  - test → 90 arquivos, **1 565 passam, 0 falhas**, 2 pulados.
+  - Numa rodada anterior, o RNF-02 do `runtime.e2e` passou do limite por CPU disputada com outras frentes. Rodado
+    sozinho deu p95 85 ms, e a suíte inteira passou em seguida.
+
 ## Pendências, riscos e dependências de outras áreas
 - **Contrato/UI:** a UI ainda oferece "usar settings do projeto" numa inspeção incompleta. O main recusa, então não
   há risco, só um erro tardio. Faltam também a UI de "corrigir ACL" e os textos de `token_refused`/`key_*`.

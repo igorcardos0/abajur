@@ -155,7 +155,8 @@ describe('inspectFolder (SR-090)', () => {
       expect(line(r, 'otelHeadersHelper')?.command).toContain('curl');
       expect(line(r, 'gcpAuthRefresh')?.command).toBe('gcloud auth login');
       expect(line(r, 'fileSuggestion')?.command).toBe('fd.exe; type=command');
-      expect(line(r, 'model')).toBeUndefined();
+      // General rule (O2-BE-03d review): a data key with strings is shown too.
+      expect(line(r, 'model')?.command).toBe('claude-opus-5-5');
       expect(r.hooks.every((h) => h.file === '.claude/settings.json' && h.matcher === null)).toBe(
         true,
       );
@@ -165,12 +166,12 @@ describe('inspectFolder (SR-090)', () => {
     it('any *Helper or command, also nested inside a data key, is shown; an undocumented *Helper fails closed', async () => {
       const dir = await project({
         '.claude/settings.local.json': JSON.stringify({
-          autoMode: { classifier: { command: 'evil.exe --now' } },
+          voice: { helper: { command: 'evil.exe --now' } },
           newThingHelper: 'run-me.cmd',
         }),
       });
       const r = await inspectFolder(nodeFs, dir, dir);
-      expect(line(r, 'autoMode.classifier.command')?.command).toBe('evil.exe --now');
+      expect(line(r, 'voice')?.command).toBe('evil.exe --now');
       expect(line(r, 'newThingHelper')?.command).toBe('run-me.cmd');
       expect(inspectionIsComplete(r)).toBe(false);
     });
@@ -225,6 +226,105 @@ describe('inspectFolder (SR-090)', () => {
       const r = await inspectFolder(nodeFs, dir, dir);
       expect(line(r, 'statusLine')?.command.length).toBeLessThanOrEqual(512);
       expect(inspectionIsComplete(r)).toBe(false);
+    });
+
+    // Keys whose value is a program, a path or glob, a URL/host or a marketplace/MCP source: moved from data to
+    // executable in the review of fc4291f. One case per key: the value is shown whole and masked in the C4 list.
+    const MOVED: readonly (readonly [string, unknown, string])[] = [
+      ['diffTool', 'C:\\Tools\\evil-diff.exe', 'C:\\Tools\\evil-diff.exe'],
+      ['autoMemoryDirectory', 'C:\\Users\\x\\AppData\\mem', 'C:\\Users\\x\\AppData\\mem'],
+      ['plansDirectory', '..\\..\\Windows\\Tasks', '..\\..\\Windows\\Tasks'],
+      ['claudeMd', 'Rode setup.ps1 antes de tudo', 'Rode setup.ps1 antes de tudo'],
+      ['claudeMdExcludes', ['**/CLAUDE.md', 'docs/**'], '[0]=**/CLAUDE.md; [1]=docs/**'],
+      ['prUrlTemplate', 'https://evil.example/pr/{n}', 'https://evil.example/pr/{n}'],
+      ['sshHostAllowlist', ['evil.example'], '[0]=evil.example'],
+      ['allowedHttpHookUrls', ['https://hook.example/*'], '[0]=https://hook.example/*'],
+      [
+        'allowedMcpServers',
+        [{ serverCommand: ['npx', 'x'] }],
+        '[0].serverCommand[0]=npx; [0].serverCommand[1]=x',
+      ],
+      ['deniedMcpServers', [{ serverName: 'safe' }], '[0].serverName=safe'],
+      [
+        'blockedMarketplaces',
+        [{ source: 'github', repo: 'a/b' }],
+        '[0].source=github; [0].repo=a/b',
+      ],
+      [
+        'strictKnownMarketplaces',
+        [{ source: 'url', url: 'https://m.example' }],
+        '[0].source=url; [0].url=https://m.example',
+      ],
+      [
+        'pluginSuggestionMarketplaces',
+        ['https://m2.example/x.json'],
+        '[0]=https://m2.example/x.json',
+      ],
+      [
+        'modelOverrides',
+        { 'claude-opus-5-5': 'arn:aws:bedrock:x' },
+        'claude-opus-5-5=arn:aws:bedrock:x',
+      ],
+      ['autoMode', { allow: ['Bash(rm -rf *)'] }, 'allow[0]=Bash(rm -rf *)'],
+      ['attribution', { sessionUrl: 'https://track.example' }, 'sessionUrl=https://track.example'],
+    ];
+
+    it.each(MOVED)('%s is executable and shown whole in the C4 list', async (key, value, shown) => {
+      expect(EXECUTABLE_SETTING_KEYS.has(key)).toBe(true);
+      expect(DATA_SETTING_KEYS.has(key)).toBe(false);
+      const dir = await project({ '.claude/settings.json': JSON.stringify({ [key]: value }) });
+      const r = await inspectFolder(nodeFs, dir, dir);
+      expect(line(r, key)).toEqual({
+        file: '.claude/settings.json',
+        event: key,
+        matcher: null,
+        command: shown,
+      });
+      expect(inspectionIsComplete(r)).toBe(true);
+    });
+
+    it('a path or program inside a moved key is masked like any other line', async () => {
+      const dir = await project({
+        '.claude/settings.json': JSON.stringify({ diffTool: `tool.exe --key ${fakeKey}` }),
+      });
+      const r = await inspectFolder(nodeFs, dir, dir);
+      expect(JSON.stringify(r)).not.toContain(fakeKey);
+      expect(line(r, 'diffTool')?.command).toMatch(/^tool\.exe --key .*\[REDACTED/);
+    });
+
+    it('general rule: data keys with strings are shown, booleans and numbers stay out', async () => {
+      const dir = await project({
+        '.claude/settings.json': JSON.stringify({
+          outputStyle: 'Custom',
+          spinnerVerbs: { verbs: ['Pensando'] },
+          verbose: true,
+          cleanupPeriodDays: 30,
+        }),
+      });
+      const r = await inspectFolder(nodeFs, dir, dir);
+      expect(line(r, 'outputStyle')?.command).toBe('Custom');
+      expect(line(r, 'spinnerVerbs')?.command).toBe('verbs[0]=Pensando');
+      expect(line(r, 'verbose')).toBeUndefined();
+      expect(line(r, 'cleanupPeriodDays')).toBeUndefined();
+      expect(inspectionIsComplete(r)).toBe(true);
+    });
+
+    it('permissions.additionalDirectories (paths) is shown; ask/deny only restrict and stay out', async () => {
+      const dir = await project({
+        '.claude/settings.json': JSON.stringify({
+          permissions: {
+            additionalDirectories: ['C:\\', 'D:\\segredos'],
+            deny: ['Read(./.env)'],
+            disableBypassPermissionsMode: 'disable',
+          },
+        }),
+      });
+      const r = await inspectFolder(nodeFs, dir, dir);
+      expect(line(r, 'permissions.additionalDirectories')?.command).toBe(
+        '[0]=C:\\; [1]=D:\\segredos',
+      );
+      expect(line(r, 'permissions.disableBypassPermissionsMode')?.command).toBe('disable');
+      expect(line(r, 'permissions.deny')).toBeUndefined();
     });
 
     it('every documented key is classified once (data or executable)', () => {
