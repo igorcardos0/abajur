@@ -18,6 +18,11 @@
     "rebuild:native": "node scripts/rebuild-native.ts",
     "check:native": "node scripts/rebuild-native.ts --check"
   },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.310",
+    "@escritorio/contracts": "workspace:*",
+    "@escritorio/core": "workspace:*"
+  },
   "devDependencies": {
     "@electron/rebuild": "catalog:",
     "@escritorio/config": "workspace:*",
@@ -25,6 +30,7 @@
     "@types/node": "catalog:",
     "electron": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "playwright-core": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
