@@ -163,6 +163,10 @@ rules:
           metavariable: $ID
           patterns:
             - pattern-not: "''"
+            - pattern-not: '""'
+            # O3-SE-02-R1 (INF-R1-d): callback(null) cancela o seletor HID (Electron); não é escolha de dispositivo.
+            - pattern-not: "null"
+            - pattern-not: "undefined"
 
   - id: esc-window-open-allow
     languages: [typescript, javascript]

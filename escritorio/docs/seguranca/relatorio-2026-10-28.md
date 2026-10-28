@@ -11,6 +11,8 @@
 
 ## 1. Veredito
 
+> **Reverificação do ciclo 1 (O3-SE-02-R1, 2026-10-28): o GATE continua REPROVADO**, de novo só pelo §7.1 item 2 (SR-051, SR-129 e SR-079), com 0 CRITICA/ALTA. Ver a §9. O texto abaixo é o veredito original do gate.
+
 **GATE: REPROVADO** — pelo threat model §7.1 item 2, não por achado.
 
 - **0 CRITICA e 0 ALTA abertos.** As duas ALTA da O3-SE-00 (SEC-001, SEC-002) estão VERIFICADAS, e o SEC-004b também, na 1.1.3 e na 1.1.4.
@@ -49,7 +51,7 @@ SEC antigos ainda ABERTO: SEC-025, SEC-026, SEC-027, SEC-028, SEC-030, SEC-031 (
 | SEC-022 `z.json()` | CORRIGIDO_PARCIAL → SEC-039 | .2 `poc-sec022` (`RangeError` em profundidade 20 000) |
 | SEC-025, 026, 027, 028, 030, 031 | ABERTO (BAIXA) | .3: sem correção enviada ou previstos para a O4. **Correção ciclo 1 (lead-infra, commit pendente):** SEC-025 → `security.ts` (toda sessão via `session-created`, Bluetooth, seletores HID/serial/USB, corretor ortográfico, filtro `<all_urls>` com `isAllowedRequest`), teste `security.test.ts` e `request-policy.test.ts`; SEC-026 → allowlist de extensões, sem dotfile e sem `%` residual em `resolve-app-path.ts`/`mime.ts`, `Sec-Fetch-Site`/`Origin` no handler, testes `protocol-handler.test.ts` e `resolve-app-path.test.ts`; SEC-030 → build de release sem `.map`, sem `sourceMappingURL`, sem CSP de dev nem origem `127.0.0.1:3417` (`check-bundles` falha o build), teste `bundle-checks.test.ts` (o renderer dentro do ASAR segue para a O4); SEC-031 → `pnpm verify:security` (`scripts/verify-security.mjs`, 19 testes) com audit completo e OSV; o Electron 45.1.0 só passa das 72 h em 2026-10-30 e **não foi forçado** (runbook §9). SEC-028 **(ciclo 1, lead-backend, commit pendente):** guarda global no `web-contents-created` (`apps/desktop/src/main/webcontents-guard.ts`): todo WebContents que não vem da fábrica de janelas (`factoryWindows` em `window.ts`, que agora recusa preferências fora da tabela do §4.12) é destruído na tarefa seguinte; o único `remote` aceito é o DevTools do app não empacotado em dev. Teste `webcontents-guard.test.ts` (janela fora da fábrica, `webview`/`browserView`/`offscreen`/`backgroundPage`, `remote`, tabela de preferências). Falta o E2E com janela (SR-079, `sandbox:false` destruída). **SEC-027 (ciclo 1, lead-frontend, commit pendente):** provado que o renderer não precisa de nenhuma das 5 diretivas largas (`font-src data:`, `media-src`, `worker-src blob:`, `manifest-src`, `default-src 'self'`): app real em janela oculta, 8 telas, com a CSP estreitada ao §4.12 e Trusted Types imposto, 0 violações dessas diretivas (`docs/frontend/trusted-types.md` §3.2 e §5, evidências em `docs/frontend/evidencias/O3-CORR-1/`). A edição do `csp.ts` é do lead-backend (pedido P-1). **Feito (ciclo 1, lead-backend, commit pendente):** CSP de produção com `default-src 'none'`, `font-src 'self'`, `media-src`/`worker-src`/`manifest-src 'none'` e Trusted Types **imposto** (`require-trusted-types-for 'script'; trusted-types default`); dev inalterado; o cabeçalho report-only continua igual. Teste `csp.test.ts`. Com o build novo o app carrega com 0 violações; o smoke da infra e o `csp.spec.ts` do QA precisam aceitar o bloqueio mais cedo pelo Trusted Types (a injeção de `<script>` por `textContent` agora lança `TypeError`, e o `eval` dá `EvalError` sem o evento `blocked: eval`): pedido em `docs/techlead/pedidos/O3-CORR-1-backend.md`. **SR-120 (idem):** política `default` de Trusted Types no `<head>` (`apps/web/src/lib/trusted-types/`, teste `default-policy.test.tsx`): relatórios por tela 120 → 0 nas 8 telas; o nome da diretiva é `trusted-types default` (não `escritorio-default`), e a decisão de impor está no §4 do mesmo documento. |
 | SEC-032 telemetria | VERIFICADO | .3 |
-| SEC-033 `__proto__` como nome | ABERTO (BAIXA) | .1 `engine-proto-names` |
+| SEC-033 `__proto__` como nome | ABERTO (BAIXA) | .1 `engine-proto-names`. **Correção (ciclo 1, lead-design, `3c3f300`; linha escrita pelo lead-seguranca a pedido do dono):** `recipeFor` com `Object.hasOwn` e `TEAM_AGENTS`; teste `packages/brand-assets/src/pixel/recipes.test.ts` (caso SEC-033). A parte do lead-frontend (atlas sem teto, `office-engine`) não estava no ciclo 1 |
 | CORR04-a/b/c (3 MEDIAS do `f94f955`) | VERIFICADO | .1, com vetores próprios nos dois motores, leitura 3 = `c515aec` |
 | Pré-voo e controle (O2-BE-03d, adendo `fc4291f`) | ATENDIDO | .2 `poc-preflight` pelo handler real |
 | Paridade TS × Rust | 322/323 | O único caso que diverge, `borda:surrogate_solto`, sai mais restritivo no Rust (só metadados) |
@@ -309,3 +311,208 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - **RR-23** (SEC-004b): marcador que corta um token abaixo do mínimo da regra. É BAIXA e foi decidido pelo techlead em modo autônomo; falta o aceite do usuário.
 - **SEC-049**: corrigir (recomendado) ou aceitar.
 - MEDIA e BAIXA que não forem corrigidos antes da entrega também precisam do aceite do usuário (PROTOCOLO §8).
+
+## 9. Reverificação do ciclo 1 (O3-SE-02-R1) — 2026-10-28
+
+| Campo | Valor |
+|---|---|
+| Tarefa | Reverificação pedida pelo techlead (PROTOCOLO §8, passo 4), só dos itens corrigidos. Briefings `docs/seguranca/briefings/O3-SE-02-R1.{0,1,2,3}-*.md` |
+| Código revisado | `f921b0f` (commits do ciclo 1: `3c3f300`, `a249877`, `33f1938`, `227c23b`, `ec6cbcb`, `f921b0f`). Durante a rodada outros leads comitaram até `dd3a439` (`4dac658` smoke, `0ea9c99` select nativo, `a9ea4ba`/`68c5999` QA, `dd3a439` infra) sem tocar nos caminhos reverificados (conferido pelos três subs com `git diff`); a árvore suja de outros leads (ciclo 2 em andamento) **não** foi revisada |
+| Redact | `REDACT_VERSION 1.1.5+bdee269181d2`, TS = Rust; `rules.json` 1.1.5, 48 regras, SHA-256 `dfe35db406719068eb30cf69848696c11be87dea9867d874ae531a8d41f8353b`; hook preparado em `release/resources/hooks` = 1.1.5, `rules_source: core`, hashes iguais ao manifesto |
+| Evidências | `docs/seguranca/evidencias/2026-10-28/gate-o3-se-02-reverif-1/{seguranca-codigo,seguranca-auth-dados,seguranca-infra-supplychain,lead-seguranca}/` |
+| Janelas | nenhuma (instrução do techlead): sem Electron, nem oculto. Tudo por testes, funções puras, artefatos existentes e PowerShell oculto |
+| Segredos reais | **nenhum** (detect-secrets na árvore e no diff `c515aec..4dac658`, regex do SR-057, artefatos e evidências) |
+
+### 9.1 Veredito
+
+**GATE: REPROVADO** (ciclo 1 reverificado) — só pelo §7.1 item 2. **0 CRITICA e 0 ALTA abertos.**
+
+- Requisitos de ameaça CRITICA/ALTA ainda fora de ATENDIDO **por falta de código/teste** (não por janela):
+  - **SR-051** e **SR-129** (RX-24 ALTA): a barreira de tipo `Redacted*` está completa só em `ingestBatch` e `pushEvents`. `saveSnapshot`, `registerSession`, `setSessionLiveState`, `reprocessRedaction`, `push('onEvents')`/`pushUntrusted('onEvents')` compilam com valor cru, e `redactText` devolve `string` (o SR-051 pede `RedactedString`). → **SEC-054** (lead-dados + lead-backend).
+  - **SR-079** (EL-01 CRITICA): a guarda confere só 10 das 15 linhas da tabela do §4.12, aceita chave extra, e não existe o "snapshot das preferências da fábrica" do critério. Os valores atuais estão certos. → **SEC-055** (lead-backend).
+  - As três correções são pequenas (tipos, allowlist e um teste de snapshot), sem mudança de comportamento.
+- Tudo o mais que bloqueava no gate original está **ATENDIDO**: SR-048, SR-049, SR-080, SR-086 (pré-O4), SR-116 (unit), SR-120, SR-124, SR-126, SR-127, SR-128, SR-144, SR-148 (sem o OSV).
+
+### 9.2 O que passa se os itens que dependem do usuário forem aceitos como risco temporário
+
+Os itens abaixo **não reprovam** nesta reverificação (instrução do techlead) e ficam PENDENTE_USUARIO:
+- E2E com janela: SR-105, SR-107, SR-108, SR-119, SR-154, a parte DOM do SR-162/163, e as partes E2E de SR-079 (`typeof process`/`require`, janela `sandbox:false` destruída), SR-080 (6 vetores de navegação), SR-116 (0 disparos do tripwire), SR-120 (recontagem por tela com o TT imposto) e, de ameaças MEDIA, SR-082, SR-083 e SR-085.
+- Ferramentas com download: gitleaks (árvore e histórico, §7.1 item 7), OSV-Scanner (SR-148), Syft, Trivy, `cargo audit` (e CodeQL). Compensação registrada: detect-secrets + regex do SR-057, `pnpm audit` completo e `--prod`, revisão manual do `Cargo.lock`.
+
+**Se o usuário aceitar esses itens como risco temporário:** os SR ligados a ameaças CRITICA/ALTA que dependem só deles (SR-105, 107, 108, 119, 154, 162/163 DOM, a parte E2E de SR-080, SR-116 e SR-120, e o OSV do SR-148) deixam de bloquear, e o gate passa a depender **só** do SEC-054 (SR-051, SR-129) e do SEC-055 (SR-079). Com esses dois corrigidos e verificados, o gate fica **APROVADO_COM_RESSALVAS**: 0 CRITICA/ALTA, as MEDIA e BAIXA da §9.4 corrigidas ou aceitas pelo usuário, e os itens acima como pendência com prazo (O3-QA-01 com janela autorizada; instalação das ferramentas). **Sem** esse aceite, o gate só aprova depois de rodar os E2E com janela e as ferramentas.
+
+### 9.3 Status dos SEC reverificados
+
+| SEC | Status | Evidência (frente) |
+|---|---|---|
+| SEC-003 (→ SEC-035) | CORRIGIDO_PARCIAL → **SEC-052** | .1: as 7 formas e as 30 variantes antigas não vazam (TS e Rust); variantes comuns ainda vazam |
+| SEC-009 (→ SEC-044) | VERIFICADO | .1 (o resto da barreira de tipo está no SEC-054) |
+| SEC-010 (→ SEC-037) | CORRIGIDO_PARCIAL → **SEC-058** (BAIXA) | .3 |
+| SEC-011 (→ SEC-036) | CORRIGIDO_PARCIAL → **SEC-053** (MEDIA) | .3 |
+| SEC-022 (→ SEC-039) | VERIFICADO | .2 |
+| SEC-025 | VERIFICADO | .3 `security.test.ts`, `request-policy.test.ts` |
+| SEC-026 | VERIFICADO | .3 corpus do gate (122) + 32 variantes, 0 leituras fora da raiz (espião de `fs` corrigido; errata do gate) |
+| SEC-027 | VERIFICADO | .3 CSP efetiva = §4.12, diretiva a diretiva (`style-src-attr` mais estrito; nome `default` registrado no threat model v1.2) |
+| SEC-028 | CORRIGIDO_PARCIAL → **SEC-055** (BAIXA, bloqueia via SR-079) | .3 `casca/webprefs-r1.txt` |
+| SEC-030 | VERIFICADO (build de release); o renderer dentro do ASAR segue no SR-135 (O4-QA-02) | .3 0 `.map`, 0 `sourceMappingURL`, 0 `3417`, sem CSP de dev no `dist` |
+| SEC-031 | VERIFICADO (`verify:security`, audit completo, negativos); OSV PENDENTE_USUARIO; Electron 45.1.0 só a partir de 2026-10-30 (SR-151, O4) | .3 `deps/` |
+| SEC-033 | CORRIGIDO_PARCIAL → **SEC-057** (BAIXA) | .1: a parte do design está fechada; o atlas sem teto ainda reproduz |
+| SEC-034 | CORRIGIDO_PARCIAL → **SEC-051** (MEDIA) | .1 + **reproduzido pelo lead** (`lead-seguranca/cod-r1-01-markdown.out.txt`) |
+| SEC-035 | CORRIGIDO_PARCIAL → **SEC-052** (MEDIA) | .1 + **reproduzido pelo lead** (`lead-seguranca/cod-r1-02-repro.out.txt`: 8/8 variantes vazam no TS, os 2 controles não) |
+| SEC-036 | CORRIGIDO_PARCIAL → **SEC-053** (MEDIA) | .3 `casca/switches-r1.txt`; o repro do gate não reproduz mais |
+| SEC-037 | CORRIGIDO_PARCIAL → **SEC-058** (BAIXA) | .3 `dev-port/poc-port-owner.txt` (servidores falsos na 3417, 4 recusas e 1 aceite corretos) + .2 (`dev-runtime`) |
+| SEC-038 | VERIFICADO | .3 hook, core e bundle do main em `1.1.5+bdee269181d2`; `stage-hooks.test.ts` |
+| SEC-039 | VERIFICADO (endurecimento → **SEC-060**, BAIXA) | .2 PoC original e 28 variantes, cada uma com timeout |
+| SEC-040 | VERIFICADO | .1 `trusted_schema 0` em escrita, leitura, `:memory:`; esquema hostil recusado (a conexão de verificação do backup fica com 1: informativo, sem cenário) |
+| SEC-041 | VERIFICADO em `ingestBatch`/`pushEvents` (resto → **SEC-054**) | .1 + **typecheck reproduzido pelo lead** (`lead-seguranca/sr051-sr129-typecheck.out.txt`: `tsc exit=0` com 6 chamadas cruas) |
+| SEC-042 | VERIFICADO (unit; E2E PENDENTE_USUARIO) | .1 canário 7/7, mensagem e stack sem o valor, fora do `out/` |
+| SEC-043 | VERIFICADO | .1 PoC original + 13 variantes |
+| SEC-044 | VERIFICADO (variante → **SEC-056**, BAIXA) | .1 |
+| SEC-045 | VERIFICADO | .1 blocos SR-126/127/128 + `engine.test.ts` |
+| SEC-046 | VERIFICADO | .1 bloco SR-049 + variantes; `source` não se forja pelo spool |
+| SEC-047 | VERIFICADO | .3 N01/N18 bloqueiam |
+| SEC-048 | VERIFICADO | .3 N10/N11 bloqueiam |
+| SEC-049 | VERIFICADO | .1 24/24 variantes, TS = Rust, contadores continuam número |
+| SEC-050 | VERIFICADO | .1 rodada de 10 min: 10 000 eventos, 0 perdidos, 0 duplicados, 237 aposentados = 237 apagados; escrita tardia no arquivo renomeado testada à parte (3/3) |
+| SEC-001, 002, 012, 013, 014 (regressão) | VERIFICADO, sem regressão | .3 harness v2 inteiro + 17 variantes (91 casos) |
+| SEC-004b (regressão) | VERIFICADO | .1 `cod-spot` 7/7 na 1.1.5 |
+
+### 9.4 Achados novos (SEC-051..SEC-060)
+
+| Área | MEDIA | BAIXA | IDs |
+|---|---|---|---|
+| lead-frontend | 1 | 2 | SEC-051 · SEC-056, SEC-057 |
+| lead-backend | 1 | 2 | SEC-052 · SEC-055, SEC-060 |
+| lead-infra (com lead-backend) | 1 | 2 | SEC-053 · SEC-058, SEC-059 |
+| lead-dados (com lead-backend) | 0 | 1 | SEC-054 |
+| **Total** | **3** | **7** | |
+
+Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` das frentes; o ID provisório está entre parênteses.
+
+#### SEC-051 — `LIST_ITEM` do parser de Markdown ainda é quadrático com espaços + CR/U+2028 (COD-R1-01, resto do SEC-034)
+- Severidade: MEDIA — CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H (5,5) | CWE-1333
+- Área responsável: lead-frontend
+- Local: `apps/web/src/components/untrusted/markdown-parse.ts:368` (usado em `:487`, `:496`, `:503`, `:528`, `:539`, `:612`)
+- Cenário de exploração: um repositório malicioso ou uma injeção de prompt põe num `status.md`/relatório a linha `- ` + 64 K espaços + `\r` + `x`. O `.` não casa CR, o `$` falha e a regex recua: O(n²). O renderer congela segundos por página, e pausa, parada e cartões de permissão ficam sem resposta.
+- Evidência: reproduzido pelo lead (`lead-seguranca/cod-r1-01-markdown.out.txt`): 64 KiB 1,6–2,3 s, 128 KiB 9–10 s ou timeout, razão 128/64 ≈ 4; CRLF puro e CR solto lineares.
+- Correção recomendada: testar o terminador de linha antes e casar só o prefixo (`/^( *)([-*+]|\d{1,9}[.)])( +|$)/`, resto por `slice`), ou scanner à mão como os outros.
+- Teste de regressão sugerido: `'- ' + ' '.repeat(65536) + '\rx'`, variante U+2028, `1. ` e `'a\n- ' + …`, cada um ≤ 100 ms, com o teste de crescimento 4×.
+- Status: ABERTO (SR-109)
+
+#### SEC-052 — Variantes comuns das 7 formas do SEC-035 ainda passam em claro, TS e Rust (COD-R1-02)
+- Severidade: MEDIA — CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N (5,5) | CWE-312
+- Área responsável: lead-backend (`packages/core/redact/rules.json` 1.1.5, com paridade no Rust)
+- Local: regras `cli_net_use`, `cli_sshpass`, `yaml_anchor_value`, `xml_element`, `xml_entry_key`, `pgpass_line`
+- Cenário de exploração: falha acidental. `net use \\srv\share "<senha>"`, `net user app <senha> /add`, `SSHPASS=<senha> sshpass -e`, `export SSHPASS='…'`, YAML `password: &pw !!str <senha>`, `<password><![CDATA[…]]></password>`, `.pgpass` com `\:` e `DBPASS=` levam a senha em claro ao spool, ao banco e à tela.
+- Evidência: .1 `raw/sec035-r1-variants.txt` (22 vazam, TS = Rust); reproduzido pelo lead no TS (`lead-seguranca/cod-r1-02-repro.out.txt`, 8/8 vazam, controles mascarados).
+- Correção recomendada: a do COD-R1-02 (a)–(e): aspas e `/u:` no `net use` e regra `net user`; `SSHPASS` (e `PGPASSWORD`, `MYSQL_PWD`, `REDISCLI_AUTH`) como palavra-chave; tag `!!\w+` e bloco `|`/`>` no YAML; `CDATA` e `value=` no XML; `\\.` no `.pgpass`. Prefixo literal e quantificadores limitados (SR-062), reconferindo os FP do `pgpass_line` (IPv6 no começo da linha).
+- Teste de regressão sugerido: os 22 casos em `regressao.jsonl` (SR-072) e na conformidade, nos dois motores.
+- Status: ABERTO (o SR-058 continua ATENDIDO pelo critério literal; aceitar sem corrigir é decisão do usuário)
+
+#### SEC-053 — A família `--inspect*` liga o inspector antes da checagem em JS; `--inspect-brk-node` fora da lista (INF-R1-01, resto do SEC-036)
+- Severidade: MEDIA — CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N (5,6) | CWE-184, CWE-489
+- Área responsável: lead-infra (fuse `enableNodeCliInspectArguments:false`, SR-134, O4) e lead-backend (`apps/desktop/src/main/debug-switches.ts:8-34`, autoria lead-infra)
+- Cenário de exploração: só no app empacotado. Um atalho alterado inicia `Escritorio.exe --inspect-brk=9229` ou `--inspect-brk-node=9229`. O Node trata a opção antes do `dist/main/index.mjs`: com `-brk`, o processo para na 1ª linha esperando o depurador, e o `app.exit(1)` do SR-086 nunca roda. Outra conta da máquina se conecta à 9229 local e executa código no main.
+- Evidência: .3 `casca/switches-r1.txt` (`--inspect-brk-node=9229` → recusados `[]`) e `casca/electron-strings.txt` (a Electron 45 repassa `--inspect-brk-node` ao Node); conferido pelo lead no fonte (a lista não tem `inspect-brk-node`). Não executado contra o `.exe` (proibido nesta rodada).
+- Correção recomendada: O4: fuse `enableNodeCliInspectArguments:false` (é a única correção efetiva). Já: `inspect-brk-node` e `inspect-wait` na lista, com comentário apontando o fuse. O threat model v1.2 já registra a pré-condição no SR-086.
+- Teste de regressão sugerido: unit `refusedSwitches([..., '--inspect-brk-node=9229'], true)` → `['inspect-brk-node']`; E2E empacotado na O4-QA-02 com `--inspect-brk=9229` e `--inspect-brk-node=9229` (9229 fechada em todo instante) e `@electron/fuses read`.
+- Status: ABERTO (SR-086 ATENDIDO pré-O4; a parte empacotada é NAO_VERIFICADO na O4-QA-02, junto com o SR-134)
+
+#### SEC-054 — Barreira de tipo `Redacted*` incompleta na escrita do banco e no push IPC (COD-R1-03, resto do SEC-041)
+- Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N (2,5) | CWE-693
+- Área responsável: lead-dados (`packages/db/src/repos/snapshots.ts:35`, `repos/sessions.ts:133,138,221`, `reprocess/reprocess.ts:45-50`) e lead-backend (`apps/desktop/src/main/ipc/push.ts:23,25`, `packages/core/src/redact/index.ts:53`)
+- Cenário de exploração: falha acidental. Um chamador novo grava snapshot, título ou estado de sessão a partir do texto do evento, ou envia eventos por `push('onEvents', …)`. Compila, e o texto cru vai ao SQLite ou ao renderer. Hoje nenhum chamador de produção faz isso.
+- Evidência: typecheck **reproduzido pelo lead** (`lead-seguranca/sr051-sr129-typecheck.out.txt`, `tsc exit=0` com as 6 chamadas cruas; os 2 controles `@ts-expect-error` consumidos).
+- Correção recomendada: `saveSnapshot({ state: RedactedState })`; `title`/`projectDir` como `RedactedString`; `RedactFn` devolvendo tipos marcados; `onEvents` fora de `push`/`pushUntrusted` no tipo (e recusa em tempo de execução); `redactText(): RedactedString`.
+- Teste de regressão sugerido: um `@ts-expect-error` por função (molde: `seguranca-codigo/scripts/typecheck/sr051-sr129-raw.ts`).
+- Status: ABERTO (**bloqueia**: SR-051 e SR-129 PARCIAL, RX-24 ALTA)
+
+#### SEC-055 — A guarda de `webPreferences` confere só 10 das 15 linhas do §4.12, aceita chave extra e a fábrica não tem snapshot (INF-R1-03, resto do SEC-028)
+- Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:N (3,0) | CWE-693
+- Área responsável: lead-backend (`apps/desktop/src/main/webcontents-guard.ts:8-28`, `window.ts:133-156`, `window.test.ts`)
+- Cenário de exploração: falha acidental. Uma edição da fábrica põe `devTools: true` sem `!isPackaged`, `spellcheck: true`, `safeDialogs: false`, `enableBlinkFeatures`, `plugins: true` ou um `preload` fora do ASAR; a guarda aceita e nenhum teste quebra.
+- Evidência: .3 `casca/webprefs-r1.txt` (9 combinações → `violações []`), conferido pelo lead no fonte.
+- Correção recomendada: tabela completa do §4.12 em `REQUIRED_WEB_PREFERENCES`, allowlist das chaves aceitas (chave fora dela = violação) e snapshot `toStrictEqual` do `webPreferences` da fábrica, empacotado e não empacotado.
+- Teste de regressão sugerido: `webPreferencesViolations({...REQUIRED, plugins: true})` → `['plugins']`; snapshot falha com `spellcheck: true`.
+- Status: ABERTO (**bloqueia**: SR-079 PARCIAL, EL-01 CRITICA)
+
+#### SEC-056 — Fronteira de lint do web contornável por `import()` dinâmico e caminho relativo ao fonte do core (COD-R1-04, variante do SEC-044)
+- Severidade: BAIXA — CVSS 2,5 | CWE-693
+- Área responsável: lead-frontend (`apps/web/eslint.trust-boundary.mjs:20-31`)
+- Cenário de exploração: falha acidental. `await import('@escritorio/core/trusted')` ou `../../packages/core/src/redacted.ts` (`markRedacted`) passam no lint, e um evento não mascarado vira "mascarado".
+- Evidência: .1 `raw/sec044-lint-variants.txt` (casos 8–11 passam).
+- Correção recomendada: `patterns` com `**/packages/core/src/**` e `@escritorio/core/src/*`, e `no-restricted-syntax` para `ImportExpression` de `/trusted` fora da store e das fixtures.
+- Teste de regressão sugerido: os 4 casos em `trust-boundary-lint.test.ts`.
+- Status: ABERTO
+
+#### SEC-057 — Atlas de personagens sem teto por nome distinto (COD-R1-05, resto do SEC-033)
+- Severidade: BAIXA — CVSS 2,5 | CWE-770
+- Área responsável: lead-frontend (`packages/office-engine/src/render/renderer.ts:595-599`, `atlas.ts:1-3`)
+- Cenário de exploração: um repositório malicioso ou uma injeção de prompt faz surgir centenas de `agent_type` distintos; cada um fixa ~0,32 MiB de atlas na CPU e outra cópia na GPU (400 nomes = 128 MiB).
+- Evidência: .1 `poc/engine-proto-names-r1.out.txt`.
+- Correção recomendada: teto de personagens compostos (visitantes acima dele reusam N receitas por hash) e/ou LRU; `try/catch` em `ensureAgent`.
+- Teste de regressão sugerido: 1 000 nomes → páginas ≤ teto.
+- Status: ABERTO
+
+#### SEC-058 — Dono da 3417: PID reciclado aceito, sem reconferência na recarga, `smoke:dev` sem a checagem (INF-R1-02, resto do SEC-037)
+- Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:N (3,3) | CWE-367, CWE-346
+- Área responsável: lead-infra (`apps/desktop/scripts/lib/port-owner.ts:40-89`, `dev.ts:113-124`, `smoke.ts:1103`)
+- Cenário de exploração: só em dev e só com `ESCRITORIO_DEV_RUNTIME=1`: se o `next dev` morre com a janela aberta, outra conta ocupa a 3417 e a próxima recarga carrega a página dela sem nova conferência; um "pai" com PID reciclado faz a cadeia subir até a árvore confiável.
+- Evidência: .3 `dev-port/judge-variantes.txt` (PID reciclado → `ok:true`), leitura de `dev.ts`/`smoke.ts`.
+- Correção recomendada: conferir `CreationDate` de cada ancestral; reconferir o dono na recarga/navegação; `assertPortOwner` também no `smoke --dev`.
+- Teste de regressão sugerido: ancestral mais novo que o filho → recusa.
+- Status: ABERTO (o SR-080 fica ATENDIDO pelo critério de integração; este é o resíduo)
+
+#### SEC-059 — `checkVerifyScript` (SR-144) aceita `pnpm install` não congelado antes do congelado, `|| exit 0` e `pnpm update` (INF-R1-04)
+- Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:L/A:L (3,3) | CWE-697
+- Área responsável: lead-infra (`scripts/verify-supply-chain.mjs`, `checkVerifyScript`)
+- Cenário de exploração: um PR ou agente muda o `verify` para `pnpm install && pnpm install --frozen-lockfile && …`; o 1º install refaz o lockfile e o teste negativo do SR-144 deixa de falhar, sem o gate acusar.
+- Evidência: .3 `gate-bypass/resultados-r1.txt` N50–N53 → `estatico=PASSOU`.
+- Correção recomendada: o primeiro comando de instalação tem de ser exatamente `pnpm install --frozen-lockfile`; recusar outros `pnpm (install|i|add|update|up|remove|dedupe|import)`, `--config.frozen-lockfile`, `||` depois do install.
+- Teste de regressão sugerido: N50–N53 → FAIL no bloco `SR-144`.
+- Status: ABERTO
+
+#### SEC-060 — `jsonBoundsViolation` conta o nó só ao tirá-lo da pilha: array esparso ou referência compartilhada estouram a memória do validador (AUT-R1-01)
+- Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:H/UI:N/S:U/C:N/I:N/A:L (1,9) | CWE-770
+- Área responsável: lead-backend (`packages/contracts/src/json.ts:101,111,114-117`)
+- Cenário de exploração: latente. Hoje nenhuma fonte não confiável chega a esses schemas com valor clonado (o spool, o SDK e os transcripts passam por `JSON.parse`). Se um consumidor futuro validar uma entrada de IPC (structured clone), um array esparso de `length` 5e7 ou um array que aponta 200 mil vezes para si mesmo leva o validador a 1–2 GiB; getter ou `Proxy` que lança faz o `safeParse` lançar.
+- Evidência: .2 `poc-sec039-variants.out.txt`.
+- Correção recomendada: checar `nodes + length` antes de empilhar, recusar array esparso e protótipo não simples, tudo dentro de `try`.
+- Teste de regressão sugerido: array esparso clonado e auto-referência 1 M → `success:false` em < 500 ms; getter que lança → `success:false`.
+- Status: ABERTO
+
+### 9.5 Requisitos que bloqueavam
+
+| SR (ameaça) | Antes | Agora | Evidência |
+|---|---|---|---|
+| SR-048 (HK-06 ALTA) | PARCIAL | **ATENDIDO** | .1 corrida de 10 min, 0/0 |
+| SR-049 (HK-07 ALTA) | PARCIAL | **ATENDIDO** | .1 bloco SR-049 + variantes |
+| SR-051 (RX-24 ALTA) | PARCIAL | **PARCIAL — bloqueia** | SEC-054 |
+| SR-079 (EL-01 CRITICA) | PARCIAL | **PARCIAL — bloqueia** | SEC-055; o E2E com janela é PENDENTE_USUARIO |
+| SR-080 (SC-13 CRITICA) | PARCIAL | **ATENDIDO** (integração dev sem Electron); E2E dos 6 vetores PENDENTE_USUARIO | .3 `dev-port/poc-port-owner.txt`; resíduo SEC-058 |
+| SR-086 (EL-13 ALTA) | PARCIAL | **ATENDIDO** pré-O4; empacotado NAO_VERIFICADO na O4-QA-02 (com o SR-134) | .3; resíduo SEC-053 |
+| SR-116 (RX-16 ALTA) | NAO_ATENDIDO | **ATENDIDO** no unit; E2E (0 disparos) PENDENTE_USUARIO | .1 canário 7/7 |
+| SR-120 (EL-12 CRITICA) | PARCIAL | **ATENDIDO** (imposto, decisão no threat model v1.2); recontagem E2E PENDENTE_USUARIO | .3 + `docs/frontend/evidencias/O3-CORR-1/` |
+| SR-124 (DB-09 ALTA) | NAO_ATENDIDO | **ATENDIDO** | .1 `sr124-r1.mts` |
+| SR-126, SR-127, SR-128 | NAO_ATENDIDO | **ATENDIDO** | .1 `hardening.test.ts`, `engine.test.ts` |
+| SR-129 (RX-24 ALTA) | NAO_ATENDIDO | **PARCIAL — bloqueia** | SEC-054 |
+| SR-144 (SC-01 CRITICA) | PARCIAL | **ATENDIDO** (`verify`); `pnpm dist` na O4 | .3 negativo real offline: `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`; resíduo SEC-059 |
+| SR-148 (SC-08 ALTA) | NAO_ATENDIDO | **ATENDIDO** sem o OSV (PENDENTE_USUARIO) | .3 `deps/` |
+| SR-075 | PARCIAL | **ATENDIDO** | .2 |
+
+Matrizes das frentes: .1 18 SR (15 ATENDIDO, 3 PARCIAL: SR-051, SR-129 e SR-116 só pelo E2E); .2 SR-075 ATENDIDO e SR-073/074/076/077/078 sem mudança; .3 14 SR (10 ATENDIDO, 1 PARCIAL: SR-079; 3 NAO_VERIFICADO só-O4: SR-135, 136, 151).
+
+### 9.6 Ferramentas da reverificação
+- Semgrep 1.182.1 offline: diff `c515aec..f921b0f` (206 arquivos, regras do projeto + packs em cache) 108 resultados, 100 % triados, 1 confirmado (SEC-051); `semgrep-electron.yml` sobre `apps/desktop` alterado, 24 resultados, 0 achados (regra `esc-select-device-escolhe` precisa aceitar `callback(null)`: ajuste do lead-seguranca).
+- detect-secrets 1.5.0 na árvore e no diff: 0 segredos reais.
+- Testes do dono rodados filtrados (core 466 no redact, db 116, desktop, web, contracts 557, brand-assets, `node --test scripts/*`), `cargo test` do redact em `CARGO_TARGET_DIR` próprio, harness v2 (91 casos), corpus de traversal.
+- **Não rodaram:** gitleaks, OSV-Scanner, Syft, Trivy, Checkov, CodeQL, `cargo audit` (download proibido) e qualquer teste com janela. `pnpm verify` não foi rodado (escreve builds; é verificação do techlead/QA).
+
+### 9.7 Erratas do gate original
+- O "0 leituras fora da raiz" do corpus de traversal (SEC-026, gate) não tinha prova: o espião de `fs` ficava cego depois da 1ª requisição. Refeito com o espião corrigido: 0 leituras e 0 toques fora da raiz.
+- O gate creditou ao `window.test.ts` o "snapshot da fábrica" do SR-079; ele não existe (virou o SEC-055).
+
+### 9.8 Riscos que dependem do usuário
+- Aceitar como risco temporário os E2E com janela e as ferramentas com download (§9.2), ou autorizá-los.
+- RR-23 (SEC-004b) continua aguardando o aceite.
+- MEDIA (SEC-051, SEC-052, SEC-053) e BAIXA (SEC-054..060, mais as BAIXA antigas) que não forem corrigidas precisam do aceite do usuário. O SEC-054 e o SEC-055 não devem ser aceitos: são correções pequenas que destravam o gate.
