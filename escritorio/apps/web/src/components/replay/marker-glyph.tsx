@@ -23,7 +23,13 @@ const COLOR: Record<MarkerKind, string> = {
   wave: 'text-timeline-marker-wave',
 };
 
-export function MarkerGlyph({ kind, className }: { readonly kind: MarkerKind; readonly className?: string }) {
+export function MarkerGlyph({
+  kind,
+  className,
+}: {
+  readonly kind: MarkerKind;
+  readonly className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 12 12"

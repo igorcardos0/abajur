@@ -24,7 +24,11 @@ export function matchesKey(event: KeyboardEvent, spec: KeySpec): boolean {
 }
 
 /** Runs `handler` on the chord anywhere in the window while `enabled`. The handler may be re-created every render. */
-export function useShortcut(spec: KeySpec, handler: (event: KeyboardEvent) => void, enabled = true): void {
+export function useShortcut(
+  spec: KeySpec,
+  handler: (event: KeyboardEvent) => void,
+  enabled = true,
+): void {
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;
@@ -67,16 +71,36 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'history', context: 'global', keys: ['Ctrl', '2'], action: 'shortcuts.action.history' },
   { id: 'metrics', context: 'global', keys: ['Ctrl', '3'], action: 'shortcuts.action.metrics' },
   { id: 'settings', context: 'global', keys: ['Ctrl', ','], action: 'shortcuts.action.settings' },
-  { id: 'new-project', context: 'global', keys: ['Ctrl', 'N'], action: 'shortcuts.action.new-project' },
+  {
+    id: 'new-project',
+    context: 'global',
+    keys: ['Ctrl', 'N'],
+    action: 'shortcuts.action.new-project',
+  },
   { id: 'shortcuts', context: 'global', keys: ['Ctrl', '/'], action: 'shortcuts.action.shortcuts' },
   { id: 'region-next', context: 'global', keys: ['F6'], action: 'shortcuts.action.region-next' },
-  { id: 'region-prev', context: 'global', keys: ['Shift', 'F6'], action: 'shortcuts.action.region-prev' },
+  {
+    id: 'region-prev',
+    context: 'global',
+    keys: ['Shift', 'F6'],
+    action: 'shortcuts.action.region-prev',
+  },
   { id: 'escape', context: 'global', keys: ['Esc'], action: 'shortcuts.action.escape' },
   { id: 'list', context: 'session', keys: ['Ctrl', 'Shift', 'L'], action: 'shortcuts.action.list' },
   { id: 'mute', context: 'session', keys: ['Ctrl', 'Shift', 'M'], action: 'shortcuts.action.mute' },
   { id: 'next-agent', context: 'scene', keys: ['Tab'], action: 'shortcuts.action.next-agent' },
-  { id: 'prev-agent', context: 'scene', keys: ['Shift', 'Tab'], action: 'shortcuts.action.prev-agent' },
-  { id: 'nearest', context: 'scene', keys: ['←', '→', '↑', '↓'], action: 'shortcuts.action.nearest' },
+  {
+    id: 'prev-agent',
+    context: 'scene',
+    keys: ['Shift', 'Tab'],
+    action: 'shortcuts.action.prev-agent',
+  },
+  {
+    id: 'nearest',
+    context: 'scene',
+    keys: ['←', '→', '↑', '↓'],
+    action: 'shortcuts.action.nearest',
+  },
   { id: 'open-panel', context: 'scene', keys: ['Enter'], action: 'shortcuts.action.open-panel' },
   { id: 'zoom', context: 'scene', keys: ['+', '-', '0'], action: 'shortcuts.action.zoom' },
   { id: 'camera', context: 'scene', keys: ['Shift', '←↑→↓'], action: 'shortcuts.action.camera' },
@@ -89,8 +113,18 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'replay-seek', context: 'replay', keys: ['←', '→'], action: 'shortcuts.action.seek' },
   { id: 'replay-marker', context: 'replay', keys: ['[', ']'], action: 'shortcuts.action.marker' },
   { id: 'replay-speed', context: 'replay', keys: [',', '.'], action: 'shortcuts.action.speed' },
-  { id: 'replay-ends', context: 'replay', keys: ['Home', 'End'], action: 'shortcuts.action.start-end' },
-  { id: 'console-send', context: 'console', keys: ['Ctrl', 'Enter'], action: 'shortcuts.action.send' },
+  {
+    id: 'replay-ends',
+    context: 'replay',
+    keys: ['Home', 'End'],
+    action: 'shortcuts.action.start-end',
+  },
+  {
+    id: 'console-send',
+    context: 'console',
+    keys: ['Ctrl', 'Enter'],
+    action: 'shortcuts.action.send',
+  },
 ];
 
 /** Names read by a screen reader for key caps ("Control mais Shift mais L"). */
@@ -102,7 +136,7 @@ const SPOKEN: Readonly<Record<string, string>> = {
   Tab: 'Tab',
   Home: 'Home',
   End: 'End',
-  'Espaço': 'Espaço',
+  Espaço: 'Espaço',
   ',': 'vírgula',
   '.': 'ponto',
   '/': 'barra',

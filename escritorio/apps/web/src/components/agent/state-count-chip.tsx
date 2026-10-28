@@ -16,7 +16,13 @@ export interface StateCountChipProps {
   readonly className?: string;
 }
 
-function StateCountChip({ status, count, pressed = false, onClick, className }: StateCountChipProps) {
+function StateCountChip({
+  status,
+  count,
+  pressed = false,
+  onClick,
+  className,
+}: StateCountChipProps) {
   const estado = statusLabel(status);
   return (
     <button

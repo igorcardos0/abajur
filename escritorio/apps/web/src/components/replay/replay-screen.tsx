@@ -87,11 +87,17 @@ function ReplayBody({ sessionId, at }: { readonly sessionId: string; readonly at
       : undefined;
   const projectName = toSafeLabel(project?.name ?? sessionId, 80);
   const when = session ? formatDayTime(Date.parse(session.startedAt), now) : '';
-  const label = session ? toSafeLabel(sessionTitle(session.title, Date.parse(session.startedAt), now), 120) : '';
+  const label = session
+    ? toSafeLabel(sessionTitle(session.title, Date.parse(session.startedAt), now), 120)
+    : '';
 
   usePageMeta({
     crumbs: session
-      ? [{ label: t('replay.history.title'), href: ROUTES.history }, { label: projectName }, { label: when }]
+      ? [
+          { label: t('replay.history.title'), href: ROUTES.history },
+          { label: projectName },
+          { label: when },
+        ]
       : [],
     titleName: session ? projectName : null,
   });
@@ -103,7 +109,11 @@ function ReplayBody({ sessionId, at }: { readonly sessionId: string; readonly at
         <h1 tabIndex={-1} className="text-title-1 text-fg-strong">
           {t('replay.error.title')}
         </h1>
-        <InlineError message={t('replay.error.body')} retryLabel={t('replay.error.retry')} onRetry={lookup.refetch} />
+        <InlineError
+          message={t('replay.error.body')}
+          retryLabel={t('replay.error.retry')}
+          onRetry={lookup.refetch}
+        />
       </div>
     );
   }
@@ -144,13 +154,23 @@ interface AttemptProps {
   readonly onRetry: () => void;
 }
 
-function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, at, onRetry }: AttemptProps) {
+function ReplayAttempt({
+  session,
+  projectName,
+  projectDir,
+  sessionLabel,
+  when,
+  at,
+  onRetry,
+}: AttemptProps) {
   const controller = useSceneController({ sessionId: session.sessionId, mode: 'replay' });
   const { openShortcuts } = useShellActions();
   const { clock } = controller;
   const loading = controller.status === 'loading';
   const showLoading = useDelayedFlag(loading);
-  const [enabledKinds, setEnabledKinds] = useState<ReadonlySet<MarkerKind>>(() => new Set(MARKER_KINDS));
+  const [enabledKinds, setEnabledKinds] = useState<ReadonlySet<MarkerKind>>(
+    () => new Set(MARKER_KINDS),
+  );
 
   // Jump to a marker: seek, select its agent, announce "10:05, <label>" (the region is off while the replay plays).
   const jumpAnnouncer = useAnnouncer(0, (messages) => messages[messages.length - 1] ?? '');
@@ -189,7 +209,11 @@ function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, a
   // Replay keys while the focus is on the scene itself (not on a control inside it).
   const onSceneKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {
     const target = event.target as HTMLElement;
-    if (target.closest('button, a, input, select, textarea, [role="toolbar"], [role="grid"], [role="menu"], [role="slider"]')) {
+    if (
+      target.closest(
+        'button, a, input, select, textarea, [role="toolbar"], [role="grid"], [role="menu"], [role="slider"]',
+      )
+    ) {
       return false;
     }
     if (event.shiftKey && event.key.startsWith('Arrow')) return false; // camera pan
@@ -203,9 +227,12 @@ function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, a
   const stillLoading = controller.progress !== undefined;
   const total = controller.progress?.total ?? null;
   const loaded = controller.progress?.loaded ?? controller.events.length;
-  const atEnd = clock.atEnd === true || (clock.durationMs > 0 && clock.positionMs >= clock.durationMs && !clock.playing);
+  const atEnd =
+    clock.atEnd === true ||
+    (clock.durationMs > 0 && clock.positionMs >= clock.durationMs && !clock.playing);
   const live = controller.sessionActive ?? isActive(session);
-  const notFound = controller.status === 'error' && controller.problem?.code === 'SESSION_NOT_FOUND';
+  const notFound =
+    controller.status === 'error' && controller.problem?.code === 'SESSION_NOT_FOUND';
 
   if (notFound) return <ReplayNotFound />;
 
@@ -247,24 +274,38 @@ function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, a
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={tp('replay.menu')} title={tp('replay.menu')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={tp('replay.menu')}
+                title={tp('replay.menu')}
+              >
                 <Ellipsis aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={openShortcuts}>{t('escritorio.menu.shortcuts')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={openShortcuts}>
+                {t('escritorio.menu.shortcuts')}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
 
       {controller.oldVersion === true ? (
-        <p role="status" className="shrink-0 border-b border-banner-info-border bg-banner-info-bg px-3 py-2 text-small text-banner-info-text">
+        <p
+          role="status"
+          className="shrink-0 border-b border-banner-info-border bg-banner-info-bg px-3 py-2 text-small text-banner-info-text"
+        >
           {t('replay.old-version')}
         </p>
       ) : null}
       {total !== null && total > LARGE_RUN_EVENTS ? (
-        <p role="status" className="shrink-0 border-b border-banner-warning-border bg-banner-warning-bg px-3 py-2 text-small text-banner-warning-text">
+        <p
+          role="status"
+          className="shrink-0 border-b border-banner-warning-border bg-banner-warning-bg px-3 py-2 text-small text-banner-warning-text"
+        >
           {t('replay.large', { n: formatNumber(total) })}
         </p>
       ) : null}
@@ -292,7 +333,12 @@ function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, a
                 onJump={onJump}
                 loadingRest={stillLoading && !loading}
               />
-              <Timeline clock={clock} enabledKinds={enabledKinds} onJump={onJump} onAction={perform} />
+              <Timeline
+                clock={clock}
+                enabledKinds={enabledKinds}
+                onJump={onJump}
+                onAction={perform}
+              />
               <LiveRegion announcer={jumpAnnouncer} />
             </div>
           }
@@ -312,7 +358,9 @@ function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, a
                   <Progress
                     className="max-w-md"
                     aria-label={t('common.loading')}
-                    {...(total !== null && total > 0 ? { value: Math.round((loaded / total) * 100) } : {})}
+                    {...(total !== null && total > 0
+                      ? { value: Math.round((loaded / total) * 100) }
+                      : {})}
                   />
                 </div>
               ) : null}
@@ -323,7 +371,11 @@ function ReplayAttempt({ session, projectName, projectDir, sessionLabel, when, a
               ) : null}
               {controller.status === 'error' ? (
                 <div className="absolute inset-x-4 top-4">
-                  <InlineError message={`${t('replay.error.title')}. ${t('replay.error.body')}`} retryLabel={t('replay.error.retry')} onRetry={onRetry}>
+                  <InlineError
+                    message={`${t('replay.error.title')}. ${t('replay.error.body')}`}
+                    retryLabel={t('replay.error.retry')}
+                    onRetry={onRetry}
+                  >
                     <Button asChild variant="secondary" size="sm">
                       <Link href={ROUTES.history}>{t('replay.error.back')}</Link>
                     </Button>

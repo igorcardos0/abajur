@@ -64,10 +64,15 @@ describe('theme only', () => {
       if (/\b(?:bg|text|border|fill|stroke|ring|outline)-\[(?:#|rgb|hsl|oklch)/.test(text)) {
         offenders.push(`${file.rel}: arbitrary colour class`);
       }
-      if (/\b(?:bg|text|border)-(?:black|white|slate|gray|zinc|neutral|red|green|blue)(?:-\d+)?\b/.test(text)) {
+      if (
+        /\b(?:bg|text|border)-(?:black|white|slate|gray|zinc|neutral|red|green|blue)(?:-\d+)?\b/.test(
+          text,
+        )
+      ) {
         offenders.push(`${file.rel}: palette utility`);
       }
-      if (/\bdark:/.test(text)) offenders.push(`${file.rel}: dark: variant (dark is the only theme)`);
+      if (/\bdark:/.test(text))
+        offenders.push(`${file.rel}: dark: variant (dark is the only theme)`);
     }
     expect(offenders).toEqual([]);
   });
@@ -75,7 +80,9 @@ describe('theme only', () => {
   it('has no pixel values for sizes or spacing in classes (only tokens and the scale)', () => {
     const offenders: string[] = [];
     for (const file of production()) {
-      for (const match of file.text.matchAll(/\b(?:w|h|p|m|gap|top|left|right|bottom|size|min-w|min-h|max-w|max-h)-\[(\d+(?:\.\d+)?px)\]/g)) {
+      for (const match of file.text.matchAll(
+        /\b(?:w|h|p|m|gap|top|left|right|bottom|size|min-w|min-h|max-w|max-h)-\[(\d+(?:\.\d+)?px)\]/g,
+      )) {
         offenders.push(`${file.rel}: ${match[0]}`);
       }
     }
@@ -87,7 +94,13 @@ describe('renderer safety', () => {
   it('uses none of dangerouslySetInnerHTML, innerHTML, eval, new Function, document.write', () => {
     const offenders: string[] = [];
     for (const file of production()) {
-      for (const pattern of [/dangerouslySetInnerHTML/, /\.innerHTML\b/, /\beval\(/, /new Function\(/, /document\.write\(/]) {
+      for (const pattern of [
+        /dangerouslySetInnerHTML/,
+        /\.innerHTML\b/,
+        /\beval\(/,
+        /new Function\(/,
+        /document\.write\(/,
+      ]) {
         if (pattern.test(file.text)) offenders.push(`${file.rel}: ${pattern.source}`);
       }
     }
@@ -97,7 +110,11 @@ describe('renderer safety', () => {
   it('touches no Node API, SDK or window.require in the renderer', () => {
     const offenders: string[] = [];
     for (const file of production()) {
-      if (/from 'node:|from "node:|require\(|window\.require|process\.(?:env|versions)|@anthropic-ai/.test(file.text)) {
+      if (
+        /from 'node:|from "node:|require\(|window\.require|process\.(?:env|versions)|@anthropic-ai/.test(
+          file.text,
+        )
+      ) {
         offenders.push(file.rel);
       }
     }
@@ -118,7 +135,8 @@ describe('renderer safety', () => {
     for (const file of production()) {
       for (const match of file.text.matchAll(/style=\{\{([^}]*)\}\}/g)) {
         const body = match[1] ?? '';
-        if (!/(?:left|width|transform):\s*`/.test(body) && body.trim() !== '') offenders.push(`${file.rel}: ${body.trim()}`);
+        if (!/(?:left|width|transform):\s*`/.test(body) && body.trim() !== '')
+          offenders.push(`${file.rel}: ${body.trim()}`);
       }
     }
     expect(offenders).toEqual([]);
@@ -132,7 +150,13 @@ describe('text only through t()', () => {
   it('has no literal words in JSX text or in accessible-name attributes', () => {
     const offenders: string[] = [];
     for (const file of production().filter((f) => f.path.endsWith('.tsx'))) {
-      const source = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const source = ts.createSourceFile(
+        file.path,
+        file.text,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+      );
       const visit = (node: ts.Node) => {
         if (ts.isJsxText(node) && LETTERS.test(node.text)) {
           offenders.push(`${file.rel}: "${node.text.trim().slice(0, 40)}"`);

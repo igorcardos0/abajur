@@ -9,11 +9,19 @@ describe('matchesKey', () => {
   it('matches the exact chord, with Ctrl or Cmd', () => {
     expect(matchesKey(press({ key: '1', ctrlKey: true }), { key: '1', ctrl: true })).toBe(true);
     expect(matchesKey(press({ key: '1', metaKey: true }), { key: '1', ctrl: true })).toBe(true);
-    expect(matchesKey(press({ key: 'L', ctrlKey: true, shiftKey: true }), { key: 'l', ctrl: true, shift: true })).toBe(true);
+    expect(
+      matchesKey(press({ key: 'L', ctrlKey: true, shiftKey: true }), {
+        key: 'l',
+        ctrl: true,
+        shift: true,
+      }),
+    ).toBe(true);
   });
   it('rejects extra or missing modifiers', () => {
     expect(matchesKey(press({ key: '1' }), { key: '1', ctrl: true })).toBe(false);
-    expect(matchesKey(press({ key: '1', ctrlKey: true, shiftKey: true }), { key: '1', ctrl: true })).toBe(false);
+    expect(
+      matchesKey(press({ key: '1', ctrlKey: true, shiftKey: true }), { key: '1', ctrl: true }),
+    ).toBe(false);
     expect(matchesKey(press({ key: 'F6', altKey: true }), { key: 'F6' })).toBe(false);
   });
 });
@@ -53,14 +61,23 @@ describe('useShortcut', () => {
 describe('shortcut list (README section 6)', () => {
   it('covers every context and never offers approve, stop or delete', () => {
     const contexts = new Set(SHORTCUTS.map((s) => s.context));
-    expect([...contexts].sort()).toEqual(['console', 'global', 'panel', 'replay', 'scene', 'session']);
+    expect([...contexts].sort()).toEqual([
+      'console',
+      'global',
+      'panel',
+      'replay',
+      'scene',
+      'session',
+    ]);
     const text = JSON.stringify(SHORTCUTS);
     expect(text).not.toMatch(/approve|aprov|stop|parar|delete|apagar/i);
   });
 
   it('single-key shortcuts exist only in scene and replay contexts (WCAG 2.1.4)', () => {
     for (const shortcut of SHORTCUTS) {
-      const modified = shortcut.keys.some((key) => key === 'Ctrl' || key === 'Shift' || key === 'Alt');
+      const modified = shortcut.keys.some(
+        (key) => key === 'Ctrl' || key === 'Shift' || key === 'Alt',
+      );
       if (!modified && shortcut.keys.length === 1 && shortcut.keys[0]?.length === 1) {
         expect(['scene', 'replay']).toContain(shortcut.context);
       }

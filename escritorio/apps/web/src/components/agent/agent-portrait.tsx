@@ -15,7 +15,13 @@ export interface AgentPortraitProps {
   readonly className?: string;
 }
 
-function AgentPortrait({ agentName, label, size = 'sm', decorative = false, className }: AgentPortraitProps) {
+function AgentPortrait({
+  agentName,
+  label,
+  size = 'sm',
+  decorative = false,
+  className,
+}: AgentPortraitProps) {
   const paths = portraitPaths(agentName);
   return (
     <svg

@@ -101,9 +101,13 @@ describe('GlobalBanners', () => {
     const region = screen.getByRole('region', { name: 'Avisos' });
     expect(within(region).getByText(/A leitura de eventos parou/)).toBeInTheDocument();
     expect(within(region).getByText(/Os hooks do Abajur foram alterados/)).toBeInTheDocument();
-    expect(within(region).queryByText(/O controle das sessões externas está fora do ar/)).toBeNull();
+    expect(
+      within(region).queryByText(/O controle das sessões externas está fora do ar/),
+    ).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '+1 aviso' }));
-    expect(within(region).getByText(/O controle das sessões externas está fora do ar/)).toBeInTheDocument();
+    expect(
+      within(region).getByText(/O controle das sessões externas está fora do ar/),
+    ).toBeInTheDocument();
     expect(await seriousViolations(container)).toEqual([]);
   });
 
@@ -202,7 +206,10 @@ describe('windowTitle', () => {
 });
 
 function Screen({ title = 'Tela' }: { title?: string }) {
-  usePageMeta({ crumbs: [{ label: 'loja', href: '/x/' }, { label: 'hoje, 21:40' }], titleName: 'loja' });
+  usePageMeta({
+    crumbs: [{ label: 'loja', href: '/x/' }, { label: 'hoje, 21:40' }],
+    titleName: 'loja',
+  });
   return <h1>{title}</h1>;
 }
 
@@ -230,7 +237,9 @@ describe('AppShell', () => {
     );
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { name: 'Tela' }));
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { name: 'Tela' }),
+    );
     const crumbs = screen.getByRole('navigation', { name: 'Você está em' });
     expect(within(crumbs).getByRole('link', { name: 'Prédio' })).toHaveAttribute('href', '/');
     expect(within(crumbs).getByRole('link', { name: 'loja' })).toBeInTheDocument();
@@ -276,7 +285,11 @@ describe('AppShell', () => {
 
   it('shows the connection state and opens its details', async () => {
     const user = userEvent.setup();
-    ipcState.connection = connection({ ingest: 'catching_up', controlServer: 'down', hooks: 'outdated' });
+    ipcState.connection = connection({
+      ingest: 'catching_up',
+      controlServer: 'down',
+      hooks: 'outdated',
+    });
     render(
       <AppShell>
         <Screen />

@@ -75,7 +75,12 @@ export function groupMarkers(
 }
 
 /** Zooms the window around an anchor (ratio 0..1 inside it). `factor` < 1 zooms in. Never leaves [0, duration]. */
-export function zoomView(view: TrackView, durationMs: number, factor: number, anchorRatio: number): TrackView {
+export function zoomView(
+  view: TrackView,
+  durationMs: number,
+  factor: number,
+  anchorRatio: number,
+): TrackView {
   const span = view.endMs - view.startMs;
   const minSpan = Math.min(durationMs, Math.max(5_000, durationMs / 200));
   const nextSpan = Math.min(durationMs, Math.max(minSpan, span * factor));
@@ -112,8 +117,17 @@ export interface Tick {
 
 const LAST_STEP_MS = 24 * 3_600_000;
 const STEPS_MS = [
-  10_000, 30_000, 60_000, 5 * 60_000, 10 * 60_000, 15 * 60_000, 30 * 60_000, 3_600_000, 2 * 3_600_000,
-  6 * 3_600_000, 24 * 3_600_000,
+  10_000,
+  30_000,
+  60_000,
+  5 * 60_000,
+  10 * 60_000,
+  15 * 60_000,
+  30 * 60_000,
+  3_600_000,
+  2 * 3_600_000,
+  6 * 3_600_000,
+  24 * 3_600_000,
 ];
 
 /** Tick marks spaced at least `minGapPx` apart, at round offsets from the start of the run. */

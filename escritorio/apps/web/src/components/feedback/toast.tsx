@@ -64,7 +64,8 @@ export function ToastProvider({ children }: { children: ReactNode }): ReactNode 
     counter.current += 1;
     const item: ToastItem = { ...input, uid: counter.current };
     setToasts((current) => {
-      let next = input.id === undefined ? current : current.filter((toast) => toast.id !== input.id);
+      let next =
+        input.id === undefined ? current : current.filter((toast) => toast.id !== input.id);
       next = [...next, item];
       while (next.length > MAX_TOASTS) {
         const drop = next.findIndex((toast) => !isPersistent(toast));

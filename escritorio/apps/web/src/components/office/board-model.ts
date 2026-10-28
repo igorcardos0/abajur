@@ -13,7 +13,13 @@ export function parseWave(markdown: string): Wave | null {
   if (!match) return null;
   const current = Number.parseInt(match[1] ?? '', 10);
   const total = Number.parseInt(match[2] ?? '', 10);
-  if (!Number.isFinite(current) || !Number.isFinite(total) || current < 1 || total < 1 || current > total) {
+  if (
+    !Number.isFinite(current) ||
+    !Number.isFinite(total) ||
+    current < 1 ||
+    total < 1 ||
+    current > total
+  ) {
     return null;
   }
   return { current, total };

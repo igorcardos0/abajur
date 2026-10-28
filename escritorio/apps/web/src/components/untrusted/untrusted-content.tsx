@@ -77,8 +77,7 @@ function PlainBody({ text }: { readonly text: string }) {
 const VARIANT = {
   block:
     'rounded-card border border-dashed border-untrusted-border bg-untrusted-bg p-untrusted-padding',
-  bubble:
-    'rounded-card border border-chat-agent-border bg-chat-agent-bg p-untrusted-padding',
+  bubble: 'rounded-card border border-chat-agent-border bg-chat-agent-bg p-untrusted-padding',
   line: 'inline-flex flex-col rounded-chip border border-dashed border-untrusted-border bg-untrusted-bg px-2 py-1',
 } as const;
 

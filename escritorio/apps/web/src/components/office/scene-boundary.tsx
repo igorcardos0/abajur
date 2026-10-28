@@ -38,7 +38,13 @@ export class SceneBoundary extends Component<Props, State> {
           title={t('escritorio.no-webgl.title')}
           description={t('escritorio.no-webgl.body')}
           action={
-            <Button type="button" variant="secondary" onClick={() => { this.setState({ failed: false }); }}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                this.setState({ failed: false });
+              }}
+            >
               {t('common.retry')}
             </Button>
           }

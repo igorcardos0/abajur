@@ -87,7 +87,8 @@ export function useSceneWorkspace(): WorkspaceActions {
   return actions;
 }
 
-const EDITABLE = 'input, textarea, select, [contenteditable="true"], [role="slider"], [role="combobox"]';
+const EDITABLE =
+  'input, textarea, select, [contenteditable="true"], [role="slider"], [role="combobox"]';
 
 export function SceneWorkspace({
   mode,
@@ -162,7 +163,9 @@ export function SceneWorkspace({
   };
   const focusScene = () => {
     window.requestAnimationFrame(() => {
-      const scene = rootRef.current?.querySelector<HTMLElement>('[data-scene] [role="group"][tabindex="0"]');
+      const scene = rootRef.current?.querySelector<HTMLElement>(
+        '[data-scene] [role="group"][tabindex="0"]',
+      );
       (scene ?? rootRef.current?.querySelector<HTMLElement>('[role="toolbar"] button'))?.focus();
     });
   };
@@ -170,7 +173,6 @@ export function SceneWorkspace({
     if (layout.listAsDrawer) setDrawerList(true);
     else setPrefs({ sceneListOpen: true });
     focusList();
-     
   }, [layout.listAsDrawer, setPrefs]);
   const workspaceActions = useMemo<WorkspaceActions>(() => ({ openList }), [openList]);
   const toggleList = (focus: boolean) => {
@@ -228,8 +230,15 @@ export function SceneWorkspace({
   };
 
   // ---- board and sound
-  const board = useIpcQuery('getSessionBoard', { sessionId }, { refetchOnSessionsChanged: [sessionId] });
-  const wave = board.status === 'ready' && board.data.outcome === 'available' ? parseWave(board.data.markdown) : null;
+  const board = useIpcQuery(
+    'getSessionBoard',
+    { sessionId },
+    { refetchOnSessionsChanged: [sessionId] },
+  );
+  const wave =
+    board.status === 'ready' && board.data.outcome === 'available'
+      ? parseWave(board.data.markdown)
+      : null;
   const soundQuery = useIpcQuery('getSoundSettings', {});
   const sound: SoundSettings | null = soundQuery.status === 'ready' ? soundQuery.data : null;
   const changeSound = (next: SoundSettings) => {
@@ -425,7 +434,12 @@ export function SceneWorkspace({
             projectDir={projectDir}
             wave={wave}
             board={
-              <BoardPopover board={board} wave={wave} open={boardOpen} onOpenChange={setBoardOpen} />
+              <BoardPopover
+                board={board}
+                wave={wave}
+                open={boardOpen}
+                onOpenChange={setBoardOpen}
+              />
             }
             agents={controller.agents}
             stateFilter={stateFilter}
@@ -477,7 +491,9 @@ export function SceneWorkspace({
           {dimmed ? (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-scene-dim" />
           ) : null}
-          <SceneWorkspaceContext.Provider value={workspaceActions}>{overlay}</SceneWorkspaceContext.Provider>
+          <SceneWorkspaceContext.Provider value={workspaceActions}>
+            {overlay}
+          </SceneWorkspaceContext.Provider>
         </div>
         {footer}
         <LiveRegion announcer={selectionAnnouncer} />
@@ -532,8 +548,12 @@ export function SceneWorkspace({
           }}
           className="z-(--esc-z-panel) w-panel-width-compact"
         >
-          <SheetTitle className="sr-only">{selected ? toSafeLabel(selected.label, 40) : ''}</SheetTitle>
-          <SheetDescription className="sr-only">{selected ? toSafeLabel(selected.label, 40) : ''}</SheetDescription>
+          <SheetTitle className="sr-only">
+            {selected ? toSafeLabel(selected.label, 40) : ''}
+          </SheetTitle>
+          <SheetDescription className="sr-only">
+            {selected ? toSafeLabel(selected.label, 40) : ''}
+          </SheetDescription>
           {panel}
         </SheetContent>
       </Sheet>

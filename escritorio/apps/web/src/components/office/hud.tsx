@@ -109,11 +109,22 @@ function ConnectionText({ connection }: { readonly connection: HudConnection }) 
       : connection.ingest === 'catching_up'
         ? t('escritorio.connection.catching-up')
         : t('escritorio.connection.stopped', {
-            hora: connection.lastEventAt ? formatClock(Date.parse(connection.lastEventAt)) : t('common.unavailable'),
+            hora: connection.lastEventAt
+              ? formatClock(Date.parse(connection.lastEventAt))
+              : t('common.unavailable'),
           });
   return (
-    <span role="status" className={cn('inline-flex items-center gap-1 text-small whitespace-nowrap', view.tone)}>
-      <Icon aria-hidden="true" className={cn('size-icon-sm', connection.ingest === 'catching_up' && 'motion-safe-anim animate-spin')} />
+    <span
+      role="status"
+      className={cn('inline-flex items-center gap-1 text-small whitespace-nowrap', view.tone)}
+    >
+      <Icon
+        aria-hidden="true"
+        className={cn(
+          'size-icon-sm',
+          connection.ingest === 'catching_up' && 'motion-safe-anim animate-spin',
+        )}
+      />
       {text}
     </span>
   );
@@ -165,8 +176,12 @@ export function Hud(props: HudProps) {
         onDayNight(value as UiPrefs['dayNight']);
       }}
     >
-      <DropdownMenuRadioItem value="auto">{t('escritorio.hud.daynight.auto')}</DropdownMenuRadioItem>
-      <DropdownMenuRadioItem value="night">{t('escritorio.hud.daynight.night')}</DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="auto">
+        {t('escritorio.hud.daynight.auto')}
+      </DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="night">
+        {t('escritorio.hud.daynight.night')}
+      </DropdownMenuRadioItem>
       <DropdownMenuRadioItem value="day">{t('escritorio.hud.daynight.day')}</DropdownMenuRadioItem>
     </DropdownMenuRadioGroup>
   );
@@ -200,7 +215,9 @@ export function Hud(props: HudProps) {
               <Users aria-hidden="true" />
               {t('escritorio.hud.agents-total', { n: total })}
               {needsYou > 0 ? (
-                <span className="text-status-needs-you-text">· {t('escritorio.hud.needs-you', { n: needsYou })}</span>
+                <span className="text-status-needs-you-text">
+                  · {t('escritorio.hud.needs-you', { n: needsYou })}
+                </span>
               ) : null}
             </Button>
           </PopoverTrigger>
@@ -220,14 +237,24 @@ export function Hud(props: HudProps) {
           <>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label={t('escritorio.hud.daynight')} title={t('escritorio.hud.daynight')}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('escritorio.hud.daynight')}
+                  title={t('escritorio.hud.daynight')}
+                >
                   <SunMoon aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">{dayNightItems}</DropdownMenuContent>
             </DropdownMenu>
             <SoundControl settings={sound} onChange={onSound} />
-            <div role="group" aria-label={t('escritorio.hud.zoom-level', { n: zoom })} className="flex items-center">
+            <div
+              role="group"
+              aria-label={t('escritorio.hud.zoom-level', { n: zoom })}
+              className="flex items-center"
+            >
               <Button
                 type="button"
                 variant="ghost"
@@ -275,7 +302,13 @@ export function Hud(props: HudProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label={t('escritorio.hud.more')} title={t('escritorio.hud.more')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('escritorio.hud.more')}
+              title={t('escritorio.hud.more')}
+            >
               <Ellipsis aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
@@ -312,11 +345,15 @@ export function Hud(props: HudProps) {
                 <DropdownMenuSeparator />
               </>
             ) : null}
-            <DropdownMenuItem onSelect={props.onShowAll}>{t('escritorio.menu.show-all')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={props.onShowAll}>
+              {t('escritorio.menu.show-all')}
+            </DropdownMenuItem>
             <DropdownMenuCheckboxItem checked={props.frozen} onCheckedChange={props.onToggleFrozen}>
               {props.frozen ? t('escritorio.menu.unfreeze') : t('escritorio.menu.freeze')}
             </DropdownMenuCheckboxItem>
-            <DropdownMenuItem onSelect={props.onShortcuts}>{t('escritorio.menu.shortcuts')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={props.onShortcuts}>
+              {t('escritorio.menu.shortcuts')}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         {props.trailing}

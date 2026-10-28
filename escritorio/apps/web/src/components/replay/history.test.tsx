@@ -25,12 +25,20 @@ import { HistoryScreen } from './history-screen';
 import { filterHistory, historyFilterCount } from './history-model';
 
 vi.mock('@/lib/ipc', async () => (await import('@/components/shell/test-support')).ipcModuleMock);
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/historico/' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/historico/',
+}));
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const DAY = 86_400_000;
 
-const live = makeSession({ sessionId: 'live', status: 'active', startedAt: iso(NOW - 32 * 60_000), lastEventAt: iso(NOW - 1000) });
+const live = makeSession({
+  sessionId: 'live',
+  status: 'active',
+  startedAt: iso(NOW - 32 * 60_000),
+  lastEventAt: iso(NOW - 1000),
+});
 const yesterday = makeSession({
   sessionId: 'yesterday',
   projectId: PROJECT_B_ID,
@@ -51,12 +59,17 @@ function load(sessions = [live, yesterday, old], next: string | null = null) {
   setQuery('listSessions', ready(page(sessions, next)));
   setQuery(
     'listProjects',
-    ready(page([makeProject({ name: 'loja' }), makeProject({ projectId: PROJECT_B_ID, name: 'blog' })])),
+    ready(
+      page([makeProject({ name: 'loja' }), makeProject({ projectId: PROJECT_B_ID, name: 'blog' })]),
+    ),
   );
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  vi.useFakeTimers({
+    now: NOW,
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+  });
   resetIpc();
   resetPrefsForTests();
   window.localStorage.clear();
@@ -71,7 +84,10 @@ describe('history model', () => {
     const all = [live, yesterday, old];
     const base = { project: 'all', origin: 'all', period: 'all' } as const;
     expect(filterHistory(all, base, NOW)).toHaveLength(3);
-    expect(filterHistory(all, { ...base, period: 30 }, NOW).map((s) => s.sessionId)).toEqual(['live', 'yesterday']);
+    expect(filterHistory(all, { ...base, period: 30 }, NOW).map((s) => s.sessionId)).toEqual([
+      'live',
+      'yesterday',
+    ]);
     expect(filterHistory(all, { ...base, period: 7 }, NOW)).toHaveLength(2);
     expect(filterHistory(all, { ...base, origin: 'hosted' }, NOW)).toEqual([yesterday]);
     expect(filterHistory(all, { ...base, project: PROJECT_B_ID }, NOW)).toEqual([yesterday]);
@@ -89,9 +105,14 @@ describe('HistoryScreen', () => {
     const { container } = renderScreen(<HistoryScreen />);
     expect(screen.getByRole('heading', { level: 1, name: 'Histórico' })).toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'Execuções' });
-    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
     expect(headers.slice(0, 5)).toEqual(['Projeto', 'Sessão', 'Origem', 'Duração', 'Eventos']);
-    expect(within(table).getByRole('columnheader', { name: 'Sessão' })).toHaveAttribute('aria-sort', 'descending');
+    expect(within(table).getByRole('columnheader', { name: 'Sessão' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2); // the 40-day-old one is outside the default 30 days
     expect(rows[0]).toHaveTextContent('hoje, 21:18 · ao vivo');
@@ -120,7 +141,9 @@ describe('HistoryScreen', () => {
     await user.click(screen.getByRole('combobox', { name: 'Período' }));
     await user.click(await screen.findByRole('option', { name: 'Tudo' }));
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4);
-    expect(window.localStorage.getItem('escritorio.ui-prefs.v1')).toContain('"historyPeriod":"all"');
+    expect(window.localStorage.getItem('escritorio.ui-prefs.v1')).toContain(
+      '"historyPeriod":"all"',
+    );
   });
 
   it('shows the skeleton rows after 300 ms of loading', () => {
@@ -136,7 +159,9 @@ describe('HistoryScreen', () => {
   it('empty state', () => {
     load([]);
     renderScreen(<HistoryScreen />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Nenhuma execução ainda' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Nenhuma execução ainda' }),
+    ).toBeInTheDocument();
   });
 
   it('empty by filter offers to clear', () => {
@@ -152,7 +177,9 @@ describe('HistoryScreen', () => {
     const view = renderScreen(<HistoryScreen />);
     setQuery('listSessions', failed());
     view.rerender(<HistoryScreen />);
-    expect(screen.getByText('Não deu para carregar o histórico. Tente de novo.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Não deu para carregar o histórico. Tente de novo.'),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('row').length).toBeGreaterThan(1);
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(ipcState.refetch).toHaveBeenCalled();
@@ -162,7 +189,9 @@ describe('HistoryScreen', () => {
     setQuery('listSessions', failed());
     setQuery('listProjects', ready(page([])));
     renderScreen(<HistoryScreen />);
-    expect(screen.getByText('Não deu para carregar o histórico. Tente de novo.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Não deu para carregar o histórico. Tente de novo.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Nenhuma execução ainda' })).toBeNull();
   });
 
@@ -176,7 +205,10 @@ describe('HistoryScreen', () => {
       await Promise.resolve();
     });
     expect(screen.getByText('Não deu para carregar mais execuções.')).toBeInTheDocument();
-    ipcState.api.listSessions?.mockResolvedValueOnce({ ok: true, data: { items: [yesterday], nextCursor: null } });
+    ipcState.api.listSessions?.mockResolvedValueOnce({
+      ok: true,
+      data: { items: [yesterday], nextCursor: null },
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
       await Promise.resolve();

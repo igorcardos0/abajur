@@ -55,11 +55,14 @@ export function sortSessions(
   sort: SortKey,
   projectName: (projectId: string) => string,
 ): SessionItem[] {
-  const recent = (a: SessionItem, b: SessionItem) => Date.parse(b.lastEventAt) - Date.parse(a.lastEventAt);
+  const recent = (a: SessionItem, b: SessionItem) =>
+    Date.parse(b.lastEventAt) - Date.parse(a.lastEventAt);
   const copy = [...sessions];
   switch (sort) {
     case 'status':
-      return copy.sort((a, b) => Number(b.needsAttention) - Number(a.needsAttention) || recent(a, b));
+      return copy.sort(
+        (a, b) => Number(b.needsAttention) - Number(a.needsAttention) || recent(a, b),
+      );
     case 'recent':
       return copy.sort(recent);
     case 'project':

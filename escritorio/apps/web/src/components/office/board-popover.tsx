@@ -40,12 +40,21 @@ export function BoardPopover({ board, wave, open, onOpenChange, trigger }: Board
     <Popover {...(open === undefined ? {} : { open })} {...(onOpenChange ? { onOpenChange } : {})}>
       <PopoverTrigger asChild>
         {trigger ?? (
-          <Button type="button" variant="ghost" size="icon" aria-label={tp('escritorio.board.open')} title={tp('escritorio.board.open')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={tp('escritorio.board.open')}
+            title={tp('escritorio.board.open')}
+          >
             <ClipboardList aria-hidden="true" />
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex max-h-[70vh] w-[min(36rem,90vw)] flex-col gap-3 overflow-y-auto">
+      <PopoverContent
+        align="end"
+        className="flex max-h-[70vh] w-[min(36rem,90vw)] flex-col gap-3 overflow-y-auto"
+      >
         <h2 className="text-body-strong text-fg-strong">{title}</h2>
         {board.status === 'loading' ? (
           <div aria-busy="true" className="flex flex-col gap-2">
@@ -55,14 +64,20 @@ export function BoardPopover({ board, wave, open, onOpenChange, trigger }: Board
             <Skeleton className="h-4" />
           </div>
         ) : board.status === 'error' ? (
-          <InlineError message={tp('escritorio.board.unavailable')} onRetry={board.refetch} role="status" />
+          <InlineError
+            message={tp('escritorio.board.unavailable')}
+            onRetry={board.refetch}
+            role="status"
+          />
         ) : board.data.outcome === 'unavailable' ? (
           <p className="text-small text-fg-secondary">{t('escritorio.board.empty')}</p>
         ) : (
           <UntrustedContent origin={{ kind: 'board' }}>
             <MarkdownView source={board.data.markdown} onOpenExternal={openExternal} />
             {board.data.truncated ? (
-              <p className="text-caption text-untrusted-meta-text">{tp('escritorio.board.truncated')}</p>
+              <p className="text-caption text-untrusted-meta-text">
+                {tp('escritorio.board.truncated')}
+              </p>
             ) : null}
           </UntrustedContent>
         )}

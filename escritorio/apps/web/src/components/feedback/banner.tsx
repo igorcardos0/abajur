@@ -28,7 +28,14 @@ const TONE = {
 
 const ICON = { info: Info, warning: TriangleAlert, danger: OctagonX } as const;
 
-export function Banner({ tone, children, action, onDismiss, busy = false, className }: BannerProps) {
+export function Banner({
+  tone,
+  children,
+  action,
+  onDismiss,
+  busy = false,
+  className,
+}: BannerProps) {
   const Icon = ICON[tone];
   return (
     <div

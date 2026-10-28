@@ -36,7 +36,10 @@ function StatusChip({
   const content = (
     <>
       {variant === 'dot' ? (
-        <span aria-hidden="true" className={cn('size-chip-dot-size rounded-pill', STATUS_DOT[status])} />
+        <span
+          aria-hidden="true"
+          className={cn('size-chip-dot-size rounded-pill', STATUS_DOT[status])}
+        />
       ) : (
         <BrandIcon name={`status-${status}`} size={16} />
       )}
@@ -47,7 +50,10 @@ function StatusChip({
     return (
       <span
         data-status={status}
-        className={cn('inline-flex items-center gap-chip-gap text-caption text-fg-secondary', className)}
+        className={cn(
+          'inline-flex items-center gap-chip-gap text-caption text-fg-secondary',
+          className,
+        )}
       >
         {content}
       </span>

@@ -16,7 +16,12 @@ import type { IpcOutput } from '@escritorio/contracts';
 type Connection = NonNullable<IpcOutput<'getConnectionState'>>;
 
 const VIEW = {
-  live: { label: 'shell.connection.live', icon: CircleDot, tone: 'text-connection-live-text', dot: 'text-connection-live' },
+  live: {
+    label: 'shell.connection.live',
+    icon: CircleDot,
+    tone: 'text-connection-live-text',
+    dot: 'text-connection-live',
+  },
   catching_up: {
     label: 'shell.connection.catching-up',
     icon: LoaderCircle,
@@ -84,10 +89,14 @@ export function ConnectionIndicator({ className }: { readonly className?: string
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
-        <p className="mb-2 text-body-strong text-fg-strong">{tp('shell.connection.detail.title')}</p>
+        <p className="mb-2 text-body-strong text-fg-strong">
+          {tp('shell.connection.detail.title')}
+        </p>
         {connection ? (
           <ul className="flex flex-col gap-1 text-small text-fg-secondary">
-            <li>{t('shell.connection.detail.ingest', { estado: ingestWord(connection.ingest) })}</li>
+            <li>
+              {t('shell.connection.detail.ingest', { estado: ingestWord(connection.ingest) })}
+            </li>
             <li>
               {t('shell.connection.detail.control', {
                 estado:

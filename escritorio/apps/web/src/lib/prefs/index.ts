@@ -76,7 +76,6 @@ function merge(base: UiPrefs, source: Readonly<Record<string, unknown>>): UiPref
   return next as unknown as UiPrefs;
 }
 
-
 function parseExplicit(raw: string | null): Partial<UiPrefs> {
   if (raw === null) return {};
   let parsed: unknown;

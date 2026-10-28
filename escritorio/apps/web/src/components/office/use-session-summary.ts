@@ -5,7 +5,11 @@
 // `not-found` therefore means "the whole list was read and the id is not in it" (SESSION_NOT_FOUND of the UX spec).
 import { useEffect, useMemo, useState } from 'react';
 
-import { SESSION_PAGE_SIZE, type Overview, type SessionItem } from '@/components/shell/use-overview';
+import {
+  SESSION_PAGE_SIZE,
+  type Overview,
+  type SessionItem,
+} from '@/components/shell/use-overview';
 import { useEscritorio } from '@/lib/ipc';
 
 export type SessionLookup =
@@ -16,13 +20,14 @@ export type SessionLookup =
 
 const MAX_EXTRA_PAGES = 20;
 
-export function useSessionSummary(
-  sessionId: string,
-  overview: Overview,
-): SessionLookup {
+export function useSessionSummary(sessionId: string, overview: Overview): SessionLookup {
   const api = useEscritorio();
   const query = overview.sessions;
-  const [extra, setExtra] = useState<{ items: SessionItem[]; cursor: string | null; pages: number } | null>(null);
+  const [extra, setExtra] = useState<{
+    items: SessionItem[];
+    cursor: string | null;
+    pages: number;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
 
   const first = query.status === 'ready' ? query.data : null;

@@ -46,7 +46,13 @@ export interface SceneListProps {
   readonly className?: string;
 }
 
-const IMPORTANT: ReadonlySet<AgentUiStatus> = new Set(['needs-you', 'error', 'delivered', 'paused', 'stopped']);
+const IMPORTANT: ReadonlySet<AgentUiStatus> = new Set([
+  'needs-you',
+  'error',
+  'delivered',
+  'paused',
+  'stopped',
+]);
 
 function agentName(agent: AgentView): string {
   return agent.catalog?.name ?? agent.agentType ?? 'visitor';
@@ -58,7 +64,15 @@ function visible(agents: readonly AgentView[], filter: ListFilter): AgentView[] 
   return filter === 'active' ? present : present.filter((a) => a.status === filter);
 }
 
-function RowContent({ agent, now, dense }: { readonly agent: AgentView; readonly now: number; readonly dense: boolean }) {
+function RowContent({
+  agent,
+  now,
+  dense,
+}: {
+  readonly agent: AgentView;
+  readonly now: number;
+  readonly dense: boolean;
+}) {
   const label = toSafeLabel(agent.label, 40);
   const technical = agent.agentType ? toSafeLabel(agent.agentType, 60) : null;
   return (
@@ -66,7 +80,9 @@ function RowContent({ agent, now, dense }: { readonly agent: AgentView; readonly
       <div role="gridcell" className="flex min-w-0 items-center gap-2">
         {!dense ? <AgentPortrait agentName={agentName(agent)} label={label} decorative /> : null}
         <span className="min-w-0 truncate">
-          <span className="font-medium text-scene-list-row-text">{agent.isVisitor ? t('escritorio.visitor.label') : label}</span>
+          <span className="font-medium text-scene-list-row-text">
+            {agent.isVisitor ? t('escritorio.visitor.label') : label}
+          </span>
           {technical && (agent.isVisitor || technical !== label) ? (
             <>
               {' · '}
@@ -87,7 +103,10 @@ function RowContent({ agent, now, dense }: { readonly agent: AgentView; readonly
       <div role="gridcell" className="flex items-center">
         <StatusChip status={agent.status} size="sm" variant="dot" />
       </div>
-      <div role="gridcell" className="col-span-2 min-w-0 truncate text-small text-scene-list-row-meta">
+      <div
+        role="gridcell"
+        className="col-span-2 min-w-0 truncate text-small text-scene-list-row-meta"
+      >
         {agent.actionText ? toSafeLabel(agent.actionText, 80) : null}
       </div>
       <div role="gridcell" className="text-right text-caption text-scene-list-row-meta">
@@ -130,10 +149,15 @@ export function SceneList({
       resto: messages.length - 1,
     }),
   );
-  const previous = useRef<Map<string, { status: AgentUiStatus; present: boolean; action: string | null }> | null>(null);
+  const previous = useRef<Map<
+    string,
+    { status: AgentUiStatus; present: boolean; action: string | null }
+  > | null>(null);
   const { announce: push } = announcer;
   useEffect(() => {
-    const next = new Map(agents.map((a) => [a.key, { status: a.status, present: a.present, action: a.actionText }]));
+    const next = new Map(
+      agents.map((a) => [a.key, { status: a.status, present: a.present, action: a.actionText }]),
+    );
     const before = previous.current;
     previous.current = next;
     if (before === null || announce === 'none' || !announcements) return;
@@ -142,7 +166,11 @@ export function SceneList({
       const label = toSafeLabel(agent.label, 40);
       const area = agent.area ? areaLabel(agent.area) : t('escritorio.visitor.label');
       if (old?.present !== agent.present) {
-        push(tp(agent.present ? 'escritorio.list.arrived' : 'escritorio.list.left-announce', { rotulo: label }));
+        push(
+          tp(agent.present ? 'escritorio.list.arrived' : 'escritorio.list.left-announce', {
+            rotulo: label,
+          }),
+        );
         continue;
       }
       const statusChanged = old.status !== agent.status;
@@ -169,7 +197,10 @@ export function SceneList({
     gridRef.current?.querySelectorAll<HTMLElement>('[role="row"][data-agent]')[index]?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = rows.findIndex((a) => a.key === (event.target as HTMLElement).closest<HTMLElement>('[data-agent]')?.dataset.agent);
+    const index = rows.findIndex(
+      (a) =>
+        a.key === (event.target as HTMLElement).closest<HTMLElement>('[data-agent]')?.dataset.agent,
+    );
     if (index === -1) return;
     switch (event.key) {
       case 'ArrowDown':
@@ -221,13 +252,23 @@ export function SceneList({
           {t('escritorio.list.title', { n: presentCount })}
         </h2>
         {onClose ? (
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('escritorio.list.close')} title={t('escritorio.list.close')} onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('escritorio.list.close')}
+            title={t('escritorio.list.close')}
+            onClick={onClose}
+          >
             <X aria-hidden="true" />
           </Button>
         ) : null}
       </header>
 
-      <div ref={filterRef} className="flex flex-wrap items-end gap-3 border-b border-panel-border p-panel-padding">
+      <div
+        ref={filterRef}
+        className="flex flex-wrap items-end gap-3 border-b border-panel-border p-panel-padding"
+      >
         <LabeledSelect
           label={tp('escritorio.list.filter.label')}
           value={filter}
@@ -299,7 +340,9 @@ export function SceneList({
         </div>
 
         {shown.length === 0 && !(leftOpen && left.length > 0) ? (
-          <p className="p-panel-padding text-small text-fg-secondary">{t('escritorio.list.empty')}</p>
+          <p className="p-panel-padding text-small text-fg-secondary">
+            {t('escritorio.list.empty')}
+          </p>
         ) : null}
 
         {left.length > 0 ? (
@@ -312,7 +355,10 @@ export function SceneList({
               }}
               className="flex min-h-target-default w-full items-center gap-1 rounded-control text-small text-fg-secondary hover:text-fg-strong"
             >
-              <ChevronRight aria-hidden="true" className={cn('size-icon-sm transition-transform', leftOpen && 'rotate-90')} />
+              <ChevronRight
+                aria-hidden="true"
+                className={cn('size-icon-sm transition-transform', leftOpen && 'rotate-90')}
+              />
               {t('escritorio.list.left', { n: left.length })}
             </button>
           </div>

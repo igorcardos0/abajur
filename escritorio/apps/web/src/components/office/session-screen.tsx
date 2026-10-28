@@ -64,7 +64,13 @@ function SessionNotFound() {
   );
 }
 
-function SessionBody({ sessionId, requestedTab }: { readonly sessionId: string; readonly requestedTab: SessionTab }) {
+function SessionBody({
+  sessionId,
+  requestedTab,
+}: {
+  readonly sessionId: string;
+  readonly requestedTab: SessionTab;
+}) {
   const router = useRouter();
   const api = useEscritorio();
   const toast = useToast();
@@ -81,7 +87,9 @@ function SessionBody({ sessionId, requestedTab }: { readonly sessionId: string; 
       ? overview.projects.data.items.find((p) => p.projectId === session?.projectId)
       : undefined;
   const projectName = project?.name ?? '';
-  const label = session ? toSafeLabel(sessionTitle(session.title, Date.parse(session.startedAt), now), 120) : '';
+  const label = session
+    ? toSafeLabel(sessionTitle(session.title, Date.parse(session.startedAt), now), 120)
+    : '';
   const shownProject = toSafeLabel(projectName || sessionId, 80);
 
   usePageMeta({

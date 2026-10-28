@@ -72,7 +72,9 @@ describe('SecretChip', () => {
   });
   it('refuses a type outside the marker alphabet', () => {
     render(<SecretChip type={'x"><script>'} />);
-    expect(screen.getByRole('img', { name: 'segredo mascarado, tipo unknown' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'segredo mascarado, tipo unknown' }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -125,7 +127,10 @@ describe('CommandBlock', () => {
 describe('UntrustedContent', () => {
   it('labels the origin from structural fields and frames the text', async () => {
     const { container } = render(
-      <UntrustedContent origin={{ kind: 'tool-output', tool: 'Bash', agent: 'backend-api' }} text="resultado" />,
+      <UntrustedContent
+        origin={{ kind: 'tool-output', tool: 'Bash', agent: 'backend-api' }}
+        text="resultado"
+      />,
     );
     const figure = screen.getByRole('figure', {
       name: 'Saída do Bash · backend-api, conteúdo de fora do app',
@@ -143,11 +148,19 @@ describe('UntrustedContent', () => {
   });
 
   it('renders the other origins', () => {
-    const { rerender } = render(<UntrustedContent origin={{ kind: 'report', agent: 'UI' }} text="a" />);
+    const { rerender } = render(
+      <UntrustedContent origin={{ kind: 'report', agent: 'UI' }} text="a" />,
+    );
     expect(screen.getByText('Relatório de UI')).toBeInTheDocument();
     rerender(<UntrustedContent origin={{ kind: 'board' }} text="a" />);
     expect(screen.getByText('Quadro (status.md)')).toBeInTheDocument();
-    rerender(<UntrustedContent origin={{ kind: 'question', agent: 'TechLead' }} text="a" variant="bubble" />);
+    rerender(
+      <UntrustedContent
+        origin={{ kind: 'question', agent: 'TechLead' }}
+        text="a"
+        variant="bubble"
+      />,
+    );
     expect(screen.getByText('Pergunta do TechLead')).toBeInTheDocument();
   });
 });
@@ -171,7 +184,24 @@ describe('markdown parser', () => {
 
   it('parses lists, nested lists, quotes, code and tables', () => {
     const blocks = parseMarkdown(
-      ['- a', '  - b', '- c', '', '1. um', '2. dois', '', '> citação', '', '```ts', 'x', '```', '', '| h1 | h2 |', '|---|:-:|', '| 1 | 2 |'].join('\n'),
+      [
+        '- a',
+        '  - b',
+        '- c',
+        '',
+        '1. um',
+        '2. dois',
+        '',
+        '> citação',
+        '',
+        '```ts',
+        'x',
+        '```',
+        '',
+        '| h1 | h2 |',
+        '|---|:-:|',
+        '| 1 | 2 |',
+      ].join('\n'),
     );
     expect(blocks.map((b) => b.t)).toEqual(['list', 'list', 'quote', 'code', 'table']);
     const first = blocks[0];
@@ -179,7 +209,17 @@ describe('markdown parser', () => {
   });
 
   it('never throws on pathological input', () => {
-    const nasty = ['[', '[[[[[[[[', '*'.repeat(500), '`'.repeat(99), '>'.repeat(200), '- '.repeat(300), '| a |\n|---|\n' + '| b |\n'.repeat(50), '![](', '<https://'];
+    const nasty = [
+      '[',
+      '[[[[[[[[',
+      '*'.repeat(500),
+      '`'.repeat(99),
+      '>'.repeat(200),
+      '- '.repeat(300),
+      '| a |\n|---|\n' + '| b |\n'.repeat(50),
+      '![](',
+      '<https://',
+    ];
     for (const input of nasty) expect(() => parseMarkdown(input)).not.toThrow();
   });
 });
@@ -188,7 +228,16 @@ describe('MarkdownView', () => {
   it('renders structure with an allowlist of elements', async () => {
     const { container } = render(
       <MarkdownView
-        source={['# Título', '', 'Texto com **forte**, *ênfase* e `código`.', '', '- item 1', '- item 2', '', '> cite'].join('\n')}
+        source={[
+          '# Título',
+          '',
+          'Texto com **forte**, *ênfase* e `código`.',
+          '',
+          '- item 1',
+          '- item 2',
+          '',
+          '> cite',
+        ].join('\n')}
       />,
     );
     expect(screen.getByRole('heading', { level: 3, name: 'Título' })).toBeInTheDocument();
@@ -202,7 +251,9 @@ describe('MarkdownView', () => {
   it('shows raw HTML as text, never as elements', () => {
     const { container } = render(
       <MarkdownView
-        source={'<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n<iframe src="https://evil"></iframe>'}
+        source={
+          '<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n<iframe src="https://evil"></iframe>'
+        }
       />,
     );
     expect(container.querySelector('script, img, iframe, object, embed')).toBeNull();
@@ -214,7 +265,9 @@ describe('MarkdownView', () => {
     const { container } = render(
       <MarkdownView
         onOpenExternal={vi.fn()}
-        source={'[clique](javascript:alert(1)) e [html](data:text/html;base64,PHNjcmlwdD4=) e [ftp](ftp://x/y)'}
+        source={
+          '[clique](javascript:alert(1)) e [html](data:text/html;base64,PHNjcmlwdD4=) e [ftp](ftp://x/y)'
+        }
       />,
     );
     expect(container.querySelector('a')).toBeNull();
@@ -224,7 +277,12 @@ describe('MarkdownView', () => {
 
   it('opens https links through the callback only, with the domain next to the text', () => {
     const onOpenExternal = vi.fn();
-    render(<MarkdownView onOpenExternal={onOpenExternal} source="Veja [a doc](https://exemplo.com/guia?x=1)." />);
+    render(
+      <MarkdownView
+        onOpenExternal={onOpenExternal}
+        source="Veja [a doc](https://exemplo.com/guia?x=1)."
+      />,
+    );
     const link = screen.getByRole('link', { name: 'a doc (exemplo.com)' });
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     const notPrevented = fireEvent.click(link);
@@ -233,7 +291,12 @@ describe('MarkdownView', () => {
   });
 
   it('shows the real domain when the link text pretends to be another site', () => {
-    render(<MarkdownView onOpenExternal={vi.fn()} source="[https://banco.com](https://evil.example/login)" />);
+    render(
+      <MarkdownView
+        onOpenExternal={vi.fn()}
+        source="[https://banco.com](https://evil.example/login)"
+      />,
+    );
     expect(screen.getByRole('link')).toHaveTextContent('https://banco.com (evil.example)');
   });
 
@@ -248,7 +311,9 @@ describe('MarkdownView', () => {
     const { container } = render(
       <MarkdownView
         onOpenExternal={onOpenExternal}
-        source={'![logo](https://exemplo.com/a/b.png) ![x](data:image/png;base64,AAAA) ![y](http://t.example/p.png)'}
+        source={
+          '![logo](https://exemplo.com/a/b.png) ![x](data:image/png;base64,AAAA) ![y](http://t.example/p.png)'
+        }
       />,
     );
     expect(container.querySelector('img')).toBeNull();
@@ -259,7 +324,11 @@ describe('MarkdownView', () => {
 
   it('masks secrets and escapes bidi inside paragraphs and code', () => {
     render(
-      <MarkdownView source={'A chave é [REDACTED:aws] e o texto ‮invertido\n\n```\nTOKEN=[REDACTED:github]\n```'} />,
+      <MarkdownView
+        source={
+          'A chave é [REDACTED:aws] e o texto ‮invertido\n\n```\nTOKEN=[REDACTED:github]\n```'
+        }
+      />,
     );
     expect(screen.getByRole('img', { name: 'segredo mascarado, tipo aws' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'segredo mascarado, tipo github' })).toBeInTheDocument();

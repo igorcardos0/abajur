@@ -11,6 +11,7 @@
  *
  * Numbers come from `performance.now()`. "p5 by window" is the 5th percentile of the events stored in each 1 s window.
  */
+import os from 'node:os';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -72,6 +73,8 @@ interface RunResult {
   readonly lost: number;
   readonly seconds: number;
   readonly avgEventsPerSecond: number;
+  /** Events per second of CPU time of the ingesting thread: insensitive to other processes competing for the CPU. */
+  readonly eventsPerCpuSecond: number;
   readonly p5EventsPerSecond: number;
   readonly minWindowEventsPerSecond: number;
   readonly batchLatencyMs: Summary;
@@ -192,6 +195,7 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
   let dropped = 0;
   let walMax = 0;
   const t0 = performance.now();
+  const cpu0 = process.threadCpuUsage();
   let batches = 0;
   for (let i = 0; i < data.stream.length; i += batchSize) {
     const batch = data.stream.slice(i, i + batchSize);
@@ -214,6 +218,8 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
     }
   }
   const seconds = (performance.now() - t0) / 1000;
+  const cpu = process.threadCpuUsage(cpu0);
+  const cpuSeconds = (cpu.user + cpu.system) / 1e6;
 
   let readerResult: ReaderResult | null = null;
   if (worker !== null && readerDone !== null) {
@@ -241,6 +247,7 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
     lost: Math.abs(data.expected - total) + Math.abs(counted - total) + Math.abs(inserted - total),
     seconds,
     avgEventsPerSecond: inserted / seconds,
+    eventsPerCpuSecond: inserted / cpuSeconds,
     p5EventsPerSecond: percentile([...full].sort((a, b) => a - b), 5),
     minWindowEventsPerSecond: Math.min(...full),
     batchLatencyMs: summarize(latencies),
@@ -258,7 +265,7 @@ interface Row {
 
 function render(rows: readonly Row[]): string {
   return table(
-    ['phase', 'avg ev/s (median | worst)', 'p5 window ev/s (median | worst)', 'batch p95 ms (median | worst)', 'batch max ms (worst)', 'WAL max MiB', 'RNF-07', 'RNF-03'],
+    ['phase', 'avg ev/s (median | worst)', 'ev per CPU-s (median)', 'p5 window ev/s (median | worst)', 'batch p95 ms (median | worst)', 'batch max ms (worst)', 'WAL max MiB', 'RNF-07', 'RNF-03'],
     rows.map(({ label, runs }) => {
       const avg = runs.map((r) => r.avgEventsPerSecond);
       const p5 = runs.map((r) => r.p5EventsPerSecond);
@@ -270,6 +277,7 @@ function render(rows: readonly Row[]): string {
       return [
         label,
         `${fmt(median(avg), 0)} | ${fmt(Math.min(...avg), 0)}`,
+        fmt(median(runs.map((r) => r.eventsPerCpuSecond)), 0),
         `${fmt(median(p5), 0)} | ${fmt(Math.min(...p5), 0)}`,
         `${fmt(median(p95), 1)} | ${fmt(Math.max(...p95), 1)}`,
         fmt(Math.max(...max), 1),
@@ -282,6 +290,12 @@ function render(rows: readonly Row[]): string {
 }
 
 async function main(): Promise<void> {
+  try {
+    // Less competition from other processes while measuring (not every account may raise priority).
+    os.setPriority(process.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL);
+  } catch {
+    // keep the default priority
+  }
   const args = parseArgs(process.argv.slice(2));
   checkKnown(args, ['events', 'reps', 'batches', 'no-reader', 'json', 'scale']);
   const events = intArg(args, 'events', 200_000);

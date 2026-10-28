@@ -61,7 +61,10 @@ function OfficeViewAttempt({
   const mainIsVisitor = controller.agents.find((a) => a.key === 'main')?.isVisitor === true;
 
   const seal = ended ? (
-    <span role="status" className="rounded-chip border border-chip-neutral-border bg-chip-neutral-bg px-2 py-0.5 text-small text-chip-neutral-text">
+    <span
+      role="status"
+      className="rounded-chip border border-chip-neutral-border bg-chip-neutral-bg px-2 py-0.5 text-small text-chip-neutral-text"
+    >
       {t('escritorio.ended.seal', { hora: formatClock(Date.parse(session.lastEventAt)) })}
     </span>
   ) : undefined;
@@ -72,7 +75,9 @@ function OfficeViewAttempt({
         <Link href={replayHref(session.sessionId)}>{t('escritorio.replay')}</Link>
       </Button>
       <Button asChild size="sm" variant="secondary">
-        <Link href={sessionHref(session.sessionId, 'metricas')}>{t('escritorio.menu.metrics')}</Link>
+        <Link href={sessionHref(session.sessionId, 'metricas')}>
+          {t('escritorio.menu.metrics')}
+        </Link>
       </Button>
     </div>
   ) : undefined;
@@ -107,7 +112,9 @@ function OfficeViewAttempt({
               role="status"
               className="absolute bottom-4 left-1/2 max-w-md -translate-x-1/2 rounded-card border border-hud-border bg-hud-bg px-3 py-2 text-center text-small text-hud-text"
             >
-              {controller.status === 'empty' ? t('escritorio.empty.hint') : t('escritorio.empty.no-techlead')}
+              {controller.status === 'empty'
+                ? t('escritorio.empty.hint')
+                : t('escritorio.empty.no-techlead')}
             </p>
           ) : null}
         </>

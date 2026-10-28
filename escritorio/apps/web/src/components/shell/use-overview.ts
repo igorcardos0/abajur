@@ -40,7 +40,11 @@ export interface Overview {
 }
 
 export function useOverview(): Overview {
-  const sessions = useIpcQuery('listSessions', { limit: SESSION_PAGE_SIZE }, { refetchOnSessionsChanged: 'all' });
+  const sessions = useIpcQuery(
+    'listSessions',
+    { limit: SESSION_PAGE_SIZE },
+    { refetchOnSessionsChanged: 'all' },
+  );
   const projects = useIpcQuery('listProjects', { limit: 200 }, { refetchOnSessionsChanged: 'all' });
   const pendingQuery = useIpcQuery(
     'listPendingInteractions',
@@ -53,7 +57,8 @@ export function useOverview(): Overview {
   );
   const names = useMemo(() => {
     const map = new Map<string, string>();
-    if (projects.status === 'ready') for (const p of projects.data.items) map.set(p.projectId, p.name);
+    if (projects.status === 'ready')
+      for (const p of projects.data.items) map.set(p.projectId, p.name);
     return map;
   }, [projects]);
   return {

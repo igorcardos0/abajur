@@ -58,7 +58,10 @@ export function HistoryScreen() {
   const band = useBand();
   const now = useNow();
   const [prefs, setPrefs] = usePrefs();
-  usePageMeta({ crumbs: [{ label: t('replay.history.title') }], titleName: t('replay.history.title') });
+  usePageMeta({
+    crumbs: [{ label: t('replay.history.title') }],
+    titleName: t('replay.history.title'),
+  });
 
   const query = overview.sessions;
   const [lastPage, setLastPage] = useState<SessionPage | null>(null);
@@ -198,7 +201,11 @@ export function HistoryScreen() {
         />
       ) : (
         <>
-          <div role="group" aria-label={tp('replay.history.filters')} className="flex flex-wrap items-end gap-3">
+          <div
+            role="group"
+            aria-label={tp('replay.history.filters')}
+            className="flex flex-wrap items-end gap-3"
+          >
             {compact ? (
               <Popover>
                 <PopoverTrigger asChild>
@@ -234,7 +241,9 @@ export function HistoryScreen() {
                   <TableHead scope="col" aria-sort="descending">
                     {t('replay.history.col.session')}
                   </TableHead>
-                  {!compact ? <TableHead scope="col">{t('replay.history.col.origin')}</TableHead> : null}
+                  {!compact ? (
+                    <TableHead scope="col">{t('replay.history.col.origin')}</TableHead>
+                  ) : null}
                   <TableHead scope="col">{t('replay.history.col.duration')}</TableHead>
                   <TableHead scope="col">{t('replay.history.col.events')}</TableHead>
                   <TableHead scope="col">
@@ -244,7 +253,10 @@ export function HistoryScreen() {
               </TableHeader>
               <TableBody>
                 {rows.map((session) => {
-                  const projectName = toSafeLabel(overview.projectName(session.projectId) || session.sessionId, 80);
+                  const projectName = toSafeLabel(
+                    overview.projectName(session.projectId) || session.sessionId,
+                    80,
+                  );
                   const started = Date.parse(session.startedAt);
                   const last = Date.parse(session.lastEventAt);
                   const live = (ACTIVE_STATUSES as readonly string[]).includes(session.status);
@@ -264,7 +276,10 @@ export function HistoryScreen() {
                           {compact ? <OriginChip origin={session.origin} /> : null}
                         </div>
                         {title ? (
-                          <div className="max-w-80 truncate text-caption text-fg-secondary" title={title}>
+                          <div
+                            className="max-w-80 truncate text-caption text-fg-secondary"
+                            title={title}
+                          >
                             {title}
                           </div>
                         ) : null}
@@ -274,8 +289,14 @@ export function HistoryScreen() {
                           <OriginChip origin={session.origin} />
                         </TableCell>
                       ) : null}
-                      <TableCell>{last >= started ? formatDuration(last - started) : t('replay.history.unavailable')}</TableCell>
-                      <TableCell className="text-fg-secondary">{t('replay.history.unavailable')}</TableCell>
+                      <TableCell>
+                        {last >= started
+                          ? formatDuration(last - started)
+                          : t('replay.history.unavailable')}
+                      </TableCell>
+                      <TableCell className="text-fg-secondary">
+                        {t('replay.history.unavailable')}
+                      </TableCell>
                       <TableCell className="text-right">
                         <Button asChild variant="secondary" size="sm">
                           <Link
@@ -297,7 +318,10 @@ export function HistoryScreen() {
           )}
 
           {moreError ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text"
+            >
               <span>{tp('replay.history.error-more')}</span>
               <Button
                 type="button"

@@ -125,7 +125,10 @@ export function BuildingScreen() {
   );
 
   const { projectName } = overview;
-  const filtered = useMemo(() => applyFilters(sessions, effectiveFilters), [sessions, effectiveFilters]);
+  const filtered = useMemo(
+    () => applyFilters(sessions, effectiveFilters),
+    [sessions, effectiveFilters],
+  );
   const sorted = useMemo(
     () => sortSessions(filtered, prefs.buildingSort, projectName),
     [filtered, prefs.buildingSort, projectName],
@@ -264,7 +267,9 @@ export function BuildingScreen() {
   const ingest = connection?.ingest ?? null;
   const controlDown = connection?.controlServer === 'down';
   const hooksBroken = hooks === 'broken';
-  const staleSince = connection?.lastEventAt ? formatClock(Date.parse(connection.lastEventAt)) : null;
+  const staleSince = connection?.lastEventAt
+    ? formatClock(Date.parse(connection.lastEventAt))
+    : null;
 
   const newProject = (
     <Button asChild>
@@ -302,8 +307,7 @@ export function BuildingScreen() {
     </header>
   );
 
-  const pageClass =
-    'flex flex-col gap-section p-gutter-page-compact standard:p-gutter-page';
+  const pageClass = 'flex flex-col gap-section p-gutter-page-compact standard:p-gutter-page';
 
   // ---- loading
   if (loading) {
@@ -387,7 +391,10 @@ export function BuildingScreen() {
     />
   ) : null;
 
-  const facadeLabel = t('predio.facade.label', { ativas: summary.ativas, precisam: summary.precisam });
+  const facadeLabel = t('predio.facade.label', {
+    ativas: summary.ativas,
+    precisam: summary.precisam,
+  });
   const describeWindow = (session: SessionItem) =>
     [
       t('predio.facade.window-tooltip', {
@@ -519,7 +526,10 @@ export function BuildingScreen() {
               </div>
               <ul className={grid}>{recentShown.map(renderCard)}</ul>
               {moreError ? (
-                <div className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text" role="alert">
+                <div
+                  className="flex flex-wrap items-center gap-3 text-small text-feedback-danger-text"
+                  role="alert"
+                >
                   <span>{t('predio.error-more')}</span>
                   <Button
                     type="button"
@@ -534,7 +544,12 @@ export function BuildingScreen() {
                 </div>
               ) : canLoadMore ? (
                 <div>
-                  <Button type="button" variant="secondary" disabled={loadingMore} onClick={onLoadMore}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={loadingMore}
+                    onClick={onLoadMore}
+                  >
                     {t('predio.load-more')}
                   </Button>
                 </div>

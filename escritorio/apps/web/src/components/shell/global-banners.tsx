@@ -136,7 +136,11 @@ export function GlobalBanners() {
   // A strip whose condition went away forgets its dismissal, so it shows again next time (adjusted while rendering).
   const liveIds = new Set(specs.map((spec) => spec.id));
   if (Object.keys(dismissed).some((id) => !liveIds.has(id as GlobalBannerSpec['id']))) {
-    setDismissed(Object.fromEntries(Object.entries(dismissed).filter(([id]) => liveIds.has(id as GlobalBannerSpec['id']))));
+    setDismissed(
+      Object.fromEntries(
+        Object.entries(dismissed).filter(([id]) => liveIds.has(id as GlobalBannerSpec['id'])),
+      ),
+    );
   }
 
   if (specs.length === 0) return null;

@@ -28,7 +28,9 @@ describe('EmptyState', () => {
         secondaryAction={<Button variant="secondary">Instalar hooks</Button>}
       />,
     );
-    expect(screen.getByRole('heading', { level: 2, name: 'Nenhuma sessão ainda' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Nenhuma sessão ainda' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Novo projeto' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Instalar hooks' })).toBeInTheDocument();
     expect(await seriousViolations(container)).toEqual([]);
@@ -38,7 +40,9 @@ describe('EmptyState', () => {
 describe('InlineError', () => {
   it('shows the message and retries', async () => {
     const onRetry = vi.fn();
-    const { container } = render(<InlineError message="Não deu para carregar." onRetry={onRetry} />);
+    const { container } = render(
+      <InlineError message="Não deu para carregar." onRetry={onRetry} />,
+    );
     expect(screen.getByRole('alert')).toHaveTextContent('Não deu para carregar.');
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(onRetry).toHaveBeenCalledOnce();
@@ -156,7 +160,9 @@ describe('Toast', () => {
     const onClick = vi.fn();
     render(
       <ToastProvider>
-        <Shower toast={{ kind: 'success', title: 'Pronto', action: { label: 'Desfazer', onClick } }} />
+        <Shower
+          toast={{ kind: 'success', title: 'Pronto', action: { label: 'Desfazer', onClick } }}
+        />
       </ToastProvider>,
     );
     fireEvent.click(screen.getByText('mostrar Pronto'));
@@ -208,7 +214,9 @@ describe('NotificationBridge', () => {
       </ToastProvider>,
     );
     emit('onNotification', notification);
-    expect(screen.getByRole('alert')).toHaveTextContent('O Lead de Design (Design) precisa de você');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'O Lead de Design (Design) precisa de você',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
     expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a');
     expect(await seriousViolations(container)).toEqual([]);

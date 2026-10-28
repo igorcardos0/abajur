@@ -44,7 +44,9 @@ describe('AgentPortrait', () => {
     expect(container.querySelectorAll('path').length).toBeGreaterThan(2);
   });
   it('gives visitors a look too and can be decorative', () => {
-    const { container } = render(<AgentPortrait agentName="general-purpose" label="Visitante" decorative />);
+    const { container } = render(
+      <AgentPortrait agentName="general-purpose" label="Visitante" decorative />,
+    );
     expect(screen.queryByRole('img')).toBeNull();
     expect(container.querySelectorAll('path').length).toBeGreaterThan(2);
   });

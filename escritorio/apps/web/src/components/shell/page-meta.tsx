@@ -3,14 +3,7 @@
 // What the current screen tells the shell: the breadcrumb for the title bar and the base of `document.title`.
 // Screens call `usePageMeta({...})`; the shell reads it. Crumb labels are app text or project/session names, which
 // are shown as plain text (never as markup) and cut with an ellipsis.
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export interface Crumb {
   readonly label: string;

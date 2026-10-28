@@ -15,8 +15,20 @@ function Probe() {
     <div>
       <output data-testid="scale">{prefs.uiScale}</output>
       <output data-testid="nav">{String(prefs.navExpanded)}</output>
-      <button onClick={() => { set({ uiScale: 125, motion: 'reduce', navExpanded: true }); }}>go</button>
-      <button onClick={() => { set({ uiScale: 77 as never }); }}>bad</button>
+      <button
+        onClick={() => {
+          set({ uiScale: 125, motion: 'reduce', navExpanded: true });
+        }}
+      >
+        go
+      </button>
+      <button
+        onClick={() => {
+          set({ uiScale: 77 as never });
+        }}
+      >
+        bad
+      </button>
     </div>
   );
 }

@@ -53,7 +53,13 @@ export function SessionHeader({
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={t('escritorio.menu')} title={t('escritorio.menu')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('escritorio.menu')}
+              title={t('escritorio.menu')}
+            >
               <Ellipsis aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
@@ -74,7 +80,9 @@ export function SessionHeader({
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onShortcuts}>{t('escritorio.menu.shortcuts')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onShortcuts}>
+              {t('escritorio.menu.shortcuts')}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

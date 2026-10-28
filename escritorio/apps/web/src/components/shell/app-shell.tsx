@@ -43,7 +43,11 @@ export function useShellActions(): ShellActions {
 }
 
 /** `document.title` (README section 3): "{app}", "{projeto} · {app}" and "(2) {projeto} · {app}" with pending sessions. */
-export function windowTitle(titleName: string | null, pending: number, onBuilding: boolean): string {
+export function windowTitle(
+  titleName: string | null,
+  pending: number,
+  onBuilding: boolean,
+): string {
   if (onBuilding && pending === 0) return t('shell.window-title');
   const projeto = titleName ?? t('shell.breadcrumb.home');
   return pending > 0

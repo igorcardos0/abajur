@@ -19,7 +19,14 @@ const CONTEXT_LABEL: Record<ShortcutContext, MessageKey> = {
   console: 'shortcuts.context.console',
 };
 
-const ORDER: readonly ShortcutContext[] = ['global', 'session', 'scene', 'panel', 'replay', 'console'];
+const ORDER: readonly ShortcutContext[] = [
+  'global',
+  'session',
+  'scene',
+  'panel',
+  'replay',
+  'console',
+];
 
 export function ShortcutsDialog({
   open,
@@ -50,7 +57,10 @@ export function ShortcutsDialog({
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.id} className="border-b border-line-subtle last:border-0">
-                        <th scope="row" className="py-1.5 pr-3 text-left font-normal text-fg-primary">
+                        <th
+                          scope="row"
+                          className="py-1.5 pr-3 text-left font-normal text-fg-primary"
+                        >
                           {tp(row.action)}
                         </th>
                         <td className="py-1.5 text-right">

@@ -10,8 +10,18 @@ export type Inline =
   | { readonly t: 'code'; readonly v: string }
   | { readonly t: 'strong'; readonly c: readonly Inline[] }
   | { readonly t: 'em'; readonly c: readonly Inline[] }
-  | { readonly t: 'link'; readonly href: string; readonly host: string; readonly c: readonly Inline[] }
-  | { readonly t: 'image'; readonly alt: string; readonly href: string | null; readonly shown: string }
+  | {
+      readonly t: 'link';
+      readonly href: string;
+      readonly host: string;
+      readonly c: readonly Inline[];
+    }
+  | {
+      readonly t: 'image';
+      readonly alt: string;
+      readonly href: string | null;
+      readonly shown: string;
+    }
   | { readonly t: 'br' };
 
 export type Block =
@@ -50,7 +60,12 @@ export function safeHttpsLink(raw: string): SafeLink | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.hostname === '') {
+  if (
+    url.protocol !== 'https:' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.hostname === ''
+  ) {
     return null;
   }
   return { href: url.href, host: url.hostname };
@@ -148,7 +163,13 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       const close = src.indexOf(fence, i + run);
       if (close !== -1 && src[close + run] !== '`') {
         const code = src.slice(i + run, close).replaceAll('\n', ' ');
-        out.push({ t: 'code', v: code.length > 1 && code.startsWith(' ') && code.endsWith(' ') ? code.slice(1, -1) : code });
+        out.push({
+          t: 'code',
+          v:
+            code.length > 1 && code.startsWith(' ') && code.endsWith(' ')
+              ? code.slice(1, -1)
+              : code,
+        });
         i = close + run;
         continue;
       }
@@ -163,7 +184,12 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       if (close !== -1 && dest) {
         const alt = src.slice(i + 2, close);
         const link = safeHttpsLink(dest.url);
-        out.push({ t: 'image', alt, href: link ? link.href : null, shown: imageShown(link, dest.url) });
+        out.push({
+          t: 'image',
+          alt,
+          href: link ? link.href : null,
+          shown: imageShown(link, dest.url),
+        });
         i = dest.end;
         continue;
       }
@@ -187,7 +213,12 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       if (auto) {
         const link = safeHttpsLink(auto[1] ?? '');
         if (link) {
-          out.push({ t: 'link', href: link.href, host: link.host, c: [{ t: 'text', v: link.href }] });
+          out.push({
+            t: 'link',
+            href: link.href,
+            host: link.host,
+            c: [{ t: 'text', v: link.href }],
+          });
           i += auto[0].length;
           continue;
         }
@@ -201,7 +232,8 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       const mark = ch.repeat(size);
       const after = src[i + size];
       const before = src[i - 1];
-      const canOpen = after !== undefined && !/\s/.test(after) && !(ch === '_' && isWordChar(before));
+      const canOpen =
+        after !== undefined && !/\s/.test(after) && !(ch === '_' && isWordChar(before));
       if (canOpen) {
         let from = i + size;
         let close = -1;
@@ -234,7 +266,7 @@ export function parseInlines(src: string, depth = 0): Inline[] {
       continue;
     }
 
-    if (ch === ' ' && src[i + 1] === ' ' && (/^ {2,}\n/.exec(src.slice(i)))) {
+    if (ch === ' ' && src[i + 1] === ' ' && /^ {2,}\n/.exec(src.slice(i))) {
       out.push({ t: 'br' });
       i += src.slice(i).indexOf('\n') + 1;
       continue;
@@ -295,7 +327,11 @@ function startsBlock(line: string): boolean {
   );
 }
 
-function parseList(lines: readonly string[], from: number, depth: number): { block: Block; next: number } {
+function parseList(
+  lines: readonly string[],
+  from: number,
+  depth: number,
+): { block: Block; next: number } {
   const first = LIST_ITEM.exec(lines[from] ?? '');
   const baseIndent = first?.[1]?.length ?? 0;
   const ordered = /\d/.test(first?.[2] ?? '');
@@ -304,8 +340,10 @@ function parseList(lines: readonly string[], from: number, depth: number): { blo
   let i = from;
   while (i < lines.length) {
     const match = LIST_ITEM.exec(lines[i] ?? '');
-    if (!match || (match[1]?.length ?? 0) !== baseIndent || /\d/.test(match[2] ?? '') !== ordered) break;
-    const contentIndent = baseIndent + (match[2]?.length ?? 1) + Math.max(1, Math.min(match[3]?.length ?? 1, 4));
+    if (!match || (match[1]?.length ?? 0) !== baseIndent || /\d/.test(match[2] ?? '') !== ordered)
+      break;
+    const contentIndent =
+      baseIndent + (match[2]?.length ?? 1) + Math.max(1, Math.min(match[3]?.length ?? 1, 4));
     const content: string[] = [match[4] ?? ''];
     i += 1;
     while (i < lines.length) {
@@ -338,7 +376,11 @@ function parseList(lines: readonly string[], from: number, depth: number): { blo
     let j = i;
     while (j < lines.length && (lines[j] ?? '').trim() === '') j += 1;
     const nextMatch = j < lines.length ? LIST_ITEM.exec(lines[j] ?? '') : null;
-    if (nextMatch && (nextMatch[1]?.length ?? 0) === baseIndent && /\d/.test(nextMatch[2] ?? '') === ordered) {
+    if (
+      nextMatch &&
+      (nextMatch[1]?.length ?? 0) === baseIndent &&
+      /\d/.test(nextMatch[2] ?? '') === ordered
+    ) {
       i = j;
     }
   }
@@ -368,7 +410,11 @@ export function parseBlocks(lines: readonly string[], depth = 0): Block[] {
       while (i < lines.length) {
         const current = lines[i] ?? '';
         const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(current);
-        if (close && (close[1] ?? '').startsWith(marker.charAt(0)) && (close[1]?.length ?? 0) >= marker.length) {
+        if (
+          close &&
+          (close[1] ?? '').startsWith(marker.charAt(0)) &&
+          (close[1]?.length ?? 0) >= marker.length
+        ) {
           i += 1;
           break;
         }
@@ -410,7 +456,11 @@ export function parseBlocks(lines: readonly string[], depth = 0): Block[] {
       continue;
     }
 
-    if (line.includes('|') && TABLE_SEPARATOR.test(lines[i + 1] ?? '') && (lines[i + 1] ?? '').includes('-')) {
+    if (
+      line.includes('|') &&
+      TABLE_SEPARATOR.test(lines[i + 1] ?? '') &&
+      (lines[i + 1] ?? '').includes('-')
+    ) {
       const head = splitRow(line);
       const align = splitRow(lines[i + 1] ?? '').map((cell) => {
         const left = cell.startsWith(':');

@@ -22,7 +22,14 @@ import {
 import { resetPrefsForTests } from '@/lib/prefs';
 import { seriousViolations } from '@/test/axe';
 
-import { applyFilters, facadeModel, groupSessions, sortSessions, summarize, windowState } from './building-model';
+import {
+  applyFilters,
+  facadeModel,
+  groupSessions,
+  sortSessions,
+  summarize,
+  windowState,
+} from './building-model';
 import { BuildingScreen } from './building-screen';
 
 vi.mock('@/lib/ipc', async () => (await import('@/components/shell/test-support')).ipcModuleMock);
@@ -44,7 +51,11 @@ const needs = makeSession({
   title: 'Montar a loja',
   activeAgents: 9,
 });
-const active = makeSession({ sessionId: 's-active', activeAgents: 5, lastEventAt: iso(NOW - 120_000) });
+const active = makeSession({
+  sessionId: 's-active',
+  activeAgents: 5,
+  lastEventAt: iso(NOW - 120_000),
+});
 const ended = makeSession({
   sessionId: 's-ended',
   projectId: PROJECT_B_ID,
@@ -87,13 +98,21 @@ function load(sessions = [needs, active, ended], nextCursor: string | null = nul
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  vi.useFakeTimers({
+    now: NOW,
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+  });
   resetIpc();
   resetPrefsForTests();
   window.localStorage.clear();
   push.mockClear();
   setViewportWidth(1440);
-  ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'installed', lastEventAt: iso(NOW) };
+  ipcState.connection = {
+    ingest: 'live',
+    controlServer: 'up',
+    hooks: 'installed',
+    lastEventAt: iso(NOW),
+  };
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -133,7 +152,9 @@ describe('building model', () => {
     expect(model.floors).toBe(1);
     expect(model.slots).toHaveLength(6);
     expect(model.slots.slice(3)).toEqual([null, null, null]);
-    const many = facadeModel(Array.from({ length: 30 }, (_, i) => makeSession({ sessionId: `s${String(i)}` })));
+    const many = facadeModel(
+      Array.from({ length: 30 }, (_, i) => makeSession({ sessionId: `s${String(i)}` })),
+    );
     expect(many.floors).toBe(4);
     expect(many.overflow).toBe(6);
   });
@@ -159,18 +180,29 @@ describe('BuildingScreen states', () => {
   it('empty with hooks installed: title, next step and the new-project action', async () => {
     load([]);
     const { container } = renderScreen(<BuildingScreen />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Nenhuma sessão ainda' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Nenhuma sessão ainda' }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Novo projeto' }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('img', { name: /Fachada do prédio: 0 sessão ativa/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /Fachada do prédio: 0 sessão ativa/ }),
+    ).toBeInTheDocument();
     vi.useRealTimers();
     expect(await seriousViolations(container)).toEqual([]);
   });
 
   it('empty without hooks offers "Instalar hooks" (primary) and "Novo projeto"', () => {
     load([]);
-    ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'not_installed', lastEventAt: null };
+    ipcState.connection = {
+      ingest: 'live',
+      controlServer: 'up',
+      hooks: 'not_installed',
+      lastEventAt: null,
+    };
     renderScreen(<BuildingScreen />);
-    expect(screen.getByRole('heading', { name: 'Instale os hooks para começar' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Instale os hooks para começar' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Instalar hooks' })).toHaveAttribute(
       'href',
       expect.stringContaining('secao=hooks'),
@@ -179,17 +211,29 @@ describe('BuildingScreen states', () => {
 
   it('empty with broken hooks points to "Ver hooks"', () => {
     load([]);
-    ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'broken', lastEventAt: null };
+    ipcState.connection = {
+      ingest: 'live',
+      controlServer: 'up',
+      hooks: 'broken',
+      lastEventAt: null,
+    };
     renderScreen(<BuildingScreen />);
-    expect(screen.getByRole('heading', { name: 'Os hooks precisam de reparo' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Os hooks precisam de reparo' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver hooks' })).toBeInTheDocument();
   });
 
   it('empty by filter has "Limpar filtros"', () => {
     load([active]);
-    window.localStorage.setItem('escritorio.ui-prefs.v1', JSON.stringify({ buildingFilter: 'ended' }));
+    window.localStorage.setItem(
+      'escritorio.ui-prefs.v1',
+      JSON.stringify({ buildingFilter: 'ended' }),
+    );
     renderScreen(<BuildingScreen />);
-    expect(screen.getByRole('heading', { name: 'Nenhuma sessão com esses filtros' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Nenhuma sessão com esses filtros' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(screen.getByRole('heading', { name: 'Ativas' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^loja,/ })).toBeInTheDocument();
@@ -208,7 +252,9 @@ describe('BuildingScreen states', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     setQuery('listSessions', failed());
     view.rerender(<BuildingScreen />);
-    expect(screen.getByText(/Não deu para carregar as sessões/).closest('[role="alert"]')).not.toBeNull();
+    expect(
+      screen.getByText(/Não deu para carregar as sessões/).closest('[role="alert"]'),
+    ).not.toBeNull();
     expect(screen.getAllByRole('article')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(ipcState.refetch).toHaveBeenCalled();
@@ -216,10 +262,20 @@ describe('BuildingScreen states', () => {
 
   it('shows the reading chip while catching up and "Sem novidades desde" when stopped', () => {
     load();
-    ipcState.connection = { ingest: 'catching_up', controlServer: 'up', hooks: 'installed', lastEventAt: iso(NOW) };
+    ipcState.connection = {
+      ingest: 'catching_up',
+      controlServer: 'up',
+      hooks: 'installed',
+      lastEventAt: iso(NOW),
+    };
     const view = renderScreen(<BuildingScreen />);
     expect(screen.getAllByText('Atualizando…').length).toBeGreaterThan(0);
-    ipcState.connection = { ingest: 'stopped', controlServer: 'up', hooks: 'installed', lastEventAt: iso(NOW - 3_600_000) };
+    ipcState.connection = {
+      ingest: 'stopped',
+      controlServer: 'up',
+      hooks: 'installed',
+      lastEventAt: iso(NOW - 3_600_000),
+    };
     view.rerender(<BuildingScreen />);
     expect(screen.getByText(/^Sem novidades desde \d\d:\d\d$/)).toBeInTheDocument();
   });
@@ -262,7 +318,9 @@ describe('BuildingScreen content', () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /^loja, Sessão de hoje, 21:40, Externa, Ativa, 5 agentes ativos$/ }),
+      screen.getByRole('link', {
+        name: /^loja, Sessão de hoje, 21:40, Externa, Ativa, 5 agentes ativos$/,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -290,7 +348,12 @@ describe('BuildingScreen content', () => {
   });
 
   it('card menu: items, stop disabled with the reason when control is down, delete disabled with an active session', async () => {
-    ipcState.connection = { ingest: 'live', controlServer: 'down', hooks: 'installed', lastEventAt: null };
+    ipcState.connection = {
+      ingest: 'live',
+      controlServer: 'down',
+      hooks: 'installed',
+      lastEventAt: null,
+    };
     vi.useRealTimers();
     const user = userEvent.setup();
     renderScreen(<BuildingScreen />);
@@ -346,7 +409,9 @@ describe('BuildingScreen facade', () => {
 
   it('a click on a window highlights the card for 1.6 s; a double click opens the session', () => {
     const { container } = renderScreen(<BuildingScreen />);
-    const windows = container.querySelectorAll('svg g[data-window] rect:not(.animate-needs-you-pulse)');
+    const windows = container.querySelectorAll(
+      'svg g[data-window] rect:not(.animate-needs-you-pulse)',
+    );
     // First slot = the needs-you session (sorted first).
     fireEvent.click(must(windows[0]));
     const card = must(document.querySelector<HTMLElement>('[data-session="s-needs"]'));
@@ -380,7 +445,16 @@ describe('BuildingScreen paging and filters', () => {
     load(recent, 'cursor1');
     ipcState.api.listSessions?.mockResolvedValue({
       ok: true,
-      data: { items: [makeSession({ sessionId: 'r-next', status: 'ended', lastEventAt: iso(NOW - 6 * 3_600_000 * 4) })], nextCursor: null },
+      data: {
+        items: [
+          makeSession({
+            sessionId: 'r-next',
+            status: 'ended',
+            lastEventAt: iso(NOW - 6 * 3_600_000 * 4),
+          }),
+        ],
+        nextCursor: null,
+      },
     });
     renderScreen(<BuildingScreen />);
     expect(screen.getAllByRole('article')).toHaveLength(12);
@@ -398,7 +472,11 @@ describe('BuildingScreen paging and filters', () => {
 
   it('a failed load-more shows a retry line instead of the button', async () => {
     const recent = Array.from({ length: 3 }, (_, i) =>
-      makeSession({ sessionId: `r${String(i)}`, status: 'ended', lastEventAt: iso(NOW - (i + 1) * 3_600_000) }),
+      makeSession({
+        sessionId: `r${String(i)}`,
+        status: 'ended',
+        lastEventAt: iso(NOW - (i + 1) * 3_600_000),
+      }),
     );
     load(recent, 'cursor1');
     ipcState.api.listSessions?.mockResolvedValue({ ok: false, error: failed().problem });
@@ -421,14 +499,19 @@ describe('BuildingScreen paging and filters', () => {
     await user.click(await screen.findByRole('option', { name: 'Hospedadas' }));
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Montar a loja/ })).toBeInTheDocument();
-    const stored: unknown = JSON.parse(window.localStorage.getItem('escritorio.ui-prefs.v1') ?? '{}');
+    const stored: unknown = JSON.parse(
+      window.localStorage.getItem('escritorio.ui-prefs.v1') ?? '{}',
+    );
     expect(stored).toMatchObject({ buildingOrigin: 'hosted' });
   });
 
   it('folds the filters into "Filtros (N)" in the compact band', async () => {
     load();
     setViewportWidth(1100);
-    window.localStorage.setItem('escritorio.ui-prefs.v1', JSON.stringify({ buildingOrigin: 'external' }));
+    window.localStorage.setItem(
+      'escritorio.ui-prefs.v1',
+      JSON.stringify({ buildingOrigin: 'external' }),
+    );
     vi.useRealTimers();
     const user = userEvent.setup();
     renderScreen(<BuildingScreen />);
@@ -452,16 +535,25 @@ describe('BuildingScreen live announcements', () => {
   it('announces a new session and a session that starts needing you, grouped at most once per 10 s', () => {
     load([active]);
     const view = renderScreen(<BuildingScreen />);
-    const region = must(screen.getAllByRole('status').find((el) => el.className.includes('sr-only')));
+    const region = must(
+      screen.getAllByRole('status').find((el) => el.className.includes('sr-only')),
+    );
     expect(region).toHaveTextContent('');
-    load([{ ...active, needsAttention: true }, makeSession({ sessionId: 'new', projectId: PROJECT_B_ID })]);
+    load([
+      { ...active, needsAttention: true },
+      makeSession({ sessionId: 'new', projectId: PROJECT_B_ID }),
+    ]);
     view.rerender(<BuildingScreen />);
     act(() => {
       vi.advanceTimersByTime(20);
     });
     expect(region).toHaveTextContent('2 sessões mudaram de estado');
     // A third change inside the window waits for the next slot.
-    load([{ ...active, needsAttention: true }, makeSession({ sessionId: 'new', projectId: PROJECT_B_ID }), makeSession({ sessionId: 'another' })]);
+    load([
+      { ...active, needsAttention: true },
+      makeSession({ sessionId: 'new', projectId: PROJECT_B_ID }),
+      makeSession({ sessionId: 'another' }),
+    ]);
     view.rerender(<BuildingScreen />);
     act(() => {
       vi.advanceTimersByTime(20);

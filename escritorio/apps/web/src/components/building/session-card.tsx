@@ -17,11 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
-import {
-  projectMetricsHref,
-  replayHref,
-  sessionHref,
-} from '@/components/shell/routes';
+import { projectMetricsHref, replayHref, sessionHref } from '@/components/shell/routes';
 import type { NeedsReason, SessionItem } from '@/components/shell/use-overview';
 import { formatDuration, formatRelative, sessionTitle } from '@/lib/format';
 import { tp } from '@/lib/format/pending-texts';
@@ -135,7 +131,10 @@ export function SessionCard({
   const linkName = tp('predio.card.link-label', {
     projeto: project,
     titulo: title,
-    origem: session.origin === 'hosted' ? t('predio.card.origin.hosted') : t('predio.card.origin.external'),
+    origem:
+      session.origin === 'hosted'
+        ? t('predio.card.origin.hosted')
+        : t('predio.card.origin.external'),
     status: statusLabel,
     extra: session.needsAttention ? tp('predio.card.needs-you-extra') : '',
     agentes: agents,
@@ -237,7 +236,10 @@ export function SessionCard({
         </DropdownMenu>
       </div>
 
-      <p title={session.title ? toSafeLabel(session.title, 200) : undefined} className="truncate text-small text-session-card-meta-text">
+      <p
+        title={session.title ? toSafeLabel(session.title, 200) : undefined}
+        className="truncate text-small text-session-card-meta-text"
+      >
         {title}
       </p>
 

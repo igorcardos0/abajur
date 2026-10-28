@@ -11,7 +11,12 @@ import { BrandIcon } from './brand-icon';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './dropdown-menu';
 import { Input } from './input';
 import { Kbd } from './kbd';
 import { LabeledSelect } from './labeled-select';
@@ -24,7 +29,15 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { Skeleton } from './skeleton';
 import { Slider } from './slider';
 import { Switch } from './switch';
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from './table';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
 import { Textarea } from './textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
@@ -35,14 +48,24 @@ describe('Button', () => {
     const button = screen.getByRole('button', { name: 'Salvar' });
     expect(button.className).toContain('bg-button-primary-bg');
     expect(button.className).toContain('h-button-height-md');
-    rerender(<Button variant="destructive" size="lg">Apagar</Button>);
+    rerender(
+      <Button variant="destructive" size="lg">
+        Apagar
+      </Button>,
+    );
     expect(screen.getByRole('button').className).toContain('bg-button-danger-bg');
     expect(screen.getByRole('button').className).toContain('text-button-danger-text');
     expect(screen.getByRole('button').className).toContain('h-button-height-lg');
-    rerender(<Button variant="secondary" size="sm">Cancelar</Button>);
+    rerender(
+      <Button variant="secondary" size="sm">
+        Cancelar
+      </Button>,
+    );
     expect(screen.getByRole('button').className).toContain('border-button-secondary-border');
     rerender(<Button variant="ghost" size="icon" aria-label="Fechar" />);
-    expect(screen.getByRole('button', { name: 'Fechar' }).className).toContain('bg-button-ghost-bg');
+    expect(screen.getByRole('button', { name: 'Fechar' }).className).toContain(
+      'bg-button-ghost-bg',
+    );
   });
 
   it('renders a link as a button with asChild and is inert when disabled', () => {
@@ -95,7 +118,10 @@ describe('fields', () => {
     expect(field).toHaveAttribute('autocomplete', 'off');
     await user.click(screen.getByRole('button', { name: 'Mostrar chave' }));
     expect(field).toHaveAttribute('type', 'text');
-    expect(screen.getByRole('button', { name: 'Ocultar chave' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Ocultar chave' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await user.type(field, 'cola-aqui');
     expect(field).toHaveValue('cola-aqui');
     expect(await seriousViolations(container)).toEqual([]);
@@ -190,19 +216,36 @@ describe('SegmentedControl', () => {
 
 describe('Kbd', () => {
   it('reads the keys in full and hides the key caps from screen readers', () => {
-    const { container } = render(<Kbd keys={['Ctrl', 'Shift', 'L']} spoken="Control mais Shift mais L" />);
+    const { container } = render(
+      <Kbd keys={['Ctrl', 'Shift', 'L']} spoken="Control mais Shift mais L" />,
+    );
     expect(screen.getByText('Control mais Shift mais L')).toBeInTheDocument();
     expect(container.querySelectorAll('kbd')).toHaveLength(3);
-    for (const key of container.querySelectorAll('kbd')) expect(key).toHaveAttribute('aria-hidden', 'true');
+    for (const key of container.querySelectorAll('kbd'))
+      expect(key).toHaveAttribute('aria-hidden', 'true');
   });
 });
 
 describe('BrandIcon', () => {
   it('draws every status and area icon, decorative unless titled', () => {
     const names = [
-      'status-working', 'status-thinking', 'status-idle', 'status-paused', 'status-stopped', 'status-error',
-      'status-delivered', 'status-needs-you', 'area-techlead', 'area-frontend', 'area-backend', 'area-dados',
-      'area-infra', 'area-design', 'area-qa', 'area-seguranca', 'area-mobile',
+      'status-working',
+      'status-thinking',
+      'status-idle',
+      'status-paused',
+      'status-stopped',
+      'status-error',
+      'status-delivered',
+      'status-needs-you',
+      'area-techlead',
+      'area-frontend',
+      'area-backend',
+      'area-dados',
+      'area-infra',
+      'area-design',
+      'area-qa',
+      'area-seguranca',
+      'area-mobile',
     ] as const;
     for (const name of names) {
       const { container, unmount } = render(<BrandIcon name={name} />);
@@ -212,7 +255,9 @@ describe('BrandIcon', () => {
       unmount();
     }
     render(<BrandIcon name="status-error" title="Erro" size={24} />);
-    expect(screen.getByRole('img', { name: 'Erro' }).getAttribute('class')).toContain('size-icon-lg');
+    expect(screen.getByRole('img', { name: 'Erro' }).getAttribute('class')).toContain(
+      'size-icon-lg',
+    );
   });
 
   it('uses the thinner stroke at 16 px', () => {
@@ -358,7 +403,9 @@ describe('overlays', () => {
     screen.getByRole('button', { name: 'Mais' }).focus();
     await user.keyboard('{Enter}');
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Apagar' }).className).toContain('text-menu-item-danger');
+    expect(within(menu).getByRole('menuitem', { name: 'Apagar' }).className).toContain(
+      'text-menu-item-danger',
+    );
     // Opened by keyboard, the first item already has the focus.
     await user.keyboard('{Enter}');
     expect(onSelect).toHaveBeenCalled();
@@ -375,7 +422,10 @@ describe('display', () => {
         <Progress aria-label="B" />
       </div>,
     );
-    expect(container.querySelector('[data-slot="skeleton"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('[data-slot="skeleton"]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
     expect(screen.getByRole('progressbar', { name: 'A' })).toHaveAttribute('aria-valuenow', '40');
     expect(screen.getByRole('progressbar', { name: 'B' })).not.toHaveAttribute('aria-valuenow');
   });
@@ -386,7 +436,9 @@ describe('display', () => {
         <TableCaption>Execuções</TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" aria-sort="descending">Sessão</TableHead>
+            <TableHead scope="col" aria-sort="descending">
+              Sessão
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -397,7 +449,10 @@ describe('display', () => {
       </Table>,
     );
     expect(screen.getByRole('table', { name: 'Execuções' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Sessão' })).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByRole('columnheader', { name: 'Sessão' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
     expect(await seriousViolations(container)).toEqual([]);
   });
 

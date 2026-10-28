@@ -35,7 +35,10 @@ const nav = vi.hoisted(() => ({ search: 'id=sess-a', push: vi.fn(), replace: vi.
 const shell = vi.hoisted(() => ({ openShortcuts: vi.fn() }));
 
 vi.mock('@/lib/ipc', async () => (await import('@/components/shell/test-support')).ipcModuleMock);
-vi.mock('@/lib/scene', async () => (await import('@/components/shell/test-support')).sceneModuleMock);
+vi.mock(
+  '@/lib/scene',
+  async () => (await import('@/components/shell/test-support')).sceneModuleMock,
+);
 vi.mock('@/lib/engine/office-canvas', async () => {
   const support = await import('@/components/shell/test-support');
   return {
@@ -45,10 +48,21 @@ vi.mock('@/lib/engine/office-canvas', async () => {
     },
   };
 });
-vi.mock('@/components/agent-panel/agent-panel', async () => (await import('@/components/shell/test-support')).agentPanelModuleMock);
-vi.mock('@/components/console/session-console', async () => (await import('@/components/shell/test-support')).consoleModuleMock);
-vi.mock('@/components/metrics/metrics-view', async () => (await import('@/components/shell/test-support')).metricsModuleMock);
-vi.mock('@/components/shell/app-shell', () => ({ useShellActions: () => ({ openShortcuts: shell.openShortcuts }) }));
+vi.mock(
+  '@/components/agent-panel/agent-panel',
+  async () => (await import('@/components/shell/test-support')).agentPanelModuleMock,
+);
+vi.mock(
+  '@/components/console/session-console',
+  async () => (await import('@/components/shell/test-support')).consoleModuleMock,
+);
+vi.mock(
+  '@/components/metrics/metrics-view',
+  async () => (await import('@/components/shell/test-support')).metricsModuleMock,
+);
+vi.mock('@/components/shell/app-shell', () => ({
+  useShellActions: () => ({ openShortcuts: shell.openShortcuts }),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: nav.push, replace: nav.replace }),
   useSearchParams: () => new URLSearchParams(nav.search),
@@ -56,7 +70,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 const iso = (ms: number) => new Date(ms).toISOString();
-const live = makeSession({ sessionId: 'sess-a', title: 'Montar a loja', startedAt: iso(NOW - 10 * 60_000) });
+const live = makeSession({
+  sessionId: 'sess-a',
+  title: 'Montar a loja',
+  startedAt: iso(NOW - 10 * 60_000),
+});
 const hosted = makeSession({ sessionId: 'sess-h', origin: 'hosted' });
 const ended = makeSession({
   sessionId: 'sess-e',
@@ -67,7 +85,12 @@ const ended = makeSession({
 
 function load(sessions = [live, hosted, ended]) {
   setQuery('listSessions', ready(page(sessions)));
-  setQuery('listProjects', ready(page([makeProject({ projectId: PROJECT_ID, name: 'loja', dir: 'C:\\Users\\voce\\loja' })])));
+  setQuery(
+    'listProjects',
+    ready(
+      page([makeProject({ projectId: PROJECT_ID, name: 'loja', dir: 'C:\\Users\\voce\\loja' })]),
+    ),
+  );
   setQuery('getSoundSettings', ready({ muted: false, volume: 0.6 }));
   setQuery('getSessionBoard', ready({ outcome: 'unavailable', reason: 'no_file' }));
 }
@@ -83,9 +106,17 @@ beforeEach(() => {
   nav.replace.mockClear();
   shell.openShortcuts.mockClear();
   setViewportWidth(1440);
-  ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'installed', lastEventAt: iso(NOW) };
+  ipcState.connection = {
+    ingest: 'live',
+    controlServer: 'up',
+    hooks: 'installed',
+    lastEventAt: iso(NOW),
+  };
   load();
-  ipcState.api.setSoundSettings?.mockResolvedValue({ ok: true, data: { muted: true, volume: 0.6 } });
+  ipcState.api.setSoundSettings?.mockResolvedValue({
+    ok: true,
+    data: { muted: true, volume: 0.6 },
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -93,15 +124,30 @@ afterEach(() => {
 
 describe('layout rules', () => {
   it('turns both columns into drawers in the compact band', () => {
-    expect(sessionLayout('compact', 0, true, true)).toEqual({ listAsDrawer: true, panelAsDrawer: true });
+    expect(sessionLayout('compact', 0, true, true)).toEqual({
+      listAsDrawer: true,
+      panelAsDrawer: true,
+    });
   });
   it('keeps the columns while the scene stays at least 560 px', () => {
-    expect(sessionLayout('standard', 1400, true, true)).toEqual({ listAsDrawer: false, panelAsDrawer: false });
-    expect(sessionLayout('standard', 0, true, true)).toEqual({ listAsDrawer: false, panelAsDrawer: false });
+    expect(sessionLayout('standard', 1400, true, true)).toEqual({
+      listAsDrawer: false,
+      panelAsDrawer: false,
+    });
+    expect(sessionLayout('standard', 0, true, true)).toEqual({
+      listAsDrawer: false,
+      panelAsDrawer: false,
+    });
   });
   it('the list yields first, then the panel', () => {
-    expect(sessionLayout('standard', 1100, true, true)).toEqual({ listAsDrawer: true, panelAsDrawer: false });
-    expect(sessionLayout('standard', 900, true, true)).toEqual({ listAsDrawer: true, panelAsDrawer: true });
+    expect(sessionLayout('standard', 1100, true, true)).toEqual({
+      listAsDrawer: true,
+      panelAsDrawer: false,
+    });
+    expect(sessionLayout('standard', 900, true, true)).toEqual({
+      listAsDrawer: true,
+      panelAsDrawer: true,
+    });
   });
 });
 
@@ -118,14 +164,18 @@ describe('SessionScreen routing and tabs', () => {
   it('without an id: "Esta sessão não existe mais" with the way back', () => {
     nav.search = '';
     renderScreen(<SessionScreen />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Esta sessão não existe mais' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Esta sessão não existe mais' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar ao prédio' })).toBeInTheDocument();
   });
 
   it('an id that is not in the list is "not found"', () => {
     nav.search = 'id=ghost';
     renderScreen(<SessionScreen />);
-    expect(screen.getByText('Ela pode ter sido apagada com o histórico do projeto.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Ela pode ter sido apagada com o histórico do projeto.'),
+    ).toBeInTheDocument();
   });
 
   it('keeps looking in the next pages before giving up', async () => {
@@ -157,9 +207,14 @@ describe('SessionScreen routing and tabs', () => {
     renderScreen(<SessionScreen />);
     const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
     expect(tabs).toEqual(['Escritório', 'Métricas']);
-    expect(screen.getByRole('tab', { name: 'Escritório' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Escritório' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('loja · Montar a loja');
-    expect(screen.getByRole('link', { name: 'Rever' }).getAttribute('href')).toMatch(/\/replay\/?\?id=sess-a$/);
+    expect(screen.getByRole('link', { name: 'Rever' }).getAttribute('href')).toMatch(
+      /\/replay\/?\?id=sess-a$/,
+    );
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: 'Métricas da sessão' })).toBeInTheDocument();
@@ -172,10 +227,16 @@ describe('SessionScreen routing and tabs', () => {
     nav.search = 'id=sess-h&aba=console';
     const user = userEvent.setup();
     renderScreen(<SessionScreen />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Escritório', 'Console', 'Métricas']);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Escritório',
+      'Console',
+      'Métricas',
+    ]);
     expect(screen.getByTestId('session-console')).toHaveTextContent('sess-h');
     await user.click(screen.getByRole('tab', { name: 'Métricas' }));
-    expect(nav.replace).toHaveBeenCalledWith(expect.stringMatching(/\/sessao\/\?id=sess-h&aba=metricas$/));
+    expect(nav.replace).toHaveBeenCalledWith(
+      expect.stringMatching(/\/sessao\/\?id=sess-h&aba=metricas$/),
+    );
   });
 
   it('an external session asked for the console falls back to the office', () => {
@@ -193,7 +254,10 @@ describe('SessionScreen routing and tabs', () => {
 
   it('stopping the session calls the API; an error becomes an assertive toast', async () => {
     const user = userEvent.setup();
-    ipcState.api.stopSession?.mockResolvedValue({ ok: false, error: failed('RATE_LIMITED').problem });
+    ipcState.api.stopSession?.mockResolvedValue({
+      ok: false,
+      error: failed('RATE_LIMITED').problem,
+    });
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Parar sessão' }));
@@ -204,7 +268,12 @@ describe('SessionScreen routing and tabs', () => {
 
   it('control down disables "Parar sessão" with the reason written under it', async () => {
     const user = userEvent.setup();
-    ipcState.connection = { ingest: 'live', controlServer: 'down', hooks: 'installed', lastEventAt: null };
+    ipcState.connection = {
+      ingest: 'live',
+      controlServer: 'down',
+      hooks: 'installed',
+      lastEventAt: null,
+    };
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
     const stop = await screen.findByRole('menuitem', { name: /Parar sessão/ });
@@ -244,17 +313,32 @@ describe('Office: HUD', () => {
   });
 
   it('shows the connection, the reading-stopped text with the last time and a veil', () => {
-    ipcState.connection = { ingest: 'stopped', controlServer: 'up', hooks: 'installed', lastEventAt: iso(NOW - 600_000) };
+    ipcState.connection = {
+      ingest: 'stopped',
+      controlServer: 'up',
+      hooks: 'installed',
+      lastEventAt: iso(NOW - 600_000),
+    };
     const { container } = renderScreen(<SessionScreen />);
     expect(screen.getByText(/^Leitura parada · última novidade \d\d:\d\d$/)).toBeInTheDocument();
     expect(container.querySelector('.bg-scene-dim')).not.toBeNull();
   });
 
   it('shows "Atualizando…" while catching up and "Ao vivo" otherwise', () => {
-    ipcState.connection = { ingest: 'catching_up', controlServer: 'up', hooks: 'installed', lastEventAt: null };
+    ipcState.connection = {
+      ingest: 'catching_up',
+      controlServer: 'up',
+      hooks: 'installed',
+      lastEventAt: null,
+    };
     const view = renderScreen(<SessionScreen />);
     expect(within(screen.getByRole('toolbar')).getByText('Atualizando…')).toBeInTheDocument();
-    ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'installed', lastEventAt: null };
+    ipcState.connection = {
+      ingest: 'live',
+      controlServer: 'up',
+      hooks: 'installed',
+      lastEventAt: null,
+    };
     view.rerender(<SessionScreen />);
     expect(within(screen.getByRole('toolbar')).getByText('Ao vivo')).toBeInTheDocument();
   });
@@ -292,11 +376,15 @@ describe('Office: HUD', () => {
     const user = userEvent.setup();
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Mais opções da cena' }));
-    expect(await screen.findByRole('menuitem', { name: 'Mostrar o escritório inteiro' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('menuitem', { name: 'Mostrar o escritório inteiro' }),
+    ).toBeInTheDocument();
     const freeze = screen.getByRole('menuitemcheckbox', { name: 'Pausar as animações da cena' });
     await user.click(freeze);
     await user.click(screen.getByRole('button', { name: 'Mais opções da cena' }));
-    expect(await screen.findByRole('menuitemcheckbox', { name: 'Retomar as animações da cena' })).toBeChecked();
+    expect(
+      await screen.findByRole('menuitemcheckbox', { name: 'Retomar as animações da cena' }),
+    ).toBeChecked();
     await user.click(screen.getByRole('menuitem', { name: 'Atalhos' }));
     expect(shell.openShortcuts).toHaveBeenCalled();
   });
@@ -320,7 +408,8 @@ describe('Office: HUD', () => {
       ready({
         outcome: 'available',
         relativePath: 'docs/techlead/status.md',
-        markdown: '# Status\n\nOnda 2 de 4\n\n- [x] tarefa **um**\n- [ ] [guia](https://exemplo.com/g)',
+        markdown:
+          '# Status\n\nOnda 2 de 4\n\n- [x] tarefa **um**\n- [ ] [guia](https://exemplo.com/g)',
         truncated: false,
         updatedAt: iso(NOW),
       }),
@@ -328,10 +417,14 @@ describe('Office: HUD', () => {
     renderScreen(<SessionScreen />);
     expect(within(screen.getByRole('toolbar')).getByText('Onda 2 de 4')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Ver o quadro' }));
-    const frame = await screen.findByRole('figure', { name: 'Quadro (status.md), conteúdo de fora do app' });
+    const frame = await screen.findByRole('figure', {
+      name: 'Quadro (status.md), conteúdo de fora do app',
+    });
     expect(within(frame).getByText(/tarefa/)).toBeInTheDocument();
     expect(within(frame).getByRole('link', { name: 'guia (exemplo.com)' })).toBeInTheDocument();
-    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Onda 2 de 4' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('dialog')).getByRole('heading', { name: 'Onda 2 de 4' }),
+    ).toBeInTheDocument();
   });
 
   it('board unavailable says so and the wave item disappears', async () => {
@@ -365,7 +458,9 @@ describe('Office: engine hookup (API.md)', () => {
     const user = userEvent.setup();
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Mais opções da cena' }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Pausar as animações da cena' }));
+    await user.click(
+      await screen.findByRole('menuitemcheckbox', { name: 'Pausar as animações da cena' }),
+    );
     expect(officeState.fake.office.setAnimationsPaused).toHaveBeenLastCalledWith(true);
     await user.click(screen.getByRole('button', { name: 'Mais opções da cena' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Mostrar o escritório inteiro' }));
@@ -397,7 +492,9 @@ describe('Office: engine hookup (API.md)', () => {
     renderScreen(<SessionScreen />);
     fireEvent.click(screen.getByTestId('canvas-agent-frontend-ui'));
     await screen.findByTestId('agent-panel');
-    expect(JSON.parse(screen.getByTestId('office-canvas').getAttribute('data-insets') ?? '{}')).toMatchObject({ right: 360 });
+    expect(
+      JSON.parse(screen.getByTestId('office-canvas').getAttribute('data-insets') ?? '{}'),
+    ).toMatchObject({ right: 360 });
   });
 });
 
@@ -406,13 +503,11 @@ describe('Office: accessible list (RF-22)', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const { container } = renderScreen(<SessionScreen />);
     const grid = screen.getByRole('grid', { name: 'Agentes da sessão' });
-    expect(within(grid).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Agente',
-      'Área',
-      'Estado',
-      'Ação atual',
-      'No estado há',
-    ]);
+    expect(
+      within(grid)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Agente', 'Área', 'Estado', 'Ação atual', 'No estado há']);
     const rows = within(grid).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(6); // qa-unit-integracao left the office
     const ui = must(rows.find((r) => r.getAttribute('data-agent') === 'frontend-ui'));
@@ -450,8 +545,12 @@ describe('Office: accessible list (RF-22)', () => {
   it('marks the selected row with aria-selected and keeps one tab stop', () => {
     sceneState.controller = makeController({ selectedKey: 'frontend-ui' });
     renderScreen(<SessionScreen />);
-    const rows = within(screen.getByRole('grid', { name: 'Agentes da sessão' })).getAllByRole('row').slice(1);
-    expect(rows.filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.dataset.agent)).toEqual(['frontend-ui']);
+    const rows = within(screen.getByRole('grid', { name: 'Agentes da sessão' }))
+      .getAllByRole('row')
+      .slice(1);
+    expect(
+      rows.filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.dataset.agent),
+    ).toEqual(['frontend-ui']);
     expect(rows.filter((r) => r.getAttribute('tabindex') === '0')).toHaveLength(1);
   });
 
@@ -473,7 +572,9 @@ describe('Office: accessible list (RF-22)', () => {
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('combobox', { name: 'Filtrar agentes' }));
     await user.click(await screen.findByRole('option', { name: 'Só erro' }));
-    const rows = within(screen.getByRole('grid', { name: 'Agentes da sessão' })).getAllByRole('row').slice(1);
+    const rows = within(screen.getByRole('grid', { name: 'Agentes da sessão' }))
+      .getAllByRole('row')
+      .slice(1);
     expect(rows.map((r) => r.dataset.agent)).toEqual(['backend-api']);
   });
 
@@ -487,7 +588,9 @@ describe('Office: accessible list (RF-22)', () => {
 
   it('text is escaped: control characters in the action become visible escapes', () => {
     sceneState.controller = makeController({
-      agents: [makeAgent('frontend-ui', { status: 'working', actionText: 'Editando a\u202eb.tsx' })],
+      agents: [
+        makeAgent('frontend-ui', { status: 'working', actionText: 'Editando a\u202eb.tsx' }),
+      ],
     });
     renderScreen(<SessionScreen />);
     expect(screen.getByText('Editando a⟨U+202E⟩b.tsx')).toBeInTheDocument();
@@ -501,11 +604,20 @@ describe('Office: accessible list (RF-22)', () => {
     const regions = () =>
       screen
         .getAllByRole('status')
-        .filter((el) => el.className.includes('sr-only') && el.getAttribute('aria-live') === 'polite');
-    const text = () => regions().map((r) => r.textContent).join('|');
+        .filter(
+          (el) => el.className.includes('sr-only') && el.getAttribute('aria-live') === 'polite',
+        );
+    const text = () =>
+      regions()
+        .map((r) => r.textContent)
+        .join('|');
 
     sceneState.controller = makeController({
-      agents: team.map((a) => (a.key === 'frontend-ui' ? { ...a, status: 'needs-you' as const, actionText: 'Esperando sua permissão' } : a)),
+      agents: team.map((a) =>
+        a.key === 'frontend-ui'
+          ? { ...a, status: 'needs-you' as const, actionText: 'Esperando sua permissão' }
+          : a,
+      ),
     });
     view.rerender(<SessionScreen />);
     act(() => {
@@ -564,7 +676,9 @@ describe('Office: selection and panel', () => {
     expect(panel).toHaveAttribute('data-mode', 'live');
     await waitFor(() => {
       expect(
-        screen.getAllByRole('status').some((el) => el.textContent.includes('Selecionado: UI, Frontend, trabalhando.')),
+        screen
+          .getAllByRole('status')
+          .some((el) => el.textContent.includes('Selecionado: UI, Frontend, trabalhando.')),
       ).toBe(true);
     });
   });
@@ -648,7 +762,9 @@ describe('Office: one-key shortcuts (only with the focus on the scene or HUD)', 
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Fechar a lista' }));
     expect(screen.queryByRole('grid')).toBeNull();
-    expect(window.localStorage.getItem('escritorio.ui-prefs.v1')).toContain('"sceneListOpen":false');
+    expect(window.localStorage.getItem('escritorio.ui-prefs.v1')).toContain(
+      '"sceneListOpen":false',
+    );
   });
 });
 
@@ -669,11 +785,15 @@ describe('Office: states', () => {
   it('empty session (no events): discreet hint', () => {
     sceneState.controller = makeController({ status: 'empty', agents: [] });
     renderScreen(<SessionScreen />);
-    expect(screen.getByText('Só o TechLead por enquanto. Os leads chegam quando ele delegar.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Só o TechLead por enquanto. Os leads chegam quando ele delegar.'),
+    ).toBeInTheDocument();
   });
 
   it('main thread is a visitor (no /techlead): says so', () => {
-    sceneState.controller = makeController({ agents: [makeAgent('general-purpose', { key: 'main', agentId: null, status: 'working' })] });
+    sceneState.controller = makeController({
+      agents: [makeAgent('general-purpose', { key: 'main', agentId: null, status: 'working' })],
+    });
     renderScreen(<SessionScreen />);
     expect(screen.getByText(/Esta sessão não usa o \/techlead/)).toBeInTheDocument();
   });
@@ -688,7 +808,9 @@ describe('Office: states', () => {
     const before = sceneState.calls.length;
     await user.click(within(alert).getByRole('button', { name: 'Tentar de novo' }));
     expect(sceneState.calls.length).toBeGreaterThan(before);
-    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Abrir a lista' }));
+    await user.click(
+      within(screen.getByRole('alert')).getByRole('button', { name: 'Abrir a lista' }),
+    );
     expect(screen.getByRole('grid', { name: 'Agentes da sessão' })).toBeInTheDocument();
   });
 
@@ -707,11 +829,16 @@ describe('Office: states', () => {
   it('stopping: chip in the HUD and the stop item says why it is blocked', async () => {
     nav.search = 'id=sess-s';
     const user = userEvent.setup();
-    setQuery('listSessions', ready(page([makeSession({ sessionId: 'sess-s', status: 'stopping' })])));
+    setQuery(
+      'listSessions',
+      ready(page([makeSession({ sessionId: 'sess-s', status: 'stopping' })])),
+    );
     renderScreen(<SessionScreen />);
     expect(within(screen.getByRole('toolbar')).getByText('Parando…')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
-    expect(await screen.findByRole('menuitem', { name: /Parar sessão/ })).toHaveTextContent('A sessão está parando.');
+    expect(await screen.findByRole('menuitem', { name: /Parar sessão/ })).toHaveTextContent(
+      'A sessão está parando.',
+    );
   });
 
   it('scene unavailable (WebGL): text replaces the scene and the list opens; HUD keeps working', () => {
@@ -720,7 +847,9 @@ describe('Office: states', () => {
     window.localStorage.setItem('escritorio.ui-prefs.v1', JSON.stringify({ sceneListOpen: false }));
     renderScreen(<SessionScreen />);
     spy.mockRestore();
-    expect(screen.getByRole('heading', { name: 'A cena não pôde ser desenhada' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'A cena não pôde ser desenhada' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('grid', { name: 'Agentes da sessão' })).toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Painel da sessão' })).toBeInTheDocument();
   });

@@ -27,7 +27,10 @@ export function filterHistory(
   return sessions.filter((session) => {
     if (filters.project !== 'all' && session.projectId !== filters.project) return false;
     if (filters.origin !== 'all' && session.origin !== filters.origin) return false;
-    if (filters.period !== 'all' && now - Date.parse(session.lastEventAt) > filters.period * DAY_MS) {
+    if (
+      filters.period !== 'all' &&
+      now - Date.parse(session.lastEventAt) > filters.period * DAY_MS
+    ) {
       return false;
     }
     return true;

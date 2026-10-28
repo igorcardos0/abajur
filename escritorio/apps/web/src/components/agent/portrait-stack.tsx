@@ -30,7 +30,9 @@ function PortraitStack({ items, total, max = 6, className }: PortraitStackProps)
         </li>
       ))}
       {rest > 0 ? (
-        <li className="ml-2 text-caption text-fg-secondary">{t('predio.card.more-agents', { n: rest })}</li>
+        <li className="ml-2 text-caption text-fg-secondary">
+          {t('predio.card.more-agents', { n: rest })}
+        </li>
       ) : null}
     </ul>
   );

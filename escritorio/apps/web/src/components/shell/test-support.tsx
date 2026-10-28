@@ -61,7 +61,12 @@ export const ipcState: IpcState = {
 
 export function resetIpc(): void {
   ipcState.responses.clear();
-  ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'installed', lastEventAt: null };
+  ipcState.connection = {
+    ingest: 'live',
+    controlServer: 'up',
+    hooks: 'installed',
+    lastEventAt: null,
+  };
   ipcState.listeners.clear();
   ipcState.calls = [];
   ipcState.refetch = vi.fn();
@@ -74,7 +79,9 @@ export function ready<T>(data: T, refreshing = false): QueryState<T> {
 
 export const LOADING: QueryState<never> = { status: 'loading' };
 
-export function failed(code: ProblemCode = 'INTERNAL_ERROR'): Extract<QueryState<never>, { status: 'error' }> {
+export function failed(
+  code: ProblemCode = 'INTERNAL_ERROR',
+): Extract<QueryState<never>, { status: 'error' }> {
   return { status: 'error', problem: problem(code) };
 }
 
@@ -97,7 +104,11 @@ export const ipcModuleMock = {
     ipcState.calls.push({ method, input });
     const responder = ipcState.responses.get(method);
     const state: QueryState<unknown> =
-      responder === undefined ? LOADING : typeof responder === 'function' ? responder(input) : responder;
+      responder === undefined
+        ? LOADING
+        : typeof responder === 'function'
+          ? responder(input)
+          : responder;
     return { ...state, refetch: ipcState.refetch };
   },
   useIpcSubscription: (method: string, listener: (payload: never) => void) => {
@@ -199,7 +210,10 @@ export function makeTeam(): AgentView[] {
   return [
     makeAgent(null, { status: 'thinking', actionText: 'Pensando…' }),
     makeAgent('lead-frontend', { status: 'working', actionText: 'Delegando ao frontend-ui' }),
-    makeAgent('frontend-ui', { status: 'working', actionText: 'Editando apps/web/src/app/page.tsx' }),
+    makeAgent('frontend-ui', {
+      status: 'working',
+      actionText: 'Editando apps/web/src/app/page.tsx',
+    }),
     makeAgent('lead-backend', {
       status: 'needs-you',
       actionText: 'Esperando sua permissão',
@@ -222,7 +236,11 @@ export function makeMarker(overrides: Partial<TimelineMarker> = {}): TimelineMar
   };
 }
 
-export const sceneState: { controller: SceneController; calls: unknown[]; selectCalls: (string | null)[] } = {
+export const sceneState: {
+  controller: SceneController;
+  calls: unknown[];
+  selectCalls: (string | null)[];
+} = {
   controller: makeController(),
   calls: [],
   selectCalls: [],
@@ -296,7 +314,12 @@ export function makeFakeOffice() {
   };
   const office = {
     camera: {
-      get: () => ({ zoom: state.zoom, center: { x: 0, y: 0 }, following: state.following, userZoomed: false }),
+      get: () => ({
+        zoom: state.zoom,
+        center: { x: 0, y: 0 },
+        following: state.following,
+        userZoomed: false,
+      }),
       zoomBy: vi.fn((delta: number) => {
         state.zoom = Math.min(4, Math.max(1, state.zoom + delta));
         cameraEvent();
@@ -341,7 +364,13 @@ export const officeCanvasModuleMock = {
     timeScale?: number;
     insets?: { left?: number; right?: number };
   }) => (
-    <div data-testid="office-canvas" aria-label={props.ariaLabel} data-lighting={props.lighting} data-time-scale={props.timeScale} data-insets={JSON.stringify(props.insets ?? {})}>
+    <div
+      data-testid="office-canvas"
+      aria-label={props.ariaLabel}
+      data-lighting={props.lighting}
+      data-time-scale={props.timeScale}
+      data-insets={JSON.stringify(props.insets ?? {})}
+    >
       <OfficeReadyProbe onOfficeReady={props.onOfficeReady} />
       {props.controller.agents.map((agent) => (
         <button
@@ -359,7 +388,11 @@ export const officeCanvasModuleMock = {
   ),
 };
 
-function OfficeReadyProbe({ onOfficeReady }: { onOfficeReady: ((office: Office | null) => void) | undefined }) {
+function OfficeReadyProbe({
+  onOfficeReady,
+}: {
+  onOfficeReady: ((office: Office | null) => void) | undefined;
+}) {
   useEffect(() => {
     onOfficeReady?.(officeState.fake.office as unknown as Office);
     return () => {

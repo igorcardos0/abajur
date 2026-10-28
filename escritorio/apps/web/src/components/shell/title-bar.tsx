@@ -19,7 +19,10 @@ import type { Overview } from './use-overview';
 // an ellipsis, full text in the `title` attribute.
 export function TitleBar({ overview }: { readonly overview: Overview }) {
   const { crumbs } = usePageMetaValue();
-  const trail = [{ label: t('shell.breadcrumb.home'), href: ROUTES.building }, ...crumbs.filter(Boolean)];
+  const trail = [
+    { label: t('shell.breadcrumb.home'), href: ROUTES.building },
+    ...crumbs.filter(Boolean),
+  ];
   const last = trail.length - 1;
   return (
     <header

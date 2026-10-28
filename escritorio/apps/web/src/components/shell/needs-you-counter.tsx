@@ -68,7 +68,10 @@ export function NeedsYouCounter({
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuLabel>{t('shell.needs-you.menu-title')}</DropdownMenuLabel>
         {waiting.map((session) => {
-          const project = toSafeLabel(overview.projectName(session.projectId) || session.sessionId, 40);
+          const project = toSafeLabel(
+            overview.projectName(session.projectId) || session.sessionId,
+            40,
+          );
           return (
             <DropdownMenuItem key={session.sessionId} asChild>
               <Link

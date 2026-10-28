@@ -27,7 +27,8 @@ export function areaLabel(area: AgentArea): string {
 }
 
 export const STATUS_SOFT: Record<AgentUiStatus, string> = {
-  working: 'border-status-working-soft-border bg-status-working-soft-bg text-status-working-soft-text',
+  working:
+    'border-status-working-soft-border bg-status-working-soft-bg text-status-working-soft-text',
   thinking:
     'border-status-thinking-soft-border bg-status-thinking-soft-bg text-status-thinking-soft-text',
   idle: 'border-status-idle-soft-border bg-status-idle-soft-bg text-status-idle-soft-text',
@@ -66,8 +67,10 @@ export const STATUS_TEXT: Record<AgentUiStatus, string> = {
 export const NEUTRAL_CHIP = 'border-chip-neutral-border bg-chip-neutral-bg text-chip-neutral-text';
 
 export const AREA_SOFT: Record<AgentArea, string> = {
-  techlead: 'border-area-techlead-soft-border bg-area-techlead-soft-bg text-area-techlead-soft-text',
-  frontend: 'border-area-frontend-soft-border bg-area-frontend-soft-bg text-area-frontend-soft-text',
+  techlead:
+    'border-area-techlead-soft-border bg-area-techlead-soft-bg text-area-techlead-soft-text',
+  frontend:
+    'border-area-frontend-soft-border bg-area-frontend-soft-bg text-area-frontend-soft-text',
   backend: 'border-area-backend-soft-border bg-area-backend-soft-bg text-area-backend-soft-text',
   dados: 'border-area-dados-soft-border bg-area-dados-soft-bg text-area-dados-soft-text',
   infra: 'border-area-infra-soft-border bg-area-infra-soft-bg text-area-infra-soft-text',

@@ -1,7 +1,15 @@
 'use client';
 
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import { cn } from 'cn';
 
 import { Button } from '@/components/ui/button';
@@ -61,7 +69,9 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
   useEffect(() => {
     if (lastDuration.current === durationMs) return;
     setView((current) =>
-      current.startMs === 0 && current.endMs >= lastDuration.current ? fullView(durationMs) : current,
+      current.startMs === 0 && current.endMs >= lastDuration.current
+        ? fullView(durationMs)
+        : current,
     );
     lastDuration.current = durationMs;
   }, [durationMs]);
@@ -140,7 +150,8 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
       if (!event.ctrlKey) return;
       event.preventDefault();
       const rect = element.getBoundingClientRect();
-      const anchor = rect.width > 0 ? Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) : 0.5;
+      const anchor =
+        rect.width > 0 ? Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) : 0.5;
       setView(zoomView(viewRef.current, durationMs, event.deltaY < 0 ? 0.7 : 1 / 0.7, anchor));
     };
     element.addEventListener('wheel', onWheel, { passive: false });
@@ -210,7 +221,10 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
               style={{ left: `${String(playRatio * 100)}%` }}
             />
           </div>
-          <div data-markers="" className="pointer-events-none absolute inset-x-0 top-1 bottom-2 overflow-hidden">
+          <div
+            data-markers=""
+            className="pointer-events-none absolute inset-x-0 top-1 bottom-2 overflow-hidden"
+          >
             {groups.map((group) => {
               const first = group.head;
               const single = group.items.length === 1;
@@ -248,13 +262,40 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
           </div>
         </div>
         <div className="flex shrink-0 items-center">
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={tp('replay.timeline.zoom-in')} title={tp('replay.timeline.zoom-in')} onClick={() => { zoomBy(0.5); }}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={tp('replay.timeline.zoom-in')}
+            title={tp('replay.timeline.zoom-in')}
+            onClick={() => {
+              zoomBy(0.5);
+            }}
+          >
             <ZoomIn aria-hidden="true" />
           </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={tp('replay.timeline.zoom-out')} title={tp('replay.timeline.zoom-out')} onClick={() => { zoomBy(2); }}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={tp('replay.timeline.zoom-out')}
+            title={tp('replay.timeline.zoom-out')}
+            onClick={() => {
+              zoomBy(2);
+            }}
+          >
             <ZoomOut aria-hidden="true" />
           </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={tp('replay.timeline.zoom-reset')} title={tp('replay.timeline.zoom-reset')} onClick={() => { setView(fullView(durationMs)); }}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={tp('replay.timeline.zoom-reset')}
+            title={tp('replay.timeline.zoom-reset')}
+            onClick={() => {
+              setView(fullView(durationMs));
+            }}
+          >
             <Maximize2 aria-hidden="true" />
           </Button>
         </div>
@@ -266,7 +307,9 @@ export function Timeline({ clock, enabledKinds, onJump, onAction, className }: T
             className="absolute -translate-x-1/2 whitespace-nowrap"
             style={{ left: `${String(tick.ratio * 100)}%` }}
           >
-            {tick.withSeconds ? formatClockSeconds(startedAtMs + tick.ms) : formatClock(startedAtMs + tick.ms)}
+            {tick.withSeconds
+              ? formatClockSeconds(startedAtMs + tick.ms)
+              : formatClock(startedAtMs + tick.ms)}
           </span>
         ))}
       </div>

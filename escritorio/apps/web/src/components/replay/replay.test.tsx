@@ -48,10 +48,21 @@ const nav = vi.hoisted(() => ({ search: 'id=sess-e' }));
 const shell = vi.hoisted(() => ({ openShortcuts: vi.fn() }));
 
 vi.mock('@/lib/ipc', async () => (await import('@/components/shell/test-support')).ipcModuleMock);
-vi.mock('@/lib/scene', async () => (await import('@/components/shell/test-support')).sceneModuleMock);
-vi.mock('@/lib/engine/office-canvas', async () => (await import('@/components/shell/test-support')).officeCanvasModuleMock);
-vi.mock('@/components/agent-panel/agent-panel', async () => (await import('@/components/shell/test-support')).agentPanelModuleMock);
-vi.mock('@/components/shell/app-shell', () => ({ useShellActions: () => ({ openShortcuts: shell.openShortcuts }) }));
+vi.mock(
+  '@/lib/scene',
+  async () => (await import('@/components/shell/test-support')).sceneModuleMock,
+);
+vi.mock(
+  '@/lib/engine/office-canvas',
+  async () => (await import('@/components/shell/test-support')).officeCanvasModuleMock,
+);
+vi.mock(
+  '@/components/agent-panel/agent-panel',
+  async () => (await import('@/components/shell/test-support')).agentPanelModuleMock,
+);
+vi.mock('@/components/shell/app-shell', () => ({
+  useShellActions: () => ({ openShortcuts: shell.openShortcuts }),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(nav.search),
@@ -65,11 +76,41 @@ const STARTED = new Date(2026, 9, 26, 9, 12, 0).getTime();
 
 const markers: TimelineMarker[] = [
   makeMarker({ id: 'm-spawn', kind: 'spawn', atMs: 10 * MIN, label: 'UI chegou (frontend-ui)' }),
-  makeMarker({ id: 'm-del', kind: 'delivered', atMs: 50 * MIN, label: 'UI entregou ao lead-frontend', agentKey: 'frontend-ui' }),
-  makeMarker({ id: 'm-err', kind: 'error', atMs: 60 * MIN, label: 'Erro no Bash (backend-api)', agentKey: 'backend-api' }),
-  makeMarker({ id: 'm-perm', kind: 'permission', atMs: 70 * MIN, label: 'Pedido de permissão (Bash)', agentKey: 'lead-backend' }),
-  makeMarker({ id: 'm-act', kind: 'user-action', atMs: 80 * MIN, label: 'Você pausou o UI', agentKey: 'frontend-ui' }),
-  makeMarker({ id: 'm-wave', kind: 'wave', atMs: 90 * MIN, label: 'Onda 2 concluída', agentKey: null }),
+  makeMarker({
+    id: 'm-del',
+    kind: 'delivered',
+    atMs: 50 * MIN,
+    label: 'UI entregou ao lead-frontend',
+    agentKey: 'frontend-ui',
+  }),
+  makeMarker({
+    id: 'm-err',
+    kind: 'error',
+    atMs: 60 * MIN,
+    label: 'Erro no Bash (backend-api)',
+    agentKey: 'backend-api',
+  }),
+  makeMarker({
+    id: 'm-perm',
+    kind: 'permission',
+    atMs: 70 * MIN,
+    label: 'Pedido de permissão (Bash)',
+    agentKey: 'lead-backend',
+  }),
+  makeMarker({
+    id: 'm-act',
+    kind: 'user-action',
+    atMs: 80 * MIN,
+    label: 'Você pausou o UI',
+    agentKey: 'frontend-ui',
+  }),
+  makeMarker({
+    id: 'm-wave',
+    kind: 'wave',
+    atMs: 90 * MIN,
+    label: 'Onda 2 concluída',
+    agentKey: null,
+  }),
 ];
 
 function clock(overrides: Partial<SceneClock> = {}): SceneClock {
@@ -89,7 +130,10 @@ function clock(overrides: Partial<SceneClock> = {}): SceneClock {
   };
 }
 
-function setController(overrides: Partial<SceneController> = {}, clockOverrides: Partial<SceneClock> = {}) {
+function setController(
+  overrides: Partial<SceneController> = {},
+  clockOverrides: Partial<SceneClock> = {},
+) {
   sceneState.controller = makeController({ clock: clock(clockOverrides), ...overrides });
 }
 
@@ -119,7 +163,12 @@ beforeEach(() => {
   shell.openShortcuts.mockClear();
   setViewportWidth(1440);
   Element.prototype.setPointerCapture = vi.fn();
-  ipcState.connection = { ingest: 'live', controlServer: 'up', hooks: 'installed', lastEventAt: null };
+  ipcState.connection = {
+    ingest: 'live',
+    controlServer: 'up',
+    hooks: 'installed',
+    lastEventAt: null,
+  };
   load();
   setController();
 });
@@ -147,9 +196,14 @@ describe('marker model', () => {
   });
 
   it('hides disabled kinds and markers outside the window', () => {
-    const items = [makeMarker({ id: 'a', kind: 'error', atMs: 1_000 }), makeMarker({ id: 'b', kind: 'spawn', atMs: 2_000 })];
+    const items = [
+      makeMarker({ id: 'a', kind: 'error', atMs: 1_000 }),
+      makeMarker({ id: 'b', kind: 'spawn', atMs: 2_000 }),
+    ];
     expect(groupMarkers(items, new Set(['spawn']), view, 1000).map((g) => g.id)).toEqual(['b']);
-    expect(groupMarkers(items, all, { startMs: 1_500, endMs: 3_000 }, 1000).map((g) => g.id)).toEqual(['b']);
+    expect(
+      groupMarkers(items, all, { startMs: 1_500, endMs: 3_000 }, 1000).map((g) => g.id),
+    ).toEqual(['b']);
   });
 
   it('zooms around an anchor and never leaves the run', () => {
@@ -166,7 +220,10 @@ describe('marker model', () => {
     const around = viewAround(600_000, 100_000, 101_000);
     expect(around.startMs).toBeLessThanOrEqual(100_000);
     expect(around.endMs).toBeGreaterThanOrEqual(101_000);
-    expect(followPlayhead({ startMs: 0, endMs: 100_000 }, 50_000, 600_000)).toEqual({ startMs: 0, endMs: 100_000 });
+    expect(followPlayhead({ startMs: 0, endMs: 100_000 }, 50_000, 600_000)).toEqual({
+      startMs: 0,
+      endMs: 100_000,
+    });
     const paged = followPlayhead({ startMs: 0, endMs: 100_000 }, 300_000, 600_000);
     expect(paged.endMs - paged.startMs).toBe(100_000);
     expect(paged.startMs).toBeLessThanOrEqual(300_000);
@@ -215,21 +272,29 @@ describe('ReplayScreen layout and routing', () => {
   it('without an id or for a session that is gone: "Esta execução não existe mais"', () => {
     nav.search = '';
     const view = renderScreen(<ReplayScreen />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Esta execução não existe mais' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Esta execução não existe mais' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar ao histórico' })).toBeInTheDocument();
     view.unmount();
     nav.search = 'id=ghost';
     renderScreen(<ReplayScreen />);
-    expect(screen.getByText('Ela pode ter sido apagada com o histórico do projeto.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Ela pode ter sido apagada com o histórico do projeto.'),
+    ).toBeInTheDocument();
   });
 
   it('header: back link to the history, project · date, Métricas and the ⋯ menu', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const user = userEvent.setup({ advanceTimers: () => undefined });
     renderScreen(<ReplayScreen />);
-    expect(screen.getByRole('link', { name: 'Histórico' }).getAttribute('href')).toMatch(/\/historico\/?$/);
+    expect(screen.getByRole('link', { name: 'Histórico' }).getAttribute('href')).toMatch(
+      /\/historico\/?$/,
+    );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('blog · ontem, 09:12');
-    expect(screen.getByRole('link', { name: 'Métricas' }).getAttribute('href')).toMatch(/aba=metricas/);
+    expect(screen.getByRole('link', { name: 'Métricas' }).getAttribute('href')).toMatch(
+      /aba=metricas/,
+    );
     await user.click(screen.getByRole('button', { name: 'Mais opções do replay' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Atalhos' }));
     expect(shell.openShortcuts).toHaveBeenCalled();
@@ -238,7 +303,9 @@ describe('ReplayScreen layout and routing', () => {
   it('HUD: Replay seal with the time of the instant instead of the connection; no agent controls offered', () => {
     renderScreen(<ReplayScreen />);
     const hud = screen.getByRole('toolbar', { name: 'Painel da sessão' });
-    expect(within(hud).getByText(`Replay · ${formatClockSeconds(STARTED + 40 * MIN + 4_000)}`)).toBeInTheDocument();
+    expect(
+      within(hud).getByText(`Replay · ${formatClockSeconds(STARTED + 40 * MIN + 4_000)}`),
+    ).toBeInTheDocument();
     expect(within(hud).queryByText('Ao vivo')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Ir para o ao vivo' })).toBeNull();
   });
@@ -246,7 +313,9 @@ describe('ReplayScreen layout and routing', () => {
   it('a live session offers "Ir para o ao vivo"', () => {
     nav.search = 'id=sess-l';
     renderScreen(<ReplayScreen />);
-    expect(screen.getByRole('link', { name: 'Ir para o ao vivo' }).getAttribute('href')).toMatch(/\/sessao\/?\?id=sess-l$/);
+    expect(screen.getByRole('link', { name: 'Ir para o ao vivo' }).getAttribute('href')).toMatch(
+      /\/sessao\/?\?id=sess-l$/,
+    );
   });
 
   it('opens the panel read-only (mode replay) when an agent is picked', () => {
@@ -282,7 +351,9 @@ describe('ReplayTransport', () => {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
     }
     expect(within(bar).getByText('00:40:04 / 02:13:20')).toBeInTheDocument();
-    expect(within(bar).getByText(formatClockSeconds(STARTED + 40 * MIN + 4_000))).toBeInTheDocument();
+    expect(
+      within(bar).getByText(formatClockSeconds(STARTED + 40 * MIN + 4_000)),
+    ).toBeInTheDocument();
     expect(await seriousViolations(container)).toEqual([]);
   });
 
@@ -322,7 +393,14 @@ describe('ReplayTransport', () => {
     renderScreen(<ReplayScreen />);
     await user.click(screen.getByRole('button', { name: 'Marcadores' }));
     const legend = await screen.findByRole('region', { name: 'Legenda dos marcadores' });
-    for (const label of ['Entrada de agente', 'Entrega', 'Erro', 'Permissão ou pergunta', 'Ação sua', 'Onda']) {
+    for (const label of [
+      'Entrada de agente',
+      'Entrega',
+      'Erro',
+      'Permissão ou pergunta',
+      'Ação sua',
+      'Onda',
+    ]) {
       expect(within(legend).getByRole('switch', { name: label })).toBeChecked();
     }
     const jump = screen.getByRole('region', { name: 'Ir para…' });
@@ -351,7 +429,8 @@ describe('Timeline', () => {
 
   it('draws one marker per event with its own shape, an accessible name and the played fill below them', () => {
     const { container } = renderScreen(<ReplayScreen />);
-    for (const kind of MARKER_KINDS) expect(container.querySelector(`[data-marker="${kind}"]`)).not.toBeNull();
+    for (const kind of MARKER_KINDS)
+      expect(container.querySelector(`[data-marker="${kind}"]`)).not.toBeNull();
     const button = screen.getByRole('button', { name: /Erro no Bash \(backend-api\)/ });
     expect(button.getAttribute('aria-label')).toMatch(/^\d\d:\d\d · Erro no Bash \(backend-api\)$/);
     expect(button).toHaveAttribute('tabindex', '-1');
@@ -408,7 +487,17 @@ describe('Timeline', () => {
   it('seeks on click and while dragging (at most every 100 ms), exact on release', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     renderScreen(<ReplayScreen />);
-    slider().getBoundingClientRect = () => ({ left: 0, width: 1000, right: 1000, top: 0, bottom: 10, height: 10, x: 0, y: 0, toJSON: () => ({}) });
+    slider().getBoundingClientRect = () => ({
+      left: 0,
+      width: 1000,
+      right: 1000,
+      top: 0,
+      bottom: 10,
+      height: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
     const c = sceneState.controller.clock;
     fireEvent.pointerDown(slider(), { clientX: 500, pointerId: 1 });
     expect(c.seek).toHaveBeenLastCalledWith(DURATION / 2);
@@ -493,7 +582,10 @@ describe('Replay keys on the scene', () => {
 describe('Replay states', () => {
   it('loading: nothing before 300 ms, then the number of events with a determinate progress bar', () => {
     vi.useFakeTimers({ now: NOW });
-    setController({ status: 'loading', agents: [], progress: { loaded: 8_400, total: 20_412 } }, { durationMs: 0, markers: [] });
+    setController(
+      { status: 'loading', agents: [], progress: { loaded: 8_400, total: 20_412 } },
+      { durationMs: 0, markers: [] },
+    );
     renderScreen(<ReplayScreen />);
     expect(screen.queryByText('Carregando 20.412 eventos…')).toBeNull();
     act(() => {
@@ -505,7 +597,10 @@ describe('Replay states', () => {
 
   it('loading with an unknown total: "Carregando eventos… 8.400" and an indeterminate bar', () => {
     vi.useFakeTimers({ now: NOW });
-    setController({ status: 'loading', agents: [], progress: { loaded: 8_400, total: null } }, { durationMs: 0, markers: [] });
+    setController(
+      { status: 'loading', agents: [], progress: { loaded: 8_400, total: null } },
+      { durationMs: 0, markers: [] },
+    );
     renderScreen(<ReplayScreen />);
     act(() => {
       vi.advanceTimersByTime(350);
@@ -534,13 +629,17 @@ describe('Replay states', () => {
     const before = sceneState.calls.length;
     fireEvent.click(within(alert).getByRole('button', { name: 'Tentar de novo' }));
     expect(sceneState.calls.length).toBeGreaterThan(before);
-    expect(within(screen.getByRole('alert')).getByRole('link', { name: 'Voltar ao histórico' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('alert')).getByRole('link', { name: 'Voltar ao histórico' }),
+    ).toBeInTheDocument();
   });
 
   it('SESSION_NOT_FOUND from the data layer is the "não existe mais" page', () => {
     setController({ status: 'error', problem: failed('SESSION_NOT_FOUND').problem });
     renderScreen(<ReplayScreen />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Esta execução não existe mais' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Esta execução não existe mais' }),
+    ).toBeInTheDocument();
   });
 
   it('end of the run: message and "Voltar ao início"', () => {
@@ -556,7 +655,11 @@ describe('Replay states', () => {
     setController({ oldVersion: true, progress: { loaded: 1, total: 250_000 } });
     renderScreen(<ReplayScreen />);
     expect(screen.getByText(/gravada numa versão antiga do Abajur/)).toBeInTheDocument();
-    expect(screen.getByText('Esta execução tem 250.000 eventos. Ela abre aos poucos; você já pode tocar o começo.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Esta execução tem 250.000 eventos. Ela abre aos poucos; você já pode tocar o começo.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('the list is silent while playing and speaks again when paused', () => {
@@ -565,14 +668,24 @@ describe('Replay states', () => {
     setController({ agents: team }, { playing: true });
     const view = renderScreen(<ReplayScreen />);
     const regions = () =>
-      screen.getAllByRole('status').filter((el) => el.className.includes('sr-only') && el.getAttribute('aria-live') === 'polite');
-    const changed = team.map((a) => (a.key === 'frontend-ui' ? { ...a, status: 'error' as const, actionText: 'Erro no Bash' } : a));
+      screen
+        .getAllByRole('status')
+        .filter(
+          (el) => el.className.includes('sr-only') && el.getAttribute('aria-live') === 'polite',
+        );
+    const changed = team.map((a) =>
+      a.key === 'frontend-ui' ? { ...a, status: 'error' as const, actionText: 'Erro no Bash' } : a,
+    );
     setController({ agents: changed }, { playing: true });
     view.rerender(<ReplayScreen />);
     act(() => {
       vi.advanceTimersByTime(100);
     });
-    expect(regions().map((r) => r.textContent).join('')).not.toContain('UI (Frontend)');
+    expect(
+      regions()
+        .map((r) => r.textContent)
+        .join(''),
+    ).not.toContain('UI (Frontend)');
     // pausing and then changing again is announced
     setController({ agents: team }, { playing: false });
     view.rerender(<ReplayScreen />);
@@ -581,7 +694,11 @@ describe('Replay states', () => {
     act(() => {
       vi.advanceTimersByTime(100);
     });
-    expect(regions().map((r) => r.textContent).join('')).toContain('UI (Frontend) erro: Erro no Bash.');
+    expect(
+      regions()
+        .map((r) => r.textContent)
+        .join(''),
+    ).toContain('UI (Frontend) erro: Erro no Bash.');
   });
 
   it('the full screen has no serious axe violations', async () => {

@@ -58,22 +58,62 @@ export function ReplayTransport({
       }}
       className="flex flex-wrap items-center gap-2"
     >
-      <Button type="button" variant="ghost" size="icon" aria-label={t('replay.start')} title={t('replay.start')} onClick={() => { onAction({ type: 'seek-to', positionMs: 0 }); }}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t('replay.start')}
+        title={t('replay.start')}
+        onClick={() => {
+          onAction({ type: 'seek-to', positionMs: 0 });
+        }}
+      >
         <SkipBack aria-hidden="true" />
       </Button>
-      <Button type="button" variant="ghost" size="icon" aria-label={t('replay.prev-marker')} title={t('replay.prev-marker')} onClick={() => { onAction({ type: 'marker', direction: -1 }); }}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t('replay.prev-marker')}
+        title={t('replay.prev-marker')}
+        onClick={() => {
+          onAction({ type: 'marker', direction: -1 });
+        }}
+      >
         <StepBack aria-hidden="true" />
       </Button>
-      <Button type="button" size="icon" aria-label={playLabel} title={playLabel} onClick={() => { onAction({ type: 'toggle' }); }}>
+      <Button
+        type="button"
+        size="icon"
+        aria-label={playLabel}
+        title={playLabel}
+        onClick={() => {
+          onAction({ type: 'toggle' });
+        }}
+      >
         {clock.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
       </Button>
-      <Button type="button" variant="ghost" size="icon" aria-label={t('replay.next-marker')} title={t('replay.next-marker')} onClick={() => { onAction({ type: 'marker', direction: 1 }); }}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t('replay.next-marker')}
+        title={t('replay.next-marker')}
+        onClick={() => {
+          onAction({ type: 'marker', direction: 1 });
+        }}
+      >
         <StepForward aria-hidden="true" />
       </Button>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" size="sm" aria-label={`${t('replay.speed')}: ${t('replay.speed.value', { n: clock.speed })}`}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={`${t('replay.speed')}: ${t('replay.speed.value', { n: clock.speed })}`}
+          >
             {t('replay.speed.value', { n: clock.speed })}
           </Button>
         </DropdownMenuTrigger>
@@ -94,9 +134,16 @@ export function ReplayTransport({
       </DropdownMenu>
 
       <p className="text-small text-fg-secondary tabular-nums">
-        <span>{t('replay.time', { decorrido: formatElapsed(clock.positionMs), total: formatElapsed(clock.durationMs) })}</span>
+        <span>
+          {t('replay.time', {
+            decorrido: formatElapsed(clock.positionMs),
+            total: formatElapsed(clock.durationMs),
+          })}
+        </span>
         {' · '}
-        <span>{t('replay.clock', { hora: formatClockSeconds(clock.startedAtMs + clock.positionMs) })}</span>
+        <span>
+          {t('replay.clock', { hora: formatClockSeconds(clock.startedAtMs + clock.positionMs) })}
+        </span>
       </p>
 
       {loadingRest ? (
@@ -135,8 +182,13 @@ export function ReplayTransport({
                 );
               })}
             </section>
-            <section aria-label={tp('replay.timeline.jump')} className="flex min-h-0 flex-col gap-1">
-              <h3 className="text-small font-medium text-fg-strong">{tp('replay.timeline.jump')}</h3>
+            <section
+              aria-label={tp('replay.timeline.jump')}
+              className="flex min-h-0 flex-col gap-1"
+            >
+              <h3 className="text-small font-medium text-fg-strong">
+                {tp('replay.timeline.jump')}
+              </h3>
               <ul className="max-h-56 overflow-y-auto">
                 {sorted
                   .filter((marker) => enabledKinds.has(marker.kind))
