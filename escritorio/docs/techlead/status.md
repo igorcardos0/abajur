@@ -15,7 +15,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O1-IN-03 | lead-infra | 1 | Haiku · médio | CONCLUIDO. `verify:supply-chain` 22/22 PASS e scripts 49/49, conferidos pelo techlead. `verifyDepsBeforeRun: warn`. Fichas a recoletar no fim da onda | relatorios/O1-IN-03.1-infra-cicd-observabilidade.md |
 | O1-FE-01a | lead-frontend #1 | 1 | Opus · alto | APROVADO_COM_RESSALVAS. Lint, typecheck e build ok, 251 testes, conferidos pelo techlead. perf:fps repetido pelo techlead em 2026-10-28 com o PC livre: RNF-04 PASS, p50 144,9 fps, p5 140,8 fps, intervalo p95 7,1 ms, 33 agentes, Intel UHD. Pendente: test:visual | relatorios/O1-FE-01a-lead-frontend.md |
 | O1-FE-01b | lead-frontend #2 | 1 | Sonnet · alto | em andamento | — |
-| O2-BE-03a | lead-backend #5 | 2 | Sonnet · alto | em andamento (host do SDK) | — |
+| O2-BE-03a | lead-backend #5 | 2 | Sonnet · alto | CONCLUIDO_COM_RESSALVAS. 417 testes conferidos pelo techlead; teste real com login do Claude Code e haiku passou (US$0,0009); bypass recusado; ~320 MB por sessão. Pendências: SR-092, integração no index.ts (O2-BE-03c), asarUnpack (O4) | relatorios/O2-BE-03a-lead-backend.md |
 | O2-BE-03b | lead-backend #4 | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 361 testes com o exe real, conferidos pelo techlead; o servidor acrescenta 1,55 ms no p95. Pedidos: entrada no tsdown, contratos, allowed_server_images | relatorios/O2-BE-03b-lead-backend.md |
 | O2-BE-03c | lead-backend | 2 | — | pendente (ingestor, IPC, notificações; depende da O1-DA-01) | — |
 | O2-FE-02 | lead-frontend | 2 | — | pendente | — |

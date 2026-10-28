@@ -90,14 +90,33 @@ Há ainda a mensagem `attach` (`{ v:1, type:'attach' }`), enviada por `child.pos
 
 ## Para a frente O2-BE-03a.2 (`worker/`)
 
-- Entrada do utility: `process.parentPort.once('message', (e) => …)` entrega `{ data, ports }`; valide `data` com `parseAttachMessage` e use `e.ports[0]` como porta (`port.on('message', (e) => e.data)`, `port.start()`). Responda `ready` na porta.
-- Valide **todo** comando com `parseCommand(e.data)`. Se falhar, responda `ackFail(extractCmdId(e.data), error)` quando houver `cmdId`; o `Problem` já não tem valores recebidos.
-- `ackOk(cmdId, data)` com o `data` de `AckDataSchemas[type]`.
-- `parseCommand` já recusa `bypassPermissions`, modo permissivo sem flag, `allow_session` sem `sessionRuleConfirmedByMain` e `projectSettings.load:true` sem `confirmedByMain`. A elevação **em relação ao modo atual** (`isPermissionElevation`, `validatePermissionMode(raw, { confirmed, current })`) precisa ser repetida no host, que conhece o modo vigente.
-- Opções do SDK: `resolveClaudeExecutable({ cwd, claudeExecutablePath, resolveBundled: resolveBundledClaudeExecutable })` e `buildQueryOptions(startCommand, { canUseTool, abortController, executable, sourceEnv: process.env, stderr })` (devolve `Result<Options>`; já aplica a política de pasta). `describeQueryOptions(options)` é o resumo seguro para log (sem `env`).
-- Depois de montar as opções, descarte o objeto do comando (a chave só pode existir dentro de `options.env`) e registre-a com `registerKnownSecret`.
-- Logs: use `createSafeLogger`/`sanitizeLogFields` de `logger.ts` e envie `{ v:1, type:'log', … }`.
-- Para testar sem Electron: `test-support.ts` (`createFakeRuntime`, `FakeHost`, amostras de comandos e mensagens).
+Entregue (ver a seção "Worker" abaixo). O que a frente .2 consome desta pasta, sem alterar: `parseAttachMessage`, `parseCommand`/`extractCmdId`/`ackOk`/`ackFail`, `AckDataSchemas`, `parseHostMessage` (todo envio do host passa por ele), `validatePermissionMode(raw, { confirmed, current })` (elevação repetida no host contra o modo vigente), `resolveClaudeExecutable` + `resolveBundledClaudeExecutable`, `buildQueryOptions`, `assessSessionFolder`/`folderNotAllowed`, `createSafeLogger`, `hostUnavailable`/`sessionNotActive`. Nenhum arquivo da frente .1 foi alterado.
+
+## Worker (`worker/`, processo do host)
+
+```
+entry.ts          única parte que toca process.parentPort: attach válido com 1 porta -> port.start() -> ready -> núcleo
+host.ts           núcleo createSessionHostWorker(deps): estados, comandos, started/status/fatal/exited, parada
+input-queue.ts    streaming input (AsyncIterable<SDKUserMessage>), uuid do SDK = messageId, message_status
+sdk-adapter.ts    tudo que é do SDK 0.3.310: query(), interrupt({cancelQueued}) não tipado, setPermissionMode, close
+interactions.ts   canUseTool -> cartões interaction com requestId/toolUseId/inputSha256; respostas de uso único
+event-pipeline.ts normalizeSdk* -> redactNormalizedEvent -> NormalizedEventSchema; dedup FIFO; parent_agent_id
+canonical.ts      JSON canônico (chaves ordenadas) e SHA-256 do input original
+test-fakes.ts     SDK falso, porta em memória e runtime em processo (só testes)
+```
+
+- **Estados**: `idle` -> `start` -> `running` -> `stop` -> `stopping` -> `stopped` -> `exited{0}`; fim inesperado do iterador -> `ended` (`status{ended,error}`; com exceção também `fatal`, saída 1). `status` em execução: `active`, `waiting_user` (há cartão pendente), `idle` (depois de um `result`).
+- **`start`**: pasta primeiro (`FOLDER_NOT_ALLOWED`), executável (`resolveClaudeExecutable`), opções (`buildQueryOptions`). Com `apiKey`: `registerKnownSecret` antes de tudo, `Reflect.deleteProperty(cmd,'apiKey')` (também na cópia crua recebida) logo depois de montar as opções; a chave só vive em `options.env` dentro do SDK. As peças da sessão (fila, broker, pipeline) são criadas numa função que não recebe nem o comando nem as opções. Segundo `start` -> `CONFLICT`. `query()` que lança -> `HOST_UNAVAILABLE` sem detalhe.
+- **`started`**: no primeiro `system/init` (que se repete por turno): `sessionId`, `permissionMode`, `model`, `apiKeySource`, `cliVersion`, `capabilities` (a capability `interrupt_cancel_queued_v1` liga o `cancelQueued` no adaptador).
+- **`send`**: ack `{messageId, status:'queued'}`; `message_status` `queued` -> `delivered` (o SDK puxou a mensagem e a escreveu no stdin do CLI) -> `failed` com `reason:'cancelled'` (fila local descartada, recibo `cancelled` do interrupt ou `command_lifecycle` `cancelled`) ou `reason:'session_ended'`. O contrato não tem `sent`/`cancelled` como estado: `delivered` e `failed+cancelled` fazem esse papel.
+- **`interrupt`**: `cancelQueued:true` descarta a fila local e chama `interrupt({cancelQueued:true})` quando a capability existe; sem ela, `interrupt()` simples e `log interrupt_cancel_queued_unsupported` (só contagem). Pedido de controle limitado a 8 s (`HOST_UNAVAILABLE`).
+- **Interações**: `requestId` do SDK (UUID, senão `randomUUID`), `inputSha256` = SHA-256 do JSON canônico do input ORIGINAL; o cartão leva cópia mascarada (`redactEvent`), perguntas mascaradas (o texto exibido é mapeado de volta à pergunta original nas `answers`). Erros de resposta (códigos do catálogo): `REQUEST_NOT_FOUND`, `REQUEST_ALREADY_ANSWERED` (uso único), `REQUEST_EXPIRED` (expirado/abortado/encerrado), `INPUT_HASH_MISMATCH` (`toolUseId` ou hash diferentes; o pedido continua pendente), `CONFLICT` (tipo de resposta errado; `allow_session` sem regra), `VALIDATION_FAILED` (pergunta desconhecida). O `updatedInput` é sempre o original (pergunta: original + `answers` [+ `annotations`]). Regra de sessão montada pelo host: Bash/PowerShell = comando exato (recusa `*` e caracteres de controle), WebFetch = `domain:<host>`, demais ferramentas e `suppressAlwaysAllowRule` = sem regra. `allow_session` envia só `[{type:'addRules', rules:[regra], behavior:'allow', destination:'session'}]`. Prazo padrão 30 min; `deny` com textos fixos (`DENY_MESSAGES`).
+- **Parada**: ack `stopping` imediato -> `deny` em todos os pendentes (`session_closed`) -> fila local `failed/cancelled` -> `interrupt({cancelQueued:true})` (até 8 s) -> fim da entrada (o SDK fecha o stdin do CLI quando o turno acaba) -> espera o iterador até `stopGraceMs` (10 s) -> `close()` -> `status{stopped}` -> `exited{0}` -> `exit(0)`. Iterador que não termina: `abort()` + `close()` forçados, `status{ended, HOST_UNAVAILABLE}`, `exited{0}`.
+- **Eventos**: `source:"sdk"`, `event_id` UUIDv7, `project_dir` = pasta da sessão, `usage` com tokens; dedup por `dedupKey` (FIFO de 10 mil; chaves `event|<id>` não ocupam o conjunto); `agent_start` sem `parent_agent_id` recebe o agente dono do `tool_use` do `Agent`/`Task` (mapa FIFO de 5 mil). Inválido -> `log event_invalid {code}`.
+- **Logs**: `createSafeLogger` -> `{v:1,type:'log'}` com `hostedSessionId`; nunca input, prompt, conteúdo, env, chave; `stderr` do CLI só como contagem (`sdk_stderr {count}`).
+- **Sem Electron**: nenhum import de `electron` em `worker/` (teste). `entry.ts` lê `process.parentPort` por um tipo local; sem ele (Node/Vitest) o módulo não faz nada.
+- **Teste real** (fora do caminho padrão; login do Claude Code, `haiku`, pasta temporária em `os.tmpdir()`, ~0,001 USD, ~9 s): `ABAJUR_SDK_REAL=1 pnpm --filter @escritorio/desktop exec vitest run src/session-host/worker/host.real.test.ts --maxWorkers=4`. Sem a variável ele é pulado (`describe.skipIf`).
+- **Execução direta**: o `entry.ts` roda no `utilityProcess` do Electron 45 sem bundle (Node 24 remove os tipos), o que foi usado na medição de memória; o empacotado é `dist/session-host/index.mjs` (entrada do `tsdown.config.ts`, com o SDK externo).
 
 ## Decisões desta rodada
 

@@ -1,0 +1,7 @@
+# Pedidos da O2-BE-03a (host de sessões do Agent SDK)
+De: lead-backend (#5) | Para: techlead (consolida)
+
+1. **lead-infra / empacotamento (O4)**: o `tsdown.config.ts` já tem a entrada `session-host` (`src/session-host/worker/entry.ts` -> `dist/session-host/index.mjs`, SDK externo). Falta, no empacotamento: `@anthropic-ai/claude-agent-sdk` e o `claude.exe` (`@anthropic-ai/claude-agent-sdk-win32-x64`) fora do `app.asar` (`asarUnpack`); `resolveBundledClaudeExecutable` já aponta para `app.asar.unpacked` quando existir.
+2. **Contrato (`packages/contracts`)**: faltam (a) um código dedicado para o limite de sessões simultâneas (hoje `CONFLICT` com `detail`) e (b) `message_status` com `sent`/`cancelled` (hoje `queued -> delivered -> failed` com `reason:'cancelled'`). Sem urgência.
+3. **O2-BE-03c (main/IPC)**: chamar `initSessionHostBridge({ getApiKey, logger })` no `index.ts` depois de `app.whenReady()`, encaminhar `bridge.subscribe` ao pipeline de ingestão e `await bridge.dispose()` no `before-quit`. Também é do main: janela em foco e cartão visível >= 700 ms (SR-077), confirmação nativa para `allow_session`, `permissiveConfirmedByMain` e `projectSettings.load:true` (REC-08/REC-13).
+4. **Segurança / nova tarefa**: SR-092, hook `PreToolUse` que audita 100 % das chamadas de ferramenta com pausa/parada. Não estava no briefing; passaria por `options.hooks` via `sdk-adapter.ts` e `buildQueryOptions`.
