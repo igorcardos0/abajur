@@ -4,7 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { composeCharacterFrame, composePortrait } from './character.ts';
 import { accessoryData, hairData, paletteData, recipeData } from './data.ts';
 import { opaqueBounds } from './image.ts';
-import { badgeLabelFor, fnv1a32, recipeFor, TEAM_AGENTS, visitorRecipe } from './recipes.ts';
+import {
+  badgeLabelFor,
+  fnv1a32,
+  isTeamAgent,
+  recipeFor,
+  TEAM_AGENTS,
+  visitorRecipe,
+} from './recipes.ts';
 import type { Recipe } from './types.ts';
 
 /** Contract table of the badges (shared with design-ux-ui). */
@@ -210,6 +217,23 @@ describe('visitors', () => {
       expect(a.outfit === 'visitor-coat' || a.accessories.includes('backpack')).toBe(true);
     }
     expect(recipeFor('techlead').role).toBe('techlead');
+  });
+
+  it('SEC-033: names that collide with Object.prototype members are visitors, not team recipes', () => {
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
+      const r = recipeFor(name);
+      expect(r.role, name).toBe('visitor');
+      expect(r.badgeLabel, name).toBe('Visitante');
+      expect(typeof r.skin, name).toBe('string');
+      expect(Array.isArray(r.accessories), name).toBe(true);
+      expect(badgeLabelFor(name), name).toBe('Visitante');
+      expect(recipeFor(name), name).toEqual(visitorRecipe(name));
+      const p = composePortrait(name);
+      expect([p.width, p.height], name).toEqual([16, 16]);
+      expect(opaqueBounds(p), name).not.toBeNull();
+    }
+    expect(isTeamAgent('constructor')).toBe(false);
+    expect(isTeamAgent('__proto__')).toBe(false);
   });
 
   it('builds a 16 × 16 portrait for team agents and visitors', () => {

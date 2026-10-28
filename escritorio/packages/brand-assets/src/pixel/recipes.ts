@@ -72,7 +72,9 @@ export function visitorRecipe(name: string): Recipe {
 
 /** Recipe of an agent: explicit for the team, derived for visitors. */
 export function recipeFor(agentName: string): Recipe {
-  return recipeData.agents[agentName] ?? visitorRecipe(agentName);
+  // Own-property lookup: `constructor` or `__proto__` must not resolve to Object.prototype members (SEC-033).
+  const team = Object.hasOwn(recipeData.agents, agentName) ? recipeData.agents[agentName] : undefined;
+  return team ?? visitorRecipe(agentName);
 }
 
 /**
