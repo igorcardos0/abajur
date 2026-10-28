@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/fixtures/events/**",
+        "$TURBO_ROOT$/tests/fixtures/generator/**",
+        "$TURBO_ROOT$/docs/dados/metricas.md"
+      ]
+    }
+  }
+}

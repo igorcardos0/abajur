@@ -9,13 +9,24 @@
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench:load": "node bench/load-db.ts",
+    "bench:ingest": "node bench/ingest.ts",
+    "bench:replay": "node bench/replay.ts",
+    "bench:metrics": "node bench/metrics.ts",
+    "bench:all": "node bench/all.ts"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",
+    "@types/better-sqlite3": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@escritorio/contracts": "workspace:*",
+    "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:"
   }
 }
