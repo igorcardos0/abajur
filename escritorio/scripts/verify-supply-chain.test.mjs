@@ -19,6 +19,8 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { verifyScriptProblem } from './verify-supply-chain.mjs';
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(REPO, 'scripts', 'verify-supply-chain.mjs');
 /** @type {string[]} */
@@ -389,6 +391,46 @@ describe('aceite: política enfraquecida (SR-145)', () => {
       j.scripts.verify = 'pnpm install --frozen-lockfile && pnpm run lint';
     });
     assert.deepEqual([...run(['--root', ok]).failed], [...baselineFails()]);
+  });
+
+  test('SEC-059: só uma instalação, exatamente a congelada, encadeada com && (N50-N53)', () => {
+    const bad = [
+      // N50: an unfrozen install before the frozen one rewrites the lockfile first.
+      'pnpm install && pnpm install --frozen-lockfile && pnpm run lint',
+      // N51: the failure of the frozen install is swallowed.
+      'pnpm install --frozen-lockfile || exit 0 && pnpm run lint',
+      // N52: an update after the frozen install resolves new versions.
+      'pnpm install --frozen-lockfile && pnpm update && pnpm run lint',
+      // N53: config override of the freeze.
+      'pnpm install --frozen-lockfile --config.frozen-lockfile=false && pnpm run lint',
+      'pnpm i && pnpm install --frozen-lockfile',
+      'pnpm install --frozen-lockfile; pnpm add left-pad',
+      'pnpm install --frozen-lockfile && npm install',
+      'pnpm install --frozen-lockfile && pnpm --filter web add x',
+      'pnpm install --frozen-lockfile | tee log',
+      'pnpm install --frozen-lockfile & pnpm run lint',
+      'pnpm install --frozen-lockfile && $(pnpm up)',
+      'pnpm install --frozen-lockfile --prod && pnpm run lint',
+      'pnpm install --frozen-lockfile=true && pnpm run lint',
+      'pnpm install --frozen-lockfile && pnpm dedupe',
+    ];
+    for (const verify of bad) {
+      assert.notEqual(verifyScriptProblem(verify), null, verify);
+    }
+    for (const verify of [
+      'node scripts/verify-supply-chain.mjs --effective && pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build',
+      'pnpm install  --frozen-lockfile && pnpm run lint',
+    ]) {
+      assert.equal(verifyScriptProblem(verify), null, verify);
+    }
+    // End to end through the CLI for the four cases of the security report.
+    for (const verify of bad.slice(0, 4)) {
+      const dir = makeCopy();
+      editJson(dir, 'package.json', (j) => {
+        j.scripts.verify = verify;
+      });
+      assertFails(run(['--root', dir]), ['SR-144 verify com lockfile congelado']);
+    }
   });
 
   test('.npmrc na raiz falha', () => {

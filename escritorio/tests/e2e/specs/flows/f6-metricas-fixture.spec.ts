@@ -422,11 +422,10 @@ test.describe('F6: métricas de uma fixture', () => {
 
   // QA-204: a tela aberta ANTES de os tokens serem derivados (a primeira leitura vem defasada, `stale: true`) deveria se
   // corrigir sozinha quando as métricas ficam frescas. Hoje fica em "indisponível / O Claude Code não informou tokens deste
-  // agente." por mais de 30 s (reproduzido 3 de 3); abrir outra tela e voltar corrige. `test.fail` até a correção.
+  // agente." por mais de 30 s (reproduzido 3 de 3); abrir outra tela e voltar corrige. Corrigido no ciclo 2 (o `test.fail` saiu).
   test('F6 - a tela de métricas aberta cedo se atualiza quando os tokens chegam (QA-204)', async ({
     launch,
   }) => {
-    test.fail(true, 'QA-204: a tela de métricas não relê quando a leitura defasada vira fresca.');
     const desktop = await launch({
       beforeLaunch: async (sandbox) => {
         const feeder = createFeeder(sandbox, 'landing-pequena', { rebase: 'now' });

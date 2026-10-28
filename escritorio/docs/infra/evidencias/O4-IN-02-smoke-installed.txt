@@ -1,0 +1,78 @@
+smoke of the installed app — 2026-10-28T19:33:39.807Z
+
+=== test ===
+PASS  test: silent install exited 0  (exit 0)
+PASS  test: install did not start the app
+PASS  test: HKCU uninstall entry created
+PASS  test: installed files present (exe, app.asar, unpacked, hooks, notices)
+PASS  test: no resources\renderer (renderer is inside the asar)
+PASS  test: resources\hooks has the 3 files
+PASS  test: app.asar.unpacked has claude.exe and a .node
+PASS  test: hook REDACT_VERSION == core and rules_source core  (hook 1.1.7+76dea6f1e66a core 1.1.7+76dea6f1e66a source core)
+      test fuse: PASS RunAsNode OFF (expected OFF)
+      test fuse: PASS EnableCookieEncryption ON (expected ON)
+      test fuse: PASS EnableNodeOptionsEnvironmentVariable OFF (expected OFF)
+      test fuse: PASS EnableNodeCliInspectArguments ON (expected ON)
+      test fuse: PASS EnableEmbeddedAsarIntegrityValidation ON (expected ON)
+      test fuse: PASS OnlyLoadAppFromAsar ON (expected ON)
+      test fuse: PASS GrantFileProtocolExtraPrivileges OFF (expected OFF)
+PASS  test: fuses of the installed exe match fusesFor("test")
+PASS  test: page app://escritorio/ titled Abajur from the asar  ({"title":"Abajur","href":"app://escritorio/","escritorio":"object","frozen":true,"methods":46,"index":200})
+PASS  test: window.escritorio frozen with the IPC methods  (46 methods)
+PASS  test: main logged "[main] test build"
+PASS  test: getConnectionState controlServer up and ingest live  ({"ingest":"live","controlServer":"up","hooks":"not_installed","lastEventAt":null,"pendingEvents":0,"electronSupport":"supported","lastErrorCode":null})
+PASS  test: "[control] server up" exactly once  (count 1)
+PASS  test: a spool line reaches the renderer through onEvents  (01a18401-85a5-769e-83dc-8a787a93442c)
+PASS  test: no visible window of the app per the OS (EnumWindows/IsWindowVisible)  (5 windows, visible 0)
+PASS  test: app closed by itself (run 1)  (exit 0)
+FAIL  test: app closed by itself (run 2)  (exit undefined)
+FAIL  test: app closed by itself (run 3)  (exit undefined)
+      cold start (spawn -> page + window.escritorio): 560, 20264, 20250 ms (avg 13691; PLANO target 3000 ms)
+PASS  test: cold start measured 3x  (avg 13691 ms)
+PASS  test: the spool event is stored in the database (read-only after close)  (event true, sessions 1, migrations 3)
+PASS  test: our hooks installed into the temp settings.json
+PASS  test: silent uninstall removed the install folder  (C:\Users\igord\AppData\Local\Temp\esc-smoke-inst-test-9qEaog\inst)
+PASS  test: our hooks removed from the temp settings.json
+PASS  test: the third-party hook stays
+PASS  test: a settings.json backup exists  (2 backups)
+PASS  test: silent uninstall preserved the data (db + bak-v*)
+FAIL  test: HKCU uninstall entry removed
+PASS  test: reinstall for delete-data exited 0  (exit 0)
+PASS  test: uninstall --escritorio-test-delete-data removed the folder
+PASS  test: data deleted (no *.db / *.db-wal / *.db-shm / *.bak-v*)
+PASS  test: reinstall for the guard counter-proof exited 0
+PASS  test: guard refused the uninstall (install folder still there)
+      test sizes: installer 200.8 MB, exe 249.8 MB, app.asar 6.10 MB
+
+=== release ===
+PASS  release: silent install exited 0  (exit 0)
+PASS  release: install did not start the app
+PASS  release: HKCU uninstall entry created
+PASS  release: installed files present (exe, app.asar, unpacked, hooks, notices)
+PASS  release: no resources\renderer (renderer is inside the asar)
+PASS  release: resources\hooks has the 3 files
+PASS  release: app.asar.unpacked has claude.exe and a .node
+PASS  release: hook REDACT_VERSION == core and rules_source core  (hook 1.1.7+76dea6f1e66a core 1.1.7+76dea6f1e66a source core)
+      release fuse: PASS RunAsNode OFF (expected OFF)
+      release fuse: PASS EnableCookieEncryption ON (expected ON)
+      release fuse: PASS EnableNodeOptionsEnvironmentVariable OFF (expected OFF)
+      release fuse: PASS EnableNodeCliInspectArguments OFF (expected OFF)
+      release fuse: PASS EnableEmbeddedAsarIntegrityValidation ON (expected ON)
+      release fuse: PASS OnlyLoadAppFromAsar ON (expected ON)
+      release fuse: PASS GrantFileProtocolExtraPrivileges OFF (expected OFF)
+PASS  release: fuses of the installed exe match fusesFor("release")
+PASS  release: our hooks installed into the temp settings.json
+PASS  release: silent uninstall removed the install folder  (C:\Users\igord\AppData\Local\Temp\esc-smoke-inst-release-sCBEXz\inst-rel)
+PASS  release: our hooks removed from the temp settings.json
+PASS  release: the third-party hook stays
+PASS  release: a settings.json backup exists  (2 backups)
+PASS  release: silent uninstall preserved the data (db + bak-v*)
+FAIL  release: HKCU uninstall entry removed
+      release sizes: installer 200.9 MB, exe 249.8 MB, app.asar 6.10 MB
+FAIL  real %APPDATA%\Escritorio*, %LOCALAPPDATA%\Escritorio and settings.json untouched  (+4 -5 ~1)
+PASS  no stray HKCU uninstall entry for test (inst)
+PASS  no stray install folder for test
+PASS  no stray HKCU uninstall entry for release (inst-rel)
+PASS  no stray install folder for release
+
+FAILED: 49/54 checks

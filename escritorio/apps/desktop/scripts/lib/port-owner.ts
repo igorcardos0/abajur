@@ -16,6 +16,12 @@ export interface ProcessInfo {
   readonly ppid: number;
   readonly name: string;
   readonly commandLine: string;
+  /**
+   * Creation time (ms since the epoch, `Win32_Process.CreationDate`). SEC-058: a parent link is trusted only when the
+   * parent is not younger than the child, so a recycled PID (a new process that got the PID of a dead parent) never
+   * links a process to the trusted `pnpm dev` tree. Missing = the link is not trusted.
+   */
+  readonly created?: number;
 }
 
 export interface PortSnapshot {
@@ -36,7 +42,21 @@ const TRUSTED_COMMON_ANCESTORS = /^(turbo|pnpm|npm|node)(\.exe)?$/i;
 const NEXT_SERVER_COMMAND = /[\\/]next[\\/]dist[\\/]/i;
 const MAX_DEPTH = 64;
 
-/** The process itself and its ancestors, nearest first. Stops at a missing parent, a repeated PID or MAX_DEPTH. */
+/**
+ * Whether `parent` really is the parent of `child` and not a later process that reused the dead parent's PID
+ * (SEC-058): both creation times are known and the parent was created no later than the child.
+ */
+export function isGenuineParent(child: ProcessInfo, parent: ProcessInfo | undefined): boolean {
+  if (parent === undefined || child.created === undefined || parent.created === undefined) {
+    return false;
+  }
+  return parent.created <= child.created;
+}
+
+/**
+ * The process itself and its ancestors, nearest first. Stops at a missing parent, a parent younger than its child (PID
+ * recycled, SEC-058), a parent without a creation time, a repeated PID or MAX_DEPTH.
+ */
 export function ancestorChain(pid: number, byPid: ReadonlyMap<number, ProcessInfo>): number[] {
   const chain: number[] = [];
   const seen = new Set<number>();
@@ -45,7 +65,8 @@ export function ancestorChain(pid: number, byPid: ReadonlyMap<number, ProcessInf
     chain.push(current);
     seen.add(current);
     const info = byPid.get(current);
-    current = info === undefined || info.ppid === 0 ? undefined : info.ppid;
+    if (info === undefined || info.ppid === 0) break;
+    current = isGenuineParent(info, byPid.get(info.ppid)) ? info.ppid : undefined;
   }
   return chain;
 }
@@ -55,13 +76,25 @@ export function ancestorChain(pid: number, byPid: ReadonlyMap<number, ProcessInf
  * with `selfPid` (the dev.ts process) a common ancestor that belongs to the `pnpm dev` tree (turbo, pnpm, npm or node),
  * not a shell or a terminal: a process started by hand from the same terminal does not qualify.
  */
-export function judgePortOwner(snapshot: PortSnapshot, selfPid: number): OwnerVerdict {
+export interface JudgeOptions {
+  /**
+   * The checking process itself may be the common ancestor (the smoke in `--dev` starts `next dev` as its own child).
+   * Off for dev.ts, where `next dev` is a sibling under turbo.
+   */
+  readonly selfMayBeAncestor?: boolean;
+}
+
+export function judgePortOwner(
+  snapshot: PortSnapshot,
+  selfPid: number,
+  options: JudgeOptions = {},
+): OwnerVerdict {
   const byPid = new Map(snapshot.processes.map((info) => [info.pid, info]));
   if (snapshot.listenerPids.length === 0) {
     return { ok: false, reason: 'nobody listens on the port' };
   }
   const selfChain = new Set(ancestorChain(selfPid, byPid));
-  selfChain.delete(selfPid);
+  if (options.selfMayBeAncestor !== true) selfChain.delete(selfPid);
   for (const pid of new Set(snapshot.listenerPids)) {
     const owner = byPid.get(pid);
     if (owner === undefined)
@@ -78,7 +111,11 @@ export function judgePortOwner(snapshot: PortSnapshot, selfPid: number): OwnerVe
       return { ok: false, reason: `${label} does not descend from this \`pnpm dev\` tree` };
     }
     const ancestor = byPid.get(common);
-    if (ancestor === undefined || !TRUSTED_COMMON_ANCESTORS.test(ancestor.name)) {
+    const trusted =
+      ancestor !== undefined &&
+      (TRUSTED_COMMON_ANCESTORS.test(ancestor.name) ||
+        (options.selfMayBeAncestor === true && common === selfPid));
+    if (!trusted) {
       return {
         ok: false,
         reason: `${label} shares only ${ancestor?.name ?? `pid ${String(common)}`} with this script, which is not the \`pnpm dev\` tree`,
@@ -111,12 +148,15 @@ export function parseSnapshot(json: string): PortSnapshot {
     const pid = toInt(item?.pid);
     const ppid = toInt(item?.ppid);
     if (item === null || pid === undefined || ppid === undefined) return [];
+    const created =
+      typeof item.created === 'number' && Number.isFinite(item.created) ? item.created : undefined;
     return [
       {
         pid,
         ppid,
         name: typeof item.name === 'string' ? item.name : '',
         commandLine: typeof item.commandLine === 'string' ? item.commandLine : '',
+        ...(created === undefined ? {} : { created }),
       },
     ];
   });
@@ -128,7 +168,7 @@ function powershellScript(port: number): string {
   return [
     "$ErrorActionPreference = 'Stop'",
     `$listeners = @(Get-NetTCPConnection -LocalPort ${String(port)} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ pid = [int]$_.OwningProcess } })`,
-    '$processes = @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; name = [string]$_.Name; commandLine = [string]$_.CommandLine } })',
+    '$processes = @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; name = [string]$_.Name; commandLine = [string]$_.CommandLine; created = $(if ($_.CreationDate) { ([datetimeoffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { $null }) } })',
     '[pscustomobject]@{ listeners = $listeners; processes = $processes } | ConvertTo-Json -Depth 4 -Compress',
   ].join('; ');
 }
@@ -157,19 +197,27 @@ export class PortOwnerError extends Error {
   }
 }
 
-export interface AssertOptions {
+export interface AssertOptions extends JudgeOptions {
   /** PID of this script. */
   readonly selfPid?: number;
   /** Replaces the system read (tests). */
   readonly snapshot?: (port: number) => Promise<PortSnapshot>;
 }
 
-/** Throws {@link PortOwnerError} unless the owner of `port` is the Next.js server of this `pnpm dev` tree. */
-export async function assertPortOwner(port: number, options: AssertOptions = {}): Promise<void> {
+/**
+ * Throws {@link PortOwnerError} unless the owner of `port` is the Next.js server of this `pnpm dev` tree. Returns the
+ * verified listener PIDs, sorted (the baseline of {@link watchPortOwner}).
+ */
+export async function assertPortOwner(
+  port: number,
+  options: AssertOptions = {},
+): Promise<readonly number[]> {
   const read = options.snapshot ?? readSnapshot;
   let verdict: OwnerVerdict;
+  let snapshot: PortSnapshot;
   try {
-    verdict = judgePortOwner(await read(port), options.selfPid ?? process.pid);
+    snapshot = await read(port);
+    verdict = judgePortOwner(snapshot, options.selfPid ?? process.pid, options);
   } catch (error) {
     // Failing to find out is a failure: the window never opens on a guess.
     throw new PortOwnerError(
@@ -178,4 +226,142 @@ export async function assertPortOwner(port: number, options: AssertOptions = {})
     );
   }
   if (!verdict.ok) throw new PortOwnerError(port, verdict.reason);
+  return [...new Set(snapshot.listenerPids)].sort((a, b) => a - b);
+}
+
+/**
+ * PIDs listening on `port` from `netstat -ano -p TCP` (a native exe, cheap enough to poll every second; read-only,
+ * hidden window). A listening socket is recognised by its foreign address `0.0.0.0:0` / `[::]:0`, not by the state
+ * word, which is translated on non-English Windows ("ESCUTANDO").
+ */
+export function parseNetstatListeners(output: string, port: number): number[] {
+  const pids = new Set<number>();
+  const suffix = `:${String(port)}`;
+  for (const line of output.split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 5 || cols[0]?.toUpperCase() !== 'TCP') continue;
+    const local = cols[1];
+    const foreign = cols[2];
+    if (!local?.endsWith(suffix)) continue;
+    if (foreign !== '0.0.0.0:0' && foreign !== '[::]:0') continue;
+    const pid = Number(cols[cols.length - 1]);
+    if (Number.isInteger(pid) && pid > 0) pids.add(pid);
+  }
+  return [...pids].sort((a, b) => a - b);
+}
+
+/** {@link parseNetstatListeners} over the real `netstat`. Windows only. */
+export async function readListenerPids(port: number): Promise<number[]> {
+  const { stdout } = await execFileAsync('netstat.exe', ['-ano', '-p', 'TCP'], {
+    windowsHide: true,
+    timeout: 10_000,
+    maxBuffer: 16 * 1024 * 1024,
+    encoding: 'utf8',
+  });
+  return parseNetstatListeners(stdout, port);
+}
+
+export interface WatchOptions {
+  /** Poll of the listener PIDs (default 1 s). */
+  readonly intervalMs?: number;
+  /** Full re-judge (process table and creation times) even without a change (default 30 s). */
+  readonly fullCheckEveryMs?: number;
+  readonly readPids?: (port: number) => Promise<readonly number[]>;
+  readonly assertOwner?: (port: number) => Promise<readonly number[]>;
+  readonly now?: () => number;
+  /** Starts the interval (default true; tests drive `tick()` by hand). */
+  readonly autoStart?: boolean;
+}
+
+export interface PortOwnerWatch {
+  /** One poll. Resolves to whether the owner is still the verified one. */
+  tick(): Promise<boolean>;
+  stop(): void;
+}
+
+function sortedUnique(pids: readonly number[]): number[] {
+  return [...new Set(pids)].sort((a, b) => a - b);
+}
+
+function samePids(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((pid, i) => pid === b[i]);
+}
+
+/**
+ * SEC-058: the owner is checked again while the window is open, not only when it opens. If `next dev` dies and another
+ * process takes the port, a reload of the window would load that process' page. Every `intervalMs` the listener PIDs
+ * are compared with the verified ones; any change (including nobody listening), a read error or a failed periodic full
+ * check calls `onLost` once with the reason, and the caller closes the window before a reload can reach the new owner.
+ */
+export function watchPortOwner(
+  port: number,
+  verifiedPids: readonly number[],
+  onLost: (reason: string) => void,
+  options: WatchOptions = {},
+): PortOwnerWatch {
+  const readPids = options.readPids ?? readListenerPids;
+  const assertOwner = options.assertOwner ?? ((p: number) => assertPortOwner(p));
+  const now = options.now ?? Date.now;
+  const fullEvery = options.fullCheckEveryMs ?? 30_000;
+  const baseline = sortedUnique(verifiedPids);
+  let lastFull = now();
+  let done = false;
+  let busy = false;
+  let timer: NodeJS.Timeout | undefined;
+
+  const stop = (): void => {
+    done = true;
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+  };
+  const lose = (reason: string): false => {
+    if (!done) {
+      stop();
+      onLost(reason);
+    }
+    return false;
+  };
+
+  const tick = async (): Promise<boolean> => {
+    if (done) return false;
+    if (busy) return true;
+    busy = true;
+    try {
+      let pids: number[];
+      try {
+        pids = sortedUnique(await readPids(port));
+      } catch (error) {
+        return lose(
+          `could not read the listeners (${error instanceof Error ? error.message : String(error)})`,
+        );
+      }
+      if (pids.length === 0) return lose('nobody listens on the port any more');
+      if (!samePids(pids, baseline)) {
+        return lose(`the listener changed (pid ${baseline.join(',')} -> ${pids.join(',')})`);
+      }
+      if (now() - lastFull >= fullEvery) {
+        lastFull = now();
+        let again: number[];
+        try {
+          again = sortedUnique(await assertOwner(port));
+        } catch (error) {
+          return lose(error instanceof Error ? error.message : String(error));
+        }
+        if (!samePids(again, baseline)) {
+          return lose('the verified listener changed during the full check');
+        }
+      }
+      return !done;
+    } finally {
+      busy = false;
+    }
+  };
+
+  if (options.autoStart !== false) {
+    timer = setInterval(() => {
+      void tick();
+    }, options.intervalMs ?? 1_000);
+    timer.unref();
+  }
+  return { tick, stop };
 }

@@ -45,9 +45,8 @@ test.describe('smoke', () => {
   // QA-212: a janela carrega antes de os handlers do preload serem registrados; as primeiras chamadas do renderer
   // (getConnectionState, getHooksStatus, listSessions...) caem em "No handler registered" no log do main. A tela se
   // recupera sozinha, mas o log nasce com erros e, por alguns segundos, as faixas de aviso mostram "controle fora do ar"
-  // e "hooks não instalados" sem que seja verdade. `test.fail` até a correção.
+  // e "hooks não instalados" sem que seja verdade. Corrigido no ciclo 2 (o `test.fail` saiu).
   test('the main process starts without errors in its log (QA-212)', async ({ desktop }) => {
-    test.fail(true, 'QA-212: handlers IPC registrados depois de a janela carregar.');
     await waitForRuntime(desktop.page);
     const errors = desktop.mainLog.lines.filter((line) => /\b(error|uncaught|fatal)\b/i.test(line));
     expect(errors).toEqual([]);

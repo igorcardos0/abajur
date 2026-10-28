@@ -257,7 +257,7 @@ qualquer checagem falha ou um arquivo não pode ser lido.
 | Grafia das chaves | SR-145 | Uma chave da política aparece com outra grafia (`dangerously-allow-all-builds`, `trust_lockfile`, largura total...; comparação com NFKC). |
 | Chaves de topo (allowlist) | SR-145 | Uma chave de topo fora da lista revisada (`TOP_LEVEL_KEYS` no script). Uma opção nova do pnpm nunca entra em silêncio: para incluir, acrescente a chave na lista **com revisão do lead-seguranca** (e, se ela mexer na instalação, em `MECHANISM_KEYS`, com PM-NN). |
 | `verifyDepsBeforeRun` | SR-145, SEC-047 | Ausente ou diferente de `warn`, `error` ou `false` (o padrão do pnpm e `install` disparam um `pnpm install` implícito num `pnpm run`, fora da trava de `_regras-paralelo.md` §1); vale também no `--effective` (raiz e pacotes), nas variáveis `pnpm_config_verify_deps_before_run` e no campo `pnpm` do `package.json`. |
-| `verify` com lockfile congelado | SR-144, SC-01 | O script `verify` da raiz não roda `pnpm install --frozen-lockfile`, ou o desfaz (`--no-frozen-lockfile`, `--fix-lockfile`, `--force`). |
+| `verify` com lockfile congelado | SR-144, SC-01, **SEC-059** | O script `verify` da raiz não roda `pnpm install --frozen-lockfile`, ou o desfaz. **SEC-059 (corrigido pelo lead-infra):** a única instalação do `verify` tem de ser **exatamente** `pnpm install --frozen-lockfile`, encadeada só com `&&` — o gate recusa `||`, `;`, `|`, `&`, subshell, `--config.*` e qualquer outro `pnpm install/add/update/...`. |
 | `registry` / `registries` | SR-145, SC-06 | `registry` diferente de `https://registry.npmjs.org/`; `registries` presente. |
 | `permissions` | SR-145, SC-02, SC-17 | Seletor `"*"` ou padrão; `skills` diferente de `false`; chave que não seja `build`/`skills`; `build` sem linha na §8.3, com decisão diferente, ou contradizendo o `allowBuilds`. Exige também PM-NN (mecanismos). |
 | `overrides` | SR-145, SR-147 | Valor que não é versão exata `x.y.z` (alias `npm:`, faixa, `-`, `$`). Exige também PM-NN. |
@@ -532,6 +532,12 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 
 ### 11.9 Pendências para a O4 (empacotamento)
 
+> **Resolvido na O4-IN-02** (ver §14 e §12.9/§12.11). O instalador NSIS por usuário existe nos dois sabores (release e
+> teste GT-18), com os fuses do SR-134, **o renderer dentro do `app.asar`** (não mais em `extraResources`), integridade
+> do asar ligada e os hooks preparados no mesmo job. O build de teste (GT-18) tem o fuse `EnableNodeCliInspectArguments`
+> ligado, então o Playwright **controla** o app empacotado de teste; o de release continua sem esse fuse. Os itens abaixo
+> ficam como registro do desenho original.
+
 - **Electron Fuses** (`@electron/fuses` no build): `RunAsNode` off, `EnableNodeOptionsEnvironmentVariable` off,
   `EnableNodeCliInspectArguments` off, `EnableEmbeddedAsarIntegrityValidation` on, `OnlyLoadAppFromAsar` on,
   `EnableCookieEncryption` on, `GrantFileProtocolExtraPrivileges` off. Atenção: com `EnableNodeCliInspectArguments` off o Playwright
@@ -539,9 +545,11 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 - **pnpm × electron-builder**: o `node-linker` padrão do pnpm (isolado, com symlinks) e a coleta de dependências do electron-builder
   precisam ser validados (alternativas: `node-linker: hoisted` só para o pacote do desktop, ou o coletor pnpm do electron-builder).
   Como o main é um bundle, só os módulos nativos precisam ir em `node_modules` do app.
-- `npmRebuild: false`, `asarUnpack` dos `.node`, `extraResources` de `apps/web/out` → `renderer/` (§11.5, §11.6).
-- Ícone, NSIS, assinatura e `productName` "Escritório" no instalador (o `productName` do `package.json` é `Escritorio`, sem acento,
-  e estável para o nome do userData).
+- ~~`extraResources` de `apps/web/out` → `renderer/`~~ **Mudou na O4-IN-02 (SEC-030/SR-135):** o renderer vai **dentro**
+  do `app.asar` (`renderer/`), coberto pela validação de integridade; `resolveRendererRoot` empacotado devolve
+  `<appPath>/renderer` e **não** existe mais `resources\renderer`. `npmRebuild: false` e `asarUnpack` dos `.node`
+  continuam (§11.6, §12.9).
+- Ícone, NSIS, `productName` **"Abajur"** (código "Escritorio") no instalador — **sem assinatura** (premissa do usuário).
 - ADR-009 (REC-20): aviso de fim de suporte do Electron embutido no build e rotina mensal de atualização/rebuild.
 - **O2-IN-05.1:** o que vai para o asar, para `asarUnpack` e para `extraResources` está na tabela do §12.9; o **AppUserModelID** `app.escritorio.desktop` (§12.10) tem de ser o `appId` do instalador; e o `install` dos hooks grava na pasta `<resources>\hooks`, que é só leitura em `Program Files`/MSIX: decisão pedida no §12.11.
 
@@ -562,6 +570,17 @@ Regra para o script de desinstalação (NSIS, O4): apagar `escritorio.db*` com o
 `escritorio.db`, e conferir depois que `%LOCALAPPDATA%\Escritorio\` não tem mais `*.db`, `*.db-wal`, `*.db-shm` nem `*.bak-v*`. Os
 hooks instalados no `settings.json` do Claude Code são removidos pelo desinstalador dos hooks (`@escritorio/hooks`), não por esta
 limpeza. Os smokes e testes não tocam nessas pastas (rodam isolados, §12.6).
+
+**O que o desinstalador faz de fato (O4-IN-02, `apps/desktop/build/installer.nsh`), provado por `smoke:installed`:**
+numa **atualização** (`/KEEP_APP_DATA` / `--updated`) não mexe em hooks nem em dados. Numa **desinstalação real**, antes
+de remover qualquer arquivo, roda `<app>.exe --escritorio-uninstall-hooks` (remove **só** as entradas do app do
+`settings.json`, com backup datado em `%LOCALAPPDATA%\Escritorio\backups`; o hook de terceiros fica intacto). Depois,
+só com confirmação, apaga os dados: na produção, **nunca** no `/S` (só no MessageBox interativo, padrão NÃO); no build
+de teste, só com `/S --escritorio-test-delete-data` e `ESCRITORIO_TEST_UNINSTALL_DATA_ROOT` dentro de `%TEMP%`. A função
+de apagar é a **mesma** nos dois sabores; muda só de onde vêm as raízes (produção: `LOCALAPPDATA`/`APPDATA`; teste: a
+raiz de teste em `%TEMP%`) e a confirmação. Guardas: o build de teste aborta (saída 3) se `CLAUDE_CONFIG_DIR`/`LOCALAPPDATA`
+não estiverem em `%TEMP%`, e recusa qualquer raiz que não termine em `\Escritorio`. Códigos de saída no §14.5. Atalhos
+(área de trabalho e menu Iniciar) e a chave de desinstalação em HKCU são removidos pela remoção padrão do template NSIS.
 
 ## 12. Build do desktop com os workers da onda 2 (O2-IN-04.1 e O2-IN-05.1)
 
@@ -679,6 +698,15 @@ Os checks anteriores (CSP, path traversal, DevTools, 404, `window.open`...) cont
 
 Regras que seguem valendo (O2-IN-04.1): `page.screenshot` do Playwright espera um quadro visível e estoura numa janela nunca exibida, então a captura usa `webContents.capturePage()`; `backgroundThrottling` é desligado na janela oculta; todos os filhos rodam com `windowsHide` (o Playwright já inicia o processo assim). Contra-prova da O2-IN-04.1: sem `control-server.mjs` o smoke falha.
 
+**SEC-058 (dono da porta 3417 do `pnpm dev`, corrigido pelo lead-infra).** Três defesas, nos arquivos
+`scripts/lib/port-owner.ts`, `scripts/lib/dev-renderer.ts`, `scripts/dev.ts` e `scripts/smoke.ts`: (a) a cadeia de
+ancestrais do dono da porta confere a **data de criação** de cada processo, então um PID reciclado não liga ninguém à
+árvore do `pnpm dev`; (b) o `dev.ts` continua vigiando o dono da porta com a janela aberta (`netstat` a cada 1 s,
+checagem completa a cada 30 s); se o ouvinte muda ou some, a janela é fechada **antes** de uma recarga e só reabre
+depois de o novo ouvinte passar na checagem completa; (c) `smoke --dev` / `smoke:dev` sobe o **próprio** `next dev`
+como filho e só abre a janela depois do `assertPortOwner` — a porta 3417 precisa estar livre (um `next dev` de outro
+terminal faz o smoke falhar de propósito).
+
 ### 12.7 Problemas comuns (acréscimo ao §11.8)
 
 | Sintoma | Causa provável | O que fazer |
@@ -750,12 +778,28 @@ Tudo em arquivos de infra da casca; o `src/main/index.ts` só os registra.
 
 ### 12.11 Pendências e decisões para a O4
 
-1. **Pasta de hooks somente leitura (decisão pedida, não resolvida aqui).** O `install` dos hooks (`@escritorio/hooks`) grava `escritorio-hook.json` em `<binDir>` e **atualiza o `manifest.json`** da mesma pasta (`updateManifestEntry`); a verificação posterior relê os dois. No app empacotado `binDir` é `<resources>\hooks`. Em `C:\Program Files` (instalação por máquina) e em MSIX essa pasta é somente leitura para o usuário: o `install` falharia. Opções a decidir: (a) instalação **por usuário** (`%LOCALAPPDATA%\Programs\Escritorio`, gravável; é o padrão de um NSIS `perMachine: false` e o caminho que o README dos hooks já cita); (b) os hooks serem **copiados na primeira execução** para uma pasta do usuário (`%LOCALAPPDATA%\Escritorio\hooks`) e o app apontar `binDir` para lá (muda `resolveHooksLocation`, do lead-backend; o manifesto copiado precisa de nova verificação); (c) separar o `escritorio-hook.json` dos exes (muda `@escritorio/hooks`). A recomendação da infra é (a), por não mexer em código e por o `allowed_server_images` já apontar para o exe instalado.
-2. **AppUserModelID** do instalador = `app.escritorio.desktop` (§12.10).
-3. **`asarUnpack` e `extraResources`** conforme a tabela do §12.9; `npmRebuild: false`.
-4. **Fuses × Playwright** (§11.9): o smoke continua no app sem empacotar.
-5. **Licença do SDK** (proprietária, §12.2): revisar a redistribuição no instalador.
-6. **Ordem do pipeline de release:** `pnpm build` → `build:native` (produção) → `make-manifest` → `stage:hooks` → electron-builder. O `stage:hooks` é o que impede um exe de teste de chegar ao instalador.
+> **Decisões tomadas na O4-IN-02** (ver §14): instalação **por usuário** (`perMachine:false`, `%LOCALAPPDATA%\Programs\Abajur[-Teste]`);
+> **AppUserModelID** = `appId` do instalador (`app.escritorio.desktop` / `.test`); **fuses** do SR-134 gravados e
+> conferidos (§14.3). Os itens abaixo são o registro das decisões.
+
+1. **Pasta de hooks somente leitura — DECIDIDO (a) instalação por usuário.** O `install` dos hooks grava `escritorio-hook.json`
+   e atualiza o `manifest.json` em `<binDir>` = `<resources>\hooks`. Com `perMachine:false` a pasta é **gravável**
+   (`%LOCALAPPDATA%\Programs\...`), então o `install` funciona e nada de código mudou. **Ressalva nova:** numa
+   **atualização** o NSIS recria essa pasta e o `escritorio-hook.json` por máquina se perde (os hooks ficam sem
+   configuração até reinstalar) — a opção (b) (configuração **fora** da pasta do app) resolveria isso: pedido O4-IN-02 §2
+   ao lead-backend.
+2. **AppUserModelID** do instalador = `app.escritorio.desktop` (release) / `app.escritorio.desktop.test` (teste) (§12.10, §14.3).
+3. **`asarUnpack` conforme §12.9; `npmRebuild: false`.** O renderer agora vai **dentro** do asar (não em `extraResources`).
+   Pendência de segurança: `asarUnpack` do `@anthropic-ai/**` inteiro deixa o `sdk.mjs` fora da integridade — decisão no
+   pedido O4-IN-02 §3.
+4. **Fuses × Playwright — RESOLVIDO com o build de teste (GT-18):** o build de teste tem `EnableNodeCliInspectArguments`
+   ligado, então o Playwright controla o app **empacotado** de teste (R-01). O de release continua sem o fuse; nele só
+   verificações sem Playwright (`check:fuses`, sondagem de porta — `scripts/sec053-probe.ts`).
+5. **Licença do SDK** (proprietária, §12.2): a redistribuição está documentada em `dependencias.md` (ficha do SDK) e no
+   `THIRD-PARTY-NOTICES.txt`; revisão jurídica é pendência do usuário (pedido O4-IN-02 §1 para a tela "Sobre").
+6. **Ordem do pipeline de release:** `pnpm build` → `build:native` (produção) → `make-manifest` → `stage:hooks` →
+   empacota release → rebuild com `ESCRITORIO_TEST_BUILD=1` → empacota teste. O `stage:hooks` impede um exe de teste de
+   chegar ao instalador; o `check-fuses` no `package.ts` barra um exe com fuse errado.
 
 ## 13. Build confiável e uma execução de Electron por vez (O3-CORR-2, QA-302 e QA-306)
 
@@ -789,3 +833,124 @@ pnpm electron:lock status      # quem segura a trava e quantos electron.exe est�
 - A trava é a pasta `%LOCALAPPDATA%\Temp\escritorio-electron.lock` (mkdir é atômico) com `owner.json` (pid, dono, comando, início). Trava de pid morto é tomada sozinha. Espera padrão: 900 s; se esgotar, a saída é 75.
 - Vale para qualquer comando que **abra o app**: smoke, Playwright E2E, `perf:*`, `start`. Não vale para Vitest sem Electron.
 - A trava só serializa quem a usa. Quem roda `electron` na mão fora dela ainda aparece no `status` (contagem de `electron.exe`), mas não é impedido. A regra continua: nas medições de RNF, nada mais rodando.
+
+## 14. Instalador do Windows (O4-IN-02)
+
+Dois instaladores NSIS **por usuário** (sem Program Files, sem assinatura): o de **produção** ("Abajur") e o de
+**teste** (GT-18, "Abajur Teste"), gerados do mesmo código. Detalhes de empacotamento no §12.9; aqui ficam gerar,
+instalar, atualizar, desinstalar, onde ficam os dados, como recuperar o backup do `settings.json`, e o checklist de
+release. Decisões: §12.11.
+
+### 14.1 Como gerar
+
+| Comando (na raiz) | O que faz | Quando |
+|---|---|---|
+| `pnpm dist` | No lugar: `pnpm build` (carimbado) → empacota os dois sabores a partir do `dist/` e do `out/` da árvore | **Build final**, quando o techlead liberar (sobrescreve `apps/web/out` e `apps/desktop/dist`) |
+| `pnpm dist:snapshot` | O **mesmo** pipeline numa **cópia** do repositório (`git ls-files -co`), fora da árvore; os artefatos voltam para `apps/desktop/release/{release,test}/`. O `out/` e o `dist/` da árvore **não** são tocados | Enquanto outras áreas testam o `dist/` (hoje). ~15 min |
+
+Ordem do pipeline (`apps/desktop/scripts/dist.ts`): `pnpm build` → `cargo build --release` dos hooks (produção, sem
+`test-args`) → `make-manifest` → `stage:hooks` (recusa REDACT_VERSION divergente) → empacota release do `dist/` →
+**rebuild do desktop com `ESCRITORIO_TEST_BUILD=1`** numa pasta própria (`ESCRITORIO_DESKTOP_DIST_DIR`) → empacota teste
+→ proveniência no `build-info.json`. Todo processo filho roda com `windowsHide`; nenhuma janela abre e nenhum Electron é
+iniciado. **Nunca** rode `pnpm dist` quando outras áreas estiverem usando o `dist/`/`out/`.
+
+Durante o empacotamento (`scripts/package.ts`), depois do electron-builder, roda a **checagem de fuses** do exe gerado
+(`scripts/lib/fuse-check.ts`, a partir de `fusesFor(flavor)`); o empacotamento **falha** se um fuse divergir.
+
+### 14.2 Artefatos e tamanhos
+
+Saída em `apps/desktop/release/{release,test}/`: `<instalador>.exe`, `win-unpacked/` e `build-info.json`
+(flavor, identidade, versão, SHA-256 e tamanhos do instalador, do exe e do `app.asar`, os fuses conferidos e a
+REDACT_VERSION dos hooks).
+
+| Sabor | Instalador | Instalado (`win-unpacked/`) | `app.asar` | `app.asar.unpacked` (`claude.exe`) | Electron+Chromium (resto) |
+|---|---|---|---|---|---|
+| release ("Abajur") | ~201 MB (`Abajur-Setup-0.1.0.exe`) | ~607 MB | ~6,1 MB | ~297 MB (`claude.exe`) + `.node` (~2 MB) | ~300 MB |
+| teste ("Abajur Teste") | ~201 MB (`Abajur-Teste-Setup-0.1.0.exe`) | ~607 MB | ~6,1 MB | igual | igual |
+
+O grosso do tamanho é o `claude.exe` do SDK (~297 MB) e o runtime do Electron/Chromium. Anote o **SHA-256** de cada
+instalador no release (está no `build-info.json`).
+
+### 14.3 Fuses e integridade
+
+Fuses gravados no exe (SR-134, conferidos por `pnpm --filter @escritorio/desktop check:fuses --flavor <sabor> --exe
+<exe>` — JSON, saída 0/1; `--counter-proof` troca cada fuse numa cópia temporária e confirma que a checagem falha):
+
+| Fuse | release | teste (GT-18) |
+|---|---|---|
+| RunAsNode | OFF | OFF |
+| EnableNodeOptionsEnvironmentVariable | OFF | OFF |
+| **EnableNodeCliInspectArguments** | **OFF** | **ON** (para o Playwright) |
+| OnlyLoadAppFromAsar | ON | ON |
+| EnableEmbeddedAsarIntegrityValidation | ON | ON |
+| EnableCookieEncryption | ON | ON |
+| GrantFileProtocolExtraPrivileges | OFF | OFF |
+
+Integridade do asar: o electron-builder grava o hash do header no recurso `INTEGRITY/ELECTRONASAR` do exe. Um `app.asar`
+adulterado — no conteúdo de um arquivo (`ASAR Integrity Violation: hash mismatch`) ou no header JSON (`FATAL ... Integrity
+check failed for asar archive entry '<header>'`) — faz o processo **não abrir** (provado nos dois sabores por
+`scripts/asar-tamper.ts`). O build de teste tem a mesma integridade; só o fuse de inspeção muda.
+
+### 14.4 Build de teste (GT-18): o que muda, para quê, nunca distribuir
+
+Idêntico ao de release, **exceto**: o fuse `EnableNodeCliInspectArguments` ligado; a recusa de switches do SR-086 libera
+exatamente `--inspect` e `--remote-debugging-port` (`src/main/debug-switches.ts`); e `ESCRITORIO_TEST_HIDE_WINDOW` /
+`ESCRITORIO_USER_DATA_DIR` são honrados no app empacotado (a `userData` só dentro de `os.tmpdir()`). Serve para o QA
+controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`). A marca no log é `[main] test build`.
+**Nunca distribua o build de teste** (ele aceita depuração). O instalado é `%LOCALAPPDATA%\Programs\Abajur-Teste`.
+
+### 14.5 Instalar / atualizar / desinstalar
+
+- **Instalar (silencioso):** `"<instalador>.exe" /S /D=<pasta>` — o `/D=` é o **último** argumento, **sem aspas** (NSIS).
+  Sem `/D`, instala em `%LOCALAPPDATA%\Programs\Abajur` (ou `...\Abajur-Teste`). One-click, sem elevação, cria atalhos na
+  área de trabalho e no menu Iniciar, e não roda nada ao terminar (`runAfterFinish:false`).
+- **Atualizar:** o instalador novo roda o desinstalador antigo com `/S /KEEP_APP_DATA --updated`; **não** mexe em hooks
+  nem em dados. (Ressalva: numa atualização a pasta `resources\hooks` é recriada e o `escritorio-hook.json` por máquina
+  se perde — pedido O4-IN-02 §2.)
+- **Desinstalar (silencioso):** `"<instalação>\Uninstall Abajur.exe" /S`. O desinstalador do NSIS **se recopia para
+  `%TEMP%`** e relança, então o primeiro processo retorna na hora; espere pelo fim conferindo que o exe da instalação
+  sumiu (é o que o `smoke:installed` faz). Antes de apagar arquivos, ele roda `<app>.exe --escritorio-uninstall-hooks`
+  (remove os hooks do `settings.json`, com backup) e, só interativo, pergunta se apaga os dados.
+- **Códigos de saída do desinstalador** (silencioso): `0` ok · `2` hooks não removidos (abortou) · `3` build de teste sem
+  ambiente isolado (`CLAUDE_CONFIG_DIR`/`LOCALAPPDATA` fora de `%TEMP%`) · `4` apagar dados confirmado mas sobrou banco.
+- **Apagar dados** só acontece com confirmação: na produção, só no desinstalador **interativo** (MessageBox, padrão NÃO);
+  o `/S` **nunca** apaga na produção. No build de teste, `/S --escritorio-test-delete-data` com
+  `ESCRITORIO_TEST_UNINSTALL_DATA_ROOT=<raiz em %TEMP%>` apaga `<raiz>\local\Escritorio` e `<raiz>\roaming\Escritorio`.
+- **Rollback de uma versão:** reinstale o instalador anterior (mesma versão → mesma pasta). Como é por usuário e sem feed
+  de atualização, não há downgrade automático; guarde os instaladores e os `build-info.json` de cada release.
+
+### 14.6 Onde ficam os dados e como recuperar o backup do `settings.json`
+
+- **Dados pessoais:** `%LOCALAPPDATA%\Escritorio\` (banco `escritorio.db` + `-wal`/`-shm`, backups `escritorio.db.bak-v*`,
+  spool, chave e estado do controle, transcripts, logs, **backups do `settings.json`**) e `%APPDATA%\Escritorio` (perfil
+  do Chromium). Ver §11.10.
+- **Backup do `settings.json`:** o `--escritorio-uninstall-hooks` (e o `install`/`uninstall` dos hooks) grava uma cópia
+  datada do `settings.json` **antes** de alterá-lo em `%LOCALAPPDATA%\Escritorio\backups\settings-<AAAA-MM-DDTHH-mm-ss-SSSZ>.json`
+  (`@escritorio/hooks`, no máximo 20, arquivos de terceiros nunca são tocados). **Restaurar:** `restoreBackup` /
+  `listBackups` de `@escritorio/hooks`, ou copie o backup mais recente por cima do `settings.json` do Claude Code
+  (`%USERPROFILE%\.claude\settings.json` ou `$CLAUDE_CONFIG_DIR\settings.json`). Numa desinstalação com apagar dados, a
+  pasta `backups` some junto; para preservá-la, copie-a antes.
+
+### 14.7 Problemas comuns
+
+| Sintoma | Causa provável | O que fazer |
+|---|---|---|
+| Desinstalador de teste sai com 3 | `CLAUDE_CONFIG_DIR`/`LOCALAPPDATA` fora de `%TEMP%` | É a guarda do build de teste; aponte as duas para dentro de `%TEMP%` |
+| Desinstalador sai com 2 | `--escritorio-uninstall-hooks` falhou (settings ilegível, backup ou escrita falhou) | Confira o `settings.json`; os arquivos do app **não** são removidos |
+| `check-fuses` falha num exe | fuse divergente (build velho ou corrompido) | Regere o instalador (`pnpm dist:snapshot`); o `package.ts` já barra isso no empacotamento |
+| Asar adulterado abre | integridade desligada | Confirme `EnableEmbeddedAsarIntegrityValidation ON` (`check:fuses`) e o recurso `INTEGRITY/ELECTRONASAR` no exe |
+| Hooks sem configuração depois de atualizar | o `escritorio-hook.json` por máquina foi recriado | Reinstale os hooks pela UI; correção definitiva: pedido O4-IN-02 §2 |
+
+### 14.8 Checklist de release
+
+- [ ] `pnpm verify:build` OK (não medir/empacotar sobre build STALE/DIFFERENT_BUILD).
+- [ ] `pnpm verify:supply-chain` e `--effective` **verdes** (fichas e §8.3 em dia).
+- [ ] `pnpm verify` **verde** no commit final (techlead/QA).
+- [ ] `stage:hooks` com `REDACT_VERSION` **igual** ao do `@escritorio/core/redact` e `rules_source: core`.
+- [ ] `pnpm --filter @escritorio/desktop check:fuses` **verde** nos dois exes (release e teste), contra-prova OK.
+- [ ] `pnpm --filter @escritorio/desktop smoke:installed` **verde** (instalar, abrir o teste, controle up, ingestor live,
+      evento no banco, janela oculta pelo SO, desinstalar; produção: instalar, conferir, desinstalar; real intacto).
+- [ ] `scripts/asar-tamper.ts` e `scripts/sec053-probe.ts` verdes.
+- [ ] **SHA-256** dos dois instaladores anotados; `build-info.json` de cada sabor guardado.
+- [ ] Nada de build **de dev** no `dist` (o empacotador recusa `dev: true` e flavor trocado).
+- [ ] Redistribuição do SDK (licença proprietária) revisada; `THIRD-PARTY-NOTICES.txt` em dia (§12.2, dependencias.md).

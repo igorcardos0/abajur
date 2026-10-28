@@ -199,9 +199,11 @@ test.describe('F3: pausar, retomar e parar', () => {
       panel.getByRole('button', { name: 'Mandar mensagem para Performance e SEO' }),
     ).toHaveCount(0);
     await panel.getByRole('button', { name: /^Suas ações/ }).click();
-    await expect(
-      panel.getByRole('listitem').filter({ hasText: /\d\d:\d\d · Parada/ }),
-    ).toBeVisible();
+    // QA-102: a trilha das 16 ações também registra a tentativa cancelada (C7 → Cancelar) e a confirmada.
+    const stopRows = panel.getByRole('listitem').filter({ hasText: /\d\d:\d\d · Parada/ });
+    await expect(stopRows).toHaveCount(2);
+    await expect(stopRows.filter({ hasText: 'Parada · cancelada' })).toHaveCount(1);
+    await expect(stopRows.filter({ hasText: 'Parada · confirmada' })).toHaveCount(1);
 
     // B5: o hook de controle do alvo recebe a negação exata, antes e depois de reiniciar o app (SR-038).
     const deny =

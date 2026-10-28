@@ -57,10 +57,15 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).
 
-## PAUSA (2026-10-28, a pedido do usuário: hibernação sem rede)
-Frentes interrompidas no meio. Na retomada, disparar leads novos que continuem do disco:
-- O3-QA-01: gate de qualidade (lead-qa, Sonnet).
-- O3-SE-02: gate de segurança (lead-seguranca, Opus). Estava escrevendo os briefings dos subs.
-- O2-BE-03e: P-6 (instalar hooks no dev), P-7 (session_end da sessão hospedada), P-8 (duração parcial, METRICS_VERSION 2). Backend, Sonnet. Código parcial em core/db metrics e no desktop.
-- O1-BE-02-CORR-04: 3 achados MÉDIOS no redact (ordenação dos conhecidos no walker, re-scan do base64 com sobreposição parcial, falha aberta no passe final). Corrigir em Rust e TS com paridade. Backend, Opus. Código parcial no engine.ts e no crate.
-O estado parcial está no commit wip da pausa.
+## PAUSA (2026-10-28 ~16:40, o usuário foi para casa)
+Estado: ~94% da v1. Gate de segurança APROVADO_COM_RESSALVAS. Ciclos 1 a 3 commitados (último: 2bc8933, redact 1.1.7+76dea6f1e66a). Nenhum Abajur instalado nem atalho sobrando (conferido).
+Interrompidos no meio (o estado parcial está no commit wip da pausa):
+1. O4-IN-02 (lead-infra, Opus): instalador NSIS por usuário. O release já estava empacotado e faltava o smoke da variante de teste. Pendências: (a) o smoke-installed NÃO pode criar atalho de desktop ou menu nem matar um Abajur.exe de fora da pasta temporária (isso fechou o app do usuário); (b) remontar o instalador final a partir do HEAD; (c) SEC-062: o build de teste exige isolamento e só --inspect=0 / --remote-debugging-port=0; (d) os BAIXOS 058/059/066, se forem rápidos.
+2. O3-QA-01 reverificação (lead-qa, Sonnet): reverificar QA-101/102/103/213/221 e os MÉDIOS, tirar os test.fail que já passam, escrever o E2E do F4 8-17 com o SDK roteirizado e emitir o veredito.
+Depois disso:
+- pnpm verify completo;
+- chamar o usuário para instalar pelo docs/qa/validacao-real.md;
+- rodar window:all (janela de testes);
+- validação real com os hooks dele;
+- entrega final, com a troca do autor dos 5 commits antigos (filter-branch e force push, junto com o usuário).
+Não instalar o Abajur-Setup-0.1.0.exe antigo de release/: ele é anterior às correções.

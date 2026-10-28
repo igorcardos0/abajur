@@ -23,7 +23,9 @@
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "start:desktop": "pnpm run build && pnpm --filter @escritorio/desktop start",
     "smoke": "pnpm run build && pnpm --filter @escritorio/desktop smoke",
-    "smoke:visible": "pnpm run build && pnpm --filter @escritorio/desktop smoke:visible"
+    "smoke:visible": "pnpm run build && pnpm --filter @escritorio/desktop smoke:visible",
+    "dist": "node apps/desktop/scripts/dist.ts --in-place",
+    "dist:snapshot": "node apps/desktop/scripts/dist.ts --snapshot"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",

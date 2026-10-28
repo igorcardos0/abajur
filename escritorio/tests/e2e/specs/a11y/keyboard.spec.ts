@@ -106,11 +106,10 @@ test.describe('a11y: teclado e foco', () => {
   });
 
   // QA-216: Esc fecha o painel, mas o foco cai no <body> em vez de voltar ao agente na lista ou na cena (WCAG 2.4.3;
-  // estratégia A-04). `test.fail` até a correção.
+  // estratégia A-04). Corrigido no ciclo 2 (o `test.fail` saiu na reverificação).
   test('A-04 painel do agente: depois do Esc o foco volta à lista ou à cena (QA-216)', async ({
     launch,
   }) => {
-    test.fail(true, 'QA-216: o foco se perde ao fechar o painel com Esc.');
     const { page } = await withProduto(launch);
     await openSessionFromBuilding(page, 'bistro-pedidos');
     await agentRow(page, 'Assíncrono e Integrações').focus();
@@ -209,10 +208,6 @@ test.describe('a11y: teclado e foco', () => {
     test(`A-10 ${name} em 1024 x 640: sem rolagem horizontal e alvos de 24 x 24 px${name === 'métricas' || name === 'novo projeto' ? ' (QA-219)' : ''}`, async ({
       launch,
     }) => {
-      test.fail(
-        name === 'métricas' || name === 'novo projeto',
-        'QA-219: telas com barra de rolagem vertical passam 15 px da largura de 1024 (Métricas, Novo projeto).',
-      );
       const { page, app } = await withProduto(launch);
       await app.evaluate(({ BrowserWindow }) => {
         BrowserWindow.getAllWindows()[0]?.setContentSize(1024, 640);

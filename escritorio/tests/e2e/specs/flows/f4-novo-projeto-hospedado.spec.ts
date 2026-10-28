@@ -1,21 +1,58 @@
-// F4 (PLANO §13, fluxo 4; estratégia §4.4, variante B): novo projeto hospedado, até o limite que o app permite testar.
+// F4 (PLANO §13, fluxo 4; estratégia §4.4, variante B): novo projeto hospedado.
 //
-// LIMITE REAL (achado QA-211): o host da sessão é um `utilityProcess` que carrega o SDK real do Claude Code, e o app não
-// tem gancho de teste (variável de ambiente, transporte injetável ou SDK falso) para trocá-lo por um roteiro. Sem isso não
-// há como fazer o TechLead perguntar (`AskUserQuestion`), propor o plano (`ExitPlanMode`) nem pedir permissão (`Bash`):
-// os passos 8 a 13 e 14 a 17 da estratégia (cartões de pergunta e de permissão, trava de 700 ms, regra de sessão, canal
-// seguro, expiração) ficam `test.fixme` com este achado. O que o app deixa testar está coberto abaixo: formulário,
-// validações, token de pasta, pré-voo, criação da sessão hospedada, console, "Not logged in" com `CLAUDE_CONFIG_DIR` vazio
-// (o SDK sobe sem credencial, não fala com nenhum serviço) e Interromper/Parar sessão com o diálogo C8.
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Os 4 primeiros testes usam o SDK REAL com `CLAUDE_CONFIG_DIR` vazio (formulário, validações, token de pasta, pré-voo,
+// criação da sessão, console, "Not logged in"). Os passos 8 a 17 usam o SDK de ROTEIRO (QA-211 resolvido por P-311:
+// `ESCRITORIO_TEST_SDK_SCRIPT`, helpers/hosted-script.ts): o host de sessões roda um `.json` gravado no sandbox, nunca
+// executa ferramenta nem fala com serviço algum. Cada teste monta um roteiro MÍNIMO (só os passos que usa) e o próprio app.
+//
+// Como se prova o que o roteiro recebeu: o console só mostra a fala do FIM do turno (L-09: o contrato não tem
+// `assistant_text`), então o `afterAllow`/`afterDeny` e o `tool_result` que o roteiro escreve depois de cada decisão são
+// lidos da linha do tempo da sessão (`getSessionTimeline`, a mesma API do renderer): `usage` traz a fala e
+// `tool_end`/`tool_error` traz exatamente o que o `canUseTool` devolveu (respostas, mensagem de negação, aprovação).
+//
+// Foco: a janela de teste é oculta e nunca recebe foco do Windows (`BrowserWindow.isFocused()` = false, conferido), então
+// todo teste marca a janela como focada pelo stub de `setMainWindowFocused` (main + eventos do renderer) e o teste do canal
+// tira o foco do mesmo jeito.
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { Page } from '@playwright/test';
 
-import { waitForRuntime } from '../../helpers/app.ts';
+import { sessionCardLink, waitForRuntime } from '../../helpers/app.ts';
 import { stubDialogs, type DialogStub } from '../../helpers/dialogs.ts';
-import { expect, test } from '../../helpers/fixtures.ts';
+import { expect, test, type LaunchFunction } from '../../helpers/fixtures.ts';
 import type { AppHandle } from '../../helpers/launch.ts';
+import {
+  answerPermissionIpc,
+  appProcessTree,
+  bash,
+  card,
+  conversation,
+  errorCode,
+  expectNoScriptResult,
+  expectScriptResult,
+  guardRecord,
+  hostedScript,
+  installSameTickResponder,
+  launchHosted,
+  livingProcesses,
+  mainWindowFocused,
+  pendingColumn,
+  pendingInteractions,
+  permissionAnswer,
+  said,
+  sameTickResults,
+  scriptSpeech,
+  sendToTechLead,
+  sessionEvents,
+  setMainWindowFocused,
+  startHostedSession,
+  waitForPending,
+  watchApproveGuard,
+  type HostedSession,
+  type ScriptStep,
+} from '../../helpers/hosted-script.ts';
 
 const DESCRIPTION = 'Uma landing page para a loja, com catálogo e formulário de contato';
 
@@ -161,28 +198,906 @@ test.describe('F4: novo projeto hospedado', () => {
     await expect(page.getByText(/Not logged in/i).first()).toBeVisible({ timeout: 60_000 });
   });
 
-  // QA-211: sem gancho para um SDK de roteiro no host de sessões, os cartões não são alcançáveis.
-  for (const [step, title] of [
-    ['8-9', 'pergunta do TechLead (AskUserQuestion) respondida no app'],
-    ['10', 'plano proposto (ExitPlanMode): aprovar e pedir mudanças'],
-    ['11-13', 'cartão de permissão: trava de 700 ms, aprovar uma vez, para a sessão (C1) e negar'],
-    [
-      '14-17',
-      'canal seguro das respostas, expiração em 30 min e fechar o app com pedidos pendentes',
-    ],
-  ] as const) {
+  // ---------------------------------------------------------------------------------------------------------------
+  // Passos 8 a 17 com o SDK de roteiro.
+
+  test.describe('com o SDK de roteiro (passos 8 a 17)', () => {
+    test.beforeEach(() => {
+      test.setTimeout(150_000);
+    });
+
+    test('F4 - passos 8-9: pergunta do TechLead (AskUserQuestion) aparece no console e a resposta chega ao roteiro', async ({
+      launch,
+    }, testInfo) => {
+      const QUESTION = 'Quem é o público principal da loja?';
+      const DEADLINE = 'Para quando é a primeira versão?';
+      const AFTER_ALLOW = 'Anotado. Vou montar o plano para esse público.';
+      const AFTER_DENY = 'Sem resposta; sigo com clientes finais.';
+      const s = await hosted(launch, [
+        {
+          type: 'question',
+          toolUseId: 'f4_pergunta',
+          questions: [
+            {
+              question: QUESTION,
+              header: 'Público',
+              options: [
+                { label: 'Clientes finais', description: 'Quem compra na loja para uso próprio.' },
+                { label: 'Lojistas', description: 'Revendedores que compram em quantidade.' },
+              ],
+            },
+            {
+              question: DEADLINE,
+              header: 'Prazo',
+              options: [
+                { label: 'Uma semana', description: 'Só a página inicial e o contato.' },
+                { label: 'Um mês', description: 'Com o catálogo completo.' },
+              ],
+            },
+          ],
+          afterAllow: AFTER_ALLOW,
+          afterDeny: AFTER_DENY,
+        },
+      ]);
+      const { page, sessionId } = s;
+
+      // Passo 8: o cartão, as pendências, o título da janela e o contador da barra.
+      const question = card(page, 'Pergunta do TechLead');
+      await expect(question).toBeVisible({ timeout: 60_000 });
+      await expect(question.getByRole('heading', { level: 3 })).toHaveText('Pergunta do TechLead');
+      await expect(question.getByText('Público', { exact: true })).toBeVisible();
+      await expect(question.getByText(QUESTION, { exact: true })).toBeVisible();
+      const clientes = question.getByRole('radio', { name: /^Clientes finais/ });
+      await expect(clientes).toHaveAccessibleName(/Quem compra na loja para uso próprio\./);
+      await expect(question.getByRole('radio', { name: /^Lojistas/ })).toHaveAccessibleName(
+        /Revendedores que compram em quantidade\./,
+      );
+      const others = question.getByRole('radio', { name: 'Outro', exact: true });
+      await expect(others).toHaveCount(2);
+      await expect(question.getByRole('textbox', { name: 'Comentário (opcional)' })).toHaveCount(2);
+      await expect(question).toContainText(/expira em (29|30) min/);
+      const submit = question.getByRole('button', { name: 'Enviar respostas' });
+      await expect(submit).toHaveAttribute('aria-disabled', 'true');
+      await expect(submit).toHaveAccessibleDescription('Responda todas as perguntas para enviar.');
+
+      const pending = pendingColumn(page);
+      await expect(pending.getByRole('heading', { name: 'Pendências (1)' })).toBeVisible();
+      await expect(
+        pending.getByRole('button', {
+          name: /^Pergunta do TechLead · \d\d:\d\d expira em (29|30) min$/,
+        }),
+      ).toBeVisible();
+      // O aviso interno "precisa de você" sai (o título "(1) …", o contador da barra e o prédio não: QA-230, fixme abaixo).
+      const notices = page.getByRole('region', { name: 'Notificações do app' });
+      await expect(notices).toContainText(/precisa de você: responder uma pergunta\./);
+      testInfo.annotations.push({
+        type: 'aviso precisa de você',
+        description: await notices.innerText(),
+      });
+      await expectNoScriptResult(page, sessionId, 'f4_pergunta', [AFTER_ALLOW, AFTER_DENY]);
+
+      // Passo 9: uma opção na primeira, "Outro" com texto livre na segunda. Faltando uma resposta, segue bloqueado.
+      await clientes.check();
+      await expect(submit).toHaveAttribute('aria-disabled', 'true');
+      await others.nth(1).check();
+      const otherText = question.getByRole('textbox', { name: 'Outro: sua resposta' });
+      await expect(otherText).toBeFocused();
+      await expect(submit).toHaveAttribute('aria-disabled', 'true');
+      await otherText.fill('Em duas semanas');
+      await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
+      await submit.click();
+
+      await expect(question).toContainText(/Respondido às \d\d:\d\d:/);
+      await expect(question).toContainText('Clientes finais · Em duas semanas');
+      await expect(question.getByRole('button', { name: 'Enviar respostas' })).toHaveCount(0);
+      await expect(pending.getByText('Nada esperando você.', { exact: true })).toBeVisible();
+      await expect(pending.getByRole('heading', { name: 'Pendências (0)' })).toBeVisible();
+
+      // O roteiro recebeu as duas respostas (o texto do "Outro" é a resposta) e falou o `afterAllow`.
+      await expectScriptResult(page, sessionId, 'f4_pergunta', {
+        error: false,
+        content: `O usuário respondeu: "${QUESTION}"="Clientes finais"; "${DEADLINE}"="Em duas semanas"`,
+      });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain(AFTER_ALLOW);
+      expect(await scriptSpeech(page, sessionId)).not.toContain(AFTER_DENY);
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible();
+      await expect(page).toHaveTitle('loja · Abajur');
+    });
+
     test.fixme(
-      `F4 - passos ${step}: ${title}`,
+      'F4 - passo 8: com pedido pendente, título "(1) loja · Abajur", contador "1 sessão precisa de você" e prédio "Precisa de você · 1 pergunta"',
       {
         annotation: {
           type: 'fixme',
           description:
-            'QA-211: o host de sessões (utilityProcess + SDK real) não tem gancho de teste; pedido GT-14 em docs/techlead/pedidos/O3-QA-01.md',
+            'QA-230: needs_attention da sessão nunca é ligado (setSessionLiveState não tem chamador no app); o título fica "loja · Abajur" e o contador/prédio não acendem com o cartão pendente',
+        },
+      },
+      async ({ launch }) => {
+        const s = await hosted(launch, [
+          {
+            type: 'question',
+            toolUseId: 'f4_pergunta_titulo',
+            questions: [
+              {
+                question: 'Quem é o público principal da loja?',
+                header: 'Público',
+                options: [
+                  { label: 'Clientes finais', description: 'Uso próprio.' },
+                  { label: 'Lojistas', description: 'Revenda.' },
+                ],
+              },
+            ],
+          },
+        ]);
+        await expect(card(s.page, 'Pergunta do TechLead')).toBeVisible({ timeout: 60_000 });
+        await expect(s.page).toHaveTitle('(1) loja · Abajur');
+        await expect(
+          s.page.getByRole('button', { name: '1 sessão precisa de você' }),
+        ).toBeVisible();
+        await s.page.keyboard.press('Control+1');
+        await expect(sessionCardLink(s.page, 'loja')).toContainText('Precisa de você · 1 pergunta');
+      },
+    );
+
+    test.fixme(
+      'F4 - passo 8: o aviso "precisa de você" de uma sessão hospedada nomeia o projeto (loja), não "(sem projeto)"',
+      {
+        annotation: {
+          type: 'fixme',
+          description:
+            'QA-232: o aviso do app sai como "(sem projeto) / O TechLead precisa de você: responder uma pergunta." (o notifier procura a pasta antes de a sessão hospedada ter evento ingerido)',
+        },
+      },
+      async ({ launch }) => {
+        const s = await hosted(launch, [
+          {
+            type: 'question',
+            toolUseId: 'f4_pergunta_aviso',
+            questions: [
+              {
+                question: 'Quem é o público principal da loja?',
+                header: 'Público',
+                options: [
+                  { label: 'Clientes finais', description: 'Uso próprio.' },
+                  { label: 'Lojistas', description: 'Revenda.' },
+                ],
+              },
+            ],
+          },
+        ]);
+        const notices = s.page.getByRole('region', { name: 'Notificações do app' });
+        await expect(notices).toContainText(/precisa de você: responder uma pergunta\./);
+        await expect(notices).toContainText('loja');
+        await expect(notices).not.toContainText('(sem projeto)');
+      },
+    );
+
+    test('F4 - passo 10: plano (ExitPlanMode) em Markdown não confiável; "Pedir mudanças" repropõe e "Aprovar o plano" fecha', async ({
+      launch,
+    }) => {
+      const AFTER_ALLOW = 'Plano aprovado. Começo pela estrutura da página.';
+      const AFTER_DENY = 'Entendido. Ajustei o plano e mando de novo.';
+      const CHANGES = 'Inclua uma seção de depoimentos de clientes.';
+      const s = await hosted(launch, [
+        {
+          type: 'plan',
+          toolUseId: 'f4_plano',
+          plan: [
+            '## Plano da landing page',
+            '',
+            '1. Estrutura da página: cabeçalho, catálogo e contato.',
+            '2. Formulário de contato com **validação**.',
+            '',
+            '[Referência](https://example.com/guia)',
+          ].join('\n'),
+          ifDenied: 'repeat',
+          afterAllow: AFTER_ALLOW,
+          afterDeny: AFTER_DENY,
+        },
+      ]);
+      const { page, sessionId } = s;
+
+      const plans = card(page, 'O TechLead propôs um plano');
+      const first = plans.first();
+      await expect(first).toBeVisible({ timeout: 60_000 });
+      // O Markdown é renderizado, mas dentro da moldura de conteúdo de fora do app (UntrustedContent).
+      const frame = first.getByRole('figure', { name: /conteúdo de fora do app/ });
+      await expect(frame).toBeVisible();
+      const region = frame.getByRole('region', { name: 'O TechLead propôs um plano' });
+      await expect(region.getByRole('heading', { name: 'Plano da landing page' })).toBeVisible();
+      await expect(region.getByRole('listitem')).toHaveCount(2);
+      await expect(region.locator('strong')).toHaveText('validação');
+      const hrefs = await region
+        .locator('a[href]')
+        .evaluateAll((anchors) => anchors.map((a) => a.getAttribute('href') ?? ''));
+      for (const href of hrefs) expect(href).toMatch(/^https:\/\//);
+      await expect(first).toContainText(/expira em (29|30) min/);
+
+      // "Pedir mudanças": abre "O que mudar"; vazio não envia.
+      await first.getByRole('button', { name: 'Pedir mudanças' }).click();
+      const changes = first.getByRole('textbox', { name: 'O que mudar' });
+      await expect(changes).toBeVisible();
+      const sendChanges = first.getByRole('button', { name: 'Mandar pedido de mudança' });
+      await expect(sendChanges).toHaveAttribute('aria-disabled', 'true');
+      await expect(first.getByText('Escreva o que mudar para pedir mudanças.')).toBeVisible();
+      await changes.fill(CHANGES);
+      await expect(sendChanges).not.toHaveAttribute('aria-disabled', 'true');
+      await sendChanges.click();
+      await expect(first).toContainText(/Mudanças pedidas às \d\d:\d\d/);
+
+      // O roteiro recebeu `deny` com o texto do usuário e repropõe o plano (`_r1`).
+      await expectScriptResult(page, sessionId, 'f4_plano', { error: true, content: CHANGES });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain(AFTER_DENY);
+      await waitForPending(page, 'f4_plano_r1');
+      await expect(plans).toHaveCount(2);
+      const second = plans.nth(1);
+      const approve = second.getByRole('button', { name: 'Aprovar o plano' });
+      await expect(approve).not.toHaveAttribute('aria-disabled', 'true');
+      await approve.click();
+      await expect(second).toContainText(/Plano aprovado às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_plano_r1', {
+        error: false,
+        content: 'O usuário aprovou o plano.',
+      });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain(AFTER_ALLOW);
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible();
+      await expect(pendingColumn(page).getByText('Nada esperando você.')).toBeVisible();
+    });
+
+    test('F4 - passo 11: trava de 700 ms (aria-disabled e focável), resposta no mesmo tick dá CARD_TOO_RECENT, janela sem foco bloqueia', async ({
+      launch,
+    }) => {
+      const COMMAND = 'pnpm add react-hook-form@7.66.0';
+      const AFTER_ALLOW = 'Dependência instalada.';
+      const AFTER_DENY = 'Sem a dependência.';
+      const s = await hosted(launch, [
+        { type: 'wait_input' },
+        bash('f4_trava', COMMAND, {
+          description: 'Instalar o react-hook-form',
+          afterAllow: AFTER_ALLOW,
+          afterDeny: AFTER_DENY,
+        }),
+      ]);
+      const { page, sessionId } = s;
+
+      // Antes do pedido existir: quem responde no mesmo tick (como um XSS faria) e quem anota a trava no renderer.
+      await installSameTickResponder(page, ['f4_trava']);
+      await watchApproveGuard(page, 'quer rodar um comando');
+      await sendToTechLead(page, 'Pode seguir com a instalação.');
+
+      const bashCard = card(page, 'O Bash quer rodar um comando');
+      await expect(bashCard).toBeVisible({ timeout: 60_000 });
+      await expect
+        .poll(async () => (await sameTickResults(page)).map((r) => `${r.toolUseId}:${r.code}`))
+        .toEqual(['f4_trava:CARD_TOO_RECENT']);
+
+      // O que o renderer viu: travado ao entrar, focável (aria-disabled, nunca `disabled`), destravado só depois de 700 ms.
+      await expect.poll(async () => (await guardRecord(page))?.unlockedAt ?? null).not.toBeNull();
+      const guard = await guardRecord(page);
+      expect(guard?.onceAria).toBe('true');
+      expect(guard?.sessionAria).toBe('true');
+      // "Negar" fica livre na trava (o main, porém, recusa QUALQUER resposta antes de 700 ms: QA-234).
+      expect(guard?.denyAria).toBeNull();
+      expect(guard?.nativeDisabled).toBe(false);
+      expect(guard?.tabIndexes.every((index) => index >= 0)).toBe(true);
+      expect(guard?.description).toBe('Confira antes de aprovar…');
+      const lockedMs = (guard?.unlockedAt ?? 0) - (guard?.seenAt ?? 0);
+      expect(lockedMs, 'tempo travado medido pelo renderer (ms)').toBeGreaterThanOrEqual(690);
+
+      // O cartão: título fixo, origem, comando inteiro, validade.
+      await expect(bashCard).toContainText('Pedido de TechLead · TechLead');
+      await expect(bashCard.getByText(COMMAND, { exact: true })).toBeVisible();
+      await expect(bashCard).toContainText(/expira em (29|30) min/);
+      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      // A resposta precoce não consumiu o pedido nem chegou ao roteiro.
+      await waitForPending(page, 'f4_trava');
+      await expectNoScriptResult(page, sessionId, 'f4_trava', [AFTER_ALLOW, AFTER_DENY]);
+
+      // Janela sem foco: o cartão diz por quê e trava de novo; os botões seguem focáveis e Enter/clique não enviam nada.
+      await setMainWindowFocused(s.desktop.app, page, false);
+      expect(await mainWindowFocused(s.desktop.app)).toBe(false);
+      await expect(bashCard.getByText('Volte à janela do Abajur para aprovar.')).toBeVisible();
+      const once = bashCard.getByRole('button', { name: 'Aprovar uma vez' });
+      const forSession = bashCard.getByRole('button', { name: 'Aprovar para a sessão' });
+      await expect(once).toHaveAttribute('aria-disabled', 'true');
+      await expect(forSession).toHaveAttribute('aria-disabled', 'true');
+      await once.focus();
+      await expect(once).toBeFocused();
+      // Playwright não clica um botão com aria-disabled (e `force` é proibido): o usuário de teclado é o caminho real.
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Space');
+      await forSession.focus();
+      await expect(forSession).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(bashCard).not.toContainText(/Aprovado/);
+      await waitForPending(page, 'f4_trava');
+      await expectNoScriptResult(page, sessionId, 'f4_trava', [AFTER_ALLOW, AFTER_DENY]);
+      expect((await s.dialogs.calls()).filter((c) => c.api === 'showMessageBox')).toHaveLength(0);
+
+      // De volta ao foco: a trava conta de novo e depois habilita; aprovar uma vez chega ao roteiro.
+      await setMainWindowFocused(s.desktop.app, page, true);
+      await expect(bashCard.getByText('Volte à janela do Abajur para aprovar.')).toHaveCount(0);
+      await expect(once).not.toHaveAttribute('aria-disabled', 'true');
+      await once.click();
+      await expect(bashCard).toContainText(/Aprovado uma vez às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_trava', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain(AFTER_ALLOW);
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible();
+    });
+
+    test('F4 - passo 12: "Aprovar para a sessão" abre o C1; cancelar volta a pendente; confirmar cria a regra (sem novo cartão) e não toca settings', async ({
+      launch,
+    }) => {
+      const COMMAND = 'npm run build';
+      const files: string[] = [];
+      const s = await hosted(
+        launch,
+        [
+          bash('f4_sessao', COMMAND, { afterAllow: 'Build gerado.', afterDeny: 'Sem build.' }),
+          bash('f4_regra', COMMAND, {
+            afterAllow: 'Build gerado de novo.',
+            afterDeny: 'Sem o segundo build.',
+          }),
+        ],
+        {
+          beforeLaunch: (sandbox) => {
+            // settings.json do sandbox (o do instalador de hooks e o do CLAUDE_CONFIG_DIR), com conteúdo conhecido.
+            for (const file of [
+              sandbox.settingsPath,
+              path.join(sandbox.claudeConfigDir, 'settings.json'),
+            ]) {
+              mkdirSync(path.dirname(file), { recursive: true });
+              writeFileSync(file, '{\n  "permissions": { "allow": [] }\n}\n', 'utf8');
+              files.push(file);
+            }
+          },
+        },
+      );
+      const { page, sessionId, dialogs, cwd } = s;
+      // O settings.local.json do projeto nasce depois da escolha da pasta (a pasta continua "sem configurações" no pré-voo).
+      const local = path.join(cwd, '.claude', 'settings.local.json');
+      mkdirSync(path.dirname(local), { recursive: true });
+      writeFileSync(local, '{\n  "permissions": { "allow": ["Bash(ls)"] }\n}\n', 'utf8');
+      files.push(local);
+      const before = files.map(fileStamp);
+
+      const bashCard = card(page, 'O Bash quer rodar um comando');
+      await expect(bashCard).toBeVisible({ timeout: 60_000 });
+      await expect(bashCard).toContainText(`Vale para: Bash(${COMMAND}) nesta sessão`);
+      const forSession = bashCard.getByRole('button', { name: 'Aprovar para a sessão' });
+      const once = bashCard.getByRole('button', { name: 'Aprovar uma vez' });
+      const deny = bashCard.getByRole('button', { name: 'Negar' });
+      await expect(forSession).not.toHaveAttribute('aria-disabled', 'true');
+
+      // Com o diálogo aberto: "Confirmando no Windows…" e os três botões travados.
+      await dialogs.setMessageBox('hold');
+      await forSession.click();
+      await dialogs.waitForCalls(1);
+      await expect(bashCard.getByRole('status')).toHaveText('Confirmando no Windows…');
+      for (const button of [deny, forSession, once]) {
+        await expect(button).toHaveAttribute('aria-disabled', 'true');
+      }
+      const [c1] = (await dialogs.calls()).filter((call) => call.api === 'showMessageBox');
+      expect(c1).toMatchObject({
+        type: 'question',
+        title: 'Abajur',
+        message: 'Aprovar Bash para o resto da sessão?',
+        buttons: ['Aprovar para a sessão', 'Cancelar'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        hasParent: true,
+      });
+      expect(c1?.detail).toContain(`Regra: Bash(${COMMAND})`);
+      expect(c1?.detail).toContain('A regra não fica salva no projeto nem nas suas configurações.');
+
+      // Cancelar: o cartão volta a pendente, o foco volta ao botão, nada chega ao roteiro.
+      await dialogs.release('cancel');
+      await expect(bashCard.getByText('Confirmando no Windows…')).toHaveCount(0);
+      await expect(forSession).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(forSession).toBeFocused();
+      await waitForPending(page, 'f4_sessao');
+      await expectNoScriptResult(page, sessionId, 'f4_sessao', ['Build gerado.', 'Sem build.']);
+
+      // Confirmar.
+      await dialogs.setMessageBox('confirm');
+      await forSession.click();
+      await expect(bashCard).toContainText(
+        new RegExp(`Aprovado para a sessão às \\d\\d:\\d\\d · Bash\\(${escapeRe(COMMAND)}\\)`),
+      );
+      await expectScriptResult(page, sessionId, 'f4_sessao', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
+
+      // Regra C1: o mesmo comando de novo não gera cartão nem diálogo; o roteiro segue sozinho até o fim do turno.
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible({ timeout: 30_000 });
+      await expectScriptResult(page, sessionId, 'f4_regra', {
+        error: false,
+        content: 'Permitido pela regra da sessão (roteiro).',
+      });
+      const speech = await scriptSpeech(page, sessionId);
+      expect(speech).toEqual(expect.arrayContaining(['Build gerado.', 'Build gerado de novo.']));
+      await expect(card(page, 'O Bash quer rodar um comando')).toHaveCount(1);
+      const events = await sessionEvents(page, sessionId);
+      expect(
+        events.filter((e) => e.kind === 'permission_request').map((e) => e.tool_use_id),
+      ).toEqual(['f4_sessao']);
+      expect(
+        events
+          .filter((e) => e.kind === 'user_action' && e.tool_use_id === 'f4_sessao')
+          .map((e) => e.action),
+      ).toEqual(['approve_session']);
+      expect((await dialogs.calls()).filter((c) => c.api === 'showMessageBox')).toHaveLength(2);
+      expect(await pendingInteractions(page)).toEqual([]);
+
+      // Nenhum settings foi escrito (SR-093): mesmos bytes.
+      expect(files.map(fileStamp)).toEqual(before);
+    });
+
+    test('F4 - passo 13: "Aprovar uma vez" e "Negar" com motivo chegam ao roteiro; nenhum atalho de teclado aprova', async ({
+      launch,
+    }) => {
+      const REASON = 'Não apague a pasta dist; ela tem os arquivos publicados.';
+      const s = await hosted(launch, [
+        bash('f4_uma_vez', 'npm --version', {
+          afterAllow: 'O npm está instalado.',
+          afterDeny: 'Sigo sem conferir o npm.',
+        }),
+        bash('f4_negar', 'rm -rf dist', {
+          afterAllow: 'Pasta dist apagada.',
+          afterDeny: 'Certo, não apago a pasta dist.',
+        }),
+      ]);
+      const { page, sessionId } = s;
+
+      // Por ordem: um cartão respondido recolhe o corpo (o comando some), então filtrar pelo texto não serve depois.
+      const first = card(page, 'O Bash quer rodar um comando').nth(0);
+      await expect(first).toBeVisible({ timeout: 60_000 });
+      await expect(first).toContainText('npm --version');
+      const once = first.getByRole('button', { name: 'Aprovar uma vez' });
+      await expect(once).not.toHaveAttribute('aria-disabled', 'true');
+
+      // Com o cartão focado (o título, foco inicial do cartão) e destravado, nenhuma tecla comum aprova nem nega.
+      const title = first.getByRole('heading', { level: 3, name: 'O Bash quer rodar um comando' });
+      for (const key of [
+        'Enter',
+        ' ',
+        'y',
+        'Y',
+        's',
+        'Control+Enter',
+        'Alt+a',
+        'Alt+A',
+        'Control+y',
+      ]) {
+        await title.focus();
+        await expect(title).toBeFocused();
+        await page.keyboard.press(key === ' ' ? 'Space' : key);
+      }
+      await expect(first).not.toContainText(/Aprovado|Negado/);
+      await waitForPending(page, 'f4_uma_vez');
+      await expectNoScriptResult(page, sessionId, 'f4_uma_vez', [
+        'O npm está instalado.',
+        'Sigo sem conferir o npm.',
+      ]);
+
+      await once.click();
+      await expect(first).toContainText(/Aprovado uma vez às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_uma_vez', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain('O npm está instalado.');
+
+      // Negar com "Dizer o motivo ao agente": a mensagem do usuário é o que o roteiro recebe.
+      const second = card(page, 'O Bash quer rodar um comando').nth(1);
+      await expect(second).toBeVisible();
+      await expect(second).toContainText('rm -rf dist');
+      // Espera a trava acabar: "Negar" parece livre nos primeiros 700 ms, mas o main recusa com CARD_TOO_RECENT (QA-234).
+      await expect(second.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await second.getByRole('button', { name: 'Dizer o motivo ao agente' }).click();
+      await second.getByRole('textbox', { name: 'Motivo (opcional)' }).fill(REASON);
+      await second.getByRole('button', { name: 'Negar' }).click();
+      await expect(second).toContainText(/Negado às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_negar', { error: true, content: REASON });
+      await expect
+        .poll(() => scriptSpeech(page, sessionId))
+        .toContain('Certo, não apago a pasta dist.');
+      expect(await scriptSpeech(page, sessionId)).not.toContain('Pasta dist apagada.');
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible();
+    });
+
+    test('F4 - passo 14: canal seguro por window.escritorio (CARD_TOO_RECENT, WINDOW_NOT_FOCUSED, INPUT_HASH_MISMATCH, REQUEST_ALREADY_ANSWERED, RATE_LIMITED)', async ({
+      launch,
+    }, testInfo) => {
+      const AFTER_ALLOW = 'Testes rodados.';
+      const AFTER_DENY = 'Sem os testes.';
+      const NEXT_ALLOW = 'E2E rodado.';
+      const NEXT_DENY = 'Sem o E2E.';
+      const s = await hosted(launch, [
+        { type: 'wait_input' },
+        bash('f4_canal', 'npm test', { afterAllow: AFTER_ALLOW, afterDeny: AFTER_DENY }),
+        bash('f4_canal_2', 'npm run e2e', { afterAllow: NEXT_ALLOW, afterDeny: NEXT_DENY }),
+      ]);
+      const { page, sessionId } = s;
+      const untouched = async (): Promise<void> => {
+        await waitForPending(page, 'f4_canal');
+        await expectNoScriptResult(page, sessionId, 'f4_canal', [AFTER_ALLOW, AFTER_DENY]);
+      };
+
+      // CARD_TOO_RECENT: resposta no mesmo tick em que o pedido chega. Uma NEGAÇÃO, de propósito: o main recusa qualquer
+      // decisão antes de 700 ms, também a que o cartão deixa livre ("Negar", QA-234).
+      await installSameTickResponder(page, ['f4_canal'], 'deny');
+      await sendToTechLead(page, 'Pode rodar os testes.');
+      const bashCard = card(page, 'O Bash quer rodar um comando').nth(0);
+      await expect(bashCard).toBeVisible({ timeout: 60_000 });
+      await expect
+        .poll(async () => (await sameTickResults(page)).map((r) => r.code))
+        .toEqual(['CARD_TOO_RECENT']);
+      const request = await waitForPending(page, 'f4_canal');
+      await untouched();
+      // A partir daqui o cartão tem mais de 700 ms (o próprio cartão destravou).
+      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+
+      // WINDOW_NOT_FOCUSED: a mesma resposta válida com a janela sem foco.
+      await setMainWindowFocused(s.desktop.app, page, false);
+      expect(
+        errorCode(await answerPermissionIpc(page, permissionAnswer(request, 'allow_once'))),
+      ).toBe('WINDOW_NOT_FOCUSED');
+      await setMainWindowFocused(s.desktop.app, page, true);
+      await untouched();
+
+      // INPUT_HASH_MISMATCH: hash trocado (o pedido continua pendente). O toolUseId trocado está no teste do passo 15: o
+      // limite de 5 respostas por 10 s por sessão conta TODA chamada validada, e este teste precisa de exatamente 5 até o
+      // REQUEST_ALREADY_ANSWERED para nada depender do relógio.
+      const wrongHash = request.inputSha256.replace(/^./, (c) => (c === '0' ? '1' : '0'));
+      expect(
+        errorCode(
+          await answerPermissionIpc(
+            page,
+            permissionAnswer(request, 'allow_once', { inputSha256: wrongHash }),
+          ),
+        ),
+      ).toBe('INPUT_HASH_MISMATCH');
+      await untouched();
+      await expect(bashCard).not.toContainText(/Aprovado|Negado/);
+
+      // REQUEST_ALREADY_ANSWERED: o cartão nega (4ª chamada); repetir o mesmo requestId aprovando (5ª) é recusado.
+      await bashCard.getByRole('button', { name: 'Negar' }).click();
+      await expect(bashCard).toContainText(/Negado às \d\d:\d\d/);
+      expect(
+        errorCode(await answerPermissionIpc(page, permissionAnswer(request, 'allow_once'))),
+      ).toBe('REQUEST_ALREADY_ANSWERED');
+      await expectScriptResult(page, sessionId, 'f4_canal', {
+        error: true,
+        content: 'O usuário negou esta ação.',
+      });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain(AFTER_DENY);
+      const speech = await scriptSpeech(page, sessionId);
+      expect(speech.filter((text) => text === AFTER_DENY)).toHaveLength(1);
+      expect(speech).not.toContain(AFTER_ALLOW);
+
+      // RATE_LIMITED, no pedido seguinte (já destravado): 6 respostas seguidas, 5 com hash trocado e a 6ª VÁLIDA, em
+      // poucos ms. Com 5 por 10 s a 6ª é recusada qualquer que seja o estado anterior da janela; nada é consumido.
+      const nextCard = card(page, 'O Bash quer rodar um comando').nth(1);
+      await expect(nextCard).toBeVisible();
+      await expect(nextCard).toContainText('npm run e2e');
+      await expect(nextCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      const next = await waitForPending(page, 'f4_canal_2');
+      const burst = await page.evaluate(
+        async ({ base, bad }) => {
+          const api = (
+            window as unknown as {
+              escritorio: {
+                answerPermission: (
+                  i: unknown,
+                ) => Promise<{ ok: boolean; error?: { code: string } }>;
+              };
+            }
+          ).escritorio;
+          const codes: string[] = [];
+          for (let i = 0; i < 6; i += 1) {
+            const input = i < 5 ? { ...base, inputSha256: bad } : base;
+            const r = await api.answerPermission(input);
+            codes.push(r.ok ? 'OK' : (r.error?.code ?? '?'));
+          }
+          return codes;
+        },
+        {
+          base: permissionAnswer(next, 'allow_once'),
+          bad: next.inputSha256.replace(/^./, (c) => (c === '0' ? '1' : '0')),
+        },
+      );
+      testInfo.annotations.push({ type: 'rajada', description: burst.join(', ') });
+      expect(burst.at(-1)).toBe('RATE_LIMITED');
+      for (const code of burst.slice(0, 5))
+        expect(['INPUT_HASH_MISMATCH', 'RATE_LIMITED']).toContain(code);
+      await waitForPending(page, 'f4_canal_2');
+      await expectNoScriptResult(page, sessionId, 'f4_canal_2', [NEXT_ALLOW, NEXT_DENY]);
+      await expect(nextCard).not.toContainText(/Aprovado|Negado/);
+    });
+
+    test.fixme(
+      'F4 - passo 14: INPUT_HASH_MISMATCH vindo do próprio cartão recarrega o pedido ("O pedido mudou…") e reinicia a trava',
+      {
+        annotation: {
+          type: 'fixme',
+          description:
+            'QA-233: sem gancho para mudar o input de um pedido JÁ exibido (o roteiro não reemite o canUseTool com o mesmo requestId e o renderer não aceita outro hash); o código INPUT_HASH_MISMATCH é coberto pelo teste do canal via window.escritorio',
         },
       },
       async () => {
-        // Bloqueado por QA-211: o passo precisa de um SDK de roteiro no host de sessões (não existe).
+        // Bloqueado por QA-233 (pedido de gancho).
       },
     );
-  }
+
+    test('F4 - passo 15: allow_session por window.escritorio só tem efeito pelo C1 nativo; updatedPermissions e suggestions dão VALIDATION_FAILED', async ({
+      launch,
+    }) => {
+      const COMMAND = 'npm run deploy';
+      const s = await hosted(launch, [
+        bash('f4_xss_sessao', COMMAND, { afterAllow: 'Deploy feito.', afterDeny: 'Sem deploy.' }),
+        bash('f4_xss_sessao_2', COMMAND, {
+          afterAllow: 'Deploy feito de novo.',
+          afterDeny: 'Sem o segundo deploy.',
+        }),
+      ]);
+      const { page, sessionId, dialogs } = s;
+      const bashCard = card(page, 'O Bash quer rodar um comando').nth(0);
+      await expect(bashCard).toBeVisible({ timeout: 60_000 });
+      await expect(bashCard).toContainText(COMMAND);
+      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      const request = await waitForPending(page, 'f4_xss_sessao');
+
+      // A resposta presa a outro tool_use (mesmo requestId e hash): INPUT_HASH_MISMATCH, nada consumido.
+      expect(
+        errorCode(
+          await answerPermissionIpc(
+            page,
+            permissionAnswer(request, 'allow_once', { toolUseId: 'f4_outro_tool_use' }),
+          ),
+        ),
+      ).toBe('INPUT_HASH_MISMATCH');
+
+      // Campos que o renderer nunca pode mandar: rejeitados na validação (antes de qualquer diálogo).
+      for (const extra of [
+        {
+          updatedPermissions: [
+            {
+              type: 'addRules',
+              rules: [{ toolName: 'Bash', ruleContent: COMMAND }],
+              behavior: 'allow',
+              destination: 'localSettings',
+            },
+          ],
+        },
+        { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow' }] },
+      ]) {
+        const result = await answerPermissionIpc(
+          page,
+          permissionAnswer(request, 'allow_session', extra),
+        );
+        expect(errorCode(result)).toBe('VALIDATION_FAILED');
+      }
+      expect((await dialogs.calls()).filter((c) => c.api === 'showMessageBox')).toHaveLength(0);
+
+      // allow_session sem ninguém confirmar o diálogo nativo (o stub responde Cancelar): sem efeito.
+      const result = await answerPermissionIpc(page, permissionAnswer(request, 'allow_session'));
+      expect(result).toEqual({ ok: true, data: { outcome: 'cancelled' } });
+      const c1 = (await dialogs.calls()).filter((c) => c.api === 'showMessageBox');
+      expect(c1.map((c) => c.message)).toEqual(['Aprovar Bash para o resto da sessão?']);
+      expect(c1[0]?.answer).toBe('1');
+      await waitForPending(page, 'f4_xss_sessao');
+      await expectNoScriptResult(page, sessionId, 'f4_xss_sessao', [
+        'Deploy feito.',
+        'Sem deploy.',
+      ]);
+      await expect(bashCard).not.toContainText(/Aprovado|Negado/);
+
+      // Nenhuma regra foi criada: negado o primeiro, o MESMO comando pede de novo (segundo cartão).
+      await bashCard.getByRole('button', { name: 'Negar' }).click();
+      await expectScriptResult(page, sessionId, 'f4_xss_sessao', {
+        error: true,
+        content: 'O usuário negou esta ação.',
+      });
+      await expect(bashCard).toContainText(/Negado às \d\d:\d\d/);
+      await waitForPending(page, 'f4_xss_sessao_2');
+      await expect(card(page, 'O Bash quer rodar um comando')).toHaveCount(2);
+      await expect(card(page, 'O Bash quer rodar um comando').nth(1)).toContainText(COMMAND);
+      await expectNoScriptResult(page, sessionId, 'f4_xss_sessao_2', ['Deploy feito de novo.']);
+    });
+
+    test('F4 - passo 16: pedido sem resposta expira, o roteiro recebe a negação fixa e a notificação é capturada', async ({
+      launch,
+    }) => {
+      const AFTER_DENY = 'O pedido expirou; sigo sem rodar os testes.';
+      const s = await hosted(
+        launch,
+        [bash('f4_expira', 'npm test', { afterAllow: 'Testes rodados.', afterDeny: AFTER_DENY })],
+        { interactionTimeoutMs: 5_000 },
+      );
+      const { page, sessionId } = s;
+      const bashCard = card(page, 'O Bash quer rodar um comando');
+      await expect(bashCard).toBeVisible({ timeout: 60_000 });
+      const request = await waitForPending(page, 'f4_expira');
+      expect(Date.parse(request.expiresAt) - Date.parse(request.createdAt)).toBe(5_000);
+      await expect(bashCard).toContainText(/expira em \d s/);
+
+      await expect(
+        bashCard.getByText('Expirou sem resposta. O agente recebeu uma negação.'),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).toHaveCount(0);
+      await expectScriptResult(page, sessionId, 'f4_expira', {
+        error: true,
+        content: 'Sem resposta do usuário a tempo; a ação foi negada.',
+      });
+      await expect.poll(() => scriptSpeech(page, sessionId)).toContain(AFTER_DENY);
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible();
+      await expect(pendingColumn(page).getByText('Nada esperando você.')).toBeVisible();
+      // Responder depois de expirar não tem efeito.
+      expect(
+        errorCode(await answerPermissionIpc(page, permissionAnswer(request, 'allow_once'))),
+      ).toBe('REQUEST_EXPIRED');
+      // A notificação do app (janela "focada" pelo stub: só o aviso interno, SR-095).
+      await expect(
+        page
+          .getByRole('region', { name: 'Notificações do app' })
+          .getByText('Um pedido ficou 30 min sem resposta e foi negado.'),
+      ).toBeVisible();
+    });
+
+    test.fixme(
+      'F4 - passo 16: com 5 min restantes, aviso no cartão e um anúncio',
+      {
+        annotation: {
+          type: 'fixme',
+          description:
+            'QA-231: o console não tem o aviso de 5 min restantes (acessibilidade.md §"Pedidos com validade"); o prazo é alcançável (ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS=302000 deixa 5 min 2 s), mas não há texto nem anúncio a esperar',
+        },
+      },
+      async () => {
+        // Bloqueado por QA-231.
+      },
+    );
+
+    test('F4 - passo 17: fechar o app com 2 pedidos pendentes encerra as sessões e não deixa processo; ao reabrir, a sessão aparece encerrada', async ({
+      launch,
+    }) => {
+      const steps: ScriptStep[] = [
+        bash('f4_pendente', 'npm run lint', {
+          afterAllow: 'Lint rodado.',
+          afterDeny: 'Sem o lint.',
+        }),
+      ];
+      // Um roteiro só espera uma decisão por vez: os 2 pedidos vêm de 2 sessões hospedadas (sessionId próprio cada).
+      const { desktop } = await launchHosted(launch, { script: hostedScript(steps) });
+      const first = await startHostedSession(desktop, { project: 'loja' });
+      await expect(card(first.page, 'O Bash quer rodar um comando')).toBeVisible({
+        timeout: 60_000,
+      });
+      await startHostedSession(desktop, { project: 'loja-2' });
+      await expect(card(first.page, 'O Bash quer rodar um comando')).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect.poll(async () => (await pendingInteractions(desktop.page)).length).toBe(2);
+      const sessions = (await pendingInteractions(desktop.page)).map((i) => i.sessionId);
+      expect(new Set(sessions).size).toBe(2);
+
+      const pid = desktop.app.process().pid;
+      if (pid === undefined) throw new Error('no pid for the app');
+      const tree = appProcessTree(pid);
+      expect(tree.length, 'main + utility processes').toBeGreaterThan(2);
+
+      await desktop.closeKeepingData();
+      await expect
+        .poll(() => livingProcesses(tree).map((p) => `${p.name}(${String(p.pid)})`), {
+          message: 'nenhum processo da árvore do app sobra',
+          timeout: 30_000,
+        })
+        .toEqual([]);
+
+      // Reabrir no mesmo sandbox.
+      const again = await launchHosted(launch, {
+        script: hostedScript(steps),
+        sandbox: desktop.sandbox,
+      });
+      const page = again.desktop.page;
+      await waitForRuntime(page);
+      await setMainWindowFocused(again.desktop.app, page, true);
+      expect(await pendingInteractions(page)).toEqual([]);
+      for (const project of ['loja', 'loja-2']) {
+        await page.keyboard.press('Control+1');
+        await sessionCardLink(page, project).click();
+        await page.getByRole('tab', { name: 'Console' }).click();
+        await expect(conversation(page)).toBeVisible();
+        await expect(
+          page.getByText(
+            'A sessão terminou. Para continuar o projeto, comece um Novo projeto na mesma pasta.',
+          ),
+        ).toBeVisible();
+        await expect(page.getByRole('textbox', { name: 'Mensagem para o TechLead' })).toHaveCount(
+          0,
+        );
+        await expect(pendingColumn(page).getByText('Nada esperando você.')).toBeVisible();
+      }
+      // Antes de sair, o host negou os 2 pedidos com a mensagem fixa (o `tool_error` do roteiro está na linha do tempo; a
+      // fala seguinte, o `afterDeny`, não chega a ser gravada porque o host sai logo depois).
+      for (const sessionId of sessions) {
+        await expectScriptResult(page, sessionId, 'f4_pendente', {
+          error: true,
+          content: 'A sessão foi encerrada; a ação foi negada.',
+        });
+      }
+    });
+
+    test.fixme(
+      'F4 - passo 17: ao reabrir, os pedidos que ficaram pendentes aparecem como "A sessão terminou antes da resposta."',
+      {
+        annotation: {
+          type: 'fixme',
+          description:
+            'QA-235: depois de reabrir, o console da sessão encerrada não mostra cartão algum (os pedidos só vivem na memória da janela/do main) e diz "O TechLead está lendo a descrição do projeto."',
+        },
+      },
+      async () => {
+        // Bloqueado por QA-235.
+      },
+    );
+  });
 });
+
+// ------------------------------------------------------------------------------------------------- helpers (F4 B)
+
+interface Hosted extends HostedSession {
+  readonly sessionId: string;
+}
+
+/** Launches the app with a minimal script (fixed `sessionId`) and opens the console of its hosted session. */
+async function hosted(
+  launch: LaunchFunction,
+  steps: readonly ScriptStep[],
+  options: {
+    readonly interactionTimeoutMs?: number;
+    readonly beforeLaunch?: (sandbox: AppHandle['sandbox']) => void;
+  } = {},
+): Promise<Hosted> {
+  const sessionId = randomUUID();
+  const { desktop } = await launchHosted(launch, {
+    script: hostedScript(steps, { sessionId }),
+    // The real validity (30 min) unless the test needs it short: the cards say "expira em 29 min".
+    interactionTimeoutMs: options.interactionTimeoutMs ?? 1_800_000,
+    ...(options.beforeLaunch === undefined ? {} : { beforeLaunch: options.beforeLaunch }),
+  });
+  const session = await startHostedSession(desktop);
+  return { ...session, sessionId };
+}
+
+function fileStamp(file: string): string {
+  return existsSync(file)
+    ? createHash('sha256').update(readFileSync(file)).digest('hex')
+    : 'missing';
+}
+
+function escapeRe(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

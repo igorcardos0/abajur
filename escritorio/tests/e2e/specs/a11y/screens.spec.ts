@@ -153,21 +153,18 @@ test.describe('a11y: telas e estados (axe, WCAG 2.2 A/AA)', () => {
   }
 
   // QA-213: a seção "Gargalos" põe links ("Ver no replay") dentro de um bloco de texto sem outra marca além da cor
-  // (WCAG 1.4.1, axe `link-in-text-block`, serious). `test.fail` nos estados que a mostram, até a correção.
+  // (WCAG 1.4.1, axe `link-in-text-block`, serious). corrigido no ciclo 2 (links sempre sublinhados); o `test.fail` saiu na reverificação.
   test('métricas do projeto, gráficos (QA-213)', async ({ launch }, testInfo) => {
-    test.fail(true, 'QA-213: link-in-text-block em Gargalos.');
     await scan(await metrics(launch), testInfo, 'metricas-projeto-grafico');
   });
 
   test('métricas do projeto, tabelas (QA-213)', async ({ launch }, testInfo) => {
-    test.fail(true, 'QA-213: link-in-text-block em Gargalos.');
     const page = await metrics(launch);
     await page.getByRole('radio', { name: 'Tabela' }).check();
     await scan(page, testInfo, 'metricas-projeto-tabela');
   });
 
   test('métricas de uma sessão, tabelas (QA-213)', async ({ launch }, testInfo) => {
-    test.fail(true, 'QA-213: link-in-text-block em Gargalos.');
     const page = await metrics(launch);
     await page.getByRole('combobox', { name: 'Sessões' }).selectOption({ index: 1 });
     await expect(page.getByRole('figure', { name: 'Linha do tempo das tarefas' })).toBeVisible();

@@ -246,11 +246,10 @@ test.describe('F5: replay com seek', () => {
 
   // QA-202: `?t=` é aplicado quando a PRIMEIRA página fica pronta e limitado à duração carregada até ali
   // (replay-screen.tsx, efeito "`?t=` opens the replay at that instant"): num replay longo o instante pedido (00:34:18)
-  // cai em 00:15:01. O teste descreve o comportamento correto (`test.fail` até a correção).
+  // cai em 00:15:01. O teste descreve o comportamento correto (corrigido no ciclo 2; o `test.fail` saiu).
   test('F5 - abrir com ?t= já no instante: o mesmo estado do marcador (QA-202)', async ({
     launch,
   }) => {
-    test.fail(true, 'QA-202: ?t= é limitado à duração parcial carregada quando o replay abre.');
     const { page } = await openReplay(launch);
     await jumpToMarker(page, PERMISSION_MARKER);
     await expect(replayTime(page, '00:34:18', TOTAL)).toBeVisible();
@@ -279,15 +278,10 @@ test.describe('F5: replay com seek', () => {
   });
 
   // QA-201: `progress` do controlador nunca é `undefined`, então o transporte exibe "Carregando o resto da execução…" para
-  // sempre, mesmo com todos os eventos carregados. O teste descreve o comportamento correto e falha enquanto o defeito
-  // existir (`test.fail`): quando o frontend corrigir, ele passa a acusar "esperado falhar, mas passou".
+  // sempre, mesmo com todos os eventos carregados. O teste descreve o comportamento correto (corrigido no ciclo 2; o `test.fail` saiu).
   test('F5 - ao terminar de carregar, o aviso "Carregando o resto da execução…" some (QA-201)', async ({
     launch,
   }) => {
-    test.fail(
-      true,
-      'QA-201: o aviso de carregamento nunca some (progress sempre definido, lib/scene/store.ts:383).',
-    );
     const { page } = await openReplay(launch);
     await expect(page.getByText('Carregando o resto da execução…')).toBeHidden();
   });

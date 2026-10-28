@@ -1,7 +1,9 @@
 // `dev` task of @escritorio/desktop (run by `pnpm dev` at the root, in parallel with `next dev`):
 // 1. builds main/preload with tsdown in watch mode;
 // 2. waits for the renderer (`next dev` on http://127.0.0.1:3417) to answer;
-// 3. checks that the process listening on the port is the Next.js server of this `pnpm dev` tree (SEC-037, port-owner.ts);
+// 3. checks that the process listening on the port is the Next.js server of this `pnpm dev` tree (SEC-037, port-owner.ts),
+//    and keeps checking while the window is open (SEC-058): if the listener changes, the window is closed before a reload
+//    can load the new owner's page, and it reopens only after the new listener passes the full check again;
 // 4. opens Electron with ESCRITORIO_RENDERER_URL pointing at it, and restarts it when main/preload rebuild.
 // Closing the window ends Electron and this task (the Next server keeps running); Ctrl+C ends everything.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -12,7 +14,7 @@ import { build } from 'tsdown';
 
 import { electronEnv, electronExecutable } from './lib/electron.ts';
 import { log } from './lib/log.ts';
-import { assertPortOwner } from './lib/port-owner.ts';
+import { assertPortOwner, watchPortOwner, type PortOwnerWatch } from './lib/port-owner.ts';
 
 const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
 const DEFAULT_RENDERER_URL = 'http://127.0.0.1:3417';
@@ -67,6 +69,9 @@ const rendererPort = Number(new URL(url).port);
 let electron: ChildProcess | undefined;
 let restarting = false;
 let shuttingDown = false;
+/** SEC-058: set when the port owner changed; the exit of Electron then waits for a verified owner again. */
+let ownerLost = false;
+let ownerWatch: PortOwnerWatch | undefined;
 let restartTimer: NodeJS.Timeout | undefined;
 
 const builtOnce = new Set<string>();
@@ -99,6 +104,12 @@ function startElectron(): void {
   electron = child;
   child.on('exit', (code) => {
     electron = undefined;
+    if (ownerLost && !shuttingDown) {
+      ownerLost = false;
+      restarting = false;
+      void reopenAfterOwnerChange();
+      return;
+    }
     if (restarting && !shuttingDown) {
       restarting = false;
       void startVerifiedElectron();
@@ -109,10 +120,14 @@ function startElectron(): void {
   });
 }
 
-/** SEC-037: the window never opens (or reopens) on a server that is not the Next.js server of this `pnpm dev` tree. */
+/**
+ * SEC-037: the window never opens (or reopens) on a server that is not the Next.js server of this `pnpm dev` tree.
+ * SEC-058: while it is open, the listener of the port is watched; a change closes the window (see `ownerLost`).
+ */
 async function startVerifiedElectron(): Promise<void> {
+  let verified: readonly number[];
   try {
-    await assertPortOwner(rendererPort);
+    verified = await assertPortOwner(rendererPort);
   } catch (error) {
     console.error(`[dev] ${error instanceof Error ? error.message : String(error)}`);
     await shutdown(1);
@@ -120,7 +135,32 @@ async function startVerifiedElectron(): Promise<void> {
   }
   if (shuttingDown) return;
   log(`[dev] the port ${String(rendererPort)} belongs to the Next.js server of this pnpm dev`);
+  ownerWatch?.stop();
+  ownerWatch = watchPortOwner(rendererPort, verified, (reason) => {
+    console.error(
+      `[dev] the owner of the port ${String(rendererPort)} changed (${reason}): closing the window before it reloads (SEC-058)`,
+    );
+    if (electron === undefined) {
+      void reopenAfterOwnerChange();
+      return;
+    }
+    ownerLost = true;
+    electron.kill();
+  });
   startElectron();
+}
+
+/** After a change of owner: wait for a listener again (next dev restarting), then the full check before reopening. */
+async function reopenAfterOwnerChange(): Promise<void> {
+  if (shuttingDown) return;
+  try {
+    await waitForRenderer(url);
+  } catch (error) {
+    console.error(`[dev] ${error instanceof Error ? error.message : String(error)}`);
+    await shutdown(1);
+    return;
+  }
+  await startVerifiedElectron();
 }
 
 function scheduleRestart(name: string): void {
@@ -137,6 +177,7 @@ async function shutdown(code: number): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   clearTimeout(restartTimer);
+  ownerWatch?.stop();
   electron?.kill();
   await watcher.watch.close();
   process.exit(code);

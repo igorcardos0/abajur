@@ -545,10 +545,6 @@ test.describe('F7: instalar e desinstalar hooks preservam o settings.json', () =
   test('F7 - "Reparar hooks" num executável adulterado repara ou explica (QA-210)', async ({
     launch,
   }) => {
-    test.fail(
-      true,
-      'QA-210: o reparo de executável adulterado devolve CONFLICT com mensagem enganosa.',
-    );
     const run = await start(launch, { input: text('{}') });
     expect(await run.install()).toMatchObject({ ok: true });
     appendFileSync(path.join(run.hooksBinDir, OBSERVE_EXE), Buffer.from([0]));

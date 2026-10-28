@@ -51,6 +51,10 @@ allowBuilds:
   # The binding already comes as an optional dependency (@unrs/resolver-binding-win32-x64-msvc).
   # Used by eslint-config-next -> eslint-import-resolver-typescript.
   unrs-resolver: false
+  # Denied: its install script (script/select-7z-arch.js) only picks the 7-Zip binary of the Squirrel.Windows
+  # target. It arrives as the (non-optional) peer electron-builder-squirrel-windows of app-builder-lib; the app is
+  # packaged with the NSIS target only (apps/desktop/electron-builder.config.mjs), so Squirrel never runs.
+  electron-winstaller: false
 
 # Do not link agent skills shipped by dependencies into .claude/skills: this project observes and controls
 # Claude Code agents, so third-party SKILL.md files are an instruction-injection vector.
@@ -61,6 +65,8 @@ skills:
 # Packages reference them with "catalog:". Justification for TypeScript 6 / ESLint 9 in docs/infra/runbook.md.
 catalogMode: prefer
 catalog:
+  '@electron/asar': 4.3.1
+  '@electron/fuses': 2.1.3
   '@electron/rebuild': 4.2.1
   '@eslint/js': 9.39.5
   '@tailwindcss/postcss': 4.3.3
@@ -78,6 +84,7 @@ catalog:
   cn: 0.5.0
   drizzle-orm: 0.45.4
   electron: 45.0.0
+  electron-builder: 26.18.0
   eslint: 9.39.5
   eslint-config-next: 16.4.3
   eslint-config-prettier: 10.1.8

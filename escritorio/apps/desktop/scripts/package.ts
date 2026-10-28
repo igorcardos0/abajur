@@ -36,6 +36,7 @@ import {
   checkReleaseHygiene,
   parseBuildInfo,
 } from './lib/bundle-checks.ts';
+import { checkExecutableFuses, formatFuseCheck } from './lib/fuse-check.ts';
 import { log } from './lib/log.ts';
 import {
   copyTree,
@@ -250,6 +251,13 @@ const missingOut = missingFiles(outDir, [
 ]);
 if (missingOut.length > 0) fail(`electron-builder did not produce: ${missingOut.join(', ')}`);
 
+// Fuse gate (O4-IN-02.2, SR-134): the executable electron-builder wrote must carry exactly fusesFor(flavor). Read only.
+const fuseCheck = await checkExecutableFuses(exe, flavor);
+for (const line of formatFuseCheck(fuseCheck)) log(`[package] fuses: ${line}`);
+if (!fuseCheck.ok) {
+  fail(`the fuses of ${exe} differ from fusesFor("${flavor}") (see scripts/check-fuses.ts)`);
+}
+
 const fingerprintsAfter = {
   appDist: await hashTree(appDist),
   renderer: await hashTree(rendererDir),
@@ -283,6 +291,7 @@ const info = {
   executable: await fileInfo(exe),
   asar: await fileInfo(asar),
   fuses: fusesFor(flavor),
+  fusesVerified: fuseCheck.fuses.map((fuse) => `${fuse.name}=${fuse.actual}`),
   hooks: { redactVersion: hooks.redactVersion, manifestVersion: hooks.version, files: hooks.files },
   runtimeModules: modules,
   inputs: {

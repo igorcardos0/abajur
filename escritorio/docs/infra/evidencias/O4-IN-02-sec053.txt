@@ -1,0 +1,26 @@
+SEC-053 probe — 2026-10-28T18:34:07.513Z
+release exe: apps\desktop\release\release\win-unpacked\Abajur.exe
+test exe:    apps\desktop\release\test\win-unpacked\Abajur Teste.exe
+
+PASS  release --inspect-brk=61881: the port never opened  (attempts 47, everOpen false, /json/version false)
+PASS  release --inspect-brk: no window reached the user desktop
+      release --inspect-brk: launched=true exit=1 timedOut=true
+      stdout(tail): (empty)
+      stderr(tail): [main] Start refused: debugging/unsafe switches are not allowed (inspect-brk).
+
+PASS  release --inspect-brk-node=56615: the port never opened  (attempts 47, everOpen false, /json/version false)
+PASS  release --inspect-brk-node: no window reached the user desktop
+      release --inspect-brk-node: launched=true exit=1 timedOut=true
+      stdout(tail): (empty)
+      stderr(tail): [main] Start refused: debugging/unsafe switches are not allowed (inspect-brk-node).
+
+PASS  release --inspect=51377: the port never opened  (attempts 47, everOpen false, /json/version false)
+PASS  release --inspect: no window reached the user desktop
+      release --inspect: launched=true exit=1 timedOut=true
+      stdout(tail): (empty)
+      stderr(tail): [main] Start refused: debugging/unsafe switches are not allowed (inspect).
+
+PASS  test --inspect=57859: the port OPENS (fuse ON, counter-proof)  (everOpen true, /json/version true, first at 381 ms)
+      test build: exit=1; main log had "[main] test build": true
+
+OK: 7/7 checks

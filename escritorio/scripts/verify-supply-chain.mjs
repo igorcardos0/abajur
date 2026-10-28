@@ -861,9 +861,74 @@ function checkManifestPnpmFields(root, ws, pass, fail) {
   return pass(id, `${rels.length} package.json sem chave de política no campo pnpm`);
 }
 
+/** Package managers whose install-like verbs are policed in the `verify` script (SR-144, SEC-059). */
+const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun', 'npx', 'pnpx', 'corepack']);
+/** Verbs that install, resolve or rewrite dependencies (and the lockfile). */
+const INSTALL_VERBS = new Set([
+  'install',
+  'i',
+  'add',
+  'update',
+  'up',
+  'upgrade',
+  'remove',
+  'rm',
+  'uninstall',
+  'un',
+  'dedupe',
+  'import',
+  'ci',
+  'fetch',
+  'link',
+  'ln',
+]);
+/** The one installation the `verify` script may run, token by token. */
+const FROZEN_INSTALL = 'pnpm install --frozen-lockfile';
+
+/**
+ * Why the `verify` script does not guarantee a frozen install, or `null` (SR-144, SEC-059). Rules:
+ * - commands are chained with `&&` only: `||`, `;`, a single `|` or `&`, backticks and `$(` are refused (an `|| exit 0`
+ *   would swallow the failure of the frozen install; a pipe or subshell hides commands from this check);
+ * - exactly one install-like command (`pnpm|npm|yarn|bun ... install|i|add|update|...`) exists, it is exactly
+ *   `pnpm install --frozen-lockfile` and it is the first package-manager command that touches dependencies;
+ * - no `--config.*` override, no flag that undoes the freeze, anywhere in the script.
+ * @param {string} script
+ * @returns {string | null}
+ */
+export function verifyScriptProblem(script) {
+  const operator = /\|\||;|`|\$\(|(?<![&|])[&|](?![&|])/.exec(script);
+  if (operator) {
+    return `o script "verify" usa o operador de shell "${operator[0]}" (só "&&" é aceito)`;
+  }
+  const undo =
+    /--no-frozen-lockfile|--frozen-lockfile=\S*|--fix-lockfile|--force\b|--config\.\S+|--prefer-offline=false/.exec(
+      script,
+    );
+  if (undo) return `o script "verify" desfaz o lockfile congelado (${undo[0]})`;
+  const segments = script.split('&&').map((s) => s.trim());
+  if (segments.some((s) => s === '')) return 'o script "verify" tem um comando vazio entre "&&"';
+  /** @type {string[]} */
+  const installs = [];
+  for (const segment of segments) {
+    const tokens = segment.split(/\s+/);
+    const manager = tokens[0]?.toLowerCase().replace(/\.(cmd|exe|ps1)$/, '');
+    if (manager === undefined || !PACKAGE_MANAGERS.has(manager)) continue;
+    if (tokens.slice(1).some((t) => INSTALL_VERBS.has(t.toLowerCase()))) installs.push(segment);
+  }
+  if (installs.length === 0) return `o script "verify" não roda "${FROZEN_INSTALL}"`;
+  if (installs.length > 1) {
+    return `o script "verify" tem ${String(installs.length)} comandos de instalação (só "${FROZEN_INSTALL}" é aceito): ${installs.join(' | ')}`;
+  }
+  if (installs[0].split(/\s+/).join(' ') !== FROZEN_INSTALL) {
+    return `o comando de instalação do "verify" tem de ser exatamente "${FROZEN_INSTALL}" (achado: "${installs[0]}")`;
+  }
+  return null;
+}
+
 /**
  * SR-144 (SC-01): `pnpm verify` installs with a frozen lockfile, so a package.json changed without the lockfile fails
- * instead of resolving new versions. Flags that undo the freeze are refused.
+ * instead of resolving new versions. Flags that undo the freeze are refused, and the frozen install is the only one
+ * (SEC-059: a `pnpm install` before it, an `|| exit 0` or a `pnpm update` used to pass).
  * @param {string} root
  * @param {(id: string, msg: string) => void} pass
  * @param {(id: string, msg: string) => void} fail
@@ -876,14 +941,9 @@ function checkVerifyScript(root, pass, fail) {
       isPlainObject(json) && isPlainObject(json.scripts) ? json.scripts.verify : undefined;
     if (typeof script !== 'string')
       return fail(id, 'o package.json da raiz não tem o script "verify"');
-    if (!/(^|&&\s*)pnpm install --frozen-lockfile(\s|$)/.test(script)) {
-      return fail(id, 'o script "verify" não roda "pnpm install --frozen-lockfile"');
-    }
-    const undo = /--no-frozen-lockfile|--frozen-lockfile=false|--fix-lockfile|--force\b/.exec(
-      script,
-    );
-    if (undo) return fail(id, `o script "verify" desfaz o lockfile congelado (${undo[0]})`);
-    return pass(id, '"verify" roda "pnpm install --frozen-lockfile"');
+    const problem = verifyScriptProblem(script);
+    if (problem !== null) return fail(id, problem);
+    return pass(id, '"verify" roda "pnpm install --frozen-lockfile" como única instalação');
   } catch (e) {
     return fail(id, `package.json da raiz ilegível: ${errMsg(e)}`);
   }

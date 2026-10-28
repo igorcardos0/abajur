@@ -33,6 +33,18 @@ export async function scanWithAxe(
   // Legacy mode (axe.run in the page, same-origin frames only): the default mode finishes the run in a blank
   // page opened with context.newPage(), which Electron does not support (Target.createTarget: Not supported).
   // The app has no cross-origin frames (CSP frame-src 'none'), so nothing is lost.
+  // Wait (by state, never by time) for the finite CSS transitions/animations to settle: a panel that is still fading in
+  // blends its colours with the background and axe reports a contrast that no user sees in the steady state (seen once
+  // on `.bg-button-danger-bg` right after the agent panel opened). Looping animations are ignored.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  );
   let builder = new AxeBuilder({ page }).setLegacyMode().withTags([...WCAG_22_AA_TAGS]);
   for (const selector of scope.include ?? []) builder = builder.include(selector);
   for (const selector of scope.exclude ?? []) builder = builder.exclude(selector);

@@ -7,7 +7,7 @@
 //   pnpm --filter @escritorio/desktop smoke      # production mode, needs apps/web/out + apps/desktop/dist
 //   pnpm --filter @escritorio/desktop smoke -- --visible   # same run, window SHOWN, saves O2-IN-05-app-visivel.png
 //   pnpm --filter @escritorio/desktop smoke -- --dry-run   # prints the plan and the isolation, starts nothing
-//   pnpm --filter @escritorio/desktop smoke:dev  # development mode, needs `next dev` on 127.0.0.1:3417
+//   pnpm --filter @escritorio/desktop smoke:dev  # development mode: starts its own `next dev` (port 3417 must be free, SEC-058)
 //   ESCRITORIO_SMOKE_VISIBLE=1 is the same as --visible.
 //
 // What a production run proves (O2-IN-05.1), each check with its evidence in the output:
@@ -42,6 +42,7 @@ import { controlPipeName } from '../src/main/control/server/pipe-name.ts';
 import { getCurrentUserSid } from '../src/main/control/server/user-sid.ts';
 import { HIDE_WINDOW_VARIABLE, USER_DATA_DIR_VARIABLE } from '../src/main/env.ts';
 import { BUNDLE_POLICIES, checkBundle } from './lib/bundle-checks.ts';
+import { startOwnedNextDev, type OwnedNextDev } from './lib/dev-renderer.ts';
 import { IPC_METHOD_NAMES, uuidv7 } from './lib/contracts-runtime.mjs';
 import { electronEnv, electronExecutable } from './lib/electron.ts';
 import { log } from './lib/log.ts';
@@ -108,7 +109,7 @@ if (process.argv.includes('--help')) {
       '  --visible    same, window shown; saves docs/infra/evidencias/' + SCREENSHOT_VISIBLE,
       '               (also ESCRITORIO_SMOKE_VISIBLE=1); run it only when nobody is using the machine',
       '  --dry-run    print the plan and the isolation, start nothing (works with --visible and --dev)',
-      '  --dev        development mode, needs `next dev` on 127.0.0.1:3417',
+      '  --dev        development mode: starts its own `next dev` on 127.0.0.1:3417 (the port must be free)',
     ].join('\n'),
   );
   process.exit(0);
@@ -1096,20 +1097,31 @@ async function notFoundPageCheck(page: Page): Promise<void> {
 }
 
 async function developmentSmoke(): Promise<void> {
-  try {
-    await fetch(DEV_URL);
-  } catch {
-    console.error(
-      `next dev is not responding at ${DEV_URL}. Start it with "pnpm --filter @escritorio/web dev".`,
-    );
-    process.exit(1);
-  }
   requireFile(
     path.join(DESKTOP_DIR, 'dist', 'main', 'index.mjs'),
     'Run "pnpm --filter @escritorio/desktop build".',
   );
+  // SEC-058: the smoke starts its own `next dev` and opens the window only after the port owner check (the same
+  // `assertPortOwner` of dev.ts, with this process as the trusted ancestor). A server it did not start fails the run.
+  let nextDev: OwnedNextDev;
+  try {
+    nextDev = await startOwnedNextDev(DEV_URL);
+  } catch (error) {
+    check(
+      'next dev started by the smoke and owner of the port verified (SEC-058)',
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+    return;
+  }
+  check('next dev started by the smoke and owner of the port verified (SEC-058)', true, {
+    listenerPids: nextDev.verifiedPids.length,
+  });
 
-  const { app } = await launch(DEV_URL);
+  const { app } = await launch(DEV_URL).catch(async (error: unknown) => {
+    await nextDev.stop();
+    throw error;
+  });
   try {
     const page = await app.firstWindow();
     await recordCspViolationsAndReload(page);
@@ -1148,6 +1160,7 @@ async function developmentSmoke(): Promise<void> {
     await windowChecks(app);
   } finally {
     await closeApp(app);
+    await nextDev.stop();
   }
 }
 

@@ -10,8 +10,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   ancestorChain,
   assertPortOwner,
+  isGenuineParent,
   judgePortOwner,
+  parseNetstatListeners,
   parseSnapshot,
+  watchPortOwner,
   PortOwnerError,
   readSnapshot,
   type PortSnapshot,
@@ -22,8 +25,15 @@ const NEXT_CMD =
   'node.exe C:\\repo\\node_modules\\.pnpm\\next@16\\node_modules\\next\\dist\\bin\\next dev --hostname 127.0.0.1 --port 3417';
 const DEV_CMD = 'node.exe scripts/dev.ts';
 
-function proc(pid: number, ppid: number, name: string, commandLine = ''): ProcessInfo {
-  return { pid, ppid, name, commandLine };
+/** Same creation time for everybody by default: every parent link is genuine (SEC-058 cases set it explicitly). */
+function proc(
+  pid: number,
+  ppid: number,
+  name: string,
+  commandLine = '',
+  created = 1_000,
+): ProcessInfo {
+  return { pid, ppid, name, commandLine, created };
 }
 
 /** powershell > pnpm > node (no-telemetry) > turbo > { pnpm > node dev.ts , pnpm > node next }. */
@@ -151,13 +161,130 @@ describe('assertPortOwner', () => {
   it('resolves for the owner of the `pnpm dev` tree', async () => {
     await expect(
       assertPortOwner(3417, { selfPid: SELF, snapshot: () => Promise.resolve(snapshot([41])) }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual([41]);
   });
 
   it('fails closed when the system cannot be read', async () => {
     await expect(
       assertPortOwner(3417, { snapshot: () => Promise.reject(new Error('powershell missing')) }),
     ).rejects.toThrow(/could not read the port owner \(powershell missing\)/);
+  });
+});
+
+describe('SEC-058: recycled PIDs, owner watch and the smoke in --dev', () => {
+  it('refuses a chain that climbs through a recycled PID (parent younger than the child)', () => {
+    // The impostor's real parent died; a new `pnpm.exe` (created later) got its PID 40 inside the trusted tree.
+    const tree = pnpmDevTree().filter((p) => p.pid !== 40 && p.pid !== 41);
+    const recycled = proc(40, 22, 'pnpm.exe', 'pnpm run dev', 5_000);
+    const impostor = proc(41, 40, 'node.exe', NEXT_CMD, 2_000);
+    const verdict = judgePortOwner(
+      { listenerPids: [41], processes: [...tree, recycled, impostor] },
+      SELF,
+    );
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain('does not descend');
+    // Same table with the parent created before the child: accepted.
+    const genuine = proc(40, 22, 'pnpm.exe', 'pnpm run dev', 1_500);
+    expect(
+      judgePortOwner({ listenerPids: [41], processes: [...tree, genuine, impostor] }, SELF).ok,
+    ).toBe(true);
+  });
+
+  it('does not trust a parent link without creation times', () => {
+    const child: ProcessInfo = { pid: 2, ppid: 1, name: 'node.exe', commandLine: '' };
+    const parent: ProcessInfo = { pid: 1, ppid: 0, name: 'pnpm.exe', commandLine: '' };
+    expect(isGenuineParent(child, parent)).toBe(false);
+    expect(isGenuineParent({ ...child, created: 10 }, { ...parent, created: 10 })).toBe(true);
+    expect(isGenuineParent({ ...child, created: 10 }, { ...parent, created: 11 })).toBe(false);
+    expect(isGenuineParent({ ...child, created: 10 }, undefined)).toBe(false);
+  });
+
+  it('parseSnapshot keeps the creation time', () => {
+    const parsed = parseSnapshot(
+      JSON.stringify({
+        listeners: [{ pid: 41 }],
+        processes: [{ pid: 41, ppid: 40, name: 'node.exe', commandLine: '', created: 1_730_000 }],
+      }),
+    );
+    expect(parsed.processes[0]?.created).toBe(1_730_000);
+  });
+
+  it('a Next.js child of the checking process is accepted only with selfMayBeAncestor', () => {
+    const smoke = proc(500, 10, 'node.exe', 'node scripts/smoke.ts --dev');
+    const cmd = proc(501, 500, 'cmd.exe', 'cmd /c pnpm --filter @escritorio/web dev');
+    const next = proc(502, 501, 'node.exe', NEXT_CMD);
+    const table = { listenerPids: [502], processes: [...pnpmDevTree(), smoke, cmd, next] };
+    expect(judgePortOwner(table, 500).ok).toBe(false);
+    expect(judgePortOwner(table, 500, { selfMayBeAncestor: true }).ok).toBe(true);
+    // Even with the option, a server that is not its descendant is refused.
+    const other = proc(503, 10, 'node.exe', NEXT_CMD);
+    expect(
+      judgePortOwner({ listenerPids: [503], processes: [...table.processes, other] }, 500, {
+        selfMayBeAncestor: true,
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('parseNetstatListeners finds listeners by the foreign address, in any language', () => {
+    const output = [
+      'Conexões ativas',
+      '  Proto  Endereço local         Endereço externo       Estado         PID',
+      '  TCP    127.0.0.1:3417         0.0.0.0:0              ESCUTANDO      4242',
+      '  TCP    127.0.0.1:3417         127.0.0.1:50000        ESTABELECIDA   4242',
+      '  TCP    127.0.0.1:50000        127.0.0.1:3417         ESTABELECIDA   999',
+      '  TCP    [::]:3417              [::]:0                 LISTENING      4243',
+      '  TCP    0.0.0.0:34170          0.0.0.0:0              LISTENING      77',
+    ].join('\r\n');
+    expect(parseNetstatListeners(output, 3417)).toEqual([4242, 4243]);
+    expect(parseNetstatListeners('', 3417)).toEqual([]);
+  });
+
+  it('watchPortOwner: same listener keeps going, a change or nobody calls onLost once', async () => {
+    let pids: number[] = [41];
+    const lost: string[] = [];
+    const watch = watchPortOwner(3417, [41], (r) => lost.push(r), {
+      autoStart: false,
+      readPids: () => Promise.resolve(pids),
+      assertOwner: () => Promise.resolve([41]),
+    });
+    expect(await watch.tick()).toBe(true);
+    pids = [900];
+    expect(await watch.tick()).toBe(false);
+    expect(await watch.tick()).toBe(false);
+    expect(lost).toHaveLength(1);
+    expect(lost[0]).toContain('41 -> 900');
+
+    const lost2: string[] = [];
+    const empty = watchPortOwner(3417, [41], (r) => lost2.push(r), {
+      autoStart: false,
+      readPids: () => Promise.resolve([]),
+    });
+    expect(await empty.tick()).toBe(false);
+    expect(lost2[0]).toContain('nobody listens');
+  });
+
+  it('watchPortOwner: the periodic full check and read errors fail closed', async () => {
+    let clock = 0;
+    const lost: string[] = [];
+    const watch = watchPortOwner(3417, [41], (r) => lost.push(r), {
+      autoStart: false,
+      fullCheckEveryMs: 30_000,
+      now: () => clock,
+      readPids: () => Promise.resolve([41]),
+      assertOwner: () => Promise.reject(new PortOwnerError(3417, 'recycled parent')),
+    });
+    expect(await watch.tick()).toBe(true);
+    clock = 30_000;
+    expect(await watch.tick()).toBe(false);
+    expect(lost[0]).toContain('recycled parent');
+
+    const lost2: string[] = [];
+    const failing = watchPortOwner(3417, [41], (r) => lost2.push(r), {
+      autoStart: false,
+      readPids: () => Promise.reject(new Error('netstat missing')),
+    });
+    expect(await failing.tick()).toBe(false);
+    expect(lost2[0]).toContain('netstat missing');
   });
 });
 
@@ -206,7 +333,7 @@ describe.skipIf(process.platform !== 'win32')('with the real system (Windows)', 
     dir = await mkdtemp(path.join(tmpdir(), 'esc-port-owner-'));
     // The common ancestor is the test worker itself, a Node process, as `node scripts/no-telemetry.mjs` is in `pnpm dev`.
     const port = await listenIn(path.join(dir, 'node_modules', 'next', 'dist', 'bin', 'next.cjs'));
-    await expect(assertPortOwner(port)).resolves.toBeUndefined();
+    await expect(assertPortOwner(port)).resolves.toHaveLength(1);
   }, 60_000);
 
   it('reports nobody when nothing listens', async () => {
