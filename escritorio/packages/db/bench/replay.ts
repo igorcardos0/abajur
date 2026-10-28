@@ -17,6 +17,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import type { JsonObject, NormalizedEvent } from '@escritorio/contracts';
 import { openDatabase, type EscritorioDb } from '../src/client.ts';
+import type { RedactedState } from '@escritorio/core';
 import { trustRedacted } from '@escritorio/core/trusted';
 import { ingestBatch } from '../src/ingest/index.ts';
 import { loadReplay } from '../src/repos/replay.ts';
@@ -125,7 +126,7 @@ function build(scale: number, force: boolean, schemaVersion: number): Dataset {
     saveSnapshot(db, {
       sessionId,
       anchorSeq: defined(rows[i]),
-      state: opaqueState(i + 1, STATE_BYTES),
+      state: opaqueState(i + 1, STATE_BYTES) as unknown as RedactedState, // bench: opaque stand-in for createSnapshot
       stateVersion: 1,
       expectedPrefixCount: i + 1,
       nowMs: first,

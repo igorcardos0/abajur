@@ -1,4 +1,5 @@
 import type { JsonObject, NormalizedEvent } from '@escritorio/contracts';
+import type { RedactedState } from '@escritorio/core';
 import type { EscritorioDb } from '../client.ts';
 import { withSecureDelete } from '../ingest/secure-delete.ts';
 import { PayloadCodecError, decodePayload, encodePayload } from '../payload-codec.ts';
@@ -31,8 +32,12 @@ export interface SaveSnapshotInput {
   readonly sessionId: string;
   /** `events.seq` of the last event applied to `state`. */
   readonly anchorSeq: number;
-  /** Opaque state (owned by packages/core). */
-  readonly state: JsonObject;
+  /**
+   * State of the reducer, produced by `createSnapshot` of packages/core (SR-129 / SEC-054): it can only be built from
+   * `RedactedEvent`s. A plain object does not compile. The brand is type-only (core keeps no runtime registry for
+   * states), so the guard is the type.
+   */
+  readonly state: RedactedState;
   /** Version of the state format; the reader of the snapshot decides what to do with an old one. */
   readonly stateVersion: number;
   /**
@@ -102,7 +107,7 @@ export function saveSnapshot(db: EscritorioDb, input: SaveSnapshotInput): Snapsh
   if (!Number.isSafeInteger(input.anchorSeq) || input.anchorSeq < 0) {
     throw new RepoError('INVALID_ARGUMENT', 'anchorSeq must be a non-negative integer');
   }
-  const encoded = encodePayload(input.state, { dictionary: false });
+  const encoded = encodePayload(input.state as unknown as JsonObject, { dictionary: false });
   const sqlite = db.sqlite;
   return inWriteTransaction(sqlite, () => {
     const ref = sessionRefOf(db, input.sessionId);

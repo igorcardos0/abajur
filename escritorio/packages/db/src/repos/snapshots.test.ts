@@ -1,7 +1,7 @@
 import { ReplaySnapshotSchema, type JsonObject, type NormalizedEvent } from '@escritorio/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestTrusted as ingestBatch, counterIds, makeEvent, mulberry32, must, sessionId } from '../ingest/test-utils.ts';
+import { stateOf, ingestTrusted as ingestBatch, counterIds, makeEvent, mulberry32, must, sessionId } from '../ingest/test-utils.ts';
 import { readFixtureEvents } from '../test-support.ts';
 import { RepoError } from './errors.ts';
 import {
@@ -81,7 +81,7 @@ function snapshotEvery(db: EscritorioDb, sid: string, every: number): number {
     saveSnapshot(db, {
       sessionId: sid,
       anchorSeq: must(list[i]).seq,
-      state: bigState(i + 1, 2000),
+      state: stateOf(bigState(i + 1, 2000)),
       stateVersion: 1,
       expectedPrefixCount: i + 1,
     });
@@ -203,7 +203,7 @@ describe('invalidation by a late event keeps every remaining snapshot a valid pr
         saveSnapshot(db, {
           sessionId: sid,
           anchorSeq: anchor.seq,
-          state: { applied: 30 },
+          state: stateOf({ applied: 30 }),
           stateVersion: 1,
           expectedPrefixCount: 29,
         }),
@@ -212,7 +212,7 @@ describe('invalidation by a late event keeps every remaining snapshot a valid pr
     saveSnapshot(db, {
       sessionId: sid,
       anchorSeq: anchor.seq,
-      state: { applied: 30 },
+      state: stateOf({ applied: 30 }),
       stateVersion: 1,
       expectedPrefixCount: 30,
     });
@@ -238,7 +238,7 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
     const info = saveSnapshot(db, {
       sessionId: sid,
       anchorSeq: must(seqs[4]),
-      state,
+      state: stateOf(state),
       stateVersion: 3,
       nowMs: 5,
     });
@@ -257,13 +257,13 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
     saveSnapshot(db, {
       sessionId: sid,
       anchorSeq: must(seqs[4]),
-      state: { replaced: true },
+      state: stateOf({ replaced: true }),
       stateVersion: 4,
     });
     expect(db.sqlite.prepare('SELECT count(*) FROM replay_snapshots').pluck().get()).toBe(1);
     expect(getSnapshotAtOrBefore(db, sid, info.ts)).toMatchObject({
       stateVersion: 4,
-      state: { replaced: true },
+      state: stateOf({ replaced: true }),
     });
   });
 
@@ -272,7 +272,7 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
     const at = (i: number) =>
       new Date(Date.parse('2026-10-20T10:00:00.000Z') + i * 100).toISOString();
     for (const i of [4, 14, 24])
-      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[i]), state: { i }, stateVersion: 1 });
+      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[i]), state: stateOf({ i }), stateVersion: 1 });
     expect(getSnapshotAtOrBefore(db, sid, at(3))).toBeNull();
     expect(getSnapshotAtOrBefore(db, sid, at(4))?.state).toEqual({ i: 4 });
     expect(getSnapshotAtOrBefore(db, sid, at(13))?.state).toEqual({ i: 4 });
@@ -284,7 +284,7 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
   it('listSnapshots pages by keyset with and without state, with from/to', () => {
     const { db, sid, seqs } = seeded();
     for (const i of [2, 5, 8, 11, 14, 17, 20]) {
-      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[i]), state: { i }, stateVersion: 1 });
+      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[i]), state: stateOf({ i }), stateVersion: 1 });
     }
     const walk = (extra: object): number[] => {
       const out: number[] = [];
@@ -317,12 +317,12 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
   it('deleteSnapshots removes all of a session, or only those anchored after an instant; other sessions are untouched', () => {
     const { db, sid, seqs } = seeded();
     for (const i of [2, 5, 8])
-      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[i]), state: { i }, stateVersion: 1 });
+      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[i]), state: stateOf({ i }), stateVersion: 1 });
     const other = ordered(db, sessionId(2));
     saveSnapshot(db, {
       sessionId: sessionId(2),
       anchorSeq: must(other[0]).seq,
-      state: { o: 1 },
+      state: stateOf({ o: 1 }),
       stateVersion: 1,
     });
     const at = (i: number) =>
@@ -342,7 +342,7 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
         saveSnapshot(db, {
           sessionId: 'sess-inexistente-0001',
           anchorSeq: 1,
-          state: {},
+          state: stateOf({}),
           stateVersion: 1,
         }),
       ),
@@ -350,17 +350,17 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
     const foreign = must(ordered(db, sessionId(2))[0]).seq;
     expect(
       code(() =>
-        saveSnapshot(db, { sessionId: sid, anchorSeq: foreign, state: {}, stateVersion: 1 }),
+        saveSnapshot(db, { sessionId: sid, anchorSeq: foreign, state: stateOf({}), stateVersion: 1 }),
       ),
     ).toBe('ANCHOR_NOT_FOUND');
     expect(
       code(() =>
-        saveSnapshot(db, { sessionId: sid, anchorSeq: 99_999, state: {}, stateVersion: 1 }),
+        saveSnapshot(db, { sessionId: sid, anchorSeq: 99_999, state: stateOf({}), stateVersion: 1 }),
       ),
     ).toBe('ANCHOR_NOT_FOUND');
     expect(
       code(() =>
-        saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[3]), state: {}, stateVersion: 0 }),
+        saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqs[3]), state: stateOf({}), stateVersion: 0 }),
       ),
     ).toBe('INVALID_ARGUMENT');
     expect(
@@ -368,7 +368,7 @@ describe('saveSnapshot / getSnapshotAtOrBefore / listSnapshots / deleteSnapshots
         saveSnapshot(db, {
           sessionId: sid,
           anchorSeq: must(seqs[3]),
-          state: {},
+          state: stateOf({}),
           stateVersion: 1,
           expectedPrefixCount: 3,
         }),

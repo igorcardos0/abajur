@@ -19,6 +19,7 @@ import {
   encodePayload,
 } from './payload-codec.ts';
 import { deleteProject } from './repos/delete-project.ts';
+import { saveSnapshot } from './repos/snapshots.ts';
 import { reprocessRedaction } from './reprocess/index.ts';
 
 let work: string;
@@ -143,6 +144,22 @@ describe('SR-129: ingestBatch only takes verified RedactedEvent', () => {
     }
     expect(message).not.toBe('');
     expect(message).not.toContain(secret);
+  });
+});
+
+describe('SR-129 / SEC-054: saveSnapshot only takes RedactedState', () => {
+  it('a plain JSON object as the state does not compile', () => {
+    const db = mem();
+    ingestTrusted(db, [makeEvent({ n: 9_600, atMs: 0 })]);
+    const seq = one<{ seq: number }>(db, 'SELECT seq FROM events').seq;
+    const sid = one<{ session_id: string }>(db, 'SELECT session_id FROM sessions').session_id;
+    saveSnapshot(db, {
+      sessionId: sid,
+      anchorSeq: seq,
+      stateVersion: 1,
+      // @ts-expect-error SR-129: a raw object is not a RedactedState (only createSnapshot of core makes one)
+      state: { texto: 'cru' },
+    });
   });
 });
 

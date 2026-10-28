@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import {
+import { stateOf,
   ingestTrusted as ingestBatch,
   PROJECT_DIR,
   counterIds,
@@ -126,7 +126,7 @@ function world(): World {
     saveSnapshot(db, {
       sessionId: sess.session_id,
       anchorSeq: seq,
-      state: { note: `${label} ${label} ${label}` },
+      state: stateOf({ note: `${label} ${label} ${label}` }),
       stateVersion: 1,
     });
   }

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createUuidV7Generator, type NormalizedEvent } from '@escritorio/contracts';
+import type { RedactedState } from '@escritorio/core';
 import { trustRedacted } from '@escritorio/core/trusted';
 import { openDatabase, type EscritorioDb } from '../client.ts';
 import { ingestBatch, type IngestOptions, type IngestResult } from './ingest-batch.ts';
@@ -180,4 +181,9 @@ export function ingestTrusted(
     events.map((e) => trustRedacted(e, 'fixture')),
     options,
   );
+}
+
+/** A snapshot state for tests: any JSON object marked as the `RedactedState` the repos require (SR-129). */
+export function stateOf(state: Record<string, unknown>): RedactedState {
+  return state as unknown as RedactedState;
 }

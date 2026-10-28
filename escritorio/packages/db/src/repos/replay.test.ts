@@ -1,7 +1,7 @@
 import type { NormalizedEvent } from '@escritorio/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase } from '../client.ts';
-import { ingestTrusted as ingestBatch, counterIds, must } from '../ingest/test-utils.ts';
+import { stateOf, ingestTrusted as ingestBatch, counterIds, must } from '../ingest/test-utils.ts';
 import { readFixtureEvents } from '../test-support.ts';
 import { RepoError } from './errors.ts';
 import { loadReplay } from './replay.ts';
@@ -70,7 +70,7 @@ describe('loadReplay', () => {
       saveSnapshot(db, {
         sessionId: sid,
         anchorSeq: must(seqOf.get(must(all[i]).event_id)),
-        state: { i },
+        state: stateOf({ i }),
         stateVersion: 2,
       });
     }

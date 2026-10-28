@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from '@escritorio/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import {
+import { stateOf,
   ingestTrusted as ingestBatch,
   counterIds,
   digestDb,
@@ -164,7 +164,7 @@ function world(): World {
     saveSnapshot(db, {
       sessionId: sessionId(s),
       anchorSeq: first,
-      state: { sess: s, note: s === 1 ? MARKER : 'limpo' },
+      state: stateOf({ sess: s, note: s === 1 ? MARKER : 'limpo' }),
       stateVersion: 1,
       nowMs: 42,
     });
