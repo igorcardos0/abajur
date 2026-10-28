@@ -2,13 +2,13 @@
 // the database will store them (`ReplaySnapshot.state` = `OfficeSnapshot`, `stateVersion` = `OFFICE_STATE_VERSION`).
 // Built progressively and cached, so asking for the first page of a 20 thousand event session reduces only what is needed.
 import {
-  assumeRedacted,
   createOfficeState,
   createSnapshot,
   OFFICE_STATE_VERSION,
-  reduceOffice,
+  reduceMany,
   type OfficeState,
 } from '@escritorio/core';
+import { trustRedacted } from '@escritorio/core/trusted';
 import type { IpcOutput } from '@escritorio/contracts';
 
 import type { SessionRecord } from './world';
@@ -37,10 +37,13 @@ export function snapshotsOf(
   const events = session.timeline;
   const target = Math.min(upTo ?? events.length, events.length);
   while (current.applied < target) {
-    const event = events[current.applied];
+    // One batch per snapshot interval (`reduceMany` is linear, SEC-006); the fixtures are a trusted source (SEC-009).
+    const end = Math.min(target, (Math.floor(current.applied / every) + 1) * every);
+    const batch = events.slice(current.applied, end).map((e) => trustRedacted(e, 'fixture'));
+    current.state = reduceMany(current.state, batch);
+    current.applied = end;
+    const event = events[end - 1];
     if (event === undefined) break;
-    current.state = reduceOffice(current.state, assumeRedacted(event));
-    current.applied += 1;
     if (current.applied % every === 0) {
       current.list.push({
         seq: current.applied,

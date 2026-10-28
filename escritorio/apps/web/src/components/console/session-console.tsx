@@ -352,6 +352,9 @@ function ConsoleBody({
       } else if (result.data.outcome === 'stopped') {
         toast.show({ kind: 'info', title: t('console.stop.stopped'), id: 'console-stop' });
       }
+      // The host knows first that the session is over (`getHostedSessionInfo.state`); the session list may only change
+      // later, so the console reads the host again instead of waiting for `onSessionsChanged` (seen in the real app).
+      if (result.data.outcome !== 'cancelled' && hostedInfo.status !== 'loading') hostedInfo.refetch();
     } finally {
       setStopping(false);
     }

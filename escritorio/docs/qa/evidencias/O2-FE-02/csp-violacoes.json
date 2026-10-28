@@ -1,0 +1,8 @@
+{
+  "medido_em": "2026-10-28",
+  "app": "pnpm --filter @escritorio/desktop build + Electron real (app://escritorio), userData/LOCALAPPDATA/APPDATA isolados",
+  "como": "listener de securitypolicyviolation (disposition=enforce) via addInitScript, recarga de cada rota",
+  "antes_do_jitless": { "por_rota": 1, "diretiva": "script-src", "bloqueado": "eval", "origem": "sonda Function(\"\") do zod 4 (chunk compartilhado)" },
+  "depois_do_jitless": { "/": 0, "/sessao/": 0, "/configuracoes/": 0, "/novo-projeto/": 0, "/historico/": 0, "/metricas/": 0 },
+  "zod_globalConfig_jitless": true
+}

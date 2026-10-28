@@ -8,15 +8,18 @@
 //   - the playhead state moves forward incrementally while playing; only a jump goes back to a checkpoint;
 //   - the view-model keeps the identity of everything that did not change, so a 4-30 Hz tick does not re-render the lists.
 import {
-  assumeRedacted,
   createOfficeState,
   deriveSessionView,
   DEFAULT_SEEK_EVERY,
   OFFICE_STATE_VERSION,
-  reduceOffice,
+  reduceMany,
   type OfficeState,
+  type RedactedEvent,
   type SessionView,
 } from '@escritorio/core';
+// Trust boundary (SEC-009): the events of the store come from the IPC (masked by the main, IP-08) or from the fixture
+// adapter; this module is one of the two places allowed to mark them as redacted (eslint `no-restricted-imports`).
+import { trustRedacted } from '@escritorio/core/trusted';
 import type { EscritorioApi, NormalizedEvent, Problem } from '@escritorio/contracts';
 import type { SceneCue } from '@escritorio/office-engine';
 
@@ -228,17 +231,28 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
     markers = eventMarkers.slice();
   }
 
+  /** `events[from..to)` marked as redacted, for `reduceMany`. */
+  function trusted(from: number, to: number): RedactedEvent[] {
+    const out: RedactedEvent[] = [];
+    for (let i = from; i < to; i += 1) {
+      const event = events[i];
+      if (event !== undefined) out.push(trustRedacted(event, 'ipc'));
+    }
+    return out;
+  }
+
   /** Reduces pending events into the tail state for at most `sliceMs`. Returns true when everything is applied. */
   function reduceSlice(budgetMs: number): boolean {
     const started = env.now();
     while (tailApplied < events.length) {
-      const event = events[tailApplied];
-      if (event === undefined) break;
-      tail = reduceOffice(tail, assumeRedacted(event));
-      tailApplied += 1;
+      // Batches of at most 64 events that never cross a checkpoint: `reduceMany` is linear (SEC-006), the checkpoints stay
+      // every `every` events and the time budget is checked as often as before.
+      const nextCheckpoint = (Math.floor(tailApplied / every) + 1) * every;
+      const end = Math.min(events.length, nextCheckpoint, tailApplied + 64);
+      tail = reduceMany(tail, trusted(tailApplied, end));
+      tailApplied = end;
       if (tailApplied % every === 0) checkpoints.push(tail);
-      if ((tailApplied & 63) === 0 && env.now() - started >= budgetMs)
-        return tailApplied >= events.length;
+      if (env.now() - started >= budgetMs) return tailApplied >= events.length;
     }
     return true;
   }
@@ -272,11 +286,7 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
       from = { index: k * every, state: checkpoints[k] ?? createOfficeState() };
       if (index < from.index) from = { index: 0, state: checkpoints[0] ?? createOfficeState() };
     }
-    let state = from.state;
-    for (let i = from.index; i < index; i += 1) {
-      const event = events[i];
-      if (event !== undefined) state = reduceOffice(state, assumeRedacted(event));
-    }
+    const state = from.index < index ? reduceMany(from.state, trusted(from.index, index)) : from.state;
     cursor = { index, state };
     return state;
   }

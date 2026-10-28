@@ -5,6 +5,9 @@
 // `NEXT_PUBLIC_ESCRITORIO_ADAPTER=fixtures|preload` forces one of them. With `preload` the fixture branch below is dead code
 // that the bundler drops (the comparison is written inline on purpose, so Next replaces it by a literal at build time):
 // a production build can never fall back to fixtures. See apps/web/docs/dados.md.
+// First: zod must be jitless before any schema is parsed (CSP without 'unsafe-eval', pedido P-3 da O2-IN-05).
+import '@/lib/zod-jitless';
+
 import {
   IPC_METHOD_NAMES,
   problem,

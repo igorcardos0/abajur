@@ -2,12 +2,12 @@
 // provisional `MetricsV0` of the IPC contract. `null` stays `null` ("indisponível"), never 0 and never an estimate.
 import type { IpcOutput } from '@escritorio/contracts';
 import {
-  assumeRedacted,
   computeSessionMetrics,
   type AgentMetrics,
   type SessionMetrics,
   type TokenTotals,
 } from '@escritorio/core';
+import { trustRedacted } from '@escritorio/core/trusted';
 
 import type { SessionRecord } from './world';
 
@@ -61,7 +61,7 @@ export function sessionMetrics(session: SessionRecord): SessionMetrics | null {
   const length = session.timeline.length;
   const hit = cache.get(session);
   if (hit?.length === length) return hit.metrics;
-  const metrics = length === 0 ? null : computeSessionMetrics(session.timeline.map(assumeRedacted));
+  const metrics = length === 0 ? null : computeSessionMetrics(session.timeline.map((e) => trustRedacted(e, 'fixture')));
   cache.set(session, { length, metrics });
   return metrics;
 }

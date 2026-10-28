@@ -1,5 +1,6 @@
 import { AGENT_CATALOG, type NormalizedEvent } from '@escritorio/contracts';
-import { assumeRedacted, deriveSessionView, reduceAll } from '@escritorio/core';
+import { deriveSessionView, reduceAll } from '@escritorio/core';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { configure, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -161,7 +162,7 @@ describe('the projection of the reducer view', () => {
     const sessionId = expectedOf('landing-pequena').sessions[0] ?? '';
     const at = Date.parse('2026-10-19T12:40:00.000Z');
     const upTo = events.filter((e) => Date.parse(e.ts) <= at);
-    const view = deriveSessionView(reduceAll(upTo.map(assumeRedacted)), sessionId, at);
+    const view = deriveSessionView(reduceAll(upTo.map((e) => trustRedacted(e, 'fixture'))), sessionId, at);
     if (view === null) throw new Error('no view');
     const agents = toAgentViews(view);
     expect(agents[0]).toMatchObject({
@@ -197,7 +198,7 @@ describe('the projection of the reducer view', () => {
     const sessionId = expectedOf('produto-medio').sessions[0] ?? '';
     const at = Date.parse('2026-10-20T12:20:00.000Z');
     const upTo = events.filter((e) => Date.parse(e.ts) <= at);
-    const view = deriveSessionView(reduceAll(upTo.map(assumeRedacted)), sessionId, at);
+    const view = deriveSessionView(reduceAll(upTo.map((e) => trustRedacted(e, 'fixture'))), sessionId, at);
     if (view === null) throw new Error('no view');
     const scene = toSceneState(view, { board: ['a', 'b', 'c', 'd'] });
     expect(scene.board).toEqual({ lines: ['a', 'b', 'c'] });

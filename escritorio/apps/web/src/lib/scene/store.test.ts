@@ -1,10 +1,10 @@
 import { problem, type EscritorioApi, type NormalizedEvent } from '@escritorio/contracts';
 import {
-  assumeRedacted,
   deriveSessionView,
   OFFICE_STATE_VERSION,
   reduceAll,
 } from '@escritorio/core';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -131,7 +131,7 @@ describe.each(FIXTURE_NAMES)('replay of %s', (name) => {
     const { store } = await openReplay(name);
     const events = await loadFixtureEvents(name);
     const { clock } = store.getSnapshot();
-    const redacted = events.map(assumeRedacted);
+    const redacted = events.map((e) => trustRedacted(e, 'fixture'));
     for (const fraction of [0.07, 0.31, 0.5, 0.74, 0.93, 0.2, 1]) {
       const position = Math.floor(clock.durationMs * fraction);
       store.getSnapshot().clock.seek(position);

@@ -76,6 +76,8 @@ Builds (O2-FE-02):
 O `postbuild` (`scripts/flatten-segments.mjs`) grava a cópia "achatada" dos payloads de segmento (`historico/__next.historico.__PAGE__.txt`), que é o caminho que o roteador do export pede: sem ela, cada prefetch e cada navegação dava 404 em `app://` e caía num recarregamento completo da página.
 
 Enlace com o app: `useIpcLink()` (`connected | reconnecting | unavailable`, um batimento de `getConnectionState` por provider, a cada 5 s) alimenta o indicador da barra de título, as faixas G8 e "reconectando" e o modo só leitura (`useReadOnly` da casca; `useLinkReadOnlyReason` do painel e do console, com o mesmo texto `ipc.readonly.*`). Testes de integração do caminho real: `src/test/preload-sim.ts` espelha `apps/desktop/src/preload/api.ts` (se o preload mudar, mude o simulado junto) e roda cada método do contrato contra o adaptador de fixtures. `src/test/no-node-in-renderer.test.ts` reprova Node e Electron no código que vai para a janela.
+
+CSP sem `unsafe-eval`: `src/instrumentation-client.ts` (roda antes do app) liga `z.config({ jitless: true })` (`src/lib/zod-jitless.ts`), e a sonda `new Function("")` do zod não roda; medido no Electron, 0 violações por carga. Fronteira de confiança (SEC-009): só `src/lib/scene/store.ts` e `src/lib/fixtures/**` importam `@escritorio/core/trusted` (`trustRedacted`), regra de lint em `eslint.config.mjs`; a cena reduz em lote com `reduceMany` (SEC-006).
 Como funciona, como acrescentar um cenário, como trocar pelo IPC real e as medidas de desempenho: [`docs/dados.md`](docs/dados.md).
 
 ## Painel, console, novo projeto e configurações

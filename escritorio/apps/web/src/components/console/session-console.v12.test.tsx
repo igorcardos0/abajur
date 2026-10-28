@@ -502,6 +502,28 @@ describe('SessionConsole: Parar sessão (the Windows dialog is the main one)', {
     expect(await screen.findByText(t('console.stop.stopped'))).toBeInTheDocument();
   });
 
+  it('stopped while the session list still says active: the console reads the host again and shows the end (seen in the real app)', async () => {
+    let ended = false;
+    const { api, sessionId } = await hostedWorld({ hostedStepDelayMs: 600_000 });
+    const real = api.getHostedSessionInfo.bind(api);
+    const shown = overrideApi(api, {
+      stopSession: () => {
+        ended = true;
+        return Promise.resolve({ ok: true as const, data: { outcome: 'stopped' as const } });
+      },
+      getHostedSessionInfo: async (input) => {
+        const result = await real(input);
+        return ended && result.ok
+          ? { ok: true as const, data: { ...result.data, state: 'ended' as const } }
+          : result;
+      },
+    });
+    renderTree(shown, <SessionConsole sessionId={sessionId} />);
+    await screen.findByText(/^Modo: Padrão/);
+    await userEvent.click(screen.getByRole('button', { name: t('console.stop') }));
+    expect(await screen.findByText(t('console.ended'), {}, { timeout: 8_000 })).toBeInTheDocument();
+  });
+
   it('with the real adapter the confirmation is the simulated Windows dialog (C8), and confirming ends the session', async () => {
     const { api, sessionId } = await hostedWorld({ hostedStepDelayMs: 600_000 });
     renderTree(api, <SessionConsole sessionId={sessionId} />);
