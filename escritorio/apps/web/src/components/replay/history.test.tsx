@@ -165,8 +165,7 @@ describe('HistoryScreen', () => {
     vi.useRealTimers();
     const user = userEvent.setup();
     renderScreen(<HistoryScreen />);
-    await user.click(screen.getByRole('combobox', { name: 'Período' }));
-    await user.click(await screen.findByRole('option', { name: 'Tudo' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Período' }), 'Tudo');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4);
     expect(window.localStorage.getItem('escritorio.ui-prefs.v1')).toContain(
       '"historyPeriod":"all"',

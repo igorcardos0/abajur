@@ -3,16 +3,10 @@
 import { useId } from 'react';
 import { cn } from 'cn';
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { NativeOption, NativeSelect } from '@/components/ui/native-select';
 
-// A Select with its visible label above it (docs/design/ux/acessibilidade.md section 11: every field has a visible
-// label). The label names the combobox through aria-labelledby.
+// A native select with its visible label above it (docs/design/ux/acessibilidade.md section 11: every field has a
+// visible label). The <label htmlFor> names the combobox.
 export interface LabeledSelectOption<T extends string> {
   readonly value: T;
   readonly label: string;
@@ -38,26 +32,23 @@ function LabeledSelect<T extends string>({
   const id = useId();
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      <span id={id} className="text-caption text-fg-secondary">
+      <label htmlFor={id} className="text-caption text-fg-secondary">
         {label}
-      </span>
-      <Select
+      </label>
+      <NativeSelect
+        id={id}
         value={value}
-        onValueChange={(next) => {
-          onValueChange(next as T);
+        onChange={(event) => {
+          onValueChange(event.target.value as T);
         }}
+        className={cn('min-w-36', triggerClassName)}
       >
-        <SelectTrigger aria-labelledby={id} className={cn('min-w-36', triggerClassName)}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        {options.map((option) => (
+          <NativeOption key={option.value} value={option.value}>
+            {option.label}
+          </NativeOption>
+        ))}
+      </NativeSelect>
     </div>
   );
 }

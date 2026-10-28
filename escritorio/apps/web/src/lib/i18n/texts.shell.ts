@@ -26,6 +26,15 @@ export const SHELL_TEXTS = {
   'global.catching-up.pending':
     'Lendo os eventos guardados enquanto o {app} estava fechado… {n, plural, one {Falta # evento.} other {Faltam # eventos.}}',
   'global.ipc-restored': 'A janela voltou a falar com o {app}.',
+  // Ingestion codes (`IngestStateView.lastErrorCode`, SR-126/SR-127). Key = `ingest-code.` + code with `_` as `-`.
+  'ingest-code.disk-low':
+    'O disco está com pouco espaço livre (menos de 2 GB). O {app} continua lendo os eventos, mas libere espaço antes que acabe.',
+  'ingest-code.disk-critical':
+    'O disco quase não tem mais espaço (menos de 500 MB). O {app} está guardando só o essencial de cada evento, sem o conteúdo. Libere espaço no disco agora.',
+  'ingest-code.db-integrity-failed':
+    'O arquivo do histórico do {app} está com defeito e não foi mexido. A leitura de eventos parou e não volta sozinha: feche e abra o {app}. Os eventos novos ficam guardados e não se perdem.',
+  'ingest-code.db-backup-failed':
+    'O {app} não conseguiu fazer a cópia de segurança antes de atualizar o histórico, então nada foi atualizado. Ele tenta de novo sozinho em alguns instantes.',
   // Links opened from agent text (SR-081, L-21): the main asks in a native dialog
   'link.copy': 'Copiar link',
   'link.copied': 'Link copiado.',

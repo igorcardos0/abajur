@@ -16,13 +16,7 @@ import { InlineError } from '@/components/feedback/inline-error';
 import { useDelayedFlag } from '@/components/feedback/use-delayed-flag';
 import { useToast } from '@/components/feedback/toast';
 import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { NativeOption, NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
@@ -428,41 +422,39 @@ function ProjectMetrics({
     <>
       <label className="flex items-center gap-2 text-small text-fg-secondary">
         {t('metricas.scope.project')}
-        <Select
+        <NativeSelect
+          aria-label={t('metricas.scope.project')}
           value={selected}
-          onValueChange={(id) => {
+          onChange={(event) => {
+            const id = event.target.value;
             setChosen(id);
             setFilter('all');
             onProjectChange?.(id);
           }}
         >
-          <SelectTrigger aria-label={t('metricas.scope.project')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((p) => (
-              <SelectItem key={p.projectId} value={p.projectId}>
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          {items.map((p) => (
+            <NativeOption key={p.projectId} value={p.projectId}>
+              {p.name}
+            </NativeOption>
+          ))}
+        </NativeSelect>
       </label>
       <label className="flex items-center gap-2 text-small text-fg-secondary">
         {t('metricas.scope.sessions')}
-        <Select value={activeFilter} onValueChange={setFilter}>
-          <SelectTrigger aria-label={t('metricas.scope.sessions')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t('metricas.scope.sessions.all')}</SelectItem>
-            {sessionItems.map((s) => (
-              <SelectItem key={s.sessionId} value={s.sessionId}>
-                {DATE.format(new Date(s.startedAt))}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <NativeSelect
+          aria-label={t('metricas.scope.sessions')}
+          value={activeFilter}
+          onChange={(event) => {
+            setFilter(event.target.value);
+          }}
+        >
+          <NativeOption value="all">{t('metricas.scope.sessions.all')}</NativeOption>
+          {sessionItems.map((s) => (
+            <NativeOption key={s.sessionId} value={s.sessionId}>
+              {DATE.format(new Date(s.startedAt))}
+            </NativeOption>
+          ))}
+        </NativeSelect>
       </label>
     </>
   );

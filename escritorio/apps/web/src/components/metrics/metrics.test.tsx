@@ -548,7 +548,7 @@ describe('project scope', () => {
       </Providers>,
     );
     const projectSelect = await screen.findByRole('combobox', { name: 'Projeto' });
-    expect(projectSelect).toHaveTextContent('Clínica Patas');
+    expect(projectSelect).toHaveDisplayValue('Clínica Patas');
     const expected = expectedOf('com-erro-e-correcao');
     await waitFor(() => {
       expect(
@@ -570,8 +570,7 @@ describe('project scope', () => {
       expect.stringContaining(must(expected.sessions[0])),
     );
 
-    await user.click(projectSelect);
-    await user.click(await screen.findByRole('option', { name: 'Café Aurora' }));
+    await user.selectOptions(projectSelect, 'Café Aurora');
     expect(onProjectChange).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/));
     await waitFor(() => {
       expect(
@@ -594,18 +593,20 @@ describe('project scope', () => {
         <MetricsView scope="project" projectId={aurora?.projectId ?? null} />
       </Providers>,
     );
-    expect(await screen.findByRole('combobox', { name: 'Projeto' })).toHaveTextContent(
+    expect(await screen.findByRole('combobox', { name: 'Projeto' })).toHaveDisplayValue(
       'Café Aurora',
     );
     const sessions = screen.getByRole('combobox', { name: 'Sessões' });
-    expect(sessions).toHaveTextContent('Todas');
-    await user.click(sessions);
-    const options = await screen.findAllByRole('option');
+    expect(sessions).toHaveDisplayValue('Todas');
+    await waitFor(() => {
+      expect(within(sessions).getAllByRole('option')).toHaveLength(2);
+    });
+    const options = within(sessions).getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       'Todas',
       expect.stringMatching(/out/) as unknown as string,
     ]);
-    await user.click(must(options[1]));
+    await user.selectOptions(sessions, must(options[1]));
     // one session: the task chart now has data
     await waitFor(() => {
       expect(
@@ -729,9 +730,9 @@ describe('formatting and derivations', () => {
     ]);
     const lead = groupByLead(rows).find((r) => r.label === 'Lead de Frontend');
     expect(lead).toMatchObject({ durationMs: 75, open: true });
-    expect(groupByLead(rows.filter((r) => !r.open)).find((r) => r.name === 'lead-frontend')?.open).toBe(
-      false,
-    );
+    expect(
+      groupByLead(rows.filter((r) => !r.open)).find((r) => r.name === 'lead-frontend')?.open,
+    ).toBe(false);
   });
 
   it('groups the tokens of a lead with its subagents and keeps unavailable rows last', () => {

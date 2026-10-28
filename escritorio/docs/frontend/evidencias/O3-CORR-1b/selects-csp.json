@@ -1,0 +1,100 @@
+{
+  "predio": {
+    "url": "app://escritorio/",
+    "selects": 4,
+    "detail": [
+      {
+        "name": "Origem",
+        "options": 3
+      },
+      {
+        "name": "Status",
+        "options": 4
+      },
+      {
+        "name": "Projeto",
+        "options": 2
+      },
+      {
+        "name": "Ordenar",
+        "options": 3
+      }
+    ],
+    "enforced": [],
+    "reportOnly": [],
+    "inlineStyleAttrs": 1
+  },
+  "historico": {
+    "url": "app://escritorio/historico/",
+    "selects": 3,
+    "detail": [
+      {
+        "name": "Projeto",
+        "options": 2
+      },
+      {
+        "name": "Origem",
+        "options": 3
+      },
+      {
+        "name": "Período",
+        "options": 3
+      }
+    ],
+    "enforced": [],
+    "reportOnly": [],
+    "inlineStyleAttrs": 1
+  },
+  "sessao": {
+    "url": "app://escritorio/sessao/?id=171300dd-374b-44b2-841c-2b1951f20769",
+    "selects": 2,
+    "detail": [
+      {
+        "name": "Filtrar agentes",
+        "options": 10
+      },
+      {
+        "name": "Anunciar mudanças",
+        "options": 3
+      }
+    ],
+    "enforced": [],
+    "reportOnly": [],
+    "inlineStyleAttrs": 3
+  },
+  "metricas": {
+    "url": "app://escritorio/metricas/",
+    "selects": 2,
+    "detail": [
+      {
+        "name": "Projetocafe-aurora",
+        "options": 1
+      },
+      {
+        "name": "SessõesTodas28 de out., 11:17",
+        "options": 2
+      }
+    ],
+    "enforced": [],
+    "reportOnly": [],
+    "inlineStyleAttrs": 1
+  },
+  "configuracoes-aparencia": {
+    "url": "app://escritorio/configuracoes/?secao=aparencia",
+    "selects": 2,
+    "detail": [
+      {
+        "name": "Zoom padrão da cena",
+        "options": 5
+      },
+      {
+        "name": "Tamanho da interface",
+        "options": 4
+      }
+    ],
+    "enforced": [],
+    "reportOnly": [],
+    "inlineStyleAttrs": 2
+  },
+  "problems": []
+}

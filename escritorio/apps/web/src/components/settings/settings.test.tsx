@@ -207,7 +207,8 @@ describe('Hooks', { timeout: 30_000 }, () => {
     vi.spyOn(api, 'installHooks').mockResolvedValueOnce({
       ok: false,
       error: problem('HOOKS_BINARIES_MISSING', {
-        detail: 'Na raiz do repositório rode: pnpm --filter @escritorio/hooks build:native; C:/repo/x.exe',
+        detail:
+          'Na raiz do repositório rode: pnpm --filter @escritorio/hooks build:native; C:/repo/x.exe',
       }),
     });
     await userEvent.click(await screen.findByRole('button', { name: t('config.hooks.install') }));
@@ -421,9 +422,8 @@ describe('Sons e Aparência', { timeout: 30_000 }, () => {
   it('the default zoom is automatic (0) or 1 to 4', async () => {
     await open('aparencia');
     const zoom = await screen.findByRole('combobox', { name: t('config.appearance.zoom') });
-    expect(zoom).toHaveTextContent(t('config.appearance.zoom.auto'));
-    await userEvent.click(zoom);
-    const options = await screen.findAllByRole('option');
+    expect(zoom).toHaveDisplayValue(t('config.appearance.zoom.auto'));
+    const options = within(zoom).getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       t('config.appearance.zoom.auto'),
       '1×',
@@ -431,11 +431,11 @@ describe('Sons e Aparência', { timeout: 30_000 }, () => {
       '3×',
       '4×',
     ]);
-    await userEvent.click(options[2] ?? zoom);
+    await userEvent.selectOptions(zoom, options[2] ?? zoom);
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: t('config.appearance.zoom') })).toHaveTextContent(
-        '2×',
-      );
+      expect(
+        screen.getByRole('combobox', { name: t('config.appearance.zoom') }),
+      ).toHaveDisplayValue('2×');
     });
   });
 

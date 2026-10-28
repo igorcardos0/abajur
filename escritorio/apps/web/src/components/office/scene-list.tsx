@@ -227,7 +227,7 @@ export function SceneList({
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();
-        filterRef.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+        filterRef.current?.querySelector<HTMLElement>('select')?.focus();
         break;
     }
   };

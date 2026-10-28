@@ -141,9 +141,29 @@ describe('fields', () => {
         ]}
       />,
     );
-    await user.click(screen.getByRole('combobox', { name: 'Origem' }));
-    await user.click(await screen.findByRole('option', { name: 'Hospedadas' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Origem' }), 'Hospedadas');
     expect(onValueChange).toHaveBeenCalledWith('hosted');
+  });
+
+  it('LabeledSelect is a native select: label click focuses it, no inline style, no axe violations', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <LabeledSelect
+        label="Período"
+        value="all"
+        onValueChange={vi.fn()}
+        options={[
+          { value: 'all', label: 'Tudo' },
+          { value: 'week', label: 'Semana' },
+        ]}
+      />,
+    );
+    const select = screen.getByRole('combobox', { name: 'Período' });
+    expect(select.tagName).toBe('SELECT');
+    await user.click(screen.getByText('Período'));
+    expect(select).toHaveFocus();
+    expect(container.querySelector('[style]')).toBeNull();
+    expect(await seriousViolations(container)).toEqual([]);
   });
 
   it('Switch, Checkbox, RadioGroup and Slider have roles, names and state', async () => {

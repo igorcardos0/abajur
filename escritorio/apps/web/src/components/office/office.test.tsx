@@ -600,7 +600,7 @@ describe('Office: accessible list (RF-22)', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByTestId('agent-panel')).toHaveAttribute('data-layout', 'side');
     await user.keyboard('{Escape}');
-    expect(document.activeElement).toHaveAttribute('role', 'combobox');
+    expect(document.activeElement?.tagName).toBe('SELECT');
   });
 
   it('marks the selected row with aria-selected and keeps one tab stop', () => {
@@ -623,16 +623,14 @@ describe('Office: accessible list (RF-22)', () => {
     await user.click(screen.getByRole('button', { name: 'Saíram (1)' }));
     expect(grid.querySelector('[data-agent="qa-unit-integracao"]')).not.toBeNull();
     // "Todos" shows everyone in one list and hides the folded section
-    await user.click(screen.getByRole('combobox', { name: 'Filtrar agentes' }));
-    await user.click(await screen.findByRole('option', { name: 'Todos' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filtrar agentes' }), 'Todos');
     expect(screen.queryByRole('button', { name: /Saíram/ })).toBeNull();
   });
 
   it('filters by one state through the select', async () => {
     const user = userEvent.setup();
     renderScreen(<SessionScreen />);
-    await user.click(screen.getByRole('combobox', { name: 'Filtrar agentes' }));
-    await user.click(await screen.findByRole('option', { name: 'Só erro' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filtrar agentes' }), 'Só erro');
     const rows = within(screen.getByRole('grid', { name: 'Agentes da sessão' }))
       .getAllByRole('row')
       .slice(1);
@@ -642,8 +640,10 @@ describe('Office: accessible list (RF-22)', () => {
   it('shows "Nenhum agente com esse filtro." when nothing matches', async () => {
     const user = userEvent.setup();
     renderScreen(<SessionScreen />);
-    await user.click(screen.getByRole('combobox', { name: 'Filtrar agentes' }));
-    await user.click(await screen.findByRole('option', { name: 'Só pausado' }));
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filtrar agentes' }),
+      'Só pausado',
+    );
     expect(screen.getByText('Nenhum agente com esse filtro.')).toBeInTheDocument();
   });
 

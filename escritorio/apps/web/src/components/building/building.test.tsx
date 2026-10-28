@@ -339,7 +339,7 @@ describe('BuildingScreen content', () => {
     renderScreen(<BuildingScreen />);
     const link = screen.getByRole('link', { name: 'Ver quem precisa' });
     expect(link.getAttribute('href')).toMatch(/\/sessao\/?\?id=ext$/);
-    expect(screen.getByText('Precisa de você')).toBeInTheDocument();
+    expect(screen.getByText('Precisa de você', { selector: 'span, p, div' })).toBeInTheDocument();
   });
 
   it('ended cards show duration, "Rever" and no live agent portrait', () => {
@@ -505,8 +505,7 @@ describe('BuildingScreen paging and filters', () => {
     vi.useRealTimers();
     const user = userEvent.setup();
     renderScreen(<BuildingScreen />);
-    await user.click(screen.getByRole('combobox', { name: 'Origem' }));
-    await user.click(await screen.findByRole('option', { name: 'Hospedadas' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Origem' }), 'Hospedadas');
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Montar a loja/ })).toBeInTheDocument();
     const stored: unknown = JSON.parse(
