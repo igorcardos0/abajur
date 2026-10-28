@@ -11,7 +11,9 @@
 
 ## 1. Veredito
 
-> **Reverificação 2, fase A (O3-SE-02-R2, 2026-10-28): GATE REPROVADO (parcial)**, só pelo §7.1 item 2 (SEC-054/SEC-055, fase B) e pelas MEDIA SEC-052/SEC-053; SEC-051/056/057/033 VERIFICADOS. Ver a §10.
+> **Reverificação 2, fase B (O3-SE-02-R2, 2026-10-28): GATE APROVADO_COM_RESSALVAS** pelo §7.1, condicionado a `pnpm verify` verde; 0 CRITICA/ALTA; SEC-054/055 VERIFICADOS; 2 MEDIA abertos (SEC-061 redact, SEC-062 build de teste/O4) bloqueiam a v1 pela regra do techlead. Ver a §11.
+>
+> Reverificação 2, fase A: GATE REPROVADO (parcial), só pelo §7.1 item 2 (SEC-054/SEC-055, fase B) e pelas MEDIA SEC-052/SEC-053; SEC-051/056/057/033 VERIFICADOS. Ver a §10.
 >
 > **Reverificação do ciclo 1 (O3-SE-02-R1, 2026-10-28): o GATE continua REPROVADO**, de novo só pelo §7.1 item 2 (SR-051, SR-129 e SR-079), com 0 CRITICA/ALTA. Ver a §9. O texto abaixo é o veredito original do gate.
 
@@ -561,3 +563,134 @@ Ferramentas da fase A: Semgrep 1.182.1 offline sobre os 59 arquivos de código a
 
 ### 10.3 Condição do risco temporário
 A janela de testes ainda não cobre a parte de segurança: o `tests/e2e/real/window-all.ts` roda `e2e test` (inclui `specs/security/{csp,navigation,permissions,protocol}`), mas não há spec para SR-105 (XSS), SR-107, SR-108, SR-119, SR-154, o canário DOM do SR-162/163, o `typeof process` do SR-079 e o `--inspect-brk*` do SR-086, e nenhum passo roda gitleaks/OSV/Syft/Trivy/`cargo audit`. O `docs/qa/validacao-real.md` não cita nenhum SR. Para o aceite temporário valer (§7.2, NAO_VERIFICADO exige a reverificação marcada), o techlead precisa pôr esses itens no roteiro da janela (lead-qa) antes da entrega.
+
+> **Atualização (fase B, §11):** a condição acima foi cumprida pelo `57ebfec`.
+
+## 11. Reverificação 2 — fase B (commits `a5e6555` e `46e7696`) e veredito do gate, 2026-10-28
+
+| Campo | Valor |
+|---|---|
+| Código revisado | `a5e6555` (lead-backend, ciclo 2) e `46e7696` (correção do `delivery-confirm.ts` pedida pelo techlead). Durante a rodada entrou o `57ebfec` (lead-qa, `tests/e2e/**`), sem código de produção. Briefing `docs/seguranca/briefings/O3-SE-02-R2-faseB.md` (B1 seguranca-codigo, B2 seguranca-infra-supplychain, B3 seguranca-auth-dados; os três em Opus e em primeiro plano) |
+| Redact | catálogo 1.1.6 com 55 regras; `REDACT_VERSION 1.1.6+fb5772c5da1d` (TS = Rust); SHA-256 do `rules.json` `cd0bb36169f1a90a5342970b71fed417d474424c29200c44eec69a84afb8a504` (conferido pelo lead) |
+| Build | `apps/desktop/dist/main/index.mjs` com SHA-256 `53d1d8ea…7c814`, flavor `release` (B2). Os instaladores em `apps/desktop/release/{release,test}` são **anteriores** ao `a5e6555` (redact `1.1.6+2a72ed3f4de8`) e não valem como evidência da O4 |
+| Evidências | `gate-o3-se-02-reverif-2/{seguranca-codigo/fase-b,seguranca-infra-supplychain,seguranca-auth-dados,lead-seguranca}/` |
+| Segredos reais | nenhum: detect-secrets nos diffs das três frentes; Semgrep `p/secrets` com 32 acertos, todos sintéticos |
+
+### 11.1 Status
+
+| SEC | Status | Evidência |
+|---|---|---|
+| SEC-052 (MEDIA) | **CORRIGIDO_PARCIAL** → **SEC-061** | .B1: os 22 vazamentos do R1 caíram para 0, com TS = Rust. Nas 105 variantes próprias, 14 vazam. Lead: `lead-seguranca/cod-r2-01-repro.out.txt` (4/4 formas vazam; os 2 controles são mascarados) |
+| Fallback do `sshpass` | **VERIFICADO**: linear, pior caso 10,3 ms em 64 KiB | .B1. O FP é mais largo que o aceito: INF-R2-f (decisão de preservação, do techlead) |
+| Métricas G-RX-02 na 1.1.6 | **ATENDIDO** | Recall 100 % (226/226), FP 0 % (0/45), 0 em identificadores, preservação 98,79 %, idempotência 100 %, JSON 100 %. `validar-corpus` OK. Paridade 613/613 e 30/30 sem `--build`. ReDoS ≤ 10,3 ms por regra. Sem regressão: SEC-004b 7/7 e SEC-049 24/24 |
+| SEC-054 (BAIXA, bloqueava) | **VERIFICADO** | .B1: no tipo, as 16 chamadas cruas são recusadas (`tsc` sai com 0 e os 16 `@ts-expect-error` são consumidos). Em execução, cast, spread, `structuredClone`, JSON, `Proxy` e `Object.create` dão `NOT_REDACTED`, e o `pushEvents` só envia o verificado. Testes do dono: core 11/11, db 61/61, desktop 12/12. Nenhum uso de produção de `trustRedactedState` |
+| SEC-055 (BAIXA, bloqueava) | **VERIFICADO** | .B2: as 9 combinações do R1 são recusadas. A tabela do §4.12 foi conferida linha a linha: 14 sem ressalva e 2 parciais (`devTools` e `preload`), cobertas pelo snapshot `toStrictEqual` dev e empacotado. Testes do dono 176/176. Lead: `lead-seguranca/desktop-vitest-faseB.out.txt` (81/81 em guard, window, sec053 e delivery-confirm). Resíduo → **SEC-065** |
+| SEC-053 (MEDIA) | **VERIFICADO** (pré-O4) | .B2: `inspect-brk-node` e `inspect-wait` são recusados com os prefixos `--`, `-` e `/`, também em caixa mista. `fusesFor('release')` tem `enableNodeCliInspectArguments: false`. No `Abajur.exe` já empacotado, o fuse wire lido como arquivo mostra os 9 fuses iguais ao SR-134. O E2E do binário (`tests/e2e/packaged/inspect.spec.ts`) fica para a O4-QA-02 |
+| SEC-060 (BAIXA) | **VERIFICADO** → resíduo **SEC-067** | .B3: as 28 variantes do R1 e 35 novas dão `success:false` em < 500 ms (esparso 5e7: 1 ms; autorreferência 1 M: 87 ms). Sem regressão no SEC-039 (contracts 568/568) |
+| **SEC-063** (MEDIA, revisão automática do techlead sobre o `a5e6555`): evidência de entrega reutilizável no `delivery-confirm.ts` | **VERIFICADO** no `46e7696` → resíduo **SEC-064** | .B3, PoC `poc-delivery-confirm.mts`. No `a5e6555`, três casos dão `unconfirmed: []`: A (1 chamada confirma 2 entregas), B (resultado como prova) e C (prova anterior ao `queued`). **Lead** (`lead-seguranca/delivery-confirm-46e7696.out.txt`, sobre o blob do commit, SHA-256 `442952ed…`): A → `[m2]`, B → `[m3]`, C → `[m4]` e D → `[m5,m6]`, todos corretos. **E** (outro agente da mesma sessão, com o próprio id) ainda dá `[]` |
+| SEC-058, SEC-059 (BAIXA, infra) | **ABERTO** → RISCO_ACEITO (§11.4) | Sem correção commitada. O trabalho do lead-infra existe só na árvore (`port-owner`, `dev`, `smoke`, `verify-supply-chain`) e não foi revisado |
+
+### 11.2 Achados novos (SEC-061 a SEC-067; próximo ID livre: **SEC-068**)
+
+| SEC | Sev. | Área | Título (ID provisório) |
+|---|---|---|---|
+| SEC-061 | MEDIA | lead-backend | Variantes comuns do SEC-035/052 ainda passam em claro na 1.1.6, TS = Rust (COD-R2-01) |
+| SEC-062 | MEDIA | lead-infra + lead-backend + lead-qa | Build de teste instalado: inspector do Node e CDP sem autenticação, liberados pelo nome com qualquer host ou porta, e perfil real sem isolamento (INF-R2-02). **Gate da O4** |
+| SEC-063 | MEDIA | lead-backend | Evidência de entrega reutilizável (revisão automática do techlead). VERIFICADO no `46e7696` |
+| SEC-064 | BAIXA | lead-backend | Confirmador de entrega aceita a prova de outro agente da mesma sessão (AUT-R2-02, resto do SEC-063) |
+| SEC-065 | BAIXA | lead-backend | Guarda de `webPreferences`: `devTools` ausente passa no empacotado, `preload` é conferido só pelo texto e chave herdada do protótipo fica invisível (INF-R2-01) |
+| SEC-066 | BAIXA | lead-infra + lead-backend | O flavor é provado por uma linha só, e o `dist` de release leva os ganchos `ESCRITORIO_TEST_*` e o SDK de roteiro, guardados só por `app.isPackaged` (INF-R2-03 + AUT-R2-i2) |
+| SEC-067 | BAIXA | lead-backend | `jsonBoundsViolation`: TOCTOU por `Proxy` (descritor × `[[Get]]`), só com Proxy montado no próprio processo (AUT-R2-01, resto do SEC-060) |
+
+Cenário, reprodução, correção e teste de cada um estão no `achados.md` da frente. Os dois MEDIA abertos:
+
+#### SEC-061 — Variantes comuns do SEC-035/SEC-052 ainda passam em claro na 1.1.6 (COD-R2-01)
+- Severidade: MEDIA — CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N (5,5) | CWE-312
+- Área responsável: lead-backend (`packages/core/redact/rules.json` 1.1.6, com paridade no Rust)
+- Local: regras `pgpass_line`, `assignment_keyword`, `env_sshpass`, `cli_net_user`, `xml_element`/`xml_entry_key` e `cli_net_use`
+- Cenário de exploração: falha acidental. A sessão escreve uma destas formas e a senha vai em claro para o spool, o banco e a tela (27 formas no total):
+  - `echo "db:5432:app:app:<senha>" > ~/.pgpass`;
+  - `DBPASS=<senha>`;
+  - `SSHPASS: <senha>` num `environment:` do compose;
+  - `net user "svc app" <senha> /add`.
+- Evidência:
+  - .B1 `raw/sec052-residual.txt`: 32 casos, 27 vazam, 0 divergências TS×Rust;
+  - **reproduzido pelo lead** (`lead-seguranca/cod-r2-01-repro.out.txt`): 4/4 vazam; os controles `DB_PASS=` e `.pgpass` em coluna 0 são mascarados.
+- Correção recomendada, sempre com prefixo literal e quantificadores limitados (SR-062):
+  - (a) `.pgpass` depois de `echo`, `printf` ou `RUN echo`, com aspas e indentação limitada;
+  - (b) `[A-Z][A-Z0-9]{1,30}(PASS|PWD)=`, só em maiúsculas;
+  - (c) `SSHPASS` com `:` e com `name:`/`value:`;
+  - (d) `net user` com conta entre aspas e com opção antes;
+  - (e) CDATA multilinha com teto;
+  - (f) `net` e `use` como literais separados.
+- Teste de regressão sugerido: os 27 casos em `regressao.jsonl` (SR-072) e na conformidade, nos dois motores.
+- Status: ABERTO. Pela decisão do techlead, MEDIA bloqueia a v1.
+  - Recomendação: no ciclo 3, corrigir (a)–(c), que são as formas comuns.
+  - Para a cauda longa, levar ao usuário o aceite como residual da RX-23: o mascaramento por catálogo nunca fecha todas as variantes.
+  - O SR-058 continua ATENDIDO pelo critério literal, e o G-RX-02 passa.
+
+#### SEC-062 — Build de teste instalado expõe o inspector do Node e o CDP (INF-R2-02)
+- Severidade: MEDIA — CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:H/I:H/A:H (6,7) | CWE-489, CWE-306, CWE-668
+- Área responsável:
+  - lead-infra: `electron-builder.config.ts:60-70` (fuse ligado no flavor `test`);
+  - lead-backend: `debug-switches.ts:72-75,96` e `env.ts:198-218`;
+  - lead-qa: lançadores `tests/e2e/helpers/packaged.ts` e `scripts/open-test-build.ts`.
+- Cenário de exploração: o "Abajur Teste" roda pelo Playwright (`--inspect=0 --remote-debugging-port=0`).
+  - **Outra conta Windows** da máquina lista as portas e conecta em `127.0.0.1:<p>`, sem autenticação.
+  - Pelo inspector, ela executa código no main. Pelo CDP, faz `Runtime.evaluate` no renderer, com a API do preload.
+  - Os switches são liberados pelo nome: `--inspect=0.0.0.0:9229` e porta fixa também passam.
+  - Com o fuse ligado, `-brk`, `-brk-node` e `--inspect-port` agem antes da checagem em JS.
+  - Sem as variáveis de isolamento, o app de teste usa o perfil, o banco, a chave do controle e o `settings.json` **reais**.
+  - Hoje o risco não existe: o build de teste não está instalado.
+- Evidência: .B2 `casca/switches-r2.txt` e `release/test/build-info.json`. Não executado: subir o `.exe` está proibido nesta rodada.
+- Correção recomendada:
+  - (a) no `TEST_BUILD`, recusar a partida se `ESCRITORIO_USER_DATA_DIR`, `LOCALAPPDATA` e `CLAUDE_CONFIG_DIR` não estiverem dentro do temporário do perfil (não do `TEMP` herdado, AUT-R2-i3);
+  - (b) aceitar só os valores `--inspect=0` ou `127.0.0.1:0` e `--remote-debugging-port=0`; qualquer outro → `app.exit(1)`;
+  - (c) no runbook: o build de teste só roda na janela de testes, em máquina sem outra conta ativa, e é desinstalado depois.
+- Teste de regressão sugerido: `refusedSwitches(['x','--inspect=0.0.0.0:9229'], true, undefined, true)` → recusa. O app de teste sem isolamento sai com código ≠ 0 antes de abrir porta.
+- Status: ABERTO. Não bloqueia a O3: é artefato da O4/GT-18. **Tem de estar corrigido antes de a janela de testes instalar o build de teste na máquina do usuário.**
+
+### 11.3 Triagem do lead
+- **SR-034: ATENDIDO (a B3 tinha marcado PARCIAL por causa do SEC-064).**
+  - O critério do SR-034 é "o `tool_use_id` aparece no spool **da sessão** em 60 s". Com o `46e7696` ele está cumprido: a prova vale uma vez, só depois do `queued` e só em chamada.
+  - A prova vinda de outro agente da mesma sessão é o caso do PI-06 (MEDIA). O residual dele é o RR-09 (REC-14: o token/chave é legível pelo próprio agente), cujo aceite é do usuário.
+  - O PI-08 (ALTA, endereçamento ao par exato) não é afetado, porque a entrega continua pelo par `(session_id, agent_id)`.
+  - O SEC-064 fica BAIXA. A correção é de uma linha: comparar o `agent_id` quando a prova o trouxer.
+- **INF-R2-f:** o fallback do `sshpass` mascara todo `-p…`. É perda de preservação, não de segurança. O techlead decide: restringir à mesma linha ou registrar a decisão como "todo `-p`".
+- **SR-072 (RX-23 ALTA): ATENDIDO** (a B1 deu PARCIAL). Todo SEC de mascaramento corrigido tem caso de regressão: os 22 do SEC-052 estão no `regressao.jsonl`. O requisito liga o caso ao commit da correção, e os 27 casos do SEC-061 são condição desse commit.
+- **Errata (INF-R2-i):** no meu `cod-r1-02-repro.mjs`, a linha `pgpass-escapado` usava `\:` num template literal, e o "vaza" dela era falso. A forma com `\\:` é mascarada.
+- **INF-R2-h:** a regra `escritorio-trusted-fora-da-fronteira` do `docs/seguranca/scanners/semgrep-escritorio.yml` passou a cobrir `trustRedactedState` (corrigida pelo lead nesta rodada).
+- Os demais informativos ficam fora da numeração, porque nenhum tem cenário dentro do modelo: INF-R2-a, c, d, e, g; AUT-R2-i1, i3, i4; e os 6 da B2.
+
+### 11.4 Risco aceito (decisão do techlead em modo autônomo, status.md, 2026-10-28; **o usuário revisa no fim**)
+- **BAIXA aberta no fim do ciclo 2 → RISCO_ACEITO:** SEC-058, SEC-059, SEC-064, SEC-065, SEC-066 e SEC-067, mais os informativos. Cada um mantém dono e correção recomendada no `achados.md` da frente. O SEC-064 e o SEC-065 custam uma linha cada; o lead recomenda corrigir.
+- **Risco temporário até a janela de testes:**
+  - E2E com janela: SR-079, 080, 086 empacotado, 105, 107, 108, 116, 119, 120, 154 e 162/163 DOM; e, de ameaças MEDIA, SR-074 (frame navegando) e SR-076 (diálogo real);
+  - ferramentas com download: gitleaks na árvore e no histórico, OSV-Scanner, Syft, Trivy, `cargo audit` e CodeQL.
+- **A condição do §10.3 foi cumprida pelo `57ebfec`:**
+  - o `tests/e2e/real/window-all.ts` tem os passos `security` (`specs/security`: `xss`, `canary`, `electron-hardening`, `hosted-cards`, `csp-screens`), `sec-packaged` (`inspect.spec.ts`) e `scanners` (`--with-scanners`);
+  - o mapa `SECURITY_COVERAGE` liga cada SR ao seu spec;
+  - os scanners só rodam se estiverem no PATH. Instalá-los é decisão do usuário na janela; sem eles, a pendência continua.
+- **Ainda aguardam o usuário:** RR-23 (SEC-004b) e RR-09 (inclui o SEC-064).
+
+### 11.5 Veredito
+
+**GATE: APROVADO_COM_RESSALVAS** pelos critérios do §7.1 do threat model, **condicionado a `pnpm verify` verde no commit final** (item 6). O comando não foi rodado nesta rodada, porque escreve builds: quem confirma é o techlead ou o QA.
+
+| §7.1 | Situação |
+|---|---|
+| 1. CRITICA/ALTA abertos | 0 ✓ |
+| 2. SR de ameaça CRITICA/ALTA fora de ATENDIDO | ✓ SR-051, SR-129 e SR-079 ATENDIDOS (SEC-054/055). As partes E2E ficam NAO_VERIFICADO com aceite temporário, já marcadas na janela de testes (`57ebfec`) |
+| 3. Todo SR com status e evidência | ✓ matrizes do gate, do R1 e do R2 |
+| 4. §7.4 | ✓, com as ferramentas pendentes e compensação registrada |
+| 5. Revisão manual | ✓ IPC, `senderFrame`, ações privilegiadas, confirmações nativas, `canUseTool`, controle e entrega (B3) |
+| 6. `pnpm verify` | **a confirmar** pelo techlead ou pelo QA (o backend registrou smoke 53/53 no build final) |
+| 7. Segredo real | ✓ 0 no detect-secrets e no Semgrep; o gitleaks fica pendente para a janela |
+| 8. Mascaramento | ✓ G-RX-02 dentro do limite na 1.1.6. Canário do SR-162: pipeline ✓, DOM na janela |
+
+Ressalvas:
+1. **Dois MEDIA abertos bloqueiam a v1** pela regra do techlead:
+   - SEC-061 (redact): ciclo 3 ou aceite do usuário para a cauda longa;
+   - SEC-062 (build de teste): corrigir antes de instalar o build de teste na janela, e no gate da O4.
+2. BAIXA e riscos temporários do §11.4, com o aceite final do usuário.
+3. Os instaladores atuais estão defasados: refazer na O4.

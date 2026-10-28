@@ -25,7 +25,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O2-FE-02 | lead-frontend | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 899 testes conferidos pelo techlead. Fluxos 1-6 validados no Electron real (28 telas de evidência), 0 violações de CSP. Pedidos: P-6 (instalar hooks no dev), P-7 (sessão hospedada parada continua ativa), P-8 (duração parcial) | relatorios/O2-FE-02-lead-frontend.md |
 | O3-SE-00 | lead-seguranca | 3 | Opus · alto | APROVADO_COM_RESSALVAS. Gate preliminar REPROVADO: 33 achados, 2 ALTA (supply chain), 0 CRÍTICA e nenhum segredo real. Correções enviadas aos donos: infra #2 (SEC-001/002/012-014), infra (SEC-010/011/030-032), core (SEC-003/004/005/006/009), hooks (SEC-007/008 e BAIXAS) | relatorios/O3-SE-00-lead-seguranca.md |
 | O3-QA-01 | lead-qa | 3 | Sonnet · alto | em andamento (gate de qualidade) | — |
-| O3-SE-02 | lead-seguranca | 3 | Opus · alto | GATE REPROVADO no ciclo 1: SRs ligados a CRÍTICA/ALTA ainda não ATENDIDOS. 0 achados CRÍTICOS ou ALTOS abertos, 5 MÉDIOS e 12 BAIXOS novos. Correções do ciclo 1 enviadas a backend, frontend, dados, infra e design | — |
+| O3-SE-02 | lead-seguranca | 3 | Opus · alto | GATE APROVADO_COM_RESSALVAS (reverificação 2, fase B): 0 CRÍTICA e 0 ALTA. Condições: pnpm verify verde no commit final; SEC-061 no ciclo 3; SEC-062 antes da janela; BAIXOS e temporários como risco aceito | — |
 | O4-IN-02 | lead-infra | 4 | — | pendente | — |
 | O4-QA-02 | lead-qa | 4 | — | pendente | — |
 
@@ -51,6 +51,8 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - Select do Radix viola o style-src ao abrir: trocar por <select> nativo (segurança acima de aparência). Vai numa correção futura do frontend.
 - Gate de segurança: os E2E com janela (SR-105/107/108/119/154 e outros) e as ferramentas que exigem download ficam ACEITOS COMO RISCO TEMPORÁRIO até a janela de testes com o usuário, onde vão rodar. Com isso, o gate depende só do SEC-054 e do SEC-055 (em correção no ciclo 2).
 - Para terminar mais cedo: os BAIXOS de segurança e de QA que ainda não estiverem corrigidos no fim do ciclo 2 ficam como RISCO ACEITO, registrado (o usuário revisa). Só bloqueiam a v1 os CRÍTICOS, os ALTOS e os MÉDIOS.
+- INF-R2-f: o fallback do sshpass mascara todo -p de um texto que cite sshpass. Fica aceito, porque é perda de preservação e não falha de segurança.
+- SEC-061: as formas comuns são corrigidas no ciclo 3; a cauda longa fica como residual da RX-23 para o usuário aceitar.
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).

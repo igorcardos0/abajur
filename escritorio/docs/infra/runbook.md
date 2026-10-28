@@ -207,6 +207,7 @@ Nunca use `dangerouslyAllowAllBuilds`.
 | Pacote | Decisão | Justificativa |
 |---|---|---|
 | `unrs-resolver` | negado | O `postinstall` (`napi-postinstall`) só confere o binário nativo e o baixa se faltar. O binário já vem como dependência opcional (`@unrs/resolver-binding-win32-x64-msvc`). Usado pelo `eslint-config-next` via `eslint-import-resolver-typescript`; o lint funciona sem o script. |
+| `electron-winstaller` | negado | O script `install` (`script/select-7z-arch.js`) só escolhe o 7-Zip do alvo Squirrel.Windows. Chega como peer obrigatório (`electron-builder-squirrel-windows`) do `app-builder-lib`; o app usa só o alvo NSIS, então o Squirrel nunca roda. |
 
 Outros pacotes nativos do projeto (`@next/swc-*`, `@tailwindcss/oxide-*`, `lightningcss-*`, `@rolldown/binding-*`,
 `@img/sharp-*`) chegam como dependências opcionais por plataforma e **não** têm script de instalação.

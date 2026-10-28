@@ -7,13 +7,15 @@
 - Downloads: `https://api.npmjs.org/downloads/point/last-week/<nome>` (janela de 7 dias, com as datas retornadas pela API).
 - Versões: `pnpm-lock.yaml` (seção `importers`, documentos de projeto e de ambiente; arquivo modificado em 2026-10-28 05:37:34 UTC; as 53 versões das fichas existentes conferem com o lockfile) e catálogo de `pnpm-workspace.yaml`.
 
-**Contagem:** 55 fichas. São 54 dependências externas declaradas nas importers do lockfile e o `pnpm`, que aparece no documento de ambiente. Pacotes `@escritorio/*` não entram.
+**Contagem:** 58 fichas. São 57 dependências externas declaradas nas importers do lockfile e o `pnpm`, que aparece no documento de ambiente. Pacotes `@escritorio/*` não entram.
 
 **Como atualizar (SR-147):** toda dependência direta nova precisa de ficha neste arquivo antes do commit. Ao trocar uma versão, atualize a ficha na mesma mudança: versão, licença, data de publicação e downloads. Colete os dados somente com consultas de metadados (`npm view`, API de downloads). Não rode `pnpm install` para isso. O script `verify:supply-chain` confere que todo nome direto do lockfile tem um título de nível 2 com o nome do pacote entre crases neste arquivo.
 
 **Índice:**
 - `@anthropic-ai/claude-agent-sdk`
 - `@axe-core/playwright`
+- `@electron/asar`
+- `@electron/fuses`
 - `@electron/rebuild`
 - `@eslint/js`
 - `@fontsource/ibm-plex-sans`
@@ -38,6 +40,7 @@
 - `cn`
 - `drizzle-orm`
 - `electron`
+- `electron-builder`
 - `eslint`
 - `eslint-config-next`
 - `eslint-config-prettier`
@@ -784,6 +787,45 @@
 - **Downloads semanais:** 298.521.754 (janela 2026-10-20 a 2026-10-26; consulta em 2026-10-27)
 - **Data da versão em uso:** 2026-10-12
 - **Scripts de instalação permitidos:** nenhum script de instalação aprovado
+
+## `@electron/asar`
+
+- **O que é:** Biblioteca e CLI do Electron para criar, listar e extrair arquivos `.asar`.
+- **Por que existe:** Ferramenta da O4 (O4-IN-02): `apps/desktop/scripts/inspect-package.ts` e `src/main/protocol-asar.test.ts` leem e montam asar; a frente 2 usa para o teste de asar adulterado. Não vai no instalador.
+- **Usado em:** `apps/desktop/package.json` (devDependencies)
+- **Versão:** `4.3.1` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml)
+- **Licença:** MIT
+- **Repositório:** https://github.com/electron/asar
+- **Mantenedores:** 1 (quantidade, conforme npm view maintainers; nomes omitidos por dados pessoais)
+- **Downloads semanais:** 8.734.566 (janela 2026-10-21 a 2026-10-27; consulta em 2026-10-28)
+- **Data da versão em uso:** 2026-09-26
+- **Scripts de instalação permitidos:** nenhum script de instalação aprovado
+
+## `@electron/fuses`
+
+- **O que é:** Biblioteca e CLI do Electron para ler e gravar os fuses (opções gravadas no binário).
+- **Por que existe:** O4-IN-02 (SR-134): `apps/desktop/scripts/inspect-package.ts` lê os fuses do exe gerado; a frente 2 usa na checagem de fuses. O electron-builder grava os fuses com a cópia própria dele (`@electron/fuses` 1.8.0, transitiva). Não vai no instalador.
+- **Usado em:** `apps/desktop/package.json` (devDependencies)
+- **Versão:** `2.1.3` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml)
+- **Licença:** MIT
+- **Repositório:** https://github.com/electron/fuses
+- **Mantenedores:** 1 (quantidade, conforme npm view maintainers; nomes omitidos por dados pessoais)
+- **Downloads semanais:** 6.841.128 (janela 2026-10-21 a 2026-10-27; consulta em 2026-10-28)
+- **Data da versão em uso:** 2026-06-29
+- **Scripts de instalação permitidos:** nenhum script de instalação aprovado
+
+## `electron-builder`
+
+- **O que é:** Empacotador de apps Electron (asar, fuses, ícone/metadados do exe, instalador NSIS).
+- **Por que existe:** O4-IN-02: `apps/desktop/scripts/package.ts` chama o `build()` programático com `apps/desktop/electron-builder.config.ts` para gerar os instaladores NSIS por usuário (release e teste). Baixa no primeiro uso o NSIS, o nsis-resources e o 7-Zip do GitHub `electron-userland/electron-builder-binaries` (cache em `%LOCALAPPDATA%\electron-builder\Cache`) e usa o zip do Electron do cache do `@electron/get`. Traz como peer `electron-builder-squirrel-windows` → `electron-winstaller` (script de instalação negado, §8.3). Não vai no instalador.
+- **Usado em:** `apps/desktop/package.json` (devDependencies)
+- **Versão:** `26.18.0` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml; a 26.18.1 de 2026-10-26 não passa nas 72 h)
+- **Licença:** MIT
+- **Repositório:** https://github.com/electron-userland/electron-builder
+- **Mantenedores:** 3 (quantidade, conforme npm view maintainers; nomes omitidos por dados pessoais)
+- **Downloads semanais:** 6.201.477 (janela 2026-10-21 a 2026-10-27; consulta em 2026-10-28)
+- **Data da versão em uso:** 2026-10-20
+- **Scripts de instalação permitidos:** nenhum (o `electron-winstaller` transitivo tem `install`, negado em `allowBuilds`)
 
 ---
 

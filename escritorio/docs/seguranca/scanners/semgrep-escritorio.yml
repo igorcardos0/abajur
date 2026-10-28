@@ -53,7 +53,10 @@ rules:
     pattern-either:
       - pattern: trustRedacted(...)
       - pattern: assumeRedacted(...)
+      # INF-R2-h (O3-SE-02-R2): a fronteira do estado do reducer (SEC-054) tem a mesma porta.
+      - pattern: trustRedactedState(...)
       - pattern: import { ..., trustRedacted, ... } from "@escritorio/core/trusted"
+      - pattern: import { ..., trustRedactedState, ... } from "@escritorio/core/trusted"
       - pattern: import "@escritorio/core/trusted"
     paths:
       exclude:
