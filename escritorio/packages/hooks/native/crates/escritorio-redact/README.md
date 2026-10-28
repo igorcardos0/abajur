@@ -45,30 +45,30 @@ Constantes públicas: `REDACT_VERSION`, `RULES_SOURCE`, `CATALOG_VERSION`, `RULE
 
 ## API
 
-| Item | O que faz |
-|---|---|
-| `redact_text(&str, Duration) -> Result<String, RedactFailure>` | mascara um texto dentro do orçamento |
-| `redact_event(Value, Duration) -> Result<Value, RedactFailure>` | walker + passada final (SR-053) |
-| `FailReason` / `RedactFailure { reason, bytes }` | falha fechada (SR-061); o chamador grava só metadados |
-| `fail_closed_payload(&RedactFailure)` / `fail_closed_text()` | `{"redact_falhou":true,"motivo":…,"tamanho":…}` / `[REDACTED:falha_redact]` |
-| `register_known_secret(valor, tipo) -> bool` / `clear_known_secrets()` | SR-060: só em memória, ≥ 12 caracteres, todas as codificações |
-| `marker(tipo)`, `stats()` | marcador; contadores (`walker_misses`, `fail_closed`, regras compiladas, acertos por id) |
+| Item                                                                   | O que faz                                                                                |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `redact_text(&str, Duration) -> Result<String, RedactFailure>`         | mascara um texto dentro do orçamento                                                     |
+| `redact_event(Value, Duration) -> Result<Value, RedactFailure>`        | walker + passada final (SR-053)                                                          |
+| `FailReason` / `RedactFailure { reason, bytes }`                       | falha fechada (SR-061); o chamador grava só metadados                                    |
+| `fail_closed_payload(&RedactFailure)` / `fail_closed_text()`           | `{"redact_falhou":true,"motivo":…,"tamanho":…}` / `[REDACTED:falha_redact]`              |
+| `register_known_secret(valor, tipo) -> bool` / `clear_known_secrets()` | SR-060: só em memória, ≥ 12 caracteres, todas as codificações                            |
+| `marker(tipo)`, `stats()`                                              | marcador; contadores (`walker_misses`, `fail_closed`, regras compiladas, acertos por id) |
 
 ## Mapa contrato → módulo
 
-| Contrato / requisito | Módulo |
-|---|---|
-| §3 formato, §5 subconjunto, §9 validação | `src/schema.rs` (build e testes) |
-| §8 forma canônica, SR-067 | `build.rs`, `src/sha256.rs` |
-| modelo em runtime, compilação sob demanda, projeção ASCII | `src/rules.rs` |
-| §3 `views` com mapa de offsets (SR-054) | `src/views.rs` |
-| codificações, entropia (SR-059) | `src/codec.rs` |
-| visão base64 (SEC-005): sequências, decodificação, UTF-8 com perda | `src/views.rs` |
-| §6 semântica: prioridades, pós-filtros, substituição no original, `nao_localizado`, continuação, cauda (SEC-018), recorte e valor só de marcadores (SEC-004b), propagação, ponto fixo | `src/engine.rs` |
-| limite de comprimento do casamento (`min_match_len`) | `src/rules.rs` |
-| walker, imagens (SR-053, SR-063) | `src/walker.rs` |
-| exclusões por balde de comprimento (`clip_repetitions`) | `src/rules.rs` |
-| falha fechada, segredos conhecidos, aquecimento em threads destacadas | `src/lib.rs` |
+| Contrato / requisito                                                                                                                                                                  | Módulo                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| §3 formato, §5 subconjunto, §9 validação                                                                                                                                              | `src/schema.rs` (build e testes) |
+| §8 forma canônica, SR-067                                                                                                                                                             | `build.rs`, `src/sha256.rs`      |
+| modelo em runtime, compilação sob demanda, projeção ASCII                                                                                                                             | `src/rules.rs`                   |
+| §3 `views` com mapa de offsets (SR-054)                                                                                                                                               | `src/views.rs`                   |
+| codificações, entropia (SR-059)                                                                                                                                                       | `src/codec.rs`                   |
+| visão base64 (SEC-005): sequências, decodificação, UTF-8 com perda                                                                                                                    | `src/views.rs`                   |
+| §6 semântica: prioridades, pós-filtros, substituição no original, `nao_localizado`, continuação, cauda (SEC-018), recorte e valor só de marcadores (SEC-004b), propagação, ponto fixo | `src/engine.rs`                  |
+| limite de comprimento do casamento (`min_match_len`)                                                                                                                                  | `src/rules.rs`                   |
+| walker, imagens (SR-053, SR-063)                                                                                                                                                      | `src/walker.rs`                  |
+| exclusões por balde de comprimento (`clip_repetitions`)                                                                                                                               | `src/rules.rs`                   |
+| falha fechada, segredos conhecidos, aquecimento em threads destacadas                                                                                                                 | `src/lib.rs`                     |
 
 ## Semântica (igual à do TS 1.1.4)
 
@@ -88,12 +88,13 @@ visão e resolvia por prioridade no fim.
    - `percent_decode` (url e form).
 
    Uma visão com o mesmo texto de outra anterior é descartada.
+
 3. **Segredos conhecidos** (SR-060) procurados em todas as visões; na `raw`, em todas as codificações (ver
    Propagação). Na passada final do `redact_event`, a 1.ª passada também procura os valores que o walker mascarou.
 4. **Regras**, por `priority` decrescente (empate: ordem do arquivo). Cada regra passa por todas as visões, na
    ordem. Em cada visão:
    - pré-filtro de literal e de comprimento (abaixo);
-   - casamentos *leftmost-first* sem sobreposição, levados ao texto da passada pelo mapa;
+   - casamentos _leftmost-first_ sem sobreposição, levados ao texto da passada pelo mapa;
    - antes dos pós-filtros, o teste `free`. O casamento segue se não se sobrepõe a nada, ou só a marcadores com
      parte do valor fora deles, ou só a marcadores, trechos de busca de valor (1.1.4) e trechos da mesma regra
      vindos de outra visão;
@@ -235,10 +236,10 @@ O hook é um processo por evento, então cada evento compila as regex de que pre
 Medido em 2026-10-28 com `startup-cost` e 40 processos por configuração, intercalados. A máquina estava em uso
 (CPU 19–43 %, processo vazio p50 19 ms). Redact interno p50 / p95 em ms:
 
-| Payload | Desligado | Até 4 threads (padrão) | Até 8 threads |
-|---|---|---|---|
-| `observe-rules` | 10,3 / 16,2 | 5,6 / 8,8 | 5,6 / 7,1 |
-| PostToolUse 64 KiB | 13,4 / 19,4 | 8,1 / 12,1 | 9,6 / 14,4 |
+| Payload            | Desligado   | Até 4 threads (padrão) | Até 8 threads |
+| ------------------ | ----------- | ---------------------- | ------------- |
+| `observe-rules`    | 10,3 / 16,2 | 5,6 / 8,8              | 5,6 / 7,1     |
+| PostToolUse 64 KiB | 13,4 / 19,4 | 8,1 / 12,1             | 9,6 / 14,4    |
 
 Nos 37 payloads reais, o padrão deu p50 1,3 / p95 4,1 ms. O histórico e a comparação com a versão anterior estão no
 relatório O1-BE-02b.2. No 64 KiB, o piso é a própria varredura (walker e passada final, cada um até o ponto fixo):

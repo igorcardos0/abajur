@@ -22,21 +22,33 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..', '..');
 const native = join(root, 'packages', 'hooks', 'native');
-const exe = join(native, 'target', 'release', 'examples', process.platform === 'win32' ? 'redact-cli.exe' : 'redact-cli');
+const exe = join(
+  native,
+  'target',
+  'release',
+  'examples',
+  process.platform === 'win32' ? 'redact-cli.exe' : 'redact-cli',
+);
 const rulesPath = join(root, 'packages', 'core', 'redact', 'rules.json');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 // Output through the streams (lint `no-console`, same as bench/hooks-bench.mjs).
-const out = (line) => process.stdout.write(`${line}
+const out = (line) =>
+  process.stdout.write(`${line}
 `);
-const err = (line) => process.stderr.write(`${line}
+const err = (line) =>
+  process.stderr.write(`${line}
 `);
 
 if (process.argv.includes('--build')) {
-  const b = spawnSync('cargo', ['build', '-j', '4', '--release', '-p', 'escritorio-redact', '--example', 'redact-cli'], {
-    cwd: native,
-    stdio: 'inherit',
-    windowsHide: true,
-  });
+  const b = spawnSync(
+    'cargo',
+    ['build', '-j', '4', '--release', '-p', 'escritorio-redact', '--example', 'redact-cli'],
+    {
+      cwd: native,
+      stdio: 'inherit',
+      windowsHide: true,
+    },
+  );
   if (b.status !== 0) process.exit(1);
 }
 if (!existsSync(exe)) {
@@ -68,12 +80,18 @@ const tsCanonical = canonicalizeRedactRules(JSON.parse(fileText.toString('utf8')
 const tsSha = sha(tsCanonical);
 const catalog = JSON.parse(fileText.toString('utf8')).catalog_version;
 out(`rules.json no disco: catalog_version ${catalog} · sha256 do arquivo ${sha(fileText)}`);
-out(`forma canônica TS   sha256 ${tsSha} (${Buffer.byteLength(tsCanonical)} bytes) → REDACT_VERSION ${catalog}+${tsSha.slice(0, 12)}`);
-out(`forma canônica Rust sha256 ${info.rules_sha256} (fonte ${info.rules_source}) → REDACT_VERSION ${info.redact_version}`);
+out(
+  `forma canônica TS   sha256 ${tsSha} (${Buffer.byteLength(tsCanonical)} bytes) → REDACT_VERSION ${catalog}+${tsSha.slice(0, 12)}`,
+);
+out(
+  `forma canônica Rust sha256 ${info.rules_sha256} (fonte ${info.rules_source}) → REDACT_VERSION ${info.redact_version}`,
+);
 let failures = 0;
 if (tsSha !== info.rules_sha256) {
   failures += 1;
-  out('DIVERGE: forma canônica (o binário Rust foi compilado com outro rules.json? rode com --build)');
+  out(
+    'DIVERGE: forma canônica (o binário Rust foi compilado com outro rules.json? rode com --build)',
+  );
 }
 
 // ------------------------------------------------------------------------------------------------ inputs
@@ -92,21 +110,30 @@ const extra = (file, prefix) => {
     .filter((l) => l.trim())
     .map((l, i) => {
       const c = JSON.parse(l);
-      return { id: c.id ?? `${prefix}-${i + 1}`, contexto: c.contexto ?? 'texto', entrada: c.entrada ?? c.input ?? '' };
+      return {
+        id: c.id ?? `${prefix}-${i + 1}`,
+        contexto: c.contexto ?? 'texto',
+        entrada: c.entrada ?? c.input ?? '',
+      };
     });
 };
 const all = [...cases, ...extra('regressao.jsonl', 'R'), ...extra('conformidade.jsonl', 'C')];
 const isJson = (c) => c.contexto === 'json' || c.contexto === 'json_escapado';
 
 const rustText = runRust(all.map((c) => ({ id: c.id, mode: 'text', input: c.entrada })));
-const rustEvent = runRust(all.filter(isJson).map((c) => ({ id: c.id, mode: 'event', input: JSON.parse(c.entrada) })));
+const rustEvent = runRust(
+  all.filter(isJson).map((c) => ({ id: c.id, mode: 'event', input: JSON.parse(c.entrada) })),
+);
 out(
   `entradas: ${all.length} (corpus ${cases.length}, regressão/conformidade ${all.length - cases.length}) · eventos JSON: ${rustEvent.length}`,
 );
 
 // ---------------------------------------------------------------------------------------------- TS side
 let ts = null;
-for (const spec of ['@escritorio/core/redact', pathToFileURL(join(root, 'packages', 'core', 'src', 'redact', 'index.ts')).href]) {
+for (const spec of [
+  '@escritorio/core/redact',
+  pathToFileURL(join(root, 'packages', 'core', 'src', 'redact', 'index.ts')).href,
+]) {
   try {
     const m = await import(spec);
     if (typeof m.redactText === 'function' && typeof m.redactEvent === 'function') {
@@ -118,9 +145,17 @@ for (const spec of ['@escritorio/core/redact', pathToFileURL(join(root, 'package
   }
 }
 if (!ts) {
-  out('TS indisponível: packages/core/src/redact ainda não exporta redactText/redactEvent (interface assumida:');
-  out('  redactText(text: string): string e redactEvent(value: unknown): unknown, de @escritorio/core/redact).');
-  out(failures === 0 ? 'RESULTADO: forma canônica igual; comparação de saídas pendente do lado TS.' : 'RESULTADO: divergência na forma canônica.');
+  out(
+    'TS indisponível: packages/core/src/redact ainda não exporta redactText/redactEvent (interface assumida:',
+  );
+  out(
+    '  redactText(text: string): string e redactEvent(value: unknown): unknown, de @escritorio/core/redact).',
+  );
+  out(
+    failures === 0
+      ? 'RESULTADO: forma canônica igual; comparação de saídas pendente do lado TS.'
+      : 'RESULTADO: divergência na forma canônica.',
+  );
   process.exit(failures === 0 ? 0 : 1);
 }
 if (ts.REDACT_VERSION !== undefined && ts.REDACT_VERSION !== info.redact_version) {
@@ -149,7 +184,9 @@ const tsRun = (f) => {
 // writes `fail_closed_payload` from it), so an error on the Rust side equals that TS output with the same reason.
 const FAIL_TEXT = '[REDACTED:falha_redact]';
 const tsFailReason = (t) =>
-  t.output !== null && typeof t.output === 'object' && t.output.redact_falhou === true ? t.output.motivo : undefined;
+  t.output !== null && typeof t.output === 'object' && t.output.redact_falhou === true
+    ? t.output.motivo
+    : undefined;
 
 // A lone surrogate (not well-formed UTF-16) cannot exist in a Rust `String`: the hook's JSON parse rejects such a
 // payload (fail closed), so those inputs are reported apart, not as divergences.
@@ -178,11 +215,16 @@ all.filter(isJson).forEach((c, i) => {
   else if (r.error !== undefined) failedBoth.push(`evento:${c.id}`);
 });
 failures += textDiff.length + eventDiff.length;
-if (failedBoth.length > 0) out(`falha fechada nos dois lados, mesmo motivo: ${failedBoth.join(' ')}`);
+if (failedBoth.length > 0)
+  out(`falha fechada nos dois lados, mesmo motivo: ${failedBoth.join(' ')}`);
 const comparable = all.length - unrepresentable.length;
 if (unrepresentable.length > 0)
-  out(`fora da comparação (surrogate solto, não representável em String Rust → o hook falha fechado): ${unrepresentable.join(' ')}`);
-out(`redactText byte a byte: ${comparable - textDiff.length}/${comparable} iguais · divergentes: ${textDiff.join(' ') || 'nenhum'}`);
+  out(
+    `fora da comparação (surrogate solto, não representável em String Rust → o hook falha fechado): ${unrepresentable.join(' ')}`,
+  );
+out(
+  `redactText byte a byte: ${comparable - textDiff.length}/${comparable} iguais · divergentes: ${textDiff.join(' ') || 'nenhum'}`,
+);
 out(
   `redactEvent (JSON canônico): ${rustEvent.length - eventDiff.length}/${rustEvent.length} iguais · divergentes: ${eventDiff.join(' ') || 'nenhum'}`,
 );

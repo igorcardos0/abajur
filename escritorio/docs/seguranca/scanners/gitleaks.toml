@@ -1,0 +1,69 @@
+# =====================================================================================================================
+# NAO VALIDADO: gitleaks ausente na O3 (proibido baixar; O3-SE-02.0 §2). Este arquivo nunca foi carregado por um
+# gitleaks real. Antes de usar no gate (G-RX-11/G-RX-12, O4-QA-02 ou quando o binario existir):
+#   gitleaks version
+#   gitleaks git --redact --config docs/seguranca/scanners/gitleaks.toml --report-format sarif --report-path <evid>/gitleaks-git.sarif
+#   gitleaks dir . --redact --config docs/seguranca/scanners/gitleaks.toml --report-format sarif --report-path <evid>/gitleaks-dir.sarif
+# e rode a G-RX-12 (a) e (b) de docs/seguranca/gate-o3.md. Versoes >= 8.25 aceitam esta tabela [allowlist] (formato
+# antigo, ainda suportado) e tambem [[allowlists]]; se a versao instalada reclamar, troque so o cabecalho da tabela.
+#
+# Autor: seguranca-codigo, O3-SE-02.1 (2026-10-28). Dono: lead-seguranca.
+#
+# Regras do threat model (§7.1 itens 6 e 7, §7.5) e do corpus (docs/seguranca/corpus-segredos.md §5):
+# - allowlist SO POR CAMINHO, cada caminho com justificativa;
+# - nenhuma regra desligada (as regras padrao do gitleaks continuam todas ativas: useDefault = true);
+# - nenhuma regex de valor, nenhum stopword, nenhum commit ignorado;
+# - qualquer achado fora destes caminhos BLOQUEIA o gate ate ser triado (falso positivo com justificativa e ID) ou
+#   corrigido. A G-RX-12 prova que a allowlist nao e larga demais.
+#
+# Caminhos: o repositorio git tem raiz em AGENTES/ (os arquivos aparecem como escritorio/...) e o `gitleaks dir .`
+# roda dentro de escritorio/ (os arquivos aparecem como docs/...). Por isso cada regex aceita o prefixo opcional
+# `escritorio/` e os dois separadores. Ancoradas no inicio e, para arquivos, no fim: nada de sufixo ou pasta inteira
+# alem do que esta listado.
+# =====================================================================================================================
+
+title = "Escritorio (Abajur) - gitleaks, allowlist por caminho do corpus sintetico"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Corpus sintetico de segredos e as suas copias de teste (docs/seguranca/corpus-segredos.md §5). Todo valor e obviamente falso (marcadores da §4 do corpus); a O3-SE-02.1 conferiu arvore e historico com detect-secrets e varredura propria (evidencias/2026-10-28/gate-o3-se-02/seguranca-codigo/achados.md §6)."
+paths = [
+  # (1) O corpus em si. corpus-segredos.md §5: "O gitleaks vai acusar este arquivo (e o objetivo dele)".
+  '''^(?:escritorio[/\\])?docs[/\\]seguranca[/\\]corpus-segredos\.md$''',
+
+  # (2) Gerador do corpus e a evidencia que o produziu (O0). corpus-segredos.md §5: "a allowlist pode incluir
+  #     docs/seguranca/evidencias/2026-10-27/seguranca-codigo/ pelo mesmo motivo".
+  '''^(?:escritorio[/\\])?docs[/\\]seguranca[/\\]evidencias[/\\]2026-10-27[/\\]seguranca-codigo[/\\]''',
+
+  # (3) Casos de regressao do corpus (SR-072: "no mesmo schema do corpus"; corpus §5: "o backend adiciona casos de
+  #     regressao no proprio pacote (packages/core), no mesmo formato"). Arquivo exato.
+  '''^(?:escritorio[/\\])?packages[/\\]core[/\\]src[/\\]redact[/\\]__fixtures__[/\\]regressao\.jsonl$''',
+
+  # (4) Vetores de conformidade TS x Rust gerados a partir do corpus e do catalogo (mesmos valores sinteticos, com a
+  #     saida esperada). Arquivo exato.
+  '''^(?:escritorio[/\\])?packages[/\\]core[/\\]src[/\\]redact[/\\]__fixtures__[/\\]conformidade\.jsonl$''',
+
+  # (5) Catalogo de regras do redact: cada regra traz exemplos positivos sinteticos (`tests`) que o schema exige
+  #     (docs/contratos/redact-regras.md). Arquivos exatos: o catalogo atual (packages/core) e o exemplo v0 do
+  #     contrato (packages/contracts). Ambos acusados pelo p/secrets do Semgrep na O3-SE-02.1 (raw/semgrep.sarif).
+  '''^(?:escritorio[/\\])?packages[/\\]core[/\\]redact[/\\]rules\.json$''',
+  '''^(?:escritorio[/\\])?packages[/\\]contracts[/\\]redact[/\\]rules\.v0\.example\.json$''',
+]
+
+# ---------------------------------------------------------------------------------------------------------------------
+# FORA da allowlist de proposito (vao aparecer no relatorio do gitleaks e precisam de triagem com ID, ou de correcao):
+# a varredura compensatoria da O3-SE-02.1 (raw/detect-secrets-*-classificado.tsv, raw/git-history-range*.tsv) achou
+# valores SINTETICOS de formato realista tambem em:
+#   - testes do redact e do crate: packages/core/src/redact/{engine,security-review,corr04,conformance}.test.ts,
+#     packages/hooks/native/crates/escritorio-redact/src/tests.rs e tests/*.rs;
+#   - testes do desktop e do web com chave Anthropic de exemplo (sk-a****): hooks-config.test.ts, ipc/handlers.test.ts,
+#     notifications/notifier.test.ts, components/{new-project,settings}/*.test.tsx, lib/ipc/preload.integration.test.tsx;
+#   - docs/contratos/redact-regras.md (exemplos do contrato) e relatorios em docs/techlead/relatorios/ (O1-BE-02a.2, O0-BE-01.3);
+#   - evidencias do gate O3 em docs/seguranca/evidencias/2026-10-28/** (scripts com canarios sinteticos, ex.: cod-spot.mjs,
+#     grx06-db-residue.mjs; vetores user:pw@ do corpus de traversal da frente infra).
+# Recomendacao (COD-G, ver achados.md): nos testes, montar o valor sintetico em tempo de execucao (concatenacao) para
+# que scanners nao o vejam como literal; no que sobrar, triagem por achado no relatorio do gate. NAO ampliar esta
+# allowlist para pastas de teste ou de evidencia sem decisao do lead-seguranca registrada.
+# ---------------------------------------------------------------------------------------------------------------------

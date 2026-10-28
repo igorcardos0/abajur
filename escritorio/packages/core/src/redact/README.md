@@ -178,6 +178,11 @@ porte, tinha os três. Corrigidos igual nos dois (contrato §6.7; testes em `cor
   dentro do literal (`tailFrom`). Antes o trecho que não cabia era descartado em silêncio e a cauda ficava desligada.
 - **Ordem dos segredos registrados (`sortedKnown`):** mais longo primeiro em pontos de código, empate na ordem de
   registro, igual ao registro do Rust. Só decide o rótulo de uma união.
+- **Custo da união (`SpanSet.replace`):** a união mantém o slot do maior pedaço e só reetiqueta os outros pedaços e as
+  posições novas (pequeno-no-grande, O(n log n) por passada). A versão da pausa repintava a união inteira a cada
+  absorção, e o `redos.test.ts` pegou isso: `"-Token="` × 1 MiB, com 2 025 valores propagados encadeados, levava
+  453 ms de CPU, acima do limite de 200 ms. Agora leva cerca de 94 ms; o 1.1.3 levava 108 ms. O Rust (`BTreeMap`) não
+  tinha o problema e dá a mesma saída.
 - Nenhum dos 495 casos que já existiam (corpus, regressão, conformidade) mudou de saída; só os vetores novos
   (`borda:corr04_*`, `P-R035`–`P-R037`).
 

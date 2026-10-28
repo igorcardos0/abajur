@@ -1,0 +1,124 @@
+# rg ripgrep 15.2.0 (rev e89fff89ac) ; date 2026-10-28T10:03:00-03:00
+# test files: 291
+vi.mock/doMock better-sqlite3|@escritorio/db|drizzle 0 matches in 0 files
+jest.mock                                            0 matches in 0 files
+waitForTimeout                                       0 matches in 0 files
+.skip / skipIf                                       6 matches in 5 files
+.only                                                0 matches in 0 files
+.todo                                                0 matches in 0 files
+fixme                                                10 matches in 7 files
+toBeDefined                                          48 matches in 26 files
+toBeTruthy                                           10 matches in 8 files
+not.toThrow()                                        36 matches in 26 files
+snapshot (toMatchSnapshot/Inline)                    2 matches in 1 files
+toHaveScreenshot                                     5 matches in 2 files
+setTimeout( in tests                                 33 matches in 15 files
+sleep( in tests                                      1 matches in 1 files
+Date.now()                                           31 matches in 12 files
+new Date() (no args)                                 17 matches in 8 files
+Math.random                                          4 matches in 3 files
+performance.now()                                    69 matches in 18 files
+useFakeTimers                                        25 matches in 13 files
+fetch(                                               8 matches in 3 files
+per-test explicit timeout (4+ digit literal)         197 matches in 45 files
+vi.setConfig testTimeout                             8 matches in 8 files
+retry                                                2 matches in 1 files
+vi.mock total (all modules)                          49 matches in 24 files
+expect( total                                        10958 matches in 287 files
+
+## .skip/skipIf/fixme/only sites
+.\packages\core\src\redact\fuzz.test.ts:115:  it.skipIf(process.env.CORE_COVERAGE_RUN === '1')(
+.\apps\web\src\lib\scene\perf.test.ts:49:describe.skipIf(path === null)('RNF-05, a session of 20 thousand events', () => {
+.\apps\web\src\lib\scene\perf.test.ts:142:describe.skipIf(path !== null)('RNF-05 input missing', () => {
+.\tests\e2e\specs\visual\scene.visual.spec.ts:13:  test.fixme('empty office at a fixed clock', AWAITS_DETERMINISTIC_MODE, async ({ desktop }) => {
+.\tests\e2e\specs\visual\scene.visual.spec.ts:24:  test.fixme(
+.\tests\e2e\specs\visual\scene.visual.spec.ts:37:  test.fixme('agent panel open', AWAITS_DETERMINISTIC_MODE, async ({ desktop }) => {
+.\tests\e2e\specs\visual\scene.visual.spec.ts:47:  test.fixme('replay screen paused on a marker', AWAITS_DETERMINISTIC_MODE, async ({ desktop }) => {
+.\apps\desktop\src\session-host\worker\host.real.test.ts:63:describe.skipIf(!REAL)('real SDK: hosted session with a question and a denied permission', () => {
+.\apps\desktop\src\session-host\options.test.ts:285:  it.skipIf(process.platform !== 'win32')(
+.\tests\e2e\specs\flows\f4-novo-projeto-hospedado.spec.ts:5:  test.fixme(
+.\tests\e2e\specs\flows\f6-metricas-fixture.spec.ts:6:  test.fixme(
+.\tests\e2e\specs\flows\f3-pausar-retomar-parar.spec.ts:6:  test.fixme(
+.\tests\e2e\specs\flows\f2-mensagem-agente-externo.spec.ts:6:  test.fixme(
+.\tests\e2e\specs\flows\f7-hooks-settings.spec.ts:5:  test.fixme(
+.\apps\desktop\src\main\electron-db.test.ts:31:describe.skipIf(!installed)('better-sqlite3 + @escritorio/db inside Electron', () => {
+
+## setTimeout/sleep in tests (file: count)
+.\apps\desktop\src\main\control\server\pipe-server.test.ts:9
+.\apps\desktop\src\main\control\server\pipe-server.exe.test.ts:4
+.\apps\web\src\components\console\session-console.cards.test.tsx:3
+.\apps\desktop\src\main\ingest\worker.test.ts:3
+.\tests\perf\src\app-scene.test.ts:2
+.\apps\desktop\src\main\ipc\e2e\runtime.e2e.test.ts:2
+.\apps\desktop\src\main\ingest\watchdog.test.ts:2
+.\apps\desktop\src\main\control\host\token-check.test.ts:2
+.\tests\e2e\specs\security\csp.spec.ts:1
+.\apps\web\src\lib\scene\store.test.ts:1
+.\apps\web\src\lib\scene\perf.test.ts:1
+.\apps\web\src\lib\ipc\ipc.test.tsx:1
+.\apps\web\src\components\console\session-console.test.tsx:1
+.\apps\desktop\src\session-host\worker\host.real.test.ts:1
+.\apps\desktop\src\main\control\integration\control.integration.test.ts:1
+
+## unit tests with wall-clock assertions (performance.now / Date.now diffs with an upper bound)
+.\tests\perf\src\rnf.test.ts:59:    expect(verdict.p95Ms).toBeLessThan(1000);
+.\tests\perf\src\rnf.test.ts:65:    expect(verdict.p95Ms).toBeGreaterThan(1000);
+.\tests\perf\src\rnf.test.ts:66:    expect(verdict.p99Ms).toBeLessThan(2000);
+.\tests\perf\src\rnf.test.ts:73:    expect(verdict.p95Ms).toBeLessThan(1000);
+.\tests\perf\src\rnf.test.ts:74:    expect(verdict.p99Ms).toBeGreaterThan(2000);
+.\packages\contracts\src\fixtures.test.ts:111:      expect(sub.duration_ms, sub.name).toBeGreaterThanOrEqual(2 * MIN);
+.\packages\contracts\src\fixtures.test.ts:112:      expect(sub.duration_ms, sub.name).toBeLessThanOrEqual(20 * MIN);
+.\packages\contracts\src\fixtures.test.ts:117:      expect(lead.duration_ms, lead.name).toBeGreaterThanOrEqual(min * MIN);
+.\packages\contracts\src\fixtures.test.ts:118:      expect(lead.duration_ms, lead.name).toBeLessThanOrEqual(60 * MIN);
+.\packages\office-engine\src\sim\sim.test.ts:181:    expect(typingMs).toBeLessThan(2);
+.\packages\office-engine\src\sim\sim.test.ts:182:    expect(walkingMs).toBeLessThan(2);
+.\packages\office-engine\src\sim\sim.test.ts:183:    expect(deliveriesMs).toBeLessThan(2);
+.\apps\web\src\lib\scene\store.test.ts:94:      expect(s.clock.positionMs).toBeGreaterThanOrEqual(last);
+.\apps\web\src\lib\scene\store.test.ts:191:    for (const g of gaps) expect(g.toMs - g.fromMs).toBeGreaterThan(30_000);
+.\apps\web\src\lib\scene\store.test.ts:194:    expect(gap.toMs).toBeLessThanOrEqual(clock.durationMs);
+.\apps\web\src\lib\scene\store.test.ts:295:    expect(later.clock.durationMs).toBeGreaterThan(first.clock.durationMs);
+.\packages\db\src\repos\timeline.test.ts:53:    expect(page.items.length).toBeLessThanOrEqual(limit);
+.\apps\web\src\lib\scene\perf.test.ts:131:    expect(openMs).toBeLessThanOrEqual(2000);
+.\apps\desktop\src\session-host\manager.test.ts:854:    expect(elapsed).toBeLessThan(170);
+.\apps\web\src\lib\fixtures\live.test.ts:89:    expect(page.items.length).toBeGreaterThan(1);
+.\apps\web\src\lib\fixtures\queries.test.ts:146:    expect(main.items.length).toBeGreaterThan(0);
+.\apps\web\src\lib\fixtures\queries.test.ts:161:    expect(window.items.length).toBeGreaterThan(0);
+.\packages\core\src\office-state\cardinality.test.ts:91:      expect(ms).toBeLessThanOrEqual(budget);
+.\packages\core\src\office-state\cardinality.test.ts:114:    expect(ms).toBeLessThanOrEqual(200);
+.\packages\core\src\metrics\metrics.test.ts:1167:          expect(agent.user_wait_ms).toBeGreaterThanOrEqual(0);
+.\packages\core\src\metrics\metrics.test.ts:1171:        expect(metrics.duration_ms).toBeGreaterThanOrEqual(0);
+.\packages\office-engine\demo\replay\mapping.test.ts:166:    expect(model.durationMs).toBeLessThan(real / 1.5);
+.\packages\core\src\metrics\fixtures.test.ts:326:    expect(first?.duration_ms).toBeGreaterThan(0);
+.\apps\web\src\components\agent-panel\agent-panel.test.tsx:109:    expect(items.length).toBeGreaterThan(1);
+.\apps\web\src\components\replay\replay.test.tsx:215:    expect(tiny.endMs - tiny.startMs).toBeGreaterThanOrEqual(5_000);
+.\apps\web\src\components\replay\replay.test.tsx:221:    expect(around.startMs).toBeLessThanOrEqual(100_000);
+.\apps\web\src\components\replay\replay.test.tsx:222:    expect(around.endMs).toBeGreaterThanOrEqual(101_000);
+.\apps\web\src\components\replay\replay.test.tsx:229:    expect(paged.startMs).toBeLessThanOrEqual(300_000);
+.\apps\web\src\components\replay\replay.test.tsx:230:    expect(paged.endMs).toBeGreaterThan(300_000);
+.\apps\desktop\src\main\ingest\watchdog.test.ts:185:    expect(elapsed).toBeGreaterThanOrEqual(BATCH_JOB_LIMIT_MS - 100);
+.\apps\desktop\src\main\ingest\watchdog.test.ts:186:    expect(elapsed).toBeLessThan(BATCH_JOB_LIMIT_MS + 2_500);
+.\apps\desktop\src\main\control\host\token-check.test.ts:100:    expect(ms).toBeLessThan(15_000);
+.\apps\desktop\src\main\control\integration\control.integration.test.ts:244:      expect(ms).toBeGreaterThanOrEqual(1_200);
+.\apps\desktop\src\main\control\integration\control.integration.test.ts:245:      expect(ms).toBeLessThanOrEqual(1_800);
+.\apps\desktop\src\main\control\integration\control.integration.test.ts:252:    expect(next.ms).toBeLessThan(1_000);
+.\apps\desktop\src\main\control\integration\control.integration.test.ts:292:    expect(r.ms).toBeGreaterThanOrEqual(2_300);
+.\apps\desktop\src\main\control\integration\control.integration.test.ts:293:    expect(r.ms).toBeLessThan(3_000);
+.\apps\desktop\src\main\control\server\pipe-server.test.ts:251:    expect(ms).toBeGreaterThanOrEqual(100);
+.\apps\desktop\src\main\control\server\pipe-server.test.ts:345:    expect(dt).toBeGreaterThanOrEqual(250);
+.\apps\desktop\src\main\control\server\pipe-server.test.ts:346:    expect(dt).toBeLessThan(1_500);
+.\apps\desktop\src\main\control\server\pipe-server.test.ts:409:    expect(dt).toBeLessThanOrEqual(1_000);
+.\apps\desktop\src\main\control\server\pipe-server.test.ts:426:    expect(dt).toBeLessThan(1_000);
+
+## http(s) literals in tests that are not localhost / example / 127.0.0.1 (candidates for real network)
+
+## real hosts (anthropic/claude/github) in tests
+      1 .\scripts\verify-supply-chain.test.mjs:368:https://github.com
+      1 .\scripts\verify-supply-chain.test.mjs:357:https://github.com
+      1 .\scripts\verify-supply-chain.test.mjs:1150:https://npm.pkg.github.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:309:https://code.claude.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:292:https://a.code.claude.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:285:https://code.claude.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:283:https://code.claude.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:255:https://code.claude.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:200:https://github.com
+      1 .\apps\desktop\src\main\ipc\external-allowlist.test.ts:197:https://code.claude.com

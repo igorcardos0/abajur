@@ -1,0 +1,272 @@
+{
+  "schema": 1,
+  "rnf": "RNF-03",
+  "scenario": "integrity",
+  "smoke": false,
+  "command": "pnpm --filter @escritorio/perf verify:integrity",
+  "startedAt": "2026-10-28T13:24:18.420Z",
+  "finishedAt": "2026-10-28T13:26:55.915Z",
+  "machine": {
+    "os": "win32 10.0.26300",
+    "arch": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "logicalCores": 12,
+    "memoryGiB": 15.7,
+    "node": "24.22.0"
+  },
+  "build": {
+    "desktopMain": {
+      "path": "apps/desktop/dist/main/index.mjs",
+      "exists": true,
+      "bytes": 331588,
+      "mtime": "2026-10-28T09:41:52.822Z",
+      "sha256": "12248182daf0df985b7d6ad8e95f3026675af1df14eee5c0ce3de888135254c2"
+    },
+    "webIndex": {
+      "path": "apps/web/out/index.html",
+      "exists": true,
+      "bytes": 17374,
+      "mtime": "2026-10-28T09:41:51.853Z",
+      "sha256": "cec74ffff5cbf6fb85814a877fe863e5170bd2070aa0f38617c0f9b6cd6275eb"
+    },
+    "hookObserve": {
+      "path": "packages/hooks/native/target/release/escritorio-hook.exe",
+      "exists": true,
+      "bytes": 1913344,
+      "mtime": "2026-10-28T12:45:54.160Z",
+      "sha256": "56f3832aac0194a863cb7093b9a329360f37850504276677599625067c5e183c"
+    },
+    "hookControl": {
+      "path": "packages/hooks/native/target/release/escritorio-hook-ctl.exe",
+      "exists": true,
+      "bytes": 282112,
+      "mtime": "2026-10-28T10:16:16.299Z",
+      "sha256": "7d0c26f70d67ab0672605990c9b2a8798bae0e56db76e406a6e75d1cfad6df05"
+    }
+  },
+  "preflight": null,
+  "realSettings": {
+    "before": {
+      "path": "~/.claude/settings.json",
+      "exists": true,
+      "size": 1903,
+      "mtimeMs": 1793193065765.9473
+    },
+    "after": {
+      "path": "~/.claude/settings.json",
+      "exists": true,
+      "size": 1903,
+      "mtimeMs": 1793193065765.9473
+    },
+    "unchanged": true
+  },
+  "verdict": "ATENDIDO",
+  "reasons": [],
+  "data": {
+    "method": "fixture events written to the spool of a sandboxed app (with replays on purpose); database read read-only after the app was closed; compared with the ids written and with the counts of the .expected.json",
+    "config": {
+      "rate": 200,
+      "duplicateRatio": 0.15,
+      "hiddenWindow": true,
+      "only": null,
+      "smokeEvents": null
+    },
+    "conditions": [
+      {
+        "condition": "app-open",
+        "description": "app running while the events arrive, replays mixed in, 200 events/s",
+        "appLaunches": 1,
+        "sessions": [
+          "produto-medio"
+        ],
+        "linesWrittenOriginal": 2956,
+        "duplicatesWrittenOnPurpose": 445,
+        "ingestWaits": [
+          {
+            "reached": true,
+            "count": 2956,
+            "reason": "reached"
+          }
+        ],
+        "db": {
+          "rows": 2956,
+          "sessions": 1,
+          "integrityCheck": "ok"
+        },
+        "verdict": {
+          "expected": 2956,
+          "rows": 2956,
+          "pass": true,
+          "missing": 0,
+          "missingSample": [],
+          "unexpected": 0,
+          "unexpectedSample": [],
+          "duplicated": 0
+        },
+        "kindDifferences": [],
+        "kindsCompared": true,
+        "pass": true
+      },
+      {
+        "condition": "closed-then-open",
+        "description": "app closed while the spool grows, opened afterwards (catch-up)",
+        "appLaunches": 1,
+        "sessions": [
+          "produto-medio"
+        ],
+        "linesWrittenOriginal": 2956,
+        "duplicatesWrittenOnPurpose": 373,
+        "ingestWaits": [
+          {
+            "reached": true,
+            "count": 2956,
+            "reason": "reached"
+          }
+        ],
+        "db": {
+          "rows": 2956,
+          "sessions": 1,
+          "integrityCheck": "ok"
+        },
+        "verdict": {
+          "expected": 2956,
+          "rows": 2956,
+          "pass": true,
+          "missing": 0,
+          "missingSample": [],
+          "unexpected": 0,
+          "unexpectedSample": [],
+          "duplicated": 0
+        },
+        "kindDifferences": [],
+        "kindsCompared": true,
+        "pass": true
+      },
+      {
+        "condition": "restart-graceful",
+        "description": "app closed normally while ingesting (70 % of the events in the spool, 932 stored at the moment it went down), the rest written while it is down, then reopened",
+        "appLaunches": 2,
+        "sessions": [
+          "produto-medio"
+        ],
+        "linesWrittenOriginal": 2956,
+        "duplicatesWrittenOnPurpose": 303,
+        "ingestWaits": [
+          {
+            "reached": true,
+            "count": 500,
+            "reason": "reached"
+          },
+          {
+            "reached": true,
+            "count": 2956,
+            "reason": "reached"
+          }
+        ],
+        "storedWhenStopped": 932,
+        "writtenBeforeStop": 2069,
+        "stoppedMidIngestion": true,
+        "db": {
+          "rows": 2956,
+          "sessions": 1,
+          "integrityCheck": "ok"
+        },
+        "verdict": {
+          "expected": 2956,
+          "rows": 2956,
+          "pass": true,
+          "missing": 0,
+          "missingSample": [],
+          "unexpected": 0,
+          "unexpectedSample": [],
+          "duplicated": 0
+        },
+        "kindDifferences": [],
+        "kindsCompared": true,
+        "pass": true
+      },
+      {
+        "condition": "restart-killed",
+        "description": "app killed (taskkill /F) while ingesting (70 % of the events in the spool, 932 stored at the moment it went down), the rest written while it is down, then reopened",
+        "appLaunches": 2,
+        "sessions": [
+          "produto-medio"
+        ],
+        "linesWrittenOriginal": 2956,
+        "duplicatesWrittenOnPurpose": 303,
+        "ingestWaits": [
+          {
+            "reached": true,
+            "count": 500,
+            "reason": "reached"
+          },
+          {
+            "reached": true,
+            "count": 2956,
+            "reason": "reached"
+          }
+        ],
+        "storedWhenStopped": 932,
+        "writtenBeforeStop": 2069,
+        "stoppedMidIngestion": true,
+        "db": {
+          "rows": 2956,
+          "sessions": 1,
+          "integrityCheck": "ok"
+        },
+        "verdict": {
+          "expected": 2956,
+          "rows": 2956,
+          "pass": true,
+          "missing": 0,
+          "missingSample": [],
+          "unexpected": 0,
+          "unexpectedSample": [],
+          "duplicated": 0
+        },
+        "kindDifferences": [],
+        "kindsCompared": true,
+        "pass": true
+      },
+      {
+        "condition": "five-sessions",
+        "description": "five sessions (3 fixtures + 2 generated team scenes) written at the same time, 200 events/s in all, replays mixed in",
+        "appLaunches": 1,
+        "sessions": [
+          "produto-medio",
+          "landing-pequena",
+          "com-erro-e-correcao",
+          "team-scene-11",
+          "team-scene-12"
+        ],
+        "linesWrittenOriginal": 6468,
+        "duplicatesWrittenOnPurpose": 1635,
+        "ingestWaits": [
+          {
+            "reached": true,
+            "count": 6468,
+            "reason": "reached"
+          }
+        ],
+        "db": {
+          "rows": 6468,
+          "sessions": 5,
+          "integrityCheck": "ok"
+        },
+        "verdict": {
+          "expected": 6468,
+          "rows": 6468,
+          "pass": true,
+          "missing": 0,
+          "missingSample": [],
+          "unexpected": 0,
+          "unexpectedSample": [],
+          "duplicated": 0
+        },
+        "kindDifferences": [],
+        "kindsCompared": false,
+        "pass": true
+      }
+    ]
+  }
+}

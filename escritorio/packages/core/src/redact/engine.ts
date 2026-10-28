@@ -146,16 +146,25 @@ interface Span {
 type Origin = 'rule' | 'value' | 'base64' | 'continuation';
 
 /**
- * Non-overlapping spans of the original string. An owner map (start + 1 of the span covering each position, 0 =
+ * Non-overlapping spans of the original string. An owner map (slot + 1 of the span covering each position, 0 =
  * free) makes `overlaps`, `add`, `extend` and `overlapping` linear in the length of the range they look at, so the
  * cost of a pass stays O(n) in total whatever the insertion order and the number of spans (SEC-004 made overlaps
- * with markers a hot path).
+ * with markers a hot path). A union (`replace`, 1.1.4 absorption) keeps the slot of its largest piece and relabels
+ * only the other pieces and the new positions (small-to-large: each position is relabelled O(log n) times per pass),
+ * so a union that keeps growing over a long text never costs its whole length at each step.
  */
 class SpanSet {
   private readonly owner: Int32Array;
-  private readonly byStart = new Map<number, Span>();
+  /** Current span of each slot (a slot freed by `replace` is never reused). */
+  private readonly slots: Span[] = [];
+  /** Slot of the span that starts at each position. */
+  private readonly byStart = new Map<number, number>();
   constructor(length: number) {
     this.owner = new Int32Array(length + 1);
+  }
+  private at(pos: number): Span | undefined {
+    const o = this.owner[pos] ?? 0;
+    return o === 0 ? undefined : this.slots[o - 1];
   }
   overlaps(start: number, end: number): boolean {
     const o = this.owner;
@@ -171,8 +180,9 @@ class SpanSet {
   }
   add(span: Span): boolean {
     if (this.overlaps(span.start, span.end)) return false;
-    this.owner.fill(span.start + 1, span.start, span.end);
-    this.byStart.set(span.start, span);
+    const slot = this.slots.push(span) - 1;
+    this.owner.fill(slot + 1, span.start, span.end);
+    this.byStart.set(span.start, slot);
     return true;
   }
   /**
@@ -183,9 +193,11 @@ class SpanSet {
     let to = span.end;
     while (to < end && this.owner[to] === 0 && more(to)) to++;
     if (to === span.end) return span;
-    this.owner.fill(span.start + 1, span.end, to);
+    const slot = this.byStart.get(span.start);
+    if (slot === undefined) return span;
+    this.owner.fill(slot + 1, span.end, to);
     const grown: Span = { ...span, end: to };
-    this.byStart.set(span.start, grown);
+    this.slots[slot] = grown;
     return grown;
   }
   /** Spans overlapping [start, end), in order (cost: the length of the range). */
@@ -193,8 +205,7 @@ class SpanSet {
     const out: Span[] = [];
     let p = start;
     while (p < end) {
-      const o = this.owner[p] ?? 0;
-      const span = o === 0 ? undefined : this.byStart.get(o - 1);
+      const span = this.at(p);
       if (span === undefined) {
         p++;
         continue;
@@ -206,20 +217,46 @@ class SpanSet {
   }
   /** The span that starts exactly at `pos`, if any. */
   startingAt(pos: number): Span | undefined {
-    return this.owner[pos] === pos + 1 ? this.byStart.get(pos) : undefined;
+    const span = this.at(pos);
+    return span?.start === pos ? span : undefined;
   }
-  /** Replaces `old` spans by `span` (the caller checked that `span` covers all of them). */
+  /**
+   * Replaces `old` spans (sorted by start, all overlapping `span`) by `span`, which covers all of them. The largest
+   * old span keeps its slot; the other old spans and the free positions of `span` are relabelled to it.
+   */
   replace(old: readonly Span[], span: Span): void {
+    let keep = -1;
+    let keepLength = -1;
     for (const o of old) {
-      this.owner.fill(0, o.start, o.end);
+      const slot = this.byStart.get(o.start);
+      if (slot !== undefined && o.end - o.start > keepLength)
+        [keep, keepLength] = [slot, o.end - o.start];
       this.byStart.delete(o.start);
     }
-    this.owner.fill(span.start + 1, span.start, span.end);
-    this.byStart.set(span.start, span);
+    if (keep < 0) keep = this.slots.push(span) - 1;
+    const mine = keep + 1;
+    const o = this.owner;
+    let p = span.start;
+    while (p < span.end) {
+      if (o[p] === mine) {
+        // Inside the kept piece: jump over it.
+        p = Math.max(p + 1, this.slots[keep]?.end ?? p + 1);
+        continue;
+      }
+      o[p] = mine;
+      p++;
+    }
+    this.slots[keep] = span;
+    this.byStart.set(span.start, keep);
   }
   /** Spans sorted by start. */
   get spans(): readonly Span[] {
-    return [...this.byStart.values()].sort((a, b) => a.start - b.start);
+    const out: Span[] = [];
+    for (const slot of this.byStart.values()) {
+      const span = this.slots[slot];
+      if (span !== undefined) out.push(span);
+    }
+    return out.sort((a, b) => a.start - b.start);
   }
 }
 
