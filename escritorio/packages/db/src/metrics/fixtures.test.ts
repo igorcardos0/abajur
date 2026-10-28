@@ -53,6 +53,7 @@ const tok4 = (
 describe.each(FIXTURE_NAMES)('fixture %s', (name) => {
   const expected = EXPECTED[name];
   const { metrics } = load(name);
+  const oracleResult = oracleSession(readFixtureEvents(name));
 
   it('the literal numbers in this test are still the ones of the expected.json on disk', () => {
     expect(onDisk(name)).toEqual(expected);
@@ -142,7 +143,7 @@ describe.each(FIXTURE_NAMES)('fixture %s', (name) => {
   });
 
   it('the independent oracle agrees with the database on everything it computes', () => {
-    const oracle = oracleSession(readFixtureEvents(name));
+    const oracle = oracleResult;
     const { bottlenecks, freshness, as_of: _asOf, ...db } = metrics;
     expect(db).toEqual(omitSlow(oracle));
     expect(bottlenecks.slowest_tools).toEqual(oracle.slowest_tools);
@@ -151,7 +152,7 @@ describe.each(FIXTURE_NAMES)('fixture %s', (name) => {
 
   it('extension values (tasks, waves, waits, pauses, gaps, subtree, categories) match the literal reference', () => {
     expect(reference(metrics)).toEqual(REFERENCE[name]);
-    const oracle = oracleSession(readFixtureEvents(name));
+    const oracle = oracleResult;
     const { slowest_tools, ...rest } = oracle;
     expect(reference({ ...rest, bottlenecks: { ...metrics.bottlenecks, slowest_tools } })).toEqual(
       REFERENCE[name],

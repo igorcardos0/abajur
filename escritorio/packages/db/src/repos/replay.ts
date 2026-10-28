@@ -38,7 +38,8 @@ export function loadReplay(
 ): ReplayLoad {
   const ctx = sessionContext(db, sessionId);
   const chunk = options.chunkSize ?? 2000;
-  if (!Number.isInteger(chunk) || chunk < 1) throw new RangeError('chunkSize must be a positive integer');
+  if (!Number.isInteger(chunk) || chunk < 1)
+    throw new RangeError('chunkSize must be a positive integer');
   const untilMs = options.untilTs === undefined ? undefined : instantMs(options.untilTs, 'untilTs');
   const withPayload = options.withPayload ?? true;
   const events: NormalizedEvent[] = [];

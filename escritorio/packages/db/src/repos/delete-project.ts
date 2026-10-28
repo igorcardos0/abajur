@@ -129,7 +129,10 @@ export function deleteProject(
   if (db.readOnly) throw new RepoError('READ_ONLY', 'cannot write through a read-only handle');
   const sqlite = db.sqlite;
   if (sqlite.inTransaction) {
-    throw new RepoError('IN_TRANSACTION', 'deleteProject runs its own transactions; none may be open');
+    throw new RepoError(
+      'IN_TRANSACTION',
+      'deleteProject runs its own transactions; none may be open',
+    );
   }
   const batchSize = options.batchSize ?? 5000;
   if (!Number.isInteger(batchSize) || batchSize < 1) {
@@ -142,9 +145,10 @@ export function deleteProject(
     .get(projectId) as number | undefined;
   if (projectRef === undefined) throw new RepoError('PROJECT_NOT_FOUND', 'project not found');
 
-  const sessions = prepared(sqlite, 'SELECT id, event_count FROM sessions WHERE project_ref = ? ORDER BY id').all(
-    projectRef,
-  ) as { id: number; event_count: number }[];
+  const sessions = prepared(
+    sqlite,
+    'SELECT id, event_count FROM sessions WHERE project_ref = ? ORDER BY id',
+  ).all(projectRef) as { id: number; event_count: number }[];
   const eventsTotal = sessions.reduce((sum, s) => sum + s.event_count, 0);
   let eventsDeleted = 0;
   let sessionsDone = 0;
@@ -169,7 +173,10 @@ export function deleteProject(
         sqlite,
         'DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE session_ref = ? LIMIT ?)',
       );
-      const remaining = prepared(sqlite, 'SELECT count(*) FROM events WHERE session_ref = ?').pluck();
+      const remaining = prepared(
+        sqlite,
+        'SELECT count(*) FROM events WHERE session_ref = ?',
+      ).pluck();
       const deleteSession = prepared(sqlite, 'DELETE FROM sessions WHERE id = ?');
       for (const session of sessions) {
         for (;;) {

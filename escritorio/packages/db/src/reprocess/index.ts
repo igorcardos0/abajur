@@ -1,5 +1,6 @@
-export { countPendingRedaction, reprocessRedaction } from './reprocess.ts';
+export { countPendingRedaction, pendingRedactionByVersion, reprocessRedaction } from './reprocess.ts';
 export type {
+  PendingVersion,
   RedactFn,
   RedactInput,
   RedactOutput,

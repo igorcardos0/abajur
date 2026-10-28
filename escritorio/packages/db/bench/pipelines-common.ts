@@ -12,7 +12,11 @@ import {
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
-import { NormalizedEventSchema, createUuidV7Generator, type NormalizedEvent } from '@escritorio/contracts';
+import {
+  NormalizedEventSchema,
+  createUuidV7Generator,
+  type NormalizedEvent,
+} from '@escritorio/contracts';
 import { currentVersion } from '../src/migrate.ts';
 import type { EscritorioDb } from '../src/client.ts';
 
@@ -43,7 +47,7 @@ export function parseArgs(argv: readonly string[]): Map<string, ArgValue> {
   const out = new Map<string, ArgValue>();
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
-    if (token === undefined || !token.startsWith('--')) throw new Error(`unexpected argument "${token ?? ''}"`);
+    if (!token?.startsWith('--')) throw new Error(`unexpected argument "${token ?? ''}"`);
     const name = token.slice(2);
     const next = argv[i + 1];
     if (next === undefined || next.startsWith('--')) {
@@ -73,7 +77,8 @@ export function strArg(args: Map<string, ArgValue>, name: string, fallback: stri
 
 export function checkKnown(args: Map<string, ArgValue>, known: readonly string[]): void {
   for (const name of args.keys()) {
-    if (!known.includes(name)) throw new Error(`unknown option --${name}; known: ${known.map((k) => `--${k}`).join(' ')}`);
+    if (!known.includes(name))
+      throw new Error(`unknown option --${name}; known: ${known.map((k) => `--${k}`).join(' ')}`);
   }
 }
 
@@ -112,7 +117,10 @@ export function summarize(values: readonly number[]): Summary {
 }
 
 export function median(values: readonly number[]): number {
-  return percentile([...values].sort((a, b) => a - b), 50);
+  return percentile(
+    [...values].sort((a, b) => a - b),
+    50,
+  );
 }
 
 export function fmt(value: number, digits = 1): string {
@@ -127,7 +135,11 @@ export function mib(bytes: number): string {
 export function table(header: readonly string[], rows: readonly (readonly string[])[]): string {
   const all = [header, ...rows];
   const widths = header.map((_, c) => Math.max(...all.map((r) => (r[c] ?? '').length)));
-  const line = (r: readonly string[]): string => r.map((cell, c) => cell.padEnd(widths[c] ?? 0)).join('  ').trimEnd();
+  const line = (r: readonly string[]): string =>
+    r
+      .map((cell, c) => cell.padEnd(widths[c] ?? 0))
+      .join('  ')
+      .trimEnd();
   return [line(header), line(widths.map((w) => '-'.repeat(w))), ...rows.map(line)].join('\n');
 }
 
@@ -155,7 +167,10 @@ function packageVersion(name: string): string {
     for (let depth = 0; depth < 8; depth += 1) {
       const manifest = join(dir, 'package.json');
       if (existsSync(manifest)) {
-        const parsed = JSON.parse(readFileSync(manifest, 'utf8')) as { name?: string; version?: string };
+        const parsed = JSON.parse(readFileSync(manifest, 'utf8')) as {
+          name?: string;
+          version?: string;
+        };
         if (parsed.name === name && parsed.version !== undefined) return parsed.version;
       }
       dir = dirname(dir);
@@ -171,7 +186,7 @@ export function machineInfo(db: EscritorioDb): MachineInfo {
   try {
     mkdirSync(OUT_DIR, { recursive: true });
     const fs = statfsSync(OUT_DIR);
-    freeDiskGiB = Number(fs.bavail) * Number(fs.bsize) / 1024 ** 3;
+    freeDiskGiB = (fs.bavail * fs.bsize) / 1024 ** 3;
   } catch {
     // statfs is not available everywhere
   }
@@ -235,14 +250,26 @@ export interface FixtureSpec {
  * The events of a synthetic run made by the generator of the fixtures (`tests/fixtures/generator`), generated into
  * `bench/out/fixtures/` once and reused afterwards.
  */
-export function ensureFixture(spec: FixtureSpec): { path: string; events: NormalizedEvent[]; generated: boolean } {
+export function ensureFixture(spec: FixtureSpec): {
+  path: string;
+  events: NormalizedEvent[];
+  generated: boolean;
+} {
   const name = `${spec.scenario}-x${String(spec.scale)}-s${spec.seed === undefined ? 'default' : String(spec.seed)}`;
   const dir = join(OUT_DIR, 'fixtures', name);
   const existing = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith('.jsonl')) : undefined;
   let generated = false;
   if (existing === undefined) {
     mkdirSync(dir, { recursive: true });
-    const args = [GENERATOR, '--scenario', spec.scenario, '--scale', String(spec.scale), '--out', dir];
+    const args = [
+      GENERATOR,
+      '--scenario',
+      spec.scenario,
+      '--scale',
+      String(spec.scale),
+      '--out',
+      dir,
+    ];
     if (spec.seed !== undefined) args.push('--seed', String(spec.seed));
     execFileSync(process.execPath, args, { stdio: ['ignore', 'ignore', 'inherit'] });
     generated = true;
@@ -292,12 +319,16 @@ export function seededUuids(seed: number): { next: (nowMs: number) => string } {
 /** A session id (36 characters) from a seeded PRNG: deterministic for the same seed and copy number. */
 export function seededSessionId(seed: number, copy: number): string {
   const random = prng(seed ^ Math.imul(copy + 1, 0x9e3779b1));
-  const hex = (n: number): string => Array.from({ length: n }, () => Math.floor(random() * 16).toString(16)).join('');
+  const hex = (n: number): string =>
+    Array.from({ length: n }, () => Math.floor(random() * 16).toString(16)).join('');
   return `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`;
 }
 
 /** Events with the same dedup identity as an earlier one (what the database will drop) are not counted. */
-export function uniquePrefixCounts(events: readonly NormalizedEvent[], keyOf: (e: NormalizedEvent) => string): number[] {
+export function uniquePrefixCounts(
+  events: readonly NormalizedEvent[],
+  keyOf: (e: NormalizedEvent) => string,
+): number[] {
   const seen = new Set<string>();
   const out: number[] = [];
   for (const e of events) {
@@ -317,11 +348,22 @@ export function cloneRun(
 ): NormalizedEvent[] {
   const out: NormalizedEvent[] = new Array<NormalizedEvent>(Math.min(count, base.length));
   for (let i = 0; i < out.length; i += 1) {
-    const e = base[i] as NormalizedEvent;
+    const e = defined(base[i]);
     const ts = Date.parse(e.ts) + shiftMs;
-    out[i] = { ...e, event_id: uuids.next(ts), session_id: sessionId, ts: new Date(ts).toISOString() };
+    out[i] = {
+      ...e,
+      event_id: uuids.next(ts),
+      session_id: sessionId,
+      ts: new Date(ts).toISOString(),
+    };
   }
   return out;
+}
+
+/** An indexed element the caller knows exists. */
+export function defined<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('expected a value, got undefined');
+  return value;
 }
 
 export function nowIso(): string {

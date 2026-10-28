@@ -247,6 +247,38 @@ function encodingsOf(value: string): string[] {
   return [...out].filter((e) => e.length > 0);
 }
 
+/**
+ * For serialized JSON: id of the string literal each unit belongs to (0 = outside any string or a quote) and
+ * whether the unit continues an escape sequence (`\n`, `\uXXXX`), so a span cannot start or end inside one.
+ */
+function jsonStringLayout(text: string): { id: Int32Array; cont: Uint8Array } {
+  const id = new Int32Array(text.length + 1);
+  const cont = new Uint8Array(text.length + 1);
+  let current = 0;
+  let next = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (current === 0) {
+      if (c === 34) current = ++next;
+      continue;
+    }
+    if (c === 34) {
+      current = 0;
+      continue;
+    }
+    id[i] = current;
+    if (c === 92) {
+      const len = text.charCodeAt(i + 1) === 117 ? 5 : 1;
+      for (let k = 1; k <= len && i + k < text.length; k++) {
+        id[i + k] = current;
+        cont[i + k] = 1;
+      }
+      i += len;
+    }
+  }
+  return { id, cont };
+}
+
 export interface Redactor {
   readonly version: string;
   readonly file: RedactRulesFile;
@@ -256,15 +288,16 @@ export interface Redactor {
   marker(type: string): string;
   redactText(text: string, options?: RedactOptions): string;
   /**
-   * Internal: one string under a caller-owned deadline; throws RedactFailure. Collects masked values. `rawOnly`
-   * scans only the raw view (the final verification pass of `redactEvent`).
+   * Internal: one string under a caller-owned deadline; throws RedactFailure. Collects masked values. `jsonFinal`
+   * is the final verification pass of `redactEvent` over the serialized event: raw view only, and every span must
+   * lie inside one JSON string literal without splitting an escape sequence (the output stays valid JSON).
    */
   redactTextStrict(
     text: string,
     deadline: number,
     collect?: Set<string>,
     extraKnown?: ReadonlySet<string>,
-    rawOnly?: boolean,
+    jsonFinal?: boolean,
   ): string;
   /** True when some rule's literal pre-filter passes on the raw text (cheap check). */
   hasLiteral(text: string): boolean;
@@ -461,10 +494,10 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
   };
   const stats = emptyStats();
 
-  const buildViews = (text: string, rawOnly = false): View[] => {
+  const buildViews = (text: string, jsonFinal = false): View[] => {
     const first = rawView(text);
     const views: View[] = [first];
-    if (rawOnly) return views;
+    if (jsonFinal) return views;
     let last = first;
     for (let d = 1; d <= jsonDepth; d++) {
       const v = jsonUnescapeView(last, d === 1 ? 'json_unescape' : `json_unescape_${String(d)}`);
@@ -538,7 +571,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     deadline: number,
     collect: Set<string> | undefined,
     extraKnown: ReadonlySet<string> | undefined,
-    rawOnly: boolean,
+    jsonFinal: boolean,
   ): string => {
     const accepted = new SpanSet(text.length);
     for (const m of text.matchAll(markerRe)) {
@@ -550,7 +583,8 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         view: 'marker',
       });
     }
-    const views = buildViews(text, rawOnly);
+    const views = buildViews(text, jsonFinal);
+    const layout = jsonFinal ? jsonStringLayout(text) : null;
     const detections: Detection[] = [];
     const state = { unlocated: false };
 
@@ -559,6 +593,16 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       if (r === null) {
         state.unlocated = true;
         return false;
+      }
+      if (layout !== null) {
+        const sid = layout.id[r[0]] ?? 0;
+        if (
+          sid === 0 ||
+          layout.id[r[1] - 1] !== sid ||
+          layout.cont[r[0]] === 1 ||
+          layout.cont[r[1]] === 1
+        )
+          return false;
       }
       const span: Span = { start: r[0], end: r[1], type, rule, view: view.id };
       if (!accepted.add(span)) {
@@ -709,7 +753,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     deadline: number,
     collect?: Set<string>,
     extraKnown?: ReadonlySet<string>,
-    rawOnly = false,
+    jsonFinal = false,
   ): string => {
     if (typeof input !== 'string') throw new RedactFailure('exception');
     if (input.length * 3 > maxBytes && utf8Length(input) > maxBytes)
@@ -718,7 +762,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     stats.imagesOmitted += img.count;
     let current = img.text;
     for (let i = 0; i < MAX_PASSES; i++) {
-      const next = pass(current, deadline, collect, i === 0 ? extraKnown : undefined, rawOnly);
+      const next = pass(current, deadline, collect, i === 0 ? extraKnown : undefined, jsonFinal);
       if (next === current) return current;
       current = next;
     }

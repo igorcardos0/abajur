@@ -26,6 +26,7 @@ import { stabilizeAgents, toAgentViews } from './project';
 import { toSceneState } from './scene-state';
 import type {
   AgentView,
+  IdleGap,
   SceneClock,
   SceneController,
   SceneControllerStatus,
@@ -89,6 +90,10 @@ export interface SceneStore {
   readonly stop: () => void;
 }
 
+/** A stretch without events longer than this is an idle gap (replay.md section 5). */
+const IDLE_GAP_MS = 30_000;
+/** With "Pular tempos parados" an idle gap takes this long on screen. */
+const SKIPPED_GAP_MS = 1_000;
 const LIVE_TICK_MS = 250;
 const REPLAY_TICK_MS = 33;
 const REDUCED_TICK_MS = 250;
@@ -163,6 +168,8 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
   let cursor: { index: number; state: OfficeState } = { index: 0, state: tail };
   let markerBuilder = createMarkerBuilder();
   let eventMarkers: TimelineMarker[] = [];
+  let idleGaps: IdleGap[] = [];
+  let skipIdle = false;
   let markers: readonly TimelineMarker[] = [];
   let loadedAll = false;
   let sawSessionEnd = false;
@@ -205,6 +212,9 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
       if (event.session_id !== sessionId || seen.has(event.event_id)) continue;
       seen.add(event.event_id);
       const ms = Math.max(Date.parse(event.ts), lastMs());
+      if (events.length > 0 && ms - lastMs() > IDLE_GAP_MS) {
+        idleGaps = [...idleGaps, { fromMs: lastMs() - firstMs(), toMs: ms - firstMs() }];
+      }
       events.push(event);
       eventMs.push(ms);
       if (events.length === 1) liveAnchor = { eventMs: ms, at: env.now() };
@@ -342,6 +352,9 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
       markers,
       loadedMs: total,
       atEnd: !live && loadedAll && sawSessionEnd && positionMs >= total,
+      idleGaps,
+      skipIdle,
+      setSkipIdle,
       play,
       pause,
       seek,
@@ -406,6 +419,12 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
     bump();
   }
 
+  function setSkipIdle(skip: boolean): void {
+    if (mode === 'live' || skipIdle === skip) return;
+    skipIdle = skip;
+    bump();
+  }
+
   function setSpeed(next: number): void {
     if (mode === 'live' || !Number.isFinite(next)) return;
     speed = nearestSpeed(next);
@@ -416,7 +435,11 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
     const t = env.now();
     if (mode === 'replay' && playing) {
       const limit = durationMs();
-      const advanced = positionMs + (t - lastTickAt) * speed;
+      const gap = skipIdle
+        ? idleGaps.find((g) => positionMs >= g.fromMs && positionMs < g.toMs)
+        : undefined;
+      const rate = gap === undefined ? speed : (gap.toMs - gap.fromMs) / SKIPPED_GAP_MS;
+      const advanced = positionMs + (t - lastTickAt) * rate;
       positionMs = Math.min(advanced, limit);
       if (requestedMs !== null && requestedMs <= limit) {
         positionMs = Math.min(requestedMs, limit);
@@ -546,6 +569,8 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
     cursor = { index: 0, state: tail };
     markerBuilder = createMarkerBuilder();
     eventMarkers = [];
+    idleGaps = [];
+    skipIdle = false;
     markers = [];
     loadedAll = false;
     sawSessionEnd = false;

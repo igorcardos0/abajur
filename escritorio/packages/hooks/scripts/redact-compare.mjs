@@ -140,8 +140,12 @@ const tsRun = (f) => {
   }
 };
 
+// A lone surrogate (not well-formed UTF-16) cannot exist in a Rust `String`: the hook's JSON parse rejects such a
+// payload (fail closed), so those inputs are reported apart, not as divergences.
+const unrepresentable = all.filter((c) => !c.entrada.isWellFormed()).map((c) => c.id);
 const textDiff = [];
 all.forEach((c, i) => {
+  if (!c.entrada.isWellFormed()) return;
   const r = rustText[i];
   const t = tsRun(() => String(ts.redactText(c.entrada)));
   const same = r.error !== undefined ? t.error !== undefined : t.output === r.output;
@@ -149,13 +153,17 @@ all.forEach((c, i) => {
 });
 const eventDiff = [];
 all.filter(isJson).forEach((c, i) => {
+  if (!c.entrada.isWellFormed()) return;
   const r = rustEvent[i];
   const t = tsRun(() => ts.redactEvent(JSON.parse(c.entrada)));
   const same = r.error !== undefined ? t.error !== undefined : canonical(t.output) === canonical(r.output);
   if (!same) eventDiff.push(c.id);
 });
 failures += textDiff.length + eventDiff.length;
-console.log(`redactText byte a byte: ${all.length - textDiff.length}/${all.length} iguais · divergentes: ${textDiff.join(' ') || 'nenhum'}`);
+const comparable = all.length - unrepresentable.length;
+if (unrepresentable.length > 0)
+  console.log(`fora da comparação (surrogate solto, não representável em String Rust → o hook falha fechado): ${unrepresentable.join(' ')}`);
+console.log(`redactText byte a byte: ${comparable - textDiff.length}/${comparable} iguais · divergentes: ${textDiff.join(' ') || 'nenhum'}`);
 console.log(
   `redactEvent (JSON canônico): ${rustEvent.length - eventDiff.length}/${rustEvent.length} iguais · divergentes: ${eventDiff.join(' ') || 'nenhum'}`,
 );

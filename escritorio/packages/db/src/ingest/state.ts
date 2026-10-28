@@ -41,6 +41,7 @@ export interface IngestStatements {
   readonly insAgent: Database.Statement;
   readonly delAgent: Database.Statement;
   readonly updAgent: Database.Statement;
+  readonly updFreshAgent: Database.Statement;
   readonly insEvent: Database.Statement;
   readonly insPayload: Database.Statement;
   readonly insUserAction: Database.Statement;
@@ -99,6 +100,7 @@ function prepareAll(sqlite: Database.Database): IngestStatements {
       'INSERT INTO agents (session_ref, agent_id, agent_type, first_ms, last_ms) VALUES (?, ?, ?, ?, ?)',
     ),
     delAgent: p('DELETE FROM agents WHERE id = ?'),
+    updFreshAgent: p('UPDATE agents SET first_ms = ?, last_ms = ?, agent_type = ? WHERE id = ?'),
     updAgent: p(
       `UPDATE agents SET first_ms = min(first_ms, ?), last_ms = max(last_ms, ?),
          agent_type = COALESCE(agent_type, ?) WHERE id = ?`,
@@ -112,8 +114,8 @@ function prepareAll(sqlite: Database.Database): IngestStatements {
     updSession: p(
       `UPDATE sessions SET
          event_count = event_count + @count,
-         started_ms = min(started_ms, @min_ts),
-         last_event_ms = max(last_event_ms, @max_ts),
+         started_ms = CASE WHEN @created = 1 THEN @min_ts ELSE min(started_ms, @min_ts) END,
+         last_event_ms = CASE WHEN @created = 1 THEN @max_ts ELSE max(last_event_ms, @max_ts) END,
          status = COALESCE(@status, status),
          origin = CASE WHEN @hosted = 1 THEN 'hosted' ELSE origin END,
          first_prompt = CASE WHEN first_prompt IS NULL THEN @first_prompt ELSE first_prompt END,

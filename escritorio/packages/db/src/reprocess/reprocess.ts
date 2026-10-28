@@ -127,9 +127,10 @@ interface OldVersion {
 }
 
 function oldVersions(db: EscritorioDb, currentVersion: string): OldVersion[] {
-  return prepared(db.sqlite, 'SELECT id, version FROM redact_versions WHERE version <> ? ORDER BY id').all(
-    currentVersion,
-  ) as OldVersion[];
+  return prepared(
+    db.sqlite,
+    'SELECT id, version FROM redact_versions WHERE version <> ? ORDER BY id',
+  ).all(currentVersion) as OldVersion[];
 }
 
 function countOf(db: EscritorioDb, versions: readonly OldVersion[]): number {
@@ -142,7 +143,10 @@ function countOf(db: EscritorioDb, versions: readonly OldVersion[]): number {
 function checkVersion(currentVersion: string): void {
   const length = Array.from(currentVersion).length;
   if (length < 1 || length > VERSION_MAX_CHARS) {
-    throw new RepoError('INVALID_ARGUMENT', `currentVersion must have 1 to ${String(VERSION_MAX_CHARS)} characters`);
+    throw new RepoError(
+      'INVALID_ARGUMENT',
+      `currentVersion must have 1 to ${String(VERSION_MAX_CHARS)} characters`,
+    );
   }
 }
 
@@ -154,6 +158,27 @@ function checkVersion(currentVersion: string): void {
 export function countPendingRedaction(db: EscritorioDb, currentVersion: string): number {
   checkVersion(currentVersion);
   return countOf(db, oldVersions(db, currentVersion));
+}
+
+export interface PendingVersion {
+  /** A `redact_versions.version` other than the current one that still has events. */
+  readonly version: string;
+  readonly events: number;
+}
+
+/**
+ * Pending events broken down by the version they were masked with (only versions that still have events), oldest
+ * version first. The app can show "N eventos com regras antigas" and decide whether to start the reprocess.
+ */
+export function pendingRedactionByVersion(db: EscritorioDb, currentVersion: string): PendingVersion[] {
+  checkVersion(currentVersion);
+  const stmt = prepared(db.sqlite, 'SELECT count(*) FROM events WHERE redact_ref = ?').pluck();
+  const out: PendingVersion[] = [];
+  for (const v of oldVersions(db, currentVersion)) {
+    const events = stmt.get(v.id) as number;
+    if (events > 0) out.push({ version: v.version, events });
+  }
+  return out;
 }
 
 interface BatchRow {
@@ -210,7 +235,10 @@ export function reprocessRedaction(db: EscritorioDb, options: ReprocessOptions):
   if (db.readOnly) throw new RepoError('READ_ONLY', 'cannot write through a read-only handle');
   const sqlite = db.sqlite;
   if (sqlite.inTransaction) {
-    throw new RepoError('IN_TRANSACTION', 'reprocessRedaction runs its own transactions; none may be open');
+    throw new RepoError(
+      'IN_TRANSACTION',
+      'reprocessRedaction runs its own transactions; none may be open',
+    );
   }
   const { currentVersion, redact } = options;
   checkVersion(currentVersion);
@@ -244,14 +272,22 @@ export function reprocessRedaction(db: EscritorioDb, options: ReprocessOptions):
     const state = handleState(db);
     // The current version must exist before events can point at it.
     const currentRef = inWriteTransaction(sqlite, () => {
-      prepared(sqlite, 'INSERT OR IGNORE INTO redact_versions (version) VALUES (?)').run(currentVersion);
+      prepared(sqlite, 'INSERT OR IGNORE INTO redact_versions (version) VALUES (?)').run(
+        currentVersion,
+      );
       return prepared(sqlite, 'SELECT id FROM redact_versions WHERE version = ?')
         .pluck()
         .get(currentVersion) as number;
     });
     const selectBatch = prepared(sqlite, REPROCESS_BATCH_SQL);
-    const updEvent = prepared(sqlite, 'UPDATE events SET target = ?, redact_ref = ? WHERE seq = ? AND redact_ref = ?');
-    const updPayload = prepared(sqlite, 'UPDATE event_payloads SET enc = ?, data = ? WHERE seq = ?');
+    const updEvent = prepared(
+      sqlite,
+      'UPDATE events SET target = ?, redact_ref = ? WHERE seq = ? AND redact_ref = ?',
+    );
+    const updPayload = prepared(
+      sqlite,
+      'UPDATE event_payloads SET enc = ?, data = ? WHERE seq = ?',
+    );
     const dirty = prepared(sqlite, "UPDATE sessions SET agg_state = 'dirty' WHERE id = ?");
     const dropSnapshots = prepared(sqlite, 'DELETE FROM replay_snapshots WHERE session_ref = ?');
 
@@ -286,7 +322,12 @@ export function reprocessRedaction(db: EscritorioDb, options: ReprocessOptions):
             const before = JSON.stringify(payload);
             let output: RedactOutput;
             try {
-              output = redact({ target: row.target, payload, redactVersion: version.version, currentVersion });
+              output = redact({
+                target: row.target,
+                payload,
+                redactVersion: version.version,
+                currentVersion,
+              });
             } catch {
               fail(row.event_id, 'REDACT_THREW');
               continue;
@@ -313,7 +354,8 @@ export function reprocessRedaction(db: EscritorioDb, options: ReprocessOptions):
               if (d.changedTarget || d.changedPayload) {
                 changed += 1;
                 touched.add(d.row.session_ref);
-                if (d.row.kind === 'prompt' && d.row.agent_id === '') promptTouched.add(d.row.session_ref);
+                if (d.row.kind === 'prompt' && d.row.agent_id === '')
+                  promptTouched.add(d.row.session_ref);
               }
             }
             for (const sessionRef of touched) {

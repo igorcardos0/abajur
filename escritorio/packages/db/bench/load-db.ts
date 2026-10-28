@@ -17,7 +17,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { dedupKey, type NormalizedEvent } from '@escritorio/contracts';
+import { dedupKey } from '@escritorio/contracts';
 import { openDatabase } from '../src/client.ts';
 import { ingestBatch } from '../src/ingest/index.ts';
 import {
@@ -25,6 +25,7 @@ import {
   checkKnown,
   cloneRun,
   dbBytes,
+  defined,
   ensureFixture,
   fmt,
   intArg,
@@ -91,7 +92,15 @@ function main(): void {
   const machine = machineInfo(probe);
   const schemaVersion = machine.schemaVersion;
   probe.close();
-  const meta: Meta = { metaVersion: META_VERSION, events: target, scenario, scale, seed: seed ?? null, batch: BATCH, schemaVersion };
+  const meta: Meta = {
+    metaVersion: META_VERSION,
+    events: target,
+    scenario,
+    scale,
+    seed: seed ?? null,
+    batch: BATCH,
+    schemaVersion,
+  };
   const metaPath = `${out}.meta.json`;
 
   if (!force && existsSync(out) && existsSync(metaPath)) {
@@ -110,15 +119,17 @@ function main(): void {
   const base = fixture.events;
   const prefix = uniquePrefixCounts(base, dedupKey);
   const unique = prefix.at(-1) ?? 0;
-  const first = Date.parse((base[0] as NormalizedEvent).ts);
-  const last = Date.parse((base.at(-1) as NormalizedEvent).ts);
+  const first = Date.parse(defined(base[0]).ts);
+  const last = Date.parse(defined(base.at(-1)).ts);
   const shift = last - first + GAP_MS;
   const fullCopies = Math.floor(target / unique);
   const rest = target - fullCopies * unique;
   // The last copy is cut at the first position where the number of distinct events reaches `rest`.
   const restLength = rest === 0 ? 0 : prefix.indexOf(rest) + 1;
   const copies = fullCopies + (rest > 0 ? 1 : 0);
-  stderr(`base: ${String(base.length)} events, ${String(unique)} distinct; ${String(copies)} sessions for ${String(target)} events`);
+  stderr(
+    `base: ${String(base.length)} events, ${String(unique)} distinct; ${String(copies)} sessions for ${String(target)} events`,
+  );
 
   const db = openDatabase({ path: out });
   const seedNumber = seed ?? 1;
@@ -143,20 +154,29 @@ function main(): void {
     }
     if ((copy + 1) % 10 === 0 || copy + 1 === copies) {
       const elapsed = (performance.now() - t0) / 1000;
-      stderr(`  ${String(copy + 1)}/${String(copies)} sessions, ${String(stored)} events, ${fmt(stored / elapsed, 0)} events/s`);
+      stderr(
+        `  ${String(copy + 1)}/${String(copies)} sessions, ${String(stored)} events, ${fmt(stored / elapsed, 0)} events/s`,
+      );
     }
   }
   const seconds = (performance.now() - t0) / 1000;
-  if (stored !== target) throw new Error(`stored ${String(stored)} events, expected exactly ${String(target)}`);
+  if (stored !== target)
+    throw new Error(`stored ${String(stored)} events, expected exactly ${String(target)}`);
 
   db.sqlite.pragma('wal_checkpoint(TRUNCATE)');
   const sessions = db.sqlite.prepare('SELECT count(*) FROM sessions').pluck().get() as number;
   const projectCount = db.sqlite.prepare('SELECT count(*) FROM projects').pluck().get() as number;
   const hash = createHash('sha256');
-  for (const row of db.sqlite.prepare('SELECT event_id, ts_ms, seq, session_ref FROM events ORDER BY seq').raw().iterate()) {
+  for (const row of db.sqlite
+    .prepare('SELECT event_id, ts_ms, seq, session_ref FROM events ORDER BY seq')
+    .raw()
+    .iterate()) {
     hash.update(JSON.stringify(row));
   }
-  for (const row of db.sqlite.prepare('SELECT session_id, event_count, started_ms, last_event_ms FROM sessions ORDER BY id').raw().iterate()) {
+  for (const row of db.sqlite
+    .prepare('SELECT session_id, event_count, started_ms, last_event_ms FROM sessions ORDER BY id')
+    .raw()
+    .iterate()) {
     hash.update(JSON.stringify(row));
   }
   db.close();
@@ -190,18 +210,30 @@ function report(r: LoadResult, asJson: boolean): void {
   stdout('');
   stdout(
     table(
-      ['events', 'sessions', 'projects', 'time (s)', 'events/s', 'db size', 'bytes/event', 'dropped dup.', 'content digest'],
-      [[
-        String(r.events),
-        String(r.sessions),
-        String(r.projects),
-        fmt(r.seconds, 1),
-        fmt(r.eventsPerSecond, 0),
-        mib(r.dbMiB * 1024 * 1024),
-        fmt(r.bytesPerEvent, 0),
-        String(r.duplicatesDropped),
-        r.digest.slice(0, 16),
-      ]],
+      [
+        'events',
+        'sessions',
+        'projects',
+        'time (s)',
+        'events/s',
+        'db size',
+        'bytes/event',
+        'dropped dup.',
+        'content digest',
+      ],
+      [
+        [
+          String(r.events),
+          String(r.sessions),
+          String(r.projects),
+          fmt(r.seconds, 1),
+          fmt(r.eventsPerSecond, 0),
+          mib(r.dbMiB * 1024 * 1024),
+          fmt(r.bytesPerEvent, 0),
+          String(r.duplicatesDropped),
+          r.digest.slice(0, 16),
+        ],
+      ],
     ),
   );
   stdout(`\n${r.reused ? 'reused the existing file (same parameters)' : 'built'}: ${r.out}`);

@@ -13,7 +13,12 @@ import {
   type TempDb,
 } from '../ingest/test-utils.ts';
 import { cloneSession, readFixtureEvents } from '../test-support.ts';
-import { databaseFileBytes, deleteProject, truncateWal, type DeleteProgress } from './delete-project.ts';
+import {
+  databaseFileBytes,
+  deleteProject,
+  truncateWal,
+  type DeleteProgress,
+} from './delete-project.ts';
 import { RepoError } from './errors.ts';
 import { listProjects } from './projects.ts';
 import { saveSnapshot } from './snapshots.ts';
@@ -70,8 +75,24 @@ function world(): World {
   ingestBatch(
     db,
     [
-      makeEvent({ session: 90, project_dir: DIR_A, kind: 'prompt', atMs: 0, payload: { prompt: `${MARKER} faça isto` } }),
-      makeEvent({ session: 90, project_dir: DIR_A, kind: 'tool_start', atMs: 10, tool: 'Bash', target: `cat ${MARKER}.txt`, tool_use_id: `toolu_${MARKER}`, hook_event_name: 'PreToolUse', payload: { cmd: MARKER } }),
+      makeEvent({
+        session: 90,
+        project_dir: DIR_A,
+        kind: 'prompt',
+        atMs: 0,
+        payload: { prompt: `${MARKER} faça isto` },
+      }),
+      makeEvent({
+        session: 90,
+        project_dir: DIR_A,
+        kind: 'tool_start',
+        atMs: 10,
+        tool: 'Bash',
+        target: `cat ${MARKER}.txt`,
+        tool_use_id: `toolu_${MARKER}`,
+        hook_event_name: 'PreToolUse',
+        payload: { cmd: MARKER },
+      }),
     ],
     opts,
   );
@@ -88,13 +109,26 @@ function world(): World {
   const a = must(refs.find((r) => r.dir === DIR_A));
   const b = must(refs.find((r) => r.dir === DIR_B));
   // snapshots with the marker in the state (one per project)
-  for (const [ref, label] of [[a.id, MARKER], [b.id, 'inocente']] as const) {
-    const sess = db.sqlite.prepare('SELECT session_id, id FROM sessions WHERE project_ref = ? ORDER BY id LIMIT 1').get(ref) as {
+  for (const [ref, label] of [
+    [a.id, MARKER],
+    [b.id, 'inocente'],
+  ] as const) {
+    const sess = db.sqlite
+      .prepare('SELECT session_id, id FROM sessions WHERE project_ref = ? ORDER BY id LIMIT 1')
+      .get(ref) as {
       session_id: string;
       id: number;
     };
-    const seq = db.sqlite.prepare('SELECT seq FROM events WHERE session_ref = ? ORDER BY ts_ms, seq LIMIT 1').pluck().get(sess.id) as number;
-    saveSnapshot(db, { sessionId: sess.session_id, anchorSeq: seq, state: { note: `${label} ${label} ${label}` }, stateVersion: 1 });
+    const seq = db.sqlite
+      .prepare('SELECT seq FROM events WHERE session_ref = ? ORDER BY ts_ms, seq LIMIT 1')
+      .pluck()
+      .get(sess.id) as number;
+    saveSnapshot(db, {
+      sessionId: sess.session_id,
+      anchorSeq: seq,
+      state: { note: `${label} ${label} ${label}` },
+      stateVersion: 1,
+    });
   }
   // Rows the refresh would have written for every session (derived tables), so the cascade has something to remove.
   db.sqlite.exec(`
@@ -132,7 +166,9 @@ function projectDigest(db: EscritorioDb, projectRef: number): string {
   for (const sql of queries) {
     hash.update(`\n#${sql}\n`);
     for (const row of db.sqlite.prepare(sql).raw().all(projectRef) as unknown[][]) {
-      hash.update(JSON.stringify(row, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v)));
+      hash.update(
+        JSON.stringify(row, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v)),
+      );
     }
   }
   return hash.digest('hex');
@@ -143,7 +179,10 @@ function markerInFiles(db: EscritorioDb): boolean {
 }
 
 function count(db: EscritorioDb, sql: string, ...params: unknown[]): number {
-  return db.sqlite.prepare(sql).pluck().get(...params) as number;
+  return db.sqlite
+    .prepare(sql)
+    .pluck()
+    .get(...params) as number;
 }
 
 describe('deleteProject', () => {
@@ -154,23 +193,48 @@ describe('deleteProject', () => {
     const digestB = projectDigest(db, w.refB);
     const totals = {
       sessionsB: count(db, 'SELECT count(*) FROM sessions WHERE project_ref = ?', w.refB),
-      eventsB: count(db, 'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)', w.refB),
+      eventsB: count(
+        db,
+        'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)',
+        w.refB,
+      ),
     };
-    const eventsA = count(db, 'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)', w.refA);
+    const eventsA = count(
+      db,
+      'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)',
+      w.refA,
+    );
     expect(eventsA).toBe(1546 + 2);
 
     const progress: DeleteProgress[] = [];
-    const stats = deleteProject(db, w.projectA, { batchSize: 500, onProgress: (p) => progress.push(p) });
+    const stats = deleteProject(db, w.projectA, {
+      batchSize: 500,
+      onProgress: (p) => progress.push(p),
+    });
 
-    expect(stats).toMatchObject({ projectId: w.projectA, sessionsDeleted: 2, eventsDeleted: eventsA, vacuum: 'incremental', walTruncated: true });
+    expect(stats).toMatchObject({
+      projectId: w.projectA,
+      sessionsDeleted: 2,
+      eventsDeleted: eventsA,
+      vacuum: 'incremental',
+      walTruncated: true,
+    });
     expect(stats.fileBytesBefore).toBeGreaterThan(0);
     expect(stats.fileBytesAfter).toBeLessThan(stats.fileBytesBefore);
     expect(stats.bytesFreed).toBe(stats.fileBytesBefore - stats.fileBytesAfter);
     expect(stats.fileBytesAfter).toBe(databaseFileBytes(db));
     // progress: batches of events, then sessions, project, vacuum, checkpoint, done; totals consistent
-    expect(progress.map((p) => p.phase)).toEqual(expect.arrayContaining(['events', 'session', 'project', 'vacuum', 'checkpoint', 'done']));
+    expect(progress.map((p) => p.phase)).toEqual(
+      expect.arrayContaining(['events', 'session', 'project', 'vacuum', 'checkpoint', 'done']),
+    );
     expect(progress.filter((p) => p.phase === 'events').length).toBeGreaterThanOrEqual(3); // 1,546 in batches of 500
-    expect(must(progress.at(-1))).toMatchObject({ phase: 'done', sessionsDone: 2, sessionsTotal: 2, eventsDeleted: eventsA, eventsTotal: eventsA });
+    expect(must(progress.at(-1))).toMatchObject({
+      phase: 'done',
+      sessionsDone: 2,
+      sessionsTotal: 2,
+      eventsDeleted: eventsA,
+      eventsTotal: eventsA,
+    });
 
     // nothing of A anywhere; B untouched
     expect(count(db, 'SELECT count(*) FROM projects')).toBe(1);
@@ -178,15 +242,23 @@ describe('deleteProject', () => {
     expect(count(db, 'SELECT count(*) FROM events')).toBe(totals.eventsB);
     expect(count(db, 'SELECT count(*) FROM event_payloads')).toBe(totals.eventsB);
     const ownSessions = '(SELECT id FROM sessions WHERE project_ref = ?)';
-    expect(count(db, 'SELECT count(*) FROM agents')).toBe(count(db, `SELECT count(*) FROM agents WHERE session_ref IN ${ownSessions}`, w.refB));
+    expect(count(db, 'SELECT count(*) FROM agents')).toBe(
+      count(db, `SELECT count(*) FROM agents WHERE session_ref IN ${ownSessions}`, w.refB),
+    );
     expect(count(db, 'SELECT count(*) FROM replay_snapshots')).toBe(1); // B's own
     expect(count(db, 'SELECT count(*) FROM user_actions')).toBe(
-      count(db, `SELECT count(*) FROM user_actions u JOIN events e ON e.seq = u.seq WHERE e.session_ref IN ${ownSessions}`, w.refB),
+      count(
+        db,
+        `SELECT count(*) FROM user_actions u JOIN events e ON e.seq = u.seq WHERE e.session_ref IN ${ownSessions}`,
+        w.refB,
+      ),
     );
     for (const table of ['tasks', 'waves', 'session_aggregates']) {
       expect(count(db, `SELECT count(*) FROM ${table}`)).toBe(totals.sessionsB); // one row per session of B, none of A
     }
-    expect(count(db, 'SELECT count(*) FROM agent_tool_stats')).toBe(count(db, 'SELECT count(*) FROM agents'));
+    expect(count(db, 'SELECT count(*) FROM agent_tool_stats')).toBe(
+      count(db, 'SELECT count(*) FROM agents'),
+    );
     expect(projectDigest(db, w.refB)).toBe(digestB);
     expect(db.sqlite.pragma('foreign_key_check')).toEqual([]);
     expect(db.sqlite.pragma('integrity_check', { simple: true })).toBe('ok');
@@ -198,11 +270,17 @@ describe('deleteProject', () => {
     expect(code(() => deleteProject(db, w.projectA))).toBe('PROJECT_NOT_FOUND');
   });
 
-  it("control: a plain DELETE (no secure_delete) leaves the text in the file, which is why deleteProject exists", () => {
+  it('control: a plain DELETE (no secure_delete) leaves the text in the file, which is why deleteProject exists', () => {
     const w = world();
     w.db.sqlite.prepare('DELETE FROM projects WHERE id = ?').run(w.refA);
     truncateWal(w.db);
-    expect(count(w.db, 'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)', w.refA)).toBe(0);
+    expect(
+      count(
+        w.db,
+        'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)',
+        w.refA,
+      ),
+    ).toBe(0);
     expect(fileContains(w.db.path, MARKER)).toBe(true);
   });
 
@@ -236,7 +314,11 @@ describe('deleteProject', () => {
       }),
     ).toThrow('interrompido');
     expect(w.db.sqlite.pragma('secure_delete', { simple: true })).toBe(2); // restored even on error
-    const left = count(w.db, 'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)', w.refA);
+    const left = count(
+      w.db,
+      'SELECT count(*) FROM events WHERE session_ref IN (SELECT id FROM sessions WHERE project_ref = ?)',
+      w.refA,
+    );
     expect(left).toBeGreaterThan(0);
     expect(left).toBeLessThan(1548);
     const stats = deleteProject(w.db, w.projectA);
@@ -251,7 +333,10 @@ describe('deleteProject', () => {
     // warm the caches of this handle with project A and its session 90
     ingestBatch(w.db, [makeEvent({ session: 90, project_dir: DIR_A, atMs: 500 })], opts);
     deleteProject(w.db, w.projectA);
-    const r = ingestBatch(w.db, [makeEvent({ session: 90, project_dir: DIR_A, atMs: 900 })], { ...opts, newId: () => '01900000-0000-7000-8000-0000000000aa' });
+    const r = ingestBatch(w.db, [makeEvent({ session: 90, project_dir: DIR_A, atMs: 900 })], {
+      ...opts,
+      newId: () => '01900000-0000-7000-8000-0000000000aa',
+    });
     expect(r).toMatchObject({ inserted: 1, projects_created: 1, sessions_created: 1 });
     expect(w.db.sqlite.pragma('foreign_key_check')).toEqual([]);
     expect(count(w.db, 'SELECT count(*) FROM projects')).toBe(2);
@@ -261,10 +346,24 @@ describe('deleteProject', () => {
     const db = openDatabase({ path: ':memory:' });
     opened.push(db);
     const opts = { newId: counterIds(), now: () => 1_800_000_000_000 };
-    ingestBatch(db, [makeEvent({ atMs: 0 }), makeEvent({ session: 2, project_dir: DIR_B, atMs: 5 })], opts);
-    const id = count(db, 'SELECT 1') && (db.sqlite.prepare('SELECT project_id FROM projects WHERE dir = ?').pluck().get(PROJECT_DIR) as string);
+    ingestBatch(
+      db,
+      [makeEvent({ atMs: 0 }), makeEvent({ session: 2, project_dir: DIR_B, atMs: 5 })],
+      opts,
+    );
+    const id = db.sqlite
+      .prepare('SELECT project_id FROM projects WHERE dir = ?')
+      .pluck()
+      .get(PROJECT_DIR) as string;
     const stats = deleteProject(db, id);
-    expect(stats).toMatchObject({ sessionsDeleted: 1, eventsDeleted: 1, fileBytesBefore: 0, fileBytesAfter: 0, bytesFreed: 0, walTruncated: true });
+    expect(stats).toMatchObject({
+      sessionsDeleted: 1,
+      eventsDeleted: 1,
+      fileBytesBefore: 0,
+      fileBytesAfter: 0,
+      bytesFreed: 0,
+      walTruncated: true,
+    });
     expect(count(db, 'SELECT count(*) FROM sessions')).toBe(1);
     expect(code(() => deleteProject(db, id, { batchSize: 0 }))).toBe('INVALID_ARGUMENT');
     db.sqlite.exec('BEGIN');

@@ -227,7 +227,10 @@ function aggregateSize(db: EscritorioDb): Record<string, number> {
 function main(): void {
   const a = args();
   let path = a.db;
-  let source = 'bench:load (dados-pipelines)';
+  let source =
+    path === resolve(join(OUT_DIR, 'bench-1m.db'))
+      ? 'bench:load (dados-pipelines)'
+      : 'file given by --db';
   if (!existsSync(path)) {
     path = a.fallback;
     source =

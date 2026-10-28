@@ -35,11 +35,21 @@ function code(fn: () => unknown): string {
 }
 
 /** Every page of the timeline, following `nextCursor`. */
-function allPages(db: EscritorioDb, sid: string, limit: number, extra: object = {}): NormalizedEvent[] {
+function allPages(
+  db: EscritorioDb,
+  sid: string,
+  limit: number,
+  extra: object = {},
+): NormalizedEvent[] {
   const out: NormalizedEvent[] = [];
   let cursor: string | undefined;
   for (let guard = 0; guard < 100_000; guard += 1) {
-    const page = readTimelinePage(db, { sessionId: sid, limit, ...(cursor === undefined ? {} : { cursor }), ...extra });
+    const page = readTimelinePage(db, {
+      sessionId: sid,
+      limit,
+      ...(cursor === undefined ? {} : { cursor }),
+      ...extra,
+    });
     expect(page.items.length).toBeLessThanOrEqual(limit);
     out.push(...page.items);
     if (page.nextCursor === null) return out;
@@ -55,18 +65,28 @@ describe('cursor', () => {
     expect(c).toMatch(/^[A-Za-z0-9_-]{1,512}$/);
     expect(decodeCursor('t', c)).toEqual([1_792_411_200_123, 98_765]);
     expect(code(() => decodeCursor('s', c))).toBe('INVALID_CURSOR'); // another listing's cursor
-    for (const bad of ['', '!!!', 'AAAA', 'x'.repeat(600), encodeCursor('t', 1, 2) + '=', 'dDEuNS4y']) {
+    for (const bad of [
+      '',
+      '!!!',
+      'AAAA',
+      'x'.repeat(600),
+      encodeCursor('t', 1, 2) + '=',
+      'dDEuNS4y',
+    ]) {
       expect(code(() => decodeCursor('t', bad))).toBe('INVALID_CURSOR');
     }
     // not canonical: decodes to a valid body but is spelled differently
-    expect(code(() => decodeCursor('t', Buffer.from('t1.2 ', 'latin1').toString('base64url')))).toBe('INVALID_CURSOR');
+    expect(
+      code(() => decodeCursor('t', Buffer.from('t1.2 ', 'latin1').toString('base64url'))),
+    ).toBe('INVALID_CURSOR');
   });
 
   it('pageLimit: default 50, clamped to 200, rejects non-positive and non-integers', () => {
     expect(pageLimit(undefined)).toBe(50);
     expect(pageLimit(7)).toBe(7);
     expect(pageLimit(5000)).toBe(200);
-    for (const bad of [0, -1, 1.5, Number.NaN]) expect(code(() => pageLimit(bad))).toBe('INVALID_ARGUMENT');
+    for (const bad of [0, -1, 1.5, Number.NaN])
+      expect(code(() => pageLimit(bad))).toBe('INVALID_ARGUMENT');
   });
 });
 
@@ -86,7 +106,9 @@ describe('readTimelinePage / iterateTimeline on the produto-medio fixture', () =
   it('has the stored events, in canonical order, all valid NormalizedEvent', () => {
     expect(expected).toHaveLength(4295);
     for (let i = 1; i < expected.length; i += 1) {
-      expect(Date.parse(must(expected[i]).ts)).toBeGreaterThanOrEqual(Date.parse(must(expected[i - 1]).ts));
+      expect(Date.parse(must(expected[i]).ts)).toBeGreaterThanOrEqual(
+        Date.parse(must(expected[i - 1]).ts),
+      );
     }
     for (const e of expected) NormalizedEventSchema.parse(e);
     // the main thread has no agent_id
@@ -94,11 +116,15 @@ describe('readTimelinePage / iterateTimeline on the produto-medio fixture', () =
     expect(countEvents(db, { sessionId: sid })).toBe(4295);
   });
 
-  it.each([1, 7, 200])('paging with limit %i returns exactly the sequence of iterateTimeline', (limit) => {
-    const paged = allPages(db, sid, limit);
-    expect(paged.map((e) => e.event_id)).toEqual(expected.map((e) => e.event_id));
-    expect(paged).toEqual(expected);
-  }, 60_000);
+  it.each([1, 7, 200])(
+    'paging with limit %i returns exactly the sequence of iterateTimeline',
+    (limit) => {
+      const paged = allPages(db, sid, limit);
+      expect(paged.map((e) => e.event_id)).toEqual(expected.map((e) => e.event_id));
+      expect(paged).toEqual(expected);
+    },
+    60_000,
+  );
 
   it('iterateTimeline gives the same sequence for any chunk size', () => {
     for (const chunkSize of [1, 13, 4295, 9999]) {
@@ -110,20 +136,29 @@ describe('readTimelinePage / iterateTimeline on the produto-medio fixture', () =
   it('filters: kinds, agentId (agent / null = main thread), from/to inclusive, and combinations', () => {
     const kinds = ['user_action', 'permission_request'];
     const byKind = allPages(db, sid, 200, { kinds });
-    expect(byKind.map((e) => e.event_id)).toEqual(expected.filter((e) => kinds.includes(e.kind)).map((e) => e.event_id));
+    expect(byKind.map((e) => e.event_id)).toEqual(
+      expected.filter((e) => kinds.includes(e.kind)).map((e) => e.event_id),
+    );
     expect(byKind.length).toBeGreaterThan(0);
     expect(countEvents(db, { sessionId: sid, kinds })).toBe(byKind.length);
 
     const main = allPages(db, sid, 200, { agentId: null });
-    expect(main.map((e) => e.event_id)).toEqual(expected.filter((e) => e.agent_id === undefined).map((e) => e.event_id));
+    expect(main.map((e) => e.event_id)).toEqual(
+      expected.filter((e) => e.agent_id === undefined).map((e) => e.event_id),
+    );
     expect(main.length).toBeGreaterThan(10);
     const agentId = must(expected.find((e) => e.agent_id !== undefined)?.agent_id);
     const one = allPages(db, sid, 50, { agentId });
-    expect(one.map((e) => e.event_id)).toEqual(expected.filter((e) => e.agent_id === agentId).map((e) => e.event_id));
+    expect(one.map((e) => e.event_id)).toEqual(
+      expected.filter((e) => e.agent_id === agentId).map((e) => e.event_id),
+    );
     expect(countEvents(db, { sessionId: sid, agentId })).toBe(one.length);
     expect(countEvents(db, { sessionId: sid, agentId: null })).toBe(main.length);
     // an agent that never appeared: empty page, no error
-    expect(readTimelinePage(db, { sessionId: sid, agentId: 'nao-existe' })).toEqual({ items: [], nextCursor: null });
+    expect(readTimelinePage(db, { sessionId: sid, agentId: 'nao-existe' })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
 
     const from = must(expected[1000]).ts;
     const to = must(expected[1999]).ts;
@@ -131,17 +166,32 @@ describe('readTimelinePage / iterateTimeline on the produto-medio fixture', () =
     const want = expected.filter((e) => e.ts >= from && e.ts <= to);
     expect(window.map((e) => e.event_id)).toEqual(want.map((e) => e.event_id));
     // epoch milliseconds are accepted too, and the bounds are inclusive
-    expect(countEvents(db, { sessionId: sid, from: Date.parse(from), to: Date.parse(to) })).toBe(want.length);
+    expect(countEvents(db, { sessionId: sid, from: Date.parse(from), to: Date.parse(to) })).toBe(
+      want.length,
+    );
     expect(window.at(0)?.ts).toBe(from);
     expect(window.at(-1)?.ts).toBe(to);
 
-    const combo = allPages(db, sid, 25, { agentId, kinds: ['tool_start', 'tool_end'], from, to: must(expected.at(-1)).ts });
+    const combo = allPages(db, sid, 25, {
+      agentId,
+      kinds: ['tool_start', 'tool_end'],
+      from,
+      to: must(expected.at(-1)).ts,
+    });
     expect(combo.map((e) => e.event_id)).toEqual(
       expected
-        .filter((e) => e.agent_id === agentId && (e.kind === 'tool_start' || e.kind === 'tool_end') && e.ts >= from)
+        .filter(
+          (e) =>
+            e.agent_id === agentId &&
+            (e.kind === 'tool_start' || e.kind === 'tool_end') &&
+            e.ts >= from,
+        )
         .map((e) => e.event_id),
     );
-    expect(readTimelinePage(db, { sessionId: sid, kinds: [] })).toEqual({ items: [], nextCursor: null });
+    expect(readTimelinePage(db, { sessionId: sid, kinds: [] })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
   });
 
   it('withPayload: false returns the same events with payload {} and does not read payload rows', () => {
@@ -160,18 +210,34 @@ describe('readTimelinePage / iterateTimeline on the produto-medio fixture', () =
     const actions = expected.filter((e) => e.kind === 'user_action');
     expect(actions.length).toBeGreaterThan(0);
     for (const a of actions) {
-      expect(a).toMatchObject({ source: 'app', action: expect.any(String) as string, outcome: expect.any(String) as string });
+      expect(a).toMatchObject({
+        source: 'app',
+        action: expect.any(String) as string,
+        outcome: expect.any(String) as string,
+      });
     }
   });
 
   it('errors are typed: unknown session, bad cursor, bad kind, bad instant, bad limit', () => {
-    expect(code(() => readTimelinePage(db, { sessionId: 'sess-inexistente-0001' }))).toBe('SESSION_NOT_FOUND');
-    expect(code(() => readTimelinePage(db, { sessionId: sid, cursor: 'lixo' }))).toBe('INVALID_CURSOR');
-    expect(code(() => readTimelinePage(db, { sessionId: sid, cursor: encodeCursor('s', 1, 2) }))).toBe('INVALID_CURSOR');
-    expect(code(() => readTimelinePage(db, { sessionId: sid, kinds: ['bogus'] }))).toBe('INVALID_ARGUMENT');
-    expect(code(() => readTimelinePage(db, { sessionId: sid, from: 'ontem' }))).toBe('INVALID_ARGUMENT');
+    expect(code(() => readTimelinePage(db, { sessionId: 'sess-inexistente-0001' }))).toBe(
+      'SESSION_NOT_FOUND',
+    );
+    expect(code(() => readTimelinePage(db, { sessionId: sid, cursor: 'lixo' }))).toBe(
+      'INVALID_CURSOR',
+    );
+    expect(
+      code(() => readTimelinePage(db, { sessionId: sid, cursor: encodeCursor('s', 1, 2) })),
+    ).toBe('INVALID_CURSOR');
+    expect(code(() => readTimelinePage(db, { sessionId: sid, kinds: ['bogus'] }))).toBe(
+      'INVALID_ARGUMENT',
+    );
+    expect(code(() => readTimelinePage(db, { sessionId: sid, from: 'ontem' }))).toBe(
+      'INVALID_ARGUMENT',
+    );
     expect(code(() => readTimelinePage(db, { sessionId: sid, limit: 0 }))).toBe('INVALID_ARGUMENT');
-    expect(code(() => iterateTimeline(db, { sessionId: 'sess-inexistente-0001' }))).toBe('SESSION_NOT_FOUND'); // eager
+    expect(code(() => iterateTimeline(db, { sessionId: 'sess-inexistente-0001' }))).toBe(
+      'SESSION_NOT_FOUND',
+    ); // eager
     expect(readTimelinePage(db, { sessionId: sid, limit: 100_000 }).items).toHaveLength(200); // clamped
   });
 });
@@ -179,7 +245,9 @@ describe('readTimelinePage / iterateTimeline on the produto-medio fixture', () =
 describe('keyset pagination with equal timestamps', () => {
   it('50 events in the same millisecond, pages of 7: no repeat, no skip, ordered by seq', () => {
     const db = memDb();
-    const batch = Array.from({ length: 50 }, (_, i) => makeEvent({ n: 100 + i, atMs: 500, payload: { i } }));
+    const batch = Array.from({ length: 50 }, (_, i) =>
+      makeEvent({ n: 100 + i, atMs: 500, payload: { i } }),
+    );
     ingestBatch(db, batch, OPTS());
     const ids = allPages(db, sessionId(1), 7).map((e) => e.event_id);
     expect(ids).toEqual(batch.map((e) => e.event_id)); // seq order = arrival order
@@ -188,7 +256,11 @@ describe('keyset pagination with equal timestamps', () => {
 
   it('a cursor stays valid while the ingestion adds events (later ones appear, nothing repeats)', () => {
     const db = memDb();
-    ingestBatch(db, Array.from({ length: 10 }, (_, i) => makeEvent({ n: 200 + i, atMs: i * 10 })), OPTS());
+    ingestBatch(
+      db,
+      Array.from({ length: 10 }, (_, i) => makeEvent({ n: 200 + i, atMs: i * 10 })),
+      OPTS(),
+    );
     const first = readTimelinePage(db, { sessionId: sessionId(1), limit: 4 });
     // an event at the end and one in the middle of what was already read arrive now
     ingestBatch(db, [makeEvent({ n: 300, atMs: 1000 }), makeEvent({ n: 301, atMs: 15 })], OPTS());
@@ -211,10 +283,17 @@ describe('keyset pagination with equal timestamps', () => {
     const db = memDb();
     ingestBatch(
       db,
-      [makeEvent({ session: 1, atMs: 0 }), makeEvent({ session: 2, atMs: 5 }), makeEvent({ session: 1, atMs: 10 })],
+      [
+        makeEvent({ session: 1, atMs: 0 }),
+        makeEvent({ session: 2, atMs: 5 }),
+        makeEvent({ session: 1, atMs: 10 }),
+      ],
       OPTS(),
     );
-    expect(allPages(db, sessionId(1), 50).map((e) => e.session_id)).toEqual([sessionId(1), sessionId(1)]);
+    expect(allPages(db, sessionId(1), 50).map((e) => e.session_id)).toEqual([
+      sessionId(1),
+      sessionId(1),
+    ]);
     expect(allPages(db, sessionId(2), 50)).toHaveLength(1);
     expect(BASE_TS).toBeGreaterThan(0);
   });

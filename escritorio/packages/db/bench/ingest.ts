@@ -25,6 +25,7 @@ import {
   checkKnown,
   cloneRun,
   dbBytes,
+  defined,
   ensureFixture,
   fmt,
   intArg,
@@ -101,12 +102,16 @@ function readerMain(data: ReaderData): void {
   let events = 0;
   let turn = 0;
   while (Atomics.load(stop, 0) === 0) {
-    const sessionId = data.sessionIds[turn % data.sessionIds.length] as string;
+    const sessionId = defined(data.sessionIds[turn % data.sessionIds.length]);
     turn += 1;
     const cursor = cursors.get(sessionId);
     try {
       const t = performance.now();
-      const page = readTimelinePage(db, { sessionId, limit: 200, ...(cursor === undefined ? {} : { cursor }) });
+      const page = readTimelinePage(db, {
+        sessionId,
+        limit: 200,
+        ...(cursor === undefined ? {} : { cursor }),
+      });
       latencies.push(performance.now() - t);
       events += page.items.length;
       cursors.set(sessionId, page.nextCursor ?? undefined);
@@ -116,7 +121,11 @@ function readerMain(data: ReaderData): void {
         continue;
       }
       errors += 1;
-      errorCodes.add(error instanceof Error ? `${error.name}:${(error as { code?: string }).code ?? ''}` : 'unknown');
+      errorCodes.add(
+        error instanceof Error
+          ? `${error.name}:${(error as { code?: string }).code ?? ''}`
+          : 'unknown',
+      );
     }
   }
   db.close();
@@ -146,7 +155,9 @@ function buildDataset(events: number, scaleOverride: number): Dataset {
   const base = fixture.events;
   const unique = uniquePrefixCounts(base, dedupKey).at(-1) ?? 0;
   if (unique * SESSIONS < events) {
-    throw new Error(`the base run has ${String(unique)} distinct events per session: raise --scale (need ${String(events)} in total)`);
+    throw new Error(
+      `the base run has ${String(unique)} distinct events per session: raise --scale (need ${String(events)} in total)`,
+    );
   }
   const sessionIds: string[] = [];
   const perRun: NormalizedEvent[][] = [];
@@ -157,13 +168,13 @@ function buildDataset(events: number, scaleOverride: number): Dataset {
   }
   const stream: NormalizedEvent[] = [];
   for (let i = 0; i < base.length; i += 1) {
-    for (const run of perRun) stream.push(run[i] as NormalizedEvent);
+    for (const run of perRun) stream.push(defined(run[i]));
   }
   return {
     stream,
     expected: unique * SESSIONS,
     sessionIds,
-    firstTs: Date.parse((base[0] as NormalizedEvent).ts),
+    firstTs: Date.parse(defined(base[0]).ts),
   };
 }
 
@@ -173,7 +184,10 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
   const db = openDatabase({ path });
   const ids = seededUuids(99);
   let projectCounter = 0;
-  const options = { newId: () => ids.next(data.firstTs + projectCounter++), now: () => data.firstTs };
+  const options = {
+    newId: () => ids.next(data.firstTs + projectCounter++),
+    now: () => data.firstTs,
+  };
 
   let worker: Worker | null = null;
   let readerDone: Promise<ReaderResult> | null = null;
@@ -229,7 +243,10 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
   }
 
   const total = db.sqlite.prepare('SELECT count(*) FROM events').pluck().get() as number;
-  const counted = db.sqlite.prepare('SELECT sum(event_count) FROM sessions').pluck().get() as number;
+  const counted = db.sqlite
+    .prepare('SELECT sum(event_count) FROM sessions')
+    .pluck()
+    .get() as number;
   const integrity = db.sqlite.pragma('quick_check', { simple: true }) as string;
   db.sqlite.pragma('wal_checkpoint(TRUNCATE)');
   db.close();
@@ -248,7 +265,10 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
     seconds,
     avgEventsPerSecond: inserted / seconds,
     eventsPerCpuSecond: inserted / cpuSeconds,
-    p5EventsPerSecond: percentile([...full].sort((a, b) => a - b), 5),
+    p5EventsPerSecond: percentile(
+      [...full].sort((a, b) => a - b),
+      5,
+    ),
     minWindowEventsPerSecond: Math.min(...full),
     batchLatencyMs: summarize(latencies),
     walMaxMiB: walMax / 1024 / 1024,
@@ -265,15 +285,28 @@ interface Row {
 
 function render(rows: readonly Row[]): string {
   return table(
-    ['phase', 'avg ev/s (median | worst)', 'ev per CPU-s (median)', 'p5 window ev/s (median | worst)', 'batch p95 ms (median | worst)', 'batch max ms (worst)', 'WAL max MiB', 'RNF-07', 'RNF-03'],
+    [
+      'phase',
+      'avg ev/s (median | worst)',
+      'ev per CPU-s (median)',
+      'p5 window ev/s (median | worst)',
+      'batch p95 ms (median | worst)',
+      'batch max ms (worst)',
+      'WAL max MiB',
+      'RNF-07',
+      'RNF-03',
+    ],
     rows.map(({ label, runs }) => {
       const avg = runs.map((r) => r.avgEventsPerSecond);
       const p5 = runs.map((r) => r.p5EventsPerSecond);
       const p95 = runs.map((r) => r.batchLatencyMs.p95);
       const max = runs.map((r) => r.batchLatencyMs.max);
       const wal = runs.map((r) => r.walMaxMiB);
-      const rnf07 = Math.min(...avg) >= RNF07_EVENTS_PER_SECOND && Math.min(...p5) >= RNF07_EVENTS_PER_SECOND;
-      const rnf03 = runs.every((r) => r.lost === 0 && r.inserted === r.expected && r.integrity === 'ok');
+      const rnf07 =
+        Math.min(...avg) >= RNF07_EVENTS_PER_SECOND && Math.min(...p5) >= RNF07_EVENTS_PER_SECOND;
+      const rnf03 = runs.every(
+        (r) => r.lost === 0 && r.inserted === r.expected && r.integrity === 'ok',
+      );
       return [
         label,
         `${fmt(median(avg), 0)} | ${fmt(Math.min(...avg), 0)}`,
@@ -301,8 +334,11 @@ async function main(): Promise<void> {
   const events = intArg(args, 'events', 200_000);
   const reps = Math.max(1, intArg(args, 'reps', 5));
   const batchArg = args.get('batches');
-  const batches = (typeof batchArg === 'string' ? batchArg : '100,500,1000').split(',').map((s) => Number(s));
-  if (batches.some((b) => !Number.isInteger(b) || b < 1)) throw new Error('--batches must be a comma list of positive integers');
+  const batches = (typeof batchArg === 'string' ? batchArg : '100,500,1000')
+    .split(',')
+    .map((s) => Number(s));
+  if (batches.some((b) => !Number.isInteger(b) || b < 1))
+    throw new Error('--batches must be a comma list of positive integers');
   const asJson = args.get('json') === true;
   const withReaderPhase = args.get('no-reader') !== true;
 
@@ -344,7 +380,9 @@ async function main(): Promise<void> {
   }
   stdout(render(rows));
   if (reader !== undefined) {
-    stdout('\nreader on another thread (own connection, timelines of the 5 sessions, 200 events per page):');
+    stdout(
+      '\nreader on another thread (own connection, timelines of the 5 sessions, 200 events per page):',
+    );
     stdout(
       table(
         ['rep', 'pages read', 'events read', 'page latency p50 ms', 'p95 ms', 'max ms', 'errors'],
@@ -359,15 +397,23 @@ async function main(): Promise<void> {
         ]),
       ),
     );
-    const clean = reader.runs.every((r) => (r.readerResult?.errors ?? 1) === 0 && (r.readerResult?.pages ?? 0) > 0);
-    stdout(`WAL does not block the reader: ${clean ? 'PASS (no SQLITE_BUSY, pages read during the whole ingestion)' : 'FAIL'}`);
+    const clean = reader.runs.every(
+      (r) => (r.readerResult?.errors ?? 1) === 0 && (r.readerResult?.pages ?? 0) > 0,
+    );
+    stdout(
+      `WAL does not block the reader: ${clean ? 'PASS (no SQLITE_BUSY, pages read during the whole ingestion)' : 'FAIL'}`,
+    );
   }
-  stdout(`\nlast run: ${rows.at(-1)?.runs.at(-1)?.inserted.toString() ?? '?'} events stored of ${String(data.expected)} expected; json: ${path}`);
+  stdout(
+    `\nlast run: ${rows.at(-1)?.runs.at(-1)?.inserted.toString() ?? '?'} events stored of ${String(data.expected)} expected; json: ${path}`,
+  );
 }
 
 if (isMainThread) {
   main().catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+    process.stderr.write(
+      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
     process.exitCode = 1;
   });
 } else {

@@ -60,6 +60,11 @@ export interface TimelineMarker {
   readonly label: string;
 }
 
+export interface IdleGap {
+  readonly fromMs: number;
+  readonly toMs: number;
+}
+
 export interface SceneClock {
   readonly mode: 'live' | 'replay';
   readonly playing: boolean;
@@ -75,6 +80,11 @@ export interface SceneClock {
   readonly loadedMs?: number;
   /** Replay: the position reached the last event of a finished session ("Fim da execução"). Added by B. */
   readonly atEnd?: boolean;
+  /** Replay: stretches longer than 30 s with no event (ms from the first event), for "Pular tempos parados". Added by B. */
+  readonly idleGaps?: readonly IdleGap[];
+  /** Replay: the head crosses the idle gaps in 1 s each. Off by default. Added by B. */
+  readonly skipIdle?: boolean;
+  readonly setSkipIdle?: (skip: boolean) => void;
   readonly play: () => void;
   readonly pause: () => void;
   readonly seek: (positionMs: number) => void;

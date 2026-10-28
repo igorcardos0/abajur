@@ -24,7 +24,7 @@ import { ToastProvider } from '@/components/feedback/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 import type { QueryResult, QueryState } from '@/lib/ipc';
-import type { AgentUiStatus, AgentView, SceneController, TimelineMarker } from '@/lib/scene/types';
+import type { AgentView, SceneController, TimelineMarker } from '@/lib/scene/types';
 
 type Session = z.infer<typeof SessionSummarySchema>;
 
@@ -431,15 +431,6 @@ export function setViewportWidth(width: number): void {
   act(() => {
     window.dispatchEvent(new Event('resize'));
   });
-}
-
-export function statusCounts(agents: readonly AgentView[]): Partial<Record<AgentUiStatus, number>> {
-  const counts: Partial<Record<AgentUiStatus, number>> = {};
-  for (const agent of agents) {
-    if (!agent.present) continue;
-    counts[agent.status] = (counts[agent.status] ?? 0) + 1;
-  }
-  return counts;
 }
 
 // ---------------------------------------------------------------------------------------------- render

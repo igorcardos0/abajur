@@ -38,3 +38,69 @@ trocar o corpo, nunca o nome nem a assinatura exportada; quem consome só import
 ## Pedidos entre frentes
 
 (vazio)
+
+### frontend-ui (frente A, O1-FE-01b.1)
+
+Costuras que a frente A **entrega** (já no lugar, com testes) e o que ela **assume** das outras.
+
+**Prefs (`src/lib/prefs`)** — implementação real. Campos acrescentados (aditivos): `buildingOrigin`, `buildingProject`, `historyPeriod`;
+`buildingFilter` ganhou `'ended'`; `defaultZoom` passou a ser `0` (automático) ou `1..4`. Só o que o usuário mudou vai ao `localStorage`
+(`useExplicitPrefs()` diz o que é escolha e o que é padrão: a faixa de navegação segue a largura até o usuário alternar). Exports novos:
+`updatePrefs`, `useExplicitPrefs`, `DEFAULT_PREFS`, `parsePrefs`, `applyPrefsToDocument`.
+
+**Toast / feedback** — `ToastProvider` + `useToast().show({ kind, title, description?, action?, id? })` (o `id` é opcional e troca o toast anterior de mesmo id).
+`EmptyState` ganhou `secondaryAction?`; `InlineError` ganhou `role?` (padrão `alert`). Props antigas intactas.
+
+**Providers** — `src/components/shell/providers.tsx` monta, nesta ordem, `EscritorioProvider` > `ToastProvider` > `TooltipProvider` > filhos + `NotificationBridge`
++ `<FixtureNativeConfirmHost/>`. Enquanto o host de C for o stub que lança erro, o app inteiro quebra ao montar: C precisa entregar o corpo antes da integração.
+
+**`OfficeCanvas` (B)** — A usa só props que já existem: `controller`, `onSelectAgent`, `ariaLabel`, `className`, `onOfficeReady`, `insets`, `lighting`,
+`reducedMotion` (só quando a preferência não é "seguir o sistema"), `timeScale` (replay). Os comandos do HUD vão **direto na instância `Office`**
+(`camera.zoomBy/resetZoom/fitAll/follow`, `setAnimationsPaused`, `sound.setMuted/setVolume/unlock`; A assina `camera` e `board`). Teclas de uma tecla com o foco no
+contêiner da cena são do `OfficeCanvas` (ele chama `preventDefault`); A só trata o que ele não trata (`M`, `L`) e as mesmas teclas quando o foco está no HUD.
+
+**`AgentPanel` (C)** — A monta `<AgentPanel sessionId controller mode layout onClose/>` numa coluna (`div[data-region="panel"]`, `side`) ou numa gaveta não modal
+(`drawer`, `Sheet`), e **fechar o painel desmarca o agente** (`controller.select(null)`). O painel abre quando o usuário escolhe um agente na cena, aperta `Enter` ou clica numa
+linha da lista; `↑`/`↓` na lista só movem a seleção. O landmark `complementary` é do próprio `AgentPanel`.
+
+**Marcadores `data-region`** — F6/Shift+F6 percorrem `titlebar`, `nav`, `content` (o `main`) e `panel`. Telas novas que tenham uma região própria devem marcá-la.
+
+**Helpers de teste** — `src/components/shell/test-support.tsx` (mocks de `@/lib/ipc`, `@/lib/scene`, motor, painel, console, métricas; `renderScreen` com Toast e Tooltip;
+`makeSession/makeAgent/makeController/makeFakeOffice`). B e C podem usá-lo.
+
+**Campos do contrato de cena que A lê** (todos já em `src/lib/scene/types.ts`, preenchidos por B): `clock.loadedMs`, `clock.atEnd`, `controller.progress`,
+`controller.problem`, `controller.oldVersion`, `controller.sessionActive`.
+
+**Textos que não estão no microcopy** — ficam em `src/lib/format/pending-texts.ts` (`tp()`), para o lead decidir com o design: nomes de região ("Avisos",
+"Notificações do app"), descrições dos atalhos, rótulos de acessibilidade do histórico, da lista e da linha do tempo, "Quadro indisponível", "Ver o quadro"...
+Também ficam fora do `t()` os nomes falados das teclas (`SPOKEN` em `src/lib/shortcuts/index.ts`) e os rótulos de estado e de área, que vêm de `@escritorio/brand-assets`
+(`ICONS[...].label`), a fonte dos nomes PT-BR dos ícones.
+
+### frontend-performance-seo (frente B, O1-FE-01b.2)
+
+O que a frente B **entrega** nas suas costuras, o que mudou nelas (só acréscimos) e o que ela **assume** das outras. Detalhe e limites: [`docs/dados.md`](docs/dados.md).
+
+**`@/lib/ipc`** — mesmos nomes e assinaturas dos stubs. Exports novos: `useIpcPages(método, entrada | null, { maxItems? })` (todas as páginas de `listProjects`, `listSessions`,
+`getSessionTimeline`, `getReplaySnapshots`, entregues à medida que chegam), `createDefaultApi`, `createLazyApi`. `useIpcQuery` compartilha a chamada quando dois componentes pedem o mesmo (sem cascata)
+e junta rajadas de `refetchOnSessionsChanged`/`refetchOn` numa leitura só (100 ms). Métodos sem campo (`getApiKeyStatus`...) são chamados **sem argumento**.
+`@/lib/ipc/native-confirm` não mudou. O provider sem `api` usa `window.escritorio` ou o adaptador de fixtures (`NEXT_PUBLIC_ESCRITORIO_ADAPTER=fixtures|preload`).
+
+**`@/lib/scene`** — `types.ts` só ganhou campos **opcionais**, todos preenchidos: `AgentView.instance`; `SceneClock.loadedMs`, `atEnd`, `idleGaps`, `skipIdle`, `setSkipIdle`;
+`SceneController.engineState`, `summary` (contagens do HUD), `progress` (`{ loaded, total | null }`), `problem`, `oldVersion`, `sessionActive`. `agents` mantém a identidade dos objetos que não mudaram
+(memoize por `AgentView`/array). Quem saiu do escritório continua em `agents` com `present: false`. A cena vem do reducer de `@escritorio/core` (não há projeção provisória).
+Replay: `seek` é imediato (checkpoint a cada 500 eventos); `play()` no fim recomeça do zero; `setSpeed` aceita qualquer número e encaixa em 0,5 / 1 / 2 / 4 / 8 / 16; em modo ao vivo `play/pause/seek/setSpeed` não fazem nada.
+`needsYou.requestId` vem `null` (o reducer não guarda o id do pedido): quem precisa do id lê `listPendingInteractions`/`onInteractionRequest`. `needsYou.kind`: `plan` (ExitPlanMode), `question` (AskUserQuestion), `permission`.
+
+**`OfficeCanvas`** — props antigas intactas; acrescentadas (opcionais) as que A já usa: `onOfficeReady(office | null)`, `insets`, `lighting`, `reducedMotion`, `timeScale`, e `forcePlaceholder` (testes). Sem WebGL, ou se o motor falhar ao
+iniciar, o contêiner mostra o *placeholder* 2D (mesmas props, mesmo teclado). Teclas tratadas no contêiner: setas (`focusToward`), `Shift`+setas (pan), `Tab`/`Shift+Tab` (`focusNext`), `+`/`-`, `0`, `Home`, `F`, `Esc`, `Enter`.
+`M`, `L` e atalhos de HUD ficam com A. O motor entra por `import('@escritorio/office-engine')` (chunk à parte).
+
+**`MetricsView`** — props antigas intactas; o escopo `project` aceita `onProjectChange?(projectId)` (a rota põe o id na URL). O escopo `session` busca os eventos do próprio painel (`agent_start/end`, `tool_start`, `question`, `tool_error`)
+para o Gantt e as categorias, porque o contrato ainda não tem isso (L-13). `/metricas/?projeto=` é `src/app/metricas/`.
+
+**Adaptador de fixtures para os testes de A e C** — `import { createTestApi, expectedOf, loadFixtureEvents, must } from '@/lib/fixtures/testing'` (só testes: usa `node:fs`).
+`createTestApi({ speed, scenario, ... })` devolve `{ api, clock }`; `api.fixture.{ready, simulateOpenSession, setConnection, dispose}`. Cenários em `docs/dados.md`. Quem usa o relógio manual avança com `await clock.advance(ms)`.
+O limite de taxa do contrato é por método, em janela deslizante: tentativas recusadas também contam.
+
+**Textos que não estão no microcopy (Métricas)** — rótulos das categorias de ação (`CATEGORY_LABELS` em `src/components/metrics/model.ts`, copiados de `categories` em `docs/design/ux/baloes.json`), e o resumo em texto de cada
+gráfico (hoje "TechLead 2 h 10 min · UI 58 min", montado só com peças existentes). Pedido ao design em `docs/techlead/pedidos/O1-FE-01b.md`.

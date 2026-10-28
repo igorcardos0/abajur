@@ -30,7 +30,10 @@ interface Row {
   content_sha256: string | null;
 }
 
-export function listUserActions(db: EscritorioDb, options: ListUserActionsOptions): Page<UserActionRecord> {
+export function listUserActions(
+  db: EscritorioDb,
+  options: ListUserActionsOptions,
+): Page<UserActionRecord> {
   const limit = pageLimit(options.limit);
   const ref = prepared(db.sqlite, 'SELECT id FROM sessions WHERE session_id = ?')
     .pluck()

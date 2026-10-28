@@ -50,7 +50,9 @@ describe('loadReplay', () => {
     const cut = loadReplay(db, sid, { untilTs: until });
     expect(cut.events.at(-1)?.ts).toBe(until);
     expect(cut.events).toEqual(all.filter((e) => e.ts <= until));
-    expect(loadReplay(db, sid, { untilTs: Date.parse(until) }).events).toHaveLength(cut.events.length);
+    expect(loadReplay(db, sid, { untilTs: Date.parse(until) }).events).toHaveLength(
+      cut.events.length,
+    );
     const light = loadReplay(db, sid, { withPayload: false }).events;
     expect(light).toEqual(all.map((e) => ({ ...e, payload: {} })));
   });
@@ -58,20 +60,34 @@ describe('loadReplay', () => {
   it('lists the snapshots (without state) up to untilTs, or none', () => {
     const all = loadReplay(db, sid, { withPayload: false }).events;
     const seqOf = new Map(
-      (db.sqlite.prepare('SELECT event_id, seq FROM events').all() as { event_id: string; seq: number }[]).map((r) => [r.event_id, r.seq]),
+      (
+        db.sqlite.prepare('SELECT event_id, seq FROM events').all() as {
+          event_id: string;
+          seq: number;
+        }[]
+      ).map((r) => [r.event_id, r.seq]),
     );
     for (const i of [999, 1999, 2999]) {
-      saveSnapshot(db, { sessionId: sid, anchorSeq: must(seqOf.get(must(all[i]).event_id)), state: { i }, stateVersion: 2 });
+      saveSnapshot(db, {
+        sessionId: sid,
+        anchorSeq: must(seqOf.get(must(all[i]).event_id)),
+        state: { i },
+        stateVersion: 2,
+      });
     }
     const replay = loadReplay(db, sid, { withPayload: false });
-    expect(replay.snapshots.map((s) => s.eventId)).toEqual([999, 1999, 2999].map((i) => must(all[i]).event_id));
+    expect(replay.snapshots.map((s) => s.eventId)).toEqual(
+      [999, 1999, 2999].map((i) => must(all[i]).event_id),
+    );
     expect(replay.snapshots[0]).toEqual({
       seq: must(seqOf.get(must(all[999]).event_id)),
       ts: must(all[999]).ts,
       eventId: must(all[999]).event_id,
       stateVersion: 2,
     });
-    expect(loadReplay(db, sid, { untilTs: must(all[2000]).ts, withPayload: false }).snapshots).toHaveLength(2);
+    expect(
+      loadReplay(db, sid, { untilTs: must(all[2000]).ts, withPayload: false }).snapshots,
+    ).toHaveLength(2);
     expect(loadReplay(db, sid, { snapshots: 'none', withPayload: false }).snapshots).toEqual([]);
   });
 
@@ -93,25 +109,43 @@ describe('listUserActions', () => {
     const got = [];
     let cursor: string | undefined;
     do {
-      const page = listUserActions(db, { sessionId: sid, limit: 2, ...(cursor === undefined ? {} : { cursor }) });
+      const page = listUserActions(db, {
+        sessionId: sid,
+        limit: 2,
+        ...(cursor === undefined ? {} : { cursor }),
+      });
       got.push(...page.items);
       cursor = page.nextCursor ?? undefined;
     } while (cursor !== undefined);
     expect(got.map((r) => r.eventId)).toEqual(want.map((e) => e.event_id));
     for (const [i, record] of got.entries()) {
       const event = must(want[i]);
-      expect(Object.keys(record).sort()).toEqual(['action', 'agentId', 'confirmation', 'contentSha256', 'eventId', 'outcome', 'ts']);
+      expect(Object.keys(record).sort()).toEqual([
+        'action',
+        'agentId',
+        'confirmation',
+        'contentSha256',
+        'eventId',
+        'outcome',
+        'ts',
+      ]);
       expect(record.ts).toBe(event.ts);
       expect(record.agentId).toBe(event.agent_id ?? null);
       if (event.kind === 'user_action') {
-        expect(record).toMatchObject({ action: event.action, outcome: event.outcome, confirmation: event.confirmation });
+        expect(record).toMatchObject({
+          action: event.action,
+          outcome: event.outcome,
+          confirmation: event.confirmation,
+        });
         expect(record.contentSha256).toBe(event.content_sha256 ?? null);
       }
     }
   });
 
   it('typed errors', () => {
-    expect(code(() => listUserActions(db, { sessionId: 'sess-inexistente-0001' }))).toBe('SESSION_NOT_FOUND');
+    expect(code(() => listUserActions(db, { sessionId: 'sess-inexistente-0001' }))).toBe(
+      'SESSION_NOT_FOUND',
+    );
     expect(code(() => listUserActions(db, { sessionId: sid, cursor: 'x' }))).toBe('INVALID_CURSOR');
   });
 });

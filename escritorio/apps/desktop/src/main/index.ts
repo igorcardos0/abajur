@@ -9,6 +9,7 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, protocol, session } from 'electron';
 
 import { APP_SCHEME, APP_SCHEME_PRIVILEGES } from './app-protocol.ts';
+import { registerControl } from './control/index.ts';
 import { parseCspManifest, type CspManifest } from './csp-manifest.ts';
 import { resolveRendererTarget, type RendererTarget } from './env.ts';
 import {
@@ -113,6 +114,7 @@ function main(target: RendererTarget): void {
     .whenReady()
     .then(() => {
       start(target);
+      registerControl();
     })
     .catch((error: unknown) => {
       exitWithError('Failed to start.', error);

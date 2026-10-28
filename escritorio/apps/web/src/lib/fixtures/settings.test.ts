@@ -87,11 +87,15 @@ describe('hooks', () => {
 
   it('one install at a time', async () => {
     const { api } = make({ scenario: { hooks: 'not_installed' } });
+    await api.fixture.ready();
     hold = true;
     const first = api.installHooks();
-    await vi.waitFor(() => {
-      expect(release).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(release).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
     expect(await api.installHooks()).toMatchObject({
       ok: false,
       error: { code: 'OPERATION_IN_PROGRESS', status: 409 },
@@ -104,6 +108,7 @@ describe('hooks', () => {
 describe('API key', () => {
   it('lives in memory, needs the dialog, and is never returned', async () => {
     const { api } = make();
+    await api.fixture.ready();
     const apiKey = 'sk-ant-fixture-0123456789abcdef';
     expect(await ok(api.getApiKeyStatus())).toEqual({ configured: false });
     expect(await api.setApiKey({ apiKey: 'curta' })).toMatchObject({

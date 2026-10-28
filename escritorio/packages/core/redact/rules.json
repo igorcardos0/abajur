@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "catalog_version": "1.0.2",
+  "catalog_version": "1.0.3",
   "marker": {
     "prefix": "[REDACTED:",
     "suffix": "]",
@@ -1805,7 +1805,7 @@
       "marker_type": "token_opaco",
       "case_insensitive": true,
       "description": "Complemento (SR-059): token opaco de alta entropia depois de uma palavra-chave (resto da palavra + até 4 palavras curtas separadas), sem atribuição reconhecida.",
-      "pattern": "(?<context>(?:secret|token|senha|password|passwd|bearer|api_key|apikey|chave|credential)[A-Za-z0-9+/=_-]{0,16}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4}(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4})?(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4})?(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4})?(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4})?)(?<secret>[A-Za-z0-9+/=_-]{20,512})",
+      "pattern": "(?<context>(?:secret|token|senha|password|passwd|bearer|api_key|apikey|chave|credential)[A-Za-z0-9+/=_-]{0,16}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4}(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4}(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4}(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4}(?:[A-Za-z0-9+/=_-]{1,12}[^A-Za-z0-9+/=_\\r\\n\\\\-]{1,4})?)?)?)?)(?<secret>[A-Za-z0-9+/=_-]{20,512})",
       "mask_group": "secret",
       "preserve_groups": ["context"],
       "literals": [

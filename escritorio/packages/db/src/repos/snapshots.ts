@@ -62,7 +62,9 @@ function sessionRefOf(db: EscritorioDb, sessionId: string): number {
   return ref;
 }
 
-function infoOf(row: Pick<SnapshotRow, 'anchor_seq' | 'anchor_ts_ms' | 'event_id' | 'state_version'>): SnapshotInfo {
+function infoOf(
+  row: Pick<SnapshotRow, 'anchor_seq' | 'anchor_ts_ms' | 'event_id' | 'state_version'>,
+): SnapshotInfo {
   return {
     seq: row.anchor_seq,
     ts: isoOf(row.anchor_ts_ms),
@@ -76,9 +78,13 @@ function snapshotOf(row: SnapshotRow): ReplaySnapshot {
     return { ...infoOf(row), state: decodePayload(row.enc, row.state) };
   } catch (cause) {
     if (cause instanceof PayloadCodecError) {
-      throw new RepoError('CORRUPT_SNAPSHOT', `snapshot at seq ${String(row.anchor_seq)} cannot be decoded (${cause.code})`, {
-        cause,
-      });
+      throw new RepoError(
+        'CORRUPT_SNAPSHOT',
+        `snapshot at seq ${String(row.anchor_seq)} cannot be decoded (${cause.code})`,
+        {
+          cause,
+        },
+      );
     }
     throw cause;
   }
@@ -100,11 +106,12 @@ export function saveSnapshot(db: EscritorioDb, input: SaveSnapshotInput): Snapsh
   const sqlite = db.sqlite;
   return inWriteTransaction(sqlite, () => {
     const ref = sessionRefOf(db, input.sessionId);
-    const anchor = prepared(sqlite, 'SELECT ts_ms, event_id FROM events WHERE seq = ? AND session_ref = ?').get(
-      input.anchorSeq,
-      ref,
-    ) as { ts_ms: number; event_id: string } | undefined;
-    if (anchor === undefined) throw new RepoError('ANCHOR_NOT_FOUND', 'the anchor event is not in this session');
+    const anchor = prepared(
+      sqlite,
+      'SELECT ts_ms, event_id FROM events WHERE seq = ? AND session_ref = ?',
+    ).get(input.anchorSeq, ref) as { ts_ms: number; event_id: string } | undefined;
+    if (anchor === undefined)
+      throw new RepoError('ANCHOR_NOT_FOUND', 'the anchor event is not in this session');
     if (input.expectedPrefixCount !== undefined) {
       const count = prepared(
         sqlite,
@@ -113,7 +120,10 @@ export function saveSnapshot(db: EscritorioDb, input: SaveSnapshotInput): Snapsh
         .pluck()
         .get(ref, anchor.ts_ms, input.anchorSeq) as number;
       if (count !== input.expectedPrefixCount) {
-        throw new RepoError('STALE_STATE', 'the events before the anchor changed since the state was built');
+        throw new RepoError(
+          'STALE_STATE',
+          'the events before the anchor changed since the state was built',
+        );
       }
     }
     prepared(
@@ -177,7 +187,10 @@ export function listSnapshots(
   db: EscritorioDb,
   options: ListSnapshotsOptions & { readonly withState: false },
 ): Page<SnapshotInfo>;
-export function listSnapshots(db: EscritorioDb, options: ListSnapshotsOptions): Page<ReplaySnapshot>;
+export function listSnapshots(
+  db: EscritorioDb,
+  options: ListSnapshotsOptions,
+): Page<ReplaySnapshot>;
 export function listSnapshots(
   db: EscritorioDb,
   options: ListSnapshotsOptions,
@@ -201,7 +214,7 @@ export function listSnapshots(
     params.push(ts, seq);
   }
   params.push(limit + 1);
-  const stateColumns = withState ? ', enc, state' : ', 0 AS enc, x\'\' AS state';
+  const stateColumns = withState ? ', enc, state' : ", 0 AS enc, x'' AS state";
   const rows = prepared(
     db.sqlite,
     `SELECT anchor_seq, anchor_ts_ms, event_id, state_version${stateColumns} FROM replay_snapshots
@@ -210,14 +223,19 @@ export function listSnapshots(
   const hasMore = rows.length > limit;
   const shown = hasMore ? rows.slice(0, limit) : rows;
   const last = shown.at(-1);
-  const nextCursor = hasMore && last !== undefined ? encodeCursor('n', last.anchor_ts_ms, last.anchor_seq) : null;
+  const nextCursor =
+    hasMore && last !== undefined ? encodeCursor('n', last.anchor_ts_ms, last.anchor_seq) : null;
   return withState
     ? { items: shown.map(snapshotOf), nextCursor }
     : { items: shown.map(infoOf), nextCursor };
 }
 
 /** Seq/ts/id of every snapshot of the session in order, without states (what the replay needs to plan seeks). */
-export function snapshotIndex(db: EscritorioDb, sessionId: string, untilMs?: number): SnapshotInfo[] {
+export function snapshotIndex(
+  db: EscritorioDb,
+  sessionId: string,
+  untilMs?: number,
+): SnapshotInfo[] {
   const ref = sessionRefOf(db, sessionId);
   const rows = prepared(
     db.sqlite,
@@ -242,9 +260,13 @@ export function deleteSnapshots(
   const ref = sessionRefOf(db, sessionId);
   const after =
     options.anchoredAfter === undefined ? -1 : instantMs(options.anchoredAfter, 'anchoredAfter');
-  return withSecureDelete(db.sqlite, () =>
-    prepared(db.sqlite, 'DELETE FROM replay_snapshots WHERE session_ref = ? AND anchor_ts_ms > ?').run(ref, after)
-      .changes,
+  return withSecureDelete(
+    db.sqlite,
+    () =>
+      prepared(
+        db.sqlite,
+        'DELETE FROM replay_snapshots WHERE session_ref = ? AND anchor_ts_ms > ?',
+      ).run(ref, after).changes,
   );
 }
 

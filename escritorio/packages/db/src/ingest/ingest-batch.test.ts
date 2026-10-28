@@ -111,7 +111,12 @@ describe('ingestBatch: what a batch creates', () => {
       .all();
     expect(agents).toEqual([
       { agent_id: '', agent_type: null, first_ms: BASE_TS, last_ms: BASE_TS + 10 },
-      { agent_id: 'a1', agent_type: 'lead-frontend', first_ms: BASE_TS + 20, last_ms: BASE_TS + 20 },
+      {
+        agent_id: 'a1',
+        agent_type: 'lead-frontend',
+        first_ms: BASE_TS + 20,
+        last_ms: BASE_TS + 20,
+      },
     ]);
   });
 
@@ -120,8 +125,16 @@ describe('ingestBatch: what a batch creates', () => {
     const result = ingestBatch(
       db,
       [
-        makeEvent({ kind: 'user_action', action: 'pause', outcome: 'applied', content_sha256: 'a'.repeat(64) }),
-        makeEvent({ session: 2, project_dir: PROJECT_DIR.toUpperCase().replaceAll('\\', '/') + '/' }),
+        makeEvent({
+          kind: 'user_action',
+          action: 'pause',
+          outcome: 'applied',
+          content_sha256: 'a'.repeat(64),
+        }),
+        makeEvent({
+          session: 2,
+          project_dir: PROJECT_DIR.toUpperCase().replaceAll('\\', '/') + '/',
+        }),
         makeEvent({ session: 3, project_dir: null }),
       ],
       OPTS,
@@ -129,10 +142,29 @@ describe('ingestBatch: what a batch creates', () => {
     expect(result.projects_created).toBe(2);
     expect(countRows(db, 'user_actions')).toBe(1);
     expect(
-      one<Record<string, unknown>>(db, 'SELECT action, outcome, confirmation, content_sha256 FROM user_actions'),
-    ).toEqual({ action: 'pause', outcome: 'applied', confirmation: 'none', content_sha256: 'a'.repeat(64) });
+      one<Record<string, unknown>>(
+        db,
+        'SELECT action, outcome, confirmation, content_sha256 FROM user_actions',
+      ),
+    ).toEqual({
+      action: 'pause',
+      outcome: 'applied',
+      confirmation: 'none',
+      content_sha256: 'a'.repeat(64),
+    });
     const names = db.sqlite.prepare('SELECT name FROM projects ORDER BY id').pluck().all();
     expect(names).toEqual(['demo', '(sem projeto)']);
+  });
+
+  it('puts its connection in secure_delete = FAST (no extra I/O) and leaves a read-only handle alone', () => {
+    const { t, db } = fileDb();
+    expect(db.sqlite.pragma('secure_delete', { simple: true })).toBe(0);
+    ingestBatch(db, [makeEvent({ atMs: 0 })], OPTS);
+    expect(db.sqlite.pragma('secure_delete', { simple: true })).toBe(2);
+    const ro = openDatabase({ path: t.path, readonly: true });
+    opened.push(ro);
+    expect(() => ingestBatch(ro, [makeEvent({ atMs: 1 })], OPTS)).toThrow();
+    expect(ro.sqlite.pragma('secure_delete', { simple: true })).toBe(0);
   });
 
   it('an empty batch writes nothing and opens no transaction', () => {
@@ -150,7 +182,9 @@ describe('ingestBatch: idempotency', () => {
     const db = memDb();
     const opts = freshOpts();
     const first = ingestBatch(db, fixture, opts);
-    expect(first.inserted + first.duplicate_dedup_key + first.duplicate_event_id).toBe(fixture.length);
+    expect(first.inserted + first.duplicate_dedup_key + first.duplicate_event_id).toBe(
+      fixture.length,
+    );
     const digest = digestDb(db);
     for (let i = 0; i < 4; i += 1) {
       const again = ingestBatch(db, fixture, opts);
@@ -168,7 +202,13 @@ describe('ingestBatch: idempotency', () => {
     const pieces = memDb();
     const piecesOpts = freshOpts();
     // [0,400) [300,700) [600,1000) [900,end): every event is offered at least once, some three times.
-    for (const [from, to] of [[0, 400], [300, 700], [600, 1000], [900, fixture.length], [0, 100]] as const) {
+    for (const [from, to] of [
+      [0, 400],
+      [300, 700],
+      [600, 1000],
+      [900, fixture.length],
+      [0, 100],
+    ] as const) {
       ingestBatch(pieces, fixture.slice(from, to), piecesOpts);
     }
     expect(digestDb(pieces)).toBe(digestDb(one_shot));
@@ -176,8 +216,19 @@ describe('ingestBatch: idempotency', () => {
 
   it('counts the colliding identity: event_id for a resent event, dedup_key for another source', () => {
     const db = memDb();
-    const hook = makeEvent({ kind: 'tool_start', hook_event_name: 'PreToolUse', tool_use_id: 'toolu_01', tool: 'Read' });
-    const sdk = makeEvent({ kind: 'tool_start', source: 'sdk', tool_use_id: 'toolu_01', tool: 'Read', payload: { from: 'sdk' } });
+    const hook = makeEvent({
+      kind: 'tool_start',
+      hook_event_name: 'PreToolUse',
+      tool_use_id: 'toolu_01',
+      tool: 'Read',
+    });
+    const sdk = makeEvent({
+      kind: 'tool_start',
+      source: 'sdk',
+      tool_use_id: 'toolu_01',
+      tool: 'Read',
+      payload: { from: 'sdk' },
+    });
     expect(dedupKey(hook)).toBe(dedupKey(sdk));
     const r = ingestBatch(db, [hook, sdk, hook], OPTS);
     expect(r).toMatchObject({ inserted: 1, duplicate_dedup_key: 1, duplicate_event_id: 1 });
@@ -186,21 +237,62 @@ describe('ingestBatch: idempotency', () => {
     expect(one<{ origin: string }>(db, 'SELECT origin FROM sessions').origin).toBe('external');
   });
 
+  it('an agent opened by a duplicate takes its times and type from the events that were really stored', () => {
+    const db = memDb();
+    const orig = makeEvent({ kind: 'tool_start', tool_use_id: 'toolu_77', hook_event_name: 'PreToolUse', atMs: 50 });
+    ingestBatch(db, [orig], OPTS);
+    const twin = makeEvent({ kind: 'tool_start', source: 'sdk', tool_use_id: 'toolu_77', agent_id: 'ag9', agent_type: 'duplicata', atMs: 5 });
+    const real = makeEvent({ agent_id: 'ag9', agent_type: 'real', atMs: 100 });
+    const r = ingestBatch(db, [twin, real], OPTS);
+    expect(r).toMatchObject({ inserted: 1, duplicate_dedup_key: 1, agents_created: 1 });
+    expect(one(db, "SELECT agent_type, first_ms, last_ms FROM agents WHERE agent_id = 'ag9'")).toEqual({
+      agent_type: 'real',
+      first_ms: BASE_TS + 100,
+      last_ms: BASE_TS + 100,
+    });
+  });
+
   it('a duplicate creates no agent, no session and no project', () => {
     const db = memDb();
-    const orig = makeEvent({ kind: 'tool_start', tool_use_id: 'toolu_09', hook_event_name: 'PreToolUse' });
+    const orig = makeEvent({
+      kind: 'tool_start',
+      tool_use_id: 'toolu_09',
+      hook_event_name: 'PreToolUse',
+    });
     ingestBatch(db, [orig], OPTS);
     const before = digestDb(db);
     // Same dedup identity but claims another agent: dropped before it can create anything.
-    const twin = makeEvent({ kind: 'tool_start', source: 'sdk', tool_use_id: 'toolu_09', agent_id: 'zz9', agent_type: 'x' });
+    const twin = makeEvent({
+      kind: 'tool_start',
+      source: 'sdk',
+      tool_use_id: 'toolu_09',
+      agent_id: 'zz9',
+      agent_type: 'x',
+    });
     const r = ingestBatch(db, [twin], OPTS);
-    expect(r).toMatchObject({ inserted: 0, duplicate_dedup_key: 1, agents_created: 0, sessions_touched: 0 });
+    expect(r).toMatchObject({
+      inserted: 0,
+      duplicate_dedup_key: 1,
+      agents_created: 0,
+      sessions_touched: 0,
+    });
     expect(digestDb(db)).toBe(before);
     // An event that is a duplicate of one stored under another session id leaves no empty session behind.
-    const stray = makeEvent({ n: 1, session: 7, kind: 'tool_start', tool_use_id: 'toolu_09', hook_event_name: 'PreToolUse' });
+    const stray = makeEvent({
+      n: 1,
+      session: 7,
+      kind: 'tool_start',
+      tool_use_id: 'toolu_09',
+      hook_event_name: 'PreToolUse',
+    });
     const clash = { ...stray, event_id: orig.event_id };
     const r2 = ingestBatch(db, [clash], OPTS);
-    expect(r2).toMatchObject({ inserted: 0, duplicate_event_id: 1, sessions_created: 0, projects_created: 0 });
+    expect(r2).toMatchObject({
+      inserted: 0,
+      duplicate_event_id: 1,
+      sessions_created: 0,
+      projects_created: 0,
+    });
     expect(digestDb(db)).toBe(before);
   });
 });
@@ -226,7 +318,13 @@ describe('ingestBatch: deduplication across sources (REC-07)', () => {
 
   it('usage repeated per message_id and agent_start from hook + sdk leave one row each', () => {
     const db = memDb();
-    const usage = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4, model: 'm' };
+    const usage = {
+      input_tokens: 1,
+      output_tokens: 2,
+      cache_creation_input_tokens: 3,
+      cache_read_input_tokens: 4,
+      model: 'm',
+    };
     const r = ingestBatch(
       db,
       [
@@ -243,34 +341,39 @@ describe('ingestBatch: deduplication across sources (REC-07)', () => {
     );
     expect(r).toMatchObject({ inserted: 4, duplicate_dedup_key: 4, duplicate_event_id: 0 });
     expect(countRows(db, 'events')).toBe(4);
-    expect(db.sqlite.prepare("SELECT count(*) FROM events WHERE kind = 'usage'").pluck().get()).toBe(2);
+    expect(
+      db.sqlite.prepare("SELECT count(*) FROM events WHERE kind = 'usage'").pluck().get(),
+    ).toBe(2);
   });
 
   it.each([
     ['landing-pequena', 1182, 54, 1128],
     ['com-erro-e-correcao', 1623, 77, 1546],
     ['produto-medio', 4445, 150, 4295],
-  ] as const)('fixture %s: %i events in the file - %i repetitions = %i in the database', (name, total, repeats, stored) => {
-    const events = readFixtureEvents(name);
-    // Independent calculation from the ground truth of the generator (expected.json): the repetitions are the
-    // `usage` lines that the transcript repeats for each content block of one message_id.
-    const expected = readExpected(name);
-    const messages = Object.values(expected.agents).reduce((sum, a) => sum + a.messages, 0);
-    expect(expected.events).toBe(total);
-    expect(expected.kinds.usage - messages).toBe(repeats);
+  ] as const)(
+    'fixture %s: %i events in the file - %i repetitions = %i in the database',
+    (name, total, repeats, stored) => {
+      const events = readFixtureEvents(name);
+      // Independent calculation from the ground truth of the generator (expected.json): the repetitions are the
+      // `usage` lines that the transcript repeats for each content block of one message_id.
+      const expected = readExpected(name);
+      const messages = Object.values(expected.agents).reduce((sum, a) => sum + a.messages, 0);
+      expect(expected.events).toBe(total);
+      expect(expected.kinds.usage - messages).toBe(repeats);
 
-    const db = memDb();
-    const r = ingestBatch(db, events, OPTS);
-    expect(r.received).toBe(total);
-    expect(r.duplicate_dedup_key).toBe(repeats);
-    expect(r.duplicate_event_id).toBe(0);
-    expect(r.inserted).toBe(stored);
-    expect(countRows(db, 'events')).toBe(stored);
-    expect(countRows(db, 'event_payloads')).toBe(stored);
-    expect(db.sqlite.prepare("SELECT count(*) FROM events WHERE kind = 'usage'").pluck().get()).toBe(
-      messages,
-    );
-  });
+      const db = memDb();
+      const r = ingestBatch(db, events, OPTS);
+      expect(r.received).toBe(total);
+      expect(r.duplicate_dedup_key).toBe(repeats);
+      expect(r.duplicate_event_id).toBe(0);
+      expect(r.inserted).toBe(stored);
+      expect(countRows(db, 'events')).toBe(stored);
+      expect(countRows(db, 'event_payloads')).toBe(stored);
+      expect(
+        db.sqlite.prepare("SELECT count(*) FROM events WHERE kind = 'usage'").pluck().get(),
+      ).toBe(messages);
+    },
+  );
 });
 
 interface ExpectedFixture {
@@ -315,7 +418,9 @@ describe('ingestBatch: RNF-03 (5 sessions, restart in the middle, resent batch)'
     expect(countRows(reopened, 'sessions')).toBe(5);
     expect(countRows(reopened, 'events')).toBe(5 * 1546);
     const perSession = reopened.sqlite
-      .prepare('SELECT event_count, (SELECT count(*) FROM events e WHERE e.session_ref = s.id) AS n FROM sessions s')
+      .prepare(
+        'SELECT event_count, (SELECT count(*) FROM events e WHERE e.session_ref = s.id) AS n FROM sessions s',
+      )
       .all() as { event_count: number; n: number }[];
     expect(perSession).toHaveLength(5);
     for (const row of perSession) expect(row).toEqual({ event_count: 1546, n: 1546 });
@@ -329,7 +434,9 @@ describe('ingestBatch: RNF-03 (5 sessions, restart in the middle, resent batch)'
         wanted.add(e.event_id);
       }
     }
-    const stored = new Set(reopened.sqlite.prepare('SELECT event_id FROM events').pluck().all() as string[]);
+    const stored = new Set(
+      reopened.sqlite.prepare('SELECT event_id FROM events').pluck().all() as string[],
+    );
     expect(stored).toEqual(wanted);
     expect(reopened.sqlite.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(reopened.sqlite.pragma('foreign_key_check')).toEqual([]);
@@ -417,7 +524,12 @@ describe('ingestBatch: effects on the session', () => {
     ingestBatch(
       db,
       [
-        makeEvent({ kind: 'prompt', atMs: 5, agent_id: 'sub1', payload: { prompt: 'de um subagente' } }),
+        makeEvent({
+          kind: 'prompt',
+          atMs: 5,
+          agent_id: 'sub1',
+          payload: { prompt: 'de um subagente' },
+        }),
         makeEvent({ kind: 'prompt', atMs: 6, payload: { prompt: '   ' } }),
         makeEvent({ kind: 'prompt', atMs: 7, payload: { prompt: 42 } }),
         makeEvent({ kind: 'prompt', atMs: 20, payload: { prompt: long } }),
@@ -425,7 +537,10 @@ describe('ingestBatch: effects on the session', () => {
       ],
       OPTS,
     );
-    const stored = one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt;
+    const stored = one<{ first_prompt: string }>(
+      db,
+      'SELECT first_prompt FROM sessions',
+    ).first_prompt;
     expect(Array.from(stored)).toHaveLength(200);
     expect(stored).toBe(Array.from(long).slice(0, 200).join(''));
     expect(stored.endsWith('\ud83d')).toBe(false); // no lone surrogate
@@ -433,14 +548,32 @@ describe('ingestBatch: effects on the session', () => {
 
   it('first_prompt follows the earliest prompt even when an earlier one arrives later', () => {
     const db = memDb();
-    ingestBatch(db, [makeEvent({ kind: 'prompt', atMs: 100, payload: { prompt: 'B segundo' } })], OPTS);
-    expect(one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt).toBe('B segundo');
+    ingestBatch(
+      db,
+      [makeEvent({ kind: 'prompt', atMs: 100, payload: { prompt: 'B segundo' } })],
+      OPTS,
+    );
+    expect(
+      one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt,
+    ).toBe('B segundo');
     // later in arrival, later in time: does not replace
-    ingestBatch(db, [makeEvent({ kind: 'prompt', atMs: 200, payload: { prompt: 'C terceiro' } })], OPTS);
-    expect(one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt).toBe('B segundo');
+    ingestBatch(
+      db,
+      [makeEvent({ kind: 'prompt', atMs: 200, payload: { prompt: 'C terceiro' } })],
+      OPTS,
+    );
+    expect(
+      one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt,
+    ).toBe('B segundo');
     // later in arrival, EARLIER in time: replaces
-    ingestBatch(db, [makeEvent({ kind: 'prompt', atMs: 50, payload: { prompt: 'A primeiro' } })], OPTS);
-    expect(one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt).toBe('A primeiro');
+    ingestBatch(
+      db,
+      [makeEvent({ kind: 'prompt', atMs: 50, payload: { prompt: 'A primeiro' } })],
+      OPTS,
+    );
+    expect(
+      one<{ first_prompt: string }>(db, 'SELECT first_prompt FROM sessions').first_prompt,
+    ).toBe('A primeiro');
   });
 
   it('status: session_start -> active, session_end -> ended, applied stop_session -> stopped, nothing else', () => {
@@ -496,7 +629,11 @@ describe('ingestBatch: effects on the session', () => {
     ingestBatch(db, [makeEvent({ source: 'transcript', atMs: 20 })], OPTS);
     expect(origin()).toBe('hosted');
     const other = memDb();
-    ingestBatch(other, [makeEvent({ kind: 'user_action', action: 'create_session', outcome: 'applied' })], OPTS);
+    ingestBatch(
+      other,
+      [makeEvent({ kind: 'user_action', action: 'create_session', outcome: 'applied' })],
+      OPTS,
+    );
     expect(one<{ origin: string }>(other, 'SELECT origin FROM sessions').origin).toBe('hosted');
   });
 
@@ -505,7 +642,9 @@ describe('ingestBatch: effects on the session', () => {
     ingestBatch(db, [makeEvent({ agent_id: 'ag1', atMs: 500 })], OPTS);
     ingestBatch(db, [makeEvent({ agent_id: 'ag1', agent_type: 'qa-e2e', atMs: 100 })], OPTS);
     ingestBatch(db, [makeEvent({ agent_id: 'ag1', agent_type: 'outro', atMs: 900 })], OPTS);
-    expect(one(db, "SELECT agent_type, first_ms, last_ms FROM agents WHERE agent_id = 'ag1'")).toEqual({
+    expect(
+      one(db, "SELECT agent_type, first_ms, last_ms FROM agents WHERE agent_id = 'ag1'"),
+    ).toEqual({
       agent_type: 'qa-e2e',
       first_ms: BASE_TS + 100,
       last_ms: BASE_TS + 900,
@@ -515,7 +654,9 @@ describe('ingestBatch: effects on the session', () => {
       'SELECT started_ms, last_event_ms, event_count FROM sessions',
     );
     expect(s).toEqual({ started_ms: BASE_TS + 100, last_event_ms: BASE_TS + 900, event_count: 3 });
-    expect(one<{ last_event_ms: number }>(db, 'SELECT last_event_ms FROM projects').last_event_ms).toBe(BASE_TS + 900);
+    expect(
+      one<{ last_event_ms: number }>(db, 'SELECT last_event_ms FROM projects').last_event_ms,
+    ).toBe(BASE_TS + 900);
   });
 
   it('marks the session dirty again after the refresh left it fresh', () => {
@@ -523,19 +664,28 @@ describe('ingestBatch: effects on the session', () => {
     ingestBatch(db, [makeEvent({ atMs: 0 })], OPTS);
     db.sqlite.exec("UPDATE sessions SET agg_state = 'fresh'");
     ingestBatch(db, [makeEvent({ atMs: 10 })], OPTS);
-    expect(one<{ agg_state: string }>(db, 'SELECT agg_state FROM sessions').agg_state).toBe('dirty');
+    expect(one<{ agg_state: string }>(db, 'SELECT agg_state FROM sessions').agg_state).toBe(
+      'dirty',
+    );
     // A batch that only repeats events changes nothing, so a fresh session stays fresh.
     db.sqlite.exec("UPDATE sessions SET agg_state = 'fresh'");
     const again = makeEvent({ n: 5, atMs: 20 });
     ingestBatch(db, [again], OPTS);
     db.sqlite.exec("UPDATE sessions SET agg_state = 'fresh'");
     ingestBatch(db, [again], OPTS);
-    expect(one<{ agg_state: string }>(db, 'SELECT agg_state FROM sessions').agg_state).toBe('fresh');
+    expect(one<{ agg_state: string }>(db, 'SELECT agg_state FROM sessions').agg_state).toBe(
+      'fresh',
+    );
   });
 });
 
 describe('ingestBatch: snapshot invalidation', () => {
-  function putSnapshot(db: EscritorioDb, sessionRef: number, anchorSeq: number, anchorTs: number): void {
+  function putSnapshot(
+    db: EscritorioDb,
+    sessionRef: number,
+    anchorSeq: number,
+    anchorTs: number,
+  ): void {
     db.sqlite
       .prepare(
         `INSERT INTO replay_snapshots (session_ref, anchor_seq, anchor_ts_ms, event_id, state_version, enc, state, created_ms)
@@ -546,13 +696,20 @@ describe('ingestBatch: snapshot invalidation', () => {
 
   it('deletes only the snapshots whose anchor is after the late event; in-order and same-ms events delete nothing', () => {
     const db = memDb();
-    ingestBatch(db, [0, 1, 2, 3, 4, 5].map((i) => makeEvent({ atMs: i * 100, n: i + 1 })), OPTS);
+    ingestBatch(
+      db,
+      [0, 1, 2, 3, 4, 5].map((i) => makeEvent({ atMs: i * 100, n: i + 1 })),
+      OPTS,
+    );
     const ref = one<{ id: number }>(db, 'SELECT id FROM sessions').id;
     putSnapshot(db, ref, 2, BASE_TS + 100);
     putSnapshot(db, ref, 4, BASE_TS + 300);
     putSnapshot(db, ref, 6, BASE_TS + 500);
     const remaining = () =>
-      db.sqlite.prepare('SELECT anchor_seq FROM replay_snapshots ORDER BY anchor_seq').pluck().all();
+      db.sqlite
+        .prepare('SELECT anchor_seq FROM replay_snapshots ORDER BY anchor_seq')
+        .pluck()
+        .all();
 
     expect(ingestBatch(db, [makeEvent({ atMs: 600 })], OPTS).snapshots_invalidated).toBe(0); // in order
     expect(remaining()).toEqual([2, 4, 6]);
@@ -577,10 +734,17 @@ describe('ingestBatch: snapshot invalidation', () => {
 describe('ingestBatch: validation, rollback and errors', () => {
   it('validate: true rejects the batch with the index and the field paths, and writes nothing', () => {
     const db = memDb();
-    const bad = { ...makeEvent({ atMs: 30 }), schema_version: 2, secret_field: 'SEGREDO-XYZ' } as unknown as NormalizedEvent;
+    const bad = {
+      ...makeEvent({ atMs: 30 }),
+      schema_version: 2,
+      secret_field: 'SEGREDO-XYZ',
+    } as unknown as NormalizedEvent;
     let error: unknown;
     try {
-      ingestBatch(db, [makeEvent({ atMs: 0 }), makeEvent({ atMs: 10 }), bad], { ...OPTS, validate: true });
+      ingestBatch(db, [makeEvent({ atMs: 0 }), makeEvent({ atMs: 10 }), bad], {
+        ...OPTS,
+        validate: true,
+      });
     } catch (e) {
       error = e;
     }
@@ -695,7 +859,12 @@ describe('ingestBatch: caches', () => {
     other.sqlite.exec('DELETE FROM projects'); // cascades everything
     expect(countRows(other, 'events')).toBe(0);
     const r = ingestBatch(db, [makeEvent({ atMs: 10, agent_id: 'ag1' })], OPTS);
-    expect(r).toMatchObject({ inserted: 1, projects_created: 1, sessions_created: 1, agents_created: 1 });
+    expect(r).toMatchObject({
+      inserted: 1,
+      projects_created: 1,
+      sessions_created: 1,
+      agents_created: 1,
+    });
     expect(countRows(db, 'events')).toBe(1);
     expect(db.sqlite.pragma('foreign_key_check')).toEqual([]);
   });

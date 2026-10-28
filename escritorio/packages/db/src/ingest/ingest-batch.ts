@@ -107,7 +107,11 @@ interface SessionBatch {
 function statusOf(event: NormalizedEvent): string | null {
   if (event.kind === 'session_start') return 'active';
   if (event.kind === 'session_end') return 'ended';
-  if (event.kind === 'user_action' && event.action === 'stop_session' && event.outcome === 'applied') {
+  if (
+    event.kind === 'user_action' &&
+    event.action === 'stop_session' &&
+    event.outcome === 'applied'
+  ) {
     return 'stopped';
   }
   return null;
@@ -126,10 +130,14 @@ function validateAll(events: readonly NormalizedEvent[]): void {
       }
       if (fields.size >= 20) break;
     }
-    throw new IngestError('INVALID_EVENT', `event at index ${String(index)} is not a valid NormalizedEvent`, {
-      index,
-      fields: [...fields],
-    });
+    throw new IngestError(
+      'INVALID_EVENT',
+      `event at index ${String(index)} is not a valid NormalizedEvent`,
+      {
+        index,
+        fields: [...fields],
+      },
+    );
   }
 }
 
@@ -146,8 +154,7 @@ function openSession(
   let ref: SessionRefCache | undefined = cached;
   if (ref === undefined) {
     const row = stmts.selSession.get(event.session_id) as
-      | { id: number; project_ref: number }
-      | undefined;
+      { id: number; project_ref: number } | undefined;
     if (row !== undefined) {
       ref = { id: row.id, projectRef: row.project_ref };
       rememberSession(state, event.session_id, ref);
@@ -373,7 +380,10 @@ function runBatch(
       }
       touched.push(sb.sessionId);
       for (const ab of sb.agents.values()) {
-        if (ab.used) stmts.updAgent.run(ab.minTs, ab.maxTs, ab.type, ab.id);
+        // A row created in this batch is set from the events that were stored, not from the event that opened it
+        // (which may have turned out to be a duplicate).
+        if (ab.used && ab.fresh) stmts.updFreshAgent.run(ab.minTs, ab.maxTs, ab.type, ab.id);
+        else if (ab.used) stmts.updAgent.run(ab.minTs, ab.maxTs, ab.type, ab.id);
         else if (ab.fresh) {
           forgetAgent(state, sb.ref, ab.agentId, ab.id);
           counters.agentsCreated -= 1;
@@ -390,6 +400,7 @@ function runBatch(
       const applyStatus = sb.status !== null && (sb.created || sb.statusTs >= sb.prevLast);
       stmts.updSession.run({
         id: sb.ref,
+        created: sb.created ? 1 : 0,
         count: sb.inserted,
         min_ts: sb.minTs,
         max_ts: sb.maxTs,
@@ -459,7 +470,11 @@ function toIngestError(error: unknown, index: number | null): IngestError {
       ...(constraint === null ? {} : { constraint }),
     });
   }
-  return new IngestError('FAILED', `ingestion failed${at}${sqliteCode === null ? '' : ` (${sqliteCode})`}`, base);
+  return new IngestError(
+    'FAILED',
+    `ingestion failed${at}${sqliteCode === null ? '' : ` (${sqliteCode})`}`,
+    base,
+  );
 }
 
 /** `inTransaction` read through a function so control-flow narrowing from earlier checks does not apply. */

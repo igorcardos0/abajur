@@ -544,7 +544,23 @@ interface ProjectSessionRow extends Partial<SessionAggregateRow> {
   has_agg: number;
 }
 
-type ProjectAgentRow = AgentMetricsRow & {
+type ProjectAgentRow = Pick<
+  AgentMetricsRow,
+  | 'agent_ref'
+  | 'role'
+  | 'area'
+  | 'duration_ms'
+  | 'tool_calls'
+  | 'tool_errors'
+  | 'tok_input'
+  | 'tok_output'
+  | 'tok_cache_creation'
+  | 'tok_cache_read'
+  | 'user_wait_ms'
+  | 'paused_ms'
+  | 'correction_files'
+  | 'correction_edits'
+> & {
   agent_id: string;
   agent_type: string | null;
   session_id: string;
@@ -553,10 +569,16 @@ type ProjectAgentRow = AgentMetricsRow & {
 /** Statements of the project read, exported for the EXPLAIN QUERY PLAN evidence (none touches events). */
 export const PROJECT_SQL = {
   project: 'SELECT id, project_id FROM projects WHERE project_id = ?',
-  sessions: `SELECT s.id, s.session_id, s.agg_state, (a.session_ref IS NOT NULL) AS has_agg, a.*
+  // Only the columns the roll-up uses (the display JSON of the session is not read here).
+  sessions: `SELECT s.id, s.session_id, s.agg_state, (a.session_ref IS NOT NULL) AS has_agg, a.metrics_version,
+      a.from_ms, a.to_ms, a.duration_ms, a.active, a.events, a.user_actions_json, a.n_agents, a.n_team_agents,
+      a.n_visitors, a.tool_calls, a.tool_errors, a.tok_input, a.tok_output, a.tok_cache_creation, a.tok_cache_read,
+      a.agents_with_tokens, a.user_wait_ms
     FROM sessions s LEFT JOIN session_aggregates a ON a.session_ref = s.id
     WHERE s.project_ref = ?`,
-  agents: `SELECT m.*, ag.agent_id, ag.agent_type, s.session_id
+  agents: `SELECT m.agent_ref, m.role, m.area, m.duration_ms, m.tool_calls, m.tool_errors, m.tok_input, m.tok_output,
+      m.tok_cache_creation, m.tok_cache_read, m.user_wait_ms, m.paused_ms, m.correction_files, m.correction_edits,
+      ag.agent_id, ag.agent_type, s.session_id
     FROM sessions s JOIN agent_metrics m ON m.session_ref = s.id JOIN agents ag ON ag.id = m.agent_ref
     WHERE s.project_ref = ? AND m.internal = 0`,
   tasks: `SELECT t.session_ref, t.level, t.executor_agent_ref
@@ -568,11 +590,11 @@ export const PROJECT_SQL = {
   corrections: `SELECT DISTINCT ag.agent_type, f.path
     FROM sessions s JOIN agent_metrics m ON m.session_ref = s.id JOIN agents ag ON ag.id = m.agent_ref
       JOIN agent_files f ON f.agent_ref = m.agent_ref AND f.kind = 'correction'
-    WHERE s.project_ref = ? AND m.internal = 0`,
+    WHERE s.project_ref = ? AND m.internal = 0 AND m.correction_files > 0`,
   models: `SELECT t.model, sum(t.tok_input) AS tok_input, sum(t.tok_output) AS tok_output,
       sum(t.tok_cache_creation) AS tok_cache_creation, sum(t.tok_cache_read) AS tok_cache_read
     FROM sessions s JOIN agent_metrics m ON m.session_ref = s.id JOIN agent_model_tokens t ON t.agent_ref = m.agent_ref
-    WHERE s.project_ref = ? AND m.internal = 0
+    WHERE s.project_ref = ? AND m.internal = 0 AND m.tok_input IS NOT NULL
     GROUP BY t.model`,
 } as const;
 

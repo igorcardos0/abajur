@@ -68,11 +68,10 @@ impl OffsetMap {
     /// deleted right at `x` — ANSI, invisibles — stay OUT of the span, as in the TS engine).
     pub fn end(&self, x: usize) -> usize {
         let idx = self.units.partition_point(|u| u.d1 < x);
-        if let Some(u) = self.units.get(idx) {
-            if u.d0 < x && x <= u.d1 {
+        if let Some(u) = self.units.get(idx)
+            && u.d0 < x && x <= u.d1 {
                 return u.s1;
             }
-        }
         match idx.checked_sub(1).and_then(|i| self.units.get(i)) {
             Some(u) => u.s1 + (x - u.d1),
             None => x,

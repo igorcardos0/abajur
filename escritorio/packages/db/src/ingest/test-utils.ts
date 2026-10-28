@@ -65,7 +65,13 @@ export interface EventSpec {
  */
 export function makeEvent(spec: EventSpec = {}): NormalizedEvent {
   counter += 1;
-  const { n = 1_000_000 + counter, session = 1, atMs = counter * 10, kind = 'tool_end', ...rest } = spec;
+  const {
+    n = 1_000_000 + counter,
+    session = 1,
+    atMs = counter * 10,
+    kind = 'tool_end',
+    ...rest
+  } = spec;
   const isAction = kind === 'user_action';
   return {
     event_id: eventId(n),
@@ -89,7 +95,9 @@ export function digestDb(db: EscritorioDb, tables: readonly string[] = TABLES_DI
     hash.update(`\n#${table}\n`);
     const stmt = db.sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).raw();
     for (const row of stmt.iterate() as IterableIterator<unknown[]>) {
-      hash.update(JSON.stringify(row, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v)));
+      hash.update(
+        JSON.stringify(row, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v)),
+      );
       hash.update('\n');
     }
   }
@@ -151,7 +159,7 @@ export function shuffled<T>(items: readonly T[], seed: number): T[] {
 }
 
 /** Value of an indexed access that the test knows exists. */
-export function must<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error('expected a value, got undefined');
+export function must<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error('expected a value, got undefined');
   return value;
 }

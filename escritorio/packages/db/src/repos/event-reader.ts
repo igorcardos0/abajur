@@ -55,8 +55,7 @@ export function prepared(sqlite: Database.Database, sql: string): Database.State
 export function sessionContext(db: EscritorioDb, sessionId: string): SessionContext {
   const sqlite = db.sqlite;
   const row = prepared(sqlite, SESSION_SQL).get(sessionId) as
-    | { id: number; dir: string | null }
-    | undefined;
+    { id: number; dir: string | null } | undefined;
   if (row === undefined) throw new RepoError('SESSION_NOT_FOUND', 'session not found');
   const agents = new Map<number, AgentRef>();
   const agentRefByKey = new Map<string, number>();
@@ -141,7 +140,8 @@ export function buildEventsSql(q: EventQuery, filters: { agent: boolean; kinds: 
   if (filters.agent) where.push('e.agent_ref = ?');
   if (q.fromMs !== undefined) where.push('e.ts_ms >= ?');
   if (q.toMs !== undefined) where.push('e.ts_ms <= ?');
-  if (filters.kinds > 0) where.push(`e.kind IN (${new Array<string>(filters.kinds).fill('?').join(', ')})`);
+  if (filters.kinds > 0)
+    where.push(`e.kind IN (${new Array<string>(filters.kinds).fill('?').join(', ')})`);
   if (q.after !== undefined) where.push('(e.ts_ms, e.seq) > (?, ?)');
   const payload = q.withPayload
     ? ', p.enc AS p_enc, p.data AS p_data'
@@ -161,8 +161,7 @@ function agentOf(ctx: SessionContext, ref: number): AgentRef {
   if (agent === undefined) {
     // An agent created after the context was built (a long iteration while ingestion goes on).
     const row = prepared(ctx.sqlite, AGENT_BY_ID_SQL).get(ref) as
-      | { agent_id: string; agent_type: string | null; session_ref: number }
-      | undefined;
+      { agent_id: string; agent_type: string | null; session_ref: number } | undefined;
     if (row?.session_ref !== ctx.ref) {
       throw new RepoError('CORRUPT_EVENT', 'event row points to an agent of another session');
     }
@@ -178,7 +177,8 @@ function redactOf(ctx: SessionContext, ref: number): string {
     version = prepared(ctx.sqlite, 'SELECT version FROM redact_versions WHERE id = ?')
       .pluck()
       .get(ref) as string | undefined;
-    if (version === undefined) throw new RepoError('CORRUPT_EVENT', 'event row has no redact version');
+    if (version === undefined)
+      throw new RepoError('CORRUPT_EVENT', 'event row has no redact version');
     ctx.redact.set(ref, version);
   }
   return version;
@@ -194,9 +194,13 @@ function toEvent(ctx: SessionContext, row: RawRow, withPayload: boolean): Normal
       payload = decodePayload(row.p_enc, row.p_data);
     } catch (cause) {
       if (cause instanceof PayloadCodecError) {
-        throw new RepoError('CORRUPT_EVENT', `payload of event ${row.event_id} cannot be decoded (${cause.code})`, {
-          cause,
-        });
+        throw new RepoError(
+          'CORRUPT_EVENT',
+          `payload of event ${row.event_id} cannot be decoded (${cause.code})`,
+          {
+            cause,
+          },
+        );
       }
       throw cause;
     }
@@ -219,7 +223,11 @@ function toEvent(ctx: SessionContext, row: RawRow, withPayload: boolean): Normal
     });
   } catch (cause) {
     if (cause instanceof MappingError) {
-      throw new RepoError('CORRUPT_EVENT', `event ${row.event_id} cannot be rebuilt (${cause.code})`, { cause });
+      throw new RepoError(
+        'CORRUPT_EVENT',
+        `event ${row.event_id} cannot be rebuilt (${cause.code})`,
+        { cause },
+      );
     }
     throw cause;
   }
@@ -227,7 +235,8 @@ function toEvent(ctx: SessionContext, row: RawRow, withPayload: boolean): Normal
 
 /** One keyset page of the session's events in (ts_ms, seq) order, fetching `limit + 1` rows to know `hasMore`. */
 export function queryEvents(q: EventQuery): EventBatch {
-  if (q.agentRef === null || q.kinds?.length === 0) return { events: [], last: null, hasMore: false };
+  if (q.agentRef === null || q.kinds?.length === 0)
+    return { events: [], last: null, hasMore: false };
   const agentFilter = q.agentRef !== undefined;
   const kinds = q.kinds ?? [];
   const sql = buildEventsSql(q, { agent: agentFilter, kinds: kinds.length });
@@ -280,5 +289,7 @@ export function countEventRows(q: Omit<EventQuery, 'limit' | 'withPayload' | 'af
     params.push(...kinds);
   }
   const sql = `SELECT count(*) FROM events e WHERE ${where.join(' AND ')}`;
-  return prepared(q.ctx.sqlite, sql).pluck().get(...params) as number;
+  return prepared(q.ctx.sqlite, sql)
+    .pluck()
+    .get(...params) as number;
 }

@@ -1,0 +1,368 @@
+import { execFile } from 'node:child_process';
+import { promises as fsp } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { inspect } from 'node:util';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CtlKeyError, loadOrCreateCtlKey, type KeySealer } from './ctl-key.ts';
+
+const SYSTEM_ROOT = process.env.SystemRoot ?? 'C:\\Windows';
+const SYSTEM32 = path.join(SYSTEM_ROOT, 'System32');
+
+function run(exe: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(exe, args, { windowsHide: true, timeout: 20_000 }, (error, stdout) => {
+      if (error) reject(error instanceof Error ? error : new Error('exec failed'));
+      else resolve(stdout);
+    });
+  });
+}
+
+let userSid = '';
+let userName = '';
+
+beforeAll(async () => {
+  // `"desktop\igord","S-1-5-21-..."`
+  const out = await run(path.join(SYSTEM32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
+  const match = /^"([^"]+)","(S-[\d-]+)"/.exec(out.trim());
+  if (!match) throw new Error('could not read the current user SID');
+  userName = match[1] ?? '';
+  userSid = match[2] ?? '';
+});
+
+let dir: string;
+let root: string;
+
+beforeEach(async () => {
+  root = await fsp.mkdtemp(path.join(tmpdir(), 'escritorio-key-'));
+  dir = path.join(root, 'data');
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await fsp.rm(root, { recursive: true, force: true });
+});
+
+/** Fake DPAPI: reversible, deterministic, and it can be switched off or made to fail. */
+function fakeSealer(overrides: Partial<KeySealer> = {}): KeySealer {
+  return {
+    isAvailable: () => Promise.resolve(true),
+    seal: (plain) => Promise.resolve(Buffer.from(`SEALED:${plain}`, 'utf8')),
+    unseal: (sealed) => {
+      const text = sealed.toString('utf8');
+      if (!text.startsWith('SEALED:')) return Promise.reject(new Error('not sealed by me'));
+      return Promise.resolve(text.slice('SEALED:'.length));
+    },
+    ...overrides,
+  };
+}
+
+const rawPath = () => path.join(dir, 'ctl.key');
+const sealedPath = () => path.join(dir, 'ctl.key.sealed');
+
+async function names(): Promise<string[]> {
+  return (await fsp.readdir(dir)).sort();
+}
+
+/** ACEs of a file according to `icacls.exe <file>` (absolute path, hidden window). */
+async function aclOf(file: string): Promise<{ aces: string[]; text: string }> {
+  const text = await run(path.join(SYSTEM32, 'icacls.exe'), [file]);
+  const aces = text.split(/\r?\n/).filter((line) => line.includes(':('));
+  return { aces, text };
+}
+
+async function expectUserOnlyAcl(file: string): Promise<void> {
+  const { aces, text } = await aclOf(file);
+  expect(aces).toHaveLength(1);
+  expect(text.toLowerCase()).toContain(userName.toLowerCase());
+  expect(text).not.toContain('(I)'); // no inherited entry
+  expect(text).toMatch(/\(F\)/);
+  for (const other of ['Administrators', 'SYSTEM', 'Users', 'Everyone', 'Authenticated']) {
+    expect(text).not.toContain(`\\${other}:`);
+    expect(text).not.toContain(` ${other}:`);
+  }
+}
+
+function load(sealer: KeySealer | null, extra: { systemRoot?: string } = {}) {
+  return loadOrCreateCtlKey({ dataDir: dir, userSid, sealer, ...extra });
+}
+
+describe('ctl key: creation', () => {
+  it('creates 32 random bytes, user-only ACL, no inheritance, and a sealed copy', async () => {
+    const { key, status } = await load(fakeSealer());
+    expect(status).toBe('created');
+    expect(key).toHaveLength(32);
+    const onDisk = await fsp.readFile(rawPath());
+    expect(onDisk.length).toBe(32);
+    expect(Buffer.compare(onDisk, key)).toBe(0);
+    await expectUserOnlyAcl(rawPath());
+    expect(await names()).toEqual(['ctl.key', 'ctl.key.sealed']); // no tmp left
+    // sealed copy = base64 of seal(key in base64)
+    const sealedText = await fsp.readFile(sealedPath(), 'utf8');
+    expect(Buffer.from(sealedText, 'base64').toString('utf8')).toBe(`SEALED:${key.toString('base64')}`);
+  });
+
+  it('two creations give different keys', async () => {
+    const a = await load(null);
+    await fsp.rm(dir, { recursive: true });
+    const b = await load(null);
+    expect(Buffer.compare(a.key, b.key)).not.toBe(0);
+  });
+
+  it('without a sealer: creates only the raw file; next load reports sealed_unavailable with the same key', async () => {
+    const first = await load(null);
+    expect(first.status).toBe('created');
+    expect(await names()).toEqual(['ctl.key']);
+    const second = await load(null);
+    expect(second.status).toBe('sealed_unavailable');
+    expect(Buffer.compare(second.key, first.key)).toBe(0);
+    expect(await names()).toEqual(['ctl.key']); // never copied anywhere else in the clear
+  });
+
+  it('a sealer that is not available behaves as no sealer', async () => {
+    const sealer = fakeSealer({ isAvailable: () => Promise.resolve(false) });
+    expect((await load(sealer)).status).toBe('created');
+    expect(await names()).toEqual(['ctl.key']);
+    expect((await load(sealer)).status).toBe('sealed_unavailable');
+  });
+
+  it('creates the directory', async () => {
+    await load(null);
+    expect((await fsp.stat(dir)).isDirectory()).toBe(true);
+  });
+
+  it('if the sealer cannot seal, the key is still created and the raw file is used', async () => {
+    const sealer = fakeSealer({ seal: () => Promise.reject(new Error('DPAPI exploded')) });
+    const { key, status } = await load(sealer);
+    expect(status).toBe('created');
+    expect(await names()).toEqual(['ctl.key']);
+    expect(key).toHaveLength(32);
+  });
+});
+
+describe('ctl key: load, restore, reseal', () => {
+  it('loads the same key when raw and sealed agree', async () => {
+    const created = await load(fakeSealer());
+    const loaded = await load(fakeSealer());
+    expect(loaded.status).toBe('loaded');
+    expect(Buffer.compare(loaded.key, created.key)).toBe(0);
+  });
+
+  it('restores the raw file from the sealed copy when it is missing', async () => {
+    const created = await load(fakeSealer());
+    await fsp.rm(rawPath());
+    const restored = await load(fakeSealer());
+    expect(restored.status).toBe('restored_from_sealed');
+    expect(Buffer.compare(restored.key, created.key)).toBe(0);
+    expect(Buffer.compare(await fsp.readFile(rawPath()), created.key)).toBe(0);
+    await expectUserOnlyAcl(rawPath());
+    expect(await names()).toEqual(['ctl.key', 'ctl.key.sealed']);
+  });
+
+  it('restores it when the raw file differs (the sealed copy is the truth)', async () => {
+    const created = await load(fakeSealer());
+    await fsp.writeFile(rawPath(), Buffer.alloc(32, 7));
+    const restored = await load(fakeSealer());
+    expect(restored.status).toBe('restored_from_sealed');
+    expect(Buffer.compare(restored.key, created.key)).toBe(0);
+    expect(Buffer.compare(await fsp.readFile(rawPath()), created.key)).toBe(0);
+    await expectUserOnlyAcl(rawPath());
+  });
+
+  it.each([0, 10, 31, 33, 64])('restores it when the raw file has %i bytes', async (size) => {
+    const created = await load(fakeSealer());
+    await fsp.writeFile(rawPath(), Buffer.alloc(size, 1));
+    const restored = await load(fakeSealer());
+    expect(restored.status).toBe('restored_from_sealed');
+    expect(Buffer.compare(restored.key, created.key)).toBe(0);
+  });
+
+  it('seals an existing raw key when the sealed copy is missing (resealed)', async () => {
+    const created = await load(null);
+    const resealed = await load(fakeSealer());
+    expect(resealed.status).toBe('resealed');
+    expect(Buffer.compare(resealed.key, created.key)).toBe(0);
+    expect(await names()).toEqual(['ctl.key', 'ctl.key.sealed']);
+    expect((await load(fakeSealer())).status).toBe('loaded');
+  });
+
+  it('uses the raw file when the sealer is unavailable, without touching the sealed copy', async () => {
+    const created = await load(fakeSealer());
+    const sealedBefore = await fsp.readFile(sealedPath());
+    for (const sealer of [
+      null,
+      fakeSealer({ isAvailable: () => Promise.resolve(false) }),
+      fakeSealer({ isAvailable: () => Promise.reject(new Error('safeStorage not ready')) }),
+    ]) {
+      const result = await load(sealer);
+      expect(result.status).toBe('sealed_unavailable');
+      expect(Buffer.compare(result.key, created.key)).toBe(0);
+    }
+    expect(Buffer.compare(await fsp.readFile(sealedPath()), sealedBefore)).toBe(0);
+  });
+
+  it('with a sealed copy it cannot read (another user/machine) and a good raw file, keeps the key and reseals', async () => {
+    const created = await load(fakeSealer());
+    await fsp.writeFile(sealedPath(), Buffer.from('lixo').toString('base64'));
+    const result = await load(fakeSealer());
+    expect(result.status).toBe('resealed');
+    expect(Buffer.compare(result.key, created.key)).toBe(0);
+    expect((await load(fakeSealer())).status).toBe('loaded');
+  });
+
+  it('with an unreadable sealed copy and no raw file, creates a new key and reseals it', async () => {
+    await load(fakeSealer());
+    await fsp.rm(rawPath());
+    await fsp.writeFile(sealedPath(), Buffer.from('lixo').toString('base64'));
+    const result = await load(fakeSealer());
+    expect(result.status).toBe('created');
+    expect(result.key).toHaveLength(32);
+    expect((await load(fakeSealer())).status).toBe('loaded');
+  });
+
+  it('rejects a sealed copy that does not decode to exactly 32 bytes', async () => {
+    const sealer = fakeSealer({ unseal: () => Promise.resolve(Buffer.alloc(16).toString('base64')) });
+    await load(fakeSealer());
+    const raw = await fsp.readFile(rawPath());
+    const result = await load(sealer);
+    expect(result.status).toBe('resealed'); // sealed unusable -> kept the raw key
+    expect(Buffer.compare(result.key, raw)).toBe(0);
+  });
+
+  it('replaces a raw file of the wrong size when there is no sealed copy', async () => {
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(rawPath(), 'curto');
+    const result = await load(null);
+    expect(result.status).toBe('created');
+    expect(await fsp.readFile(rawPath())).toHaveLength(32);
+    await expectUserOnlyAcl(rawPath());
+  });
+
+  it('two concurrent calls on the same folder end with the same key', async () => {
+    const [a, b] = await Promise.all([load(fakeSealer()), load(fakeSealer())]);
+    expect(Buffer.compare(a.key, b.key)).toBe(0);
+    expect([a.status, b.status].sort()).toEqual(['created', 'loaded']);
+  });
+});
+
+describe('ctl key: failures', () => {
+  it('rejects a malformed SID before touching the disk', async () => {
+    for (const sid of ['', 'S-1', 'user', 'S-1-5-21-1-2-3 /grant:r Everyone:F', '*S-1-5-18', 'S-1-5-18\n']) {
+      await expect(loadOrCreateCtlKey({ dataDir: dir, userSid: sid, sealer: null })).rejects.toMatchObject({
+        code: 'SID_INVALID',
+      });
+    }
+    await expect(fsp.stat(dir)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('needs an absolute SystemRoot', async () => {
+    await expect(
+      loadOrCreateCtlKey({ dataDir: dir, userSid, sealer: null, systemRoot: 'relative\\dir' }),
+    ).rejects.toMatchObject({ code: 'SYSTEM_ROOT_MISSING' });
+  });
+
+  it('icacls failure: no key file is left behind and the error carries no data', async () => {
+    // A fake System32\icacls.exe that always fails (a copy of whoami.exe, which rejects these arguments).
+    const fakeRoot = path.join(root, 'fakeroot');
+    await fsp.mkdir(path.join(fakeRoot, 'System32'), { recursive: true });
+    await fsp.copyFile(path.join(SYSTEM32, 'whoami.exe'), path.join(fakeRoot, 'System32', 'icacls.exe'));
+
+    const error = await load(fakeSealer(), { systemRoot: fakeRoot }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(CtlKeyError);
+    expect(error).toMatchObject({ code: 'ICACLS_FAILED' });
+    expect((error as Error).message).toBe('ctl key: could not restrict the key file to the user');
+    // Nothing at all on disk: neither the key, nor a temp file, nor a sealed copy.
+    expect(await names()).toEqual([]);
+  });
+
+  it('icacls that cannot even start: same clean failure', async () => {
+    const error = await load(null, { systemRoot: path.join(root, 'nowhere') }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: 'ICACLS_FAILED' });
+    expect(await names()).toEqual([]);
+  });
+
+  it('a failed restore keeps the previous raw file untouched', async () => {
+    await load(fakeSealer());
+    const before = await fsp.readFile(rawPath());
+    await fsp.writeFile(rawPath(), Buffer.alloc(32, 9));
+    const fakeRoot = path.join(root, 'fakeroot');
+    await fsp.mkdir(path.join(fakeRoot, 'System32'), { recursive: true });
+    await fsp.copyFile(path.join(SYSTEM32, 'whoami.exe'), path.join(fakeRoot, 'System32', 'icacls.exe'));
+    await expect(load(fakeSealer(), { systemRoot: fakeRoot })).rejects.toMatchObject({ code: 'ICACLS_FAILED' });
+    expect(Buffer.compare(await fsp.readFile(rawPath()), Buffer.alloc(32, 9))).toBe(0);
+    expect(Buffer.compare(before, Buffer.alloc(32, 9))).not.toBe(0);
+    expect((await names()).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+});
+
+describe('ctl key: the key never leaks', () => {
+  function forms(key: Buffer): string[] {
+    return [key.toString('hex'), key.toString('base64'), key.toString('base64url'), [...key].join(',')];
+  }
+
+  it('is absent from console, stdout/stderr, inspect, JSON and implicit string conversion', async () => {
+    const captured: string[] = [];
+    const grab = (...args: unknown[]) => {
+      captured.push(args.map((a) => (typeof a === 'string' ? a : inspect(a))).join(' '));
+    };
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, method).mockImplementation(grab);
+    }
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+      captured.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => {
+      captured.push(String(chunk));
+      return true;
+    });
+
+    // A sealer that is hostile: its errors repeat what it was given.
+    const leaky = fakeSealer({
+      seal: (plain) => Promise.reject(new Error(`cannot seal ${plain}`)),
+      unseal: (sealed) => Promise.reject(new Error(`cannot unseal ${sealed.toString('utf8')}`)),
+    });
+    const result = await load(leaky);
+    const { key } = result;
+    const secrets = forms(key);
+
+    // Accidental printing of every object we returned.
+    console.warn(result);
+    console.error(key);
+    console.warn(key, result);
+    captured.push(inspect(result, { depth: 5 }), inspect(key), JSON.stringify(result), JSON.stringify(key), String(key));
+    captured.push(key.toString(), `${String(key)}!`);
+    // Failures also produce errors: collect their text too.
+    const errors: string[] = [];
+    try {
+      await loadOrCreateCtlKey({ dataDir: dir, userSid: 'bad sid', sealer: leaky });
+    } catch (e) {
+      errors.push((e as Error).message, (e as Error).stack ?? '');
+    }
+    const fakeRoot = path.join(root, 'nope');
+    await fsp.rm(rawPath());
+    try {
+      await loadOrCreateCtlKey({ dataDir: dir, userSid, sealer: leaky, systemRoot: fakeRoot });
+    } catch (e) {
+      errors.push((e as Error).message, (e as Error).stack ?? '');
+    }
+
+    const everything = [...captured, ...errors].join('\n');
+    for (const secret of secrets) expect(everything).not.toContain(secret);
+    // ... while an explicit encoding still works for the code that needs the key.
+    expect(key.toString('hex')).toHaveLength(64);
+    expect(Buffer.from(key).length).toBe(32);
+  });
+
+  it('the status of every path is found in the result, and only there', async () => {
+    const result = await load(fakeSealer());
+    expect(Object.keys(result).sort()).toEqual(['key', 'status']);
+    expect(JSON.parse(JSON.stringify(result))).toEqual({ key: '<redacted>', status: 'created' });
+  });
+});

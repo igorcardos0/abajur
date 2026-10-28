@@ -141,7 +141,16 @@ export function oracleSession(input: readonly Ev[], asOfMs?: number): OracleSess
   const app = all.filter((e) => e.source === 'app');
   const agentKeys: string[] = [];
   for (const e of observed) if (!agentKeys.includes(keyOf(e))) agentKeys.push(keyOf(e));
-  const eventsOf = (key: string): Ev[] => observed.filter((e) => keyOf(e) === key);
+  // Memoized only to keep the test suite fast; the definition is still "filter the events of the agent".
+  const byAgent = new Map<string, Ev[]>();
+  const eventsOf = (key: string): Ev[] => {
+    let list = byAgent.get(key);
+    if (list === undefined) {
+      list = observed.filter((e) => keyOf(e) === key);
+      byAgent.set(key, list);
+    }
+    return list;
+  };
   const typeOf = (key: string): string | null => {
     if (key === 'main') return null;
     const withType = eventsOf(key).find((e) => e.agent_type !== undefined);

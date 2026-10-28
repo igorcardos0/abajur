@@ -6,13 +6,7 @@ import { decodeCursor, encodeCursor, isoOf, pageLimit } from './cursor.ts';
 import { RepoError } from './errors.ts';
 import { prepared } from './event-reader.ts';
 import { inWriteTransaction } from './tx.ts';
-import type {
-  AgentSummary,
-  Page,
-  SessionOrigin,
-  SessionStatus,
-  SessionSummary,
-} from './types.ts';
+import type { AgentSummary, Page, SessionOrigin, SessionStatus, SessionSummary } from './types.ts';
 
 const STATUSES: ReadonlySet<string> = new Set([
   'active',
@@ -82,7 +76,10 @@ export interface ListSessionsOptions {
 }
 
 /** Sessions, most recent event first (`last_event_ms DESC, id`). */
-export function listSessions(db: EscritorioDb, options: ListSessionsOptions = {}): Page<SessionSummary> {
+export function listSessions(
+  db: EscritorioDb,
+  options: ListSessionsOptions = {},
+): Page<SessionSummary> {
   const limit = pageLimit(options.limit);
   if (options.status !== undefined && !STATUSES.has(options.status)) {
     throw new RepoError('INVALID_ARGUMENT', 'unknown session status');
@@ -117,13 +114,15 @@ export function listSessions(db: EscritorioDb, options: ListSessionsOptions = {}
   const last = shown.at(-1);
   return {
     items: shown.map(summaryOf),
-    nextCursor: hasMore && last !== undefined ? encodeCursor('s', last.last_event_ms, last.id) : null,
+    nextCursor:
+      hasMore && last !== undefined ? encodeCursor('s', last.last_event_ms, last.id) : null,
   };
 }
 
 /** One session by public id, or `null`. */
 export function getSession(db: EscritorioDb, sessionId: string): SessionSummary | null {
-  const row = prepared(db.sqlite, `${SESSION_SELECT} WHERE s.session_id = ?`).get(sessionId) as Row | undefined;
+  const row = prepared(db.sqlite, `${SESSION_SELECT} WHERE s.session_id = ?`).get(sessionId) as
+    Row | undefined;
   return row === undefined ? null : summaryOf(row);
 }
 
@@ -203,7 +202,10 @@ function registerInTransaction(
       now,
     );
     if (title !== null) {
-      prepared(db.sqlite, 'UPDATE sessions SET title = ? WHERE session_id = ?').run(title, input.sessionId);
+      prepared(db.sqlite, 'UPDATE sessions SET title = ? WHERE session_id = ?').run(
+        title,
+        input.sessionId,
+      );
     }
     const projectId = prepared(db.sqlite, 'SELECT project_id FROM projects WHERE id = ?')
       .pluck()
@@ -232,7 +234,11 @@ export function setSessionLiveState(
   if (change.status !== undefined && !STATUSES.has(change.status)) {
     throw new RepoError('INVALID_ARGUMENT', 'unknown session status');
   }
-  if (change.title !== undefined && change.title !== null && Array.from(change.title).length > TITLE_MAX) {
+  if (
+    change.title !== undefined &&
+    change.title !== null &&
+    Array.from(change.title).length > TITLE_MAX
+  ) {
     throw new RepoError('INVALID_ARGUMENT', `title is longer than ${String(TITLE_MAX)} characters`);
   }
   const result = prepared(
@@ -261,7 +267,12 @@ export function listAgents(db: EscritorioDb, sessionId: string): AgentSummary[] 
   const rows = prepared(
     db.sqlite,
     'SELECT agent_id, agent_type, first_ms, last_ms FROM agents WHERE session_ref = ? ORDER BY first_ms, id',
-  ).all(ref) as { agent_id: string; agent_type: string | null; first_ms: number; last_ms: number }[];
+  ).all(ref) as {
+    agent_id: string;
+    agent_type: string | null;
+    first_ms: number;
+    last_ms: number;
+  }[];
   return rows.map((r) => ({
     agentId: r.agent_id === '' ? null : r.agent_id,
     agentType: r.agent_type,

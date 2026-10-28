@@ -181,6 +181,36 @@ describe.each(FIXTURE_NAMES)('replay of %s', (name) => {
   });
 });
 
+describe('idle gaps', () => {
+  it('lists the stretches without events and crosses them in 1 s when asked', async () => {
+    const { store, env } = await openReplay('landing-pequena');
+    const { clock } = store.getSnapshot();
+    const gaps = clock.idleGaps ?? [];
+    // the fixture has long stretches of a person thinking between waves
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const g of gaps) expect(g.toMs - g.fromMs).toBeGreaterThan(30_000);
+    expect(clock.skipIdle).toBe(false);
+    const gap = gaps[0] ?? { fromMs: 0, toMs: 0 };
+    expect(gap.toMs).toBeLessThanOrEqual(clock.durationMs);
+
+    // without the option the head walks the gap at the speed of the replay
+    store.getSnapshot().clock.setSpeed(1);
+    store.getSnapshot().clock.seek(gap.fromMs + 10);
+    store.getSnapshot().clock.play();
+    env.advance(1000);
+    expect(store.getSnapshot().clock.positionMs).toBeLessThan(gap.fromMs + 2000);
+
+    store.getSnapshot().clock.pause();
+    store.getSnapshot().clock.setSkipIdle?.(true);
+    expect(store.getSnapshot().clock.skipIdle).toBe(true);
+    store.getSnapshot().clock.seek(gap.fromMs + 10);
+    store.getSnapshot().clock.play();
+    env.advance(1100);
+    expect(store.getSnapshot().clock.positionMs).toBeGreaterThanOrEqual(gap.toMs - 1);
+    store.stop();
+  });
+});
+
 describe('replay clock', () => {
   it('speeds snap to 0.5x..16x, pause holds the position, the head waits where the data ends', async () => {
     const { store, env } = await openReplay('landing-pequena');

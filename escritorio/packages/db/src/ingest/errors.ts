@@ -63,8 +63,9 @@ export function isBusy(error: unknown): boolean {
 /** `ck_events_target` out of `CHECK constraint failed: ck_events_target`. Never includes values. */
 export function constraintNameOf(error: unknown): string | null {
   if (!(error instanceof Error)) return null;
-  const match = /(?:CHECK|FOREIGN KEY|NOT NULL|UNIQUE) constraint failed: ([A-Za-z0-9_.,: ]{1,200})/.exec(
-    error.message,
-  );
+  const match =
+    /(?:CHECK|FOREIGN KEY|NOT NULL|UNIQUE) constraint failed: ([A-Za-z0-9_.,: ]{1,200})/.exec(
+      error.message,
+    );
   return match?.[1] ?? null;
 }

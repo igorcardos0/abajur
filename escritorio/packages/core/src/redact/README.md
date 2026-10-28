@@ -1,0 +1,95 @@
+# `@escritorio/core/redact`: mascaramento de segredos
+
+Motor de mascaramento do Escritório (RF-04, RNF-09, threat model §4.13 e SR-051 a SR-072). É puro e síncrono, sem
+I/O e sem `node:*`, e roda no processo principal, em workers e no renderer. As regras são **dados** em
+`packages/core/redact/rules.json`; o mesmo arquivo é embutido no hook nativo (Rust, `packages/hooks/native`).
+
+## API
+
+| Export                                                                                                   | O que faz                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REDACT_VERSION`                                                                                         | `"<catalog_version>+<sha256(JCS do rules.json)[0..12]>"` (SR-067). SHA-256 em TS puro (`sha256.ts`)                                                                                      |
+| `redactText(text, { budgetMs? })`                                                                        | Mascara um texto. Nunca lança exceção; em falha devolve `[REDACTED:falha_redact]`                                                                                                        |
+| `redactEvent(value, { budgetMs? })`                                                                      | Mascara qualquer valor do tipo JSON (chaves, valores, JSON dentro de string, passada final). Nunca lança exceção; em falha devolve `{ redact_falhou: true, motivo, tamanho }`            |
+| `redactNormalizedEvent(event)`                                                                           | Mascara `target` e `payload` e grava `redact_version`. Os campos estruturais não mudam (SR-064). Devolve `RedactedEvent`                                                                 |
+| `registerKnownSecret(valor, tipo?)` / `unregisterKnownSecret` / `clearKnownSecrets` / `knownSecretCount` | Segredos conhecidos em runtime (SR-060): só em memória, mínimo de 12 caracteres, casados em todas as codificações                                                                        |
+| `getRedactStats()` / `resetRedactStats()`                                                                | Contadores por id de regra e motivo de falha fechada, além de `walkerMiss`, `continuation`, `base64`, `propagated`, `knownSecret`, `notLocated` e `imagesOmitted`. Nunca guardam valores |
+| `createRedactor(rulesFile, hooks?)`                                                                      | Monta um redactor a partir de outro arquivo de regras (testes, reprocessamento). `hooks` existe só para testes                                                                           |
+| `computeRedactVersion(file)`, `failClosedPayload(motivo, valor)`, constantes                             | Auxiliares                                                                                                                                                                               |
+
+Orçamento de tempo padrão: `redactText` tem 1 000 ms + 250 ms por MiB; `redactEvent` tem 4 000 ms. Entrada acima de
+8 MiB, exceção, orçamento estourado ou mais de 16 384 trechos mascarados numa passada levam à falha fechada (SR-061).
+
+## Como funciona (uma passada)
+
+1. Os marcadores `[REDACTED:<tipo>]` que já estão no texto ficam protegidos: nenhum trecho pode se sobrepor a eles (SR-056).
+2. As **visões** são montadas em cadeia: `raw` → `json_unescape` ×2 (`\" \\ \/ \b \f \n \r \t \uXXXX`) → `clean` (remove
+   ANSI CSI/OSC, U+200B–U+200D, U+2060, U+FEFF e U+00AD; U+00A0 e U+202F viram espaço; CRLF vira LF; NFKC **por code
+   point**) → `percent_decode` (sequências `%HH` em UTF-8 estrito; `+` **não** vira espaço). Cada visão guarda um mapa
+   esparso ("pieces") até a visão-mãe, e todo casamento é substituído no lugar certo do original. Uma visão igual à
+   anterior não é varrida.
+3. Os segredos conhecidos são procurados em todas as visões, mais as formas base64 alinhadas e percent-encoded no texto cru.
+4. As **regras** rodam por prioridade decrescente (empate: ordem no arquivo); cada regra passa por todas as visões, na
+   ordem. Antes, o pré-filtro de literais: uma varredura por visão com a alternância de todos os literais. Depois vêm os
+   casamentos leftmost-first sem sobreposição, os pós-filtros (entropia, exclusões de identificador e de referência)
+   e a regra de sobreposição: um trecho que se sobrepõe a um já aceito é descartado. **Exceção:** se a mesma regra
+   acha, em outra visão, um trecho que contém os seus anteriores (token partido por um invisível), fica a união.
+5. **Linha de continuação** (`entropy.continuation_line`): logo depois de um trecho mascarado, vem `\n`, recuo de 1 a
+   64 espaços ou tabs e um token `[A-Za-z0-9+/=_-]` de 20 a 512 caracteres que termina na linha, com entropia
+   ≥ limiar e fora das exclusões. Esse token também é mascarado, com o mesmo tipo (P-065).
+6. **Base64** (1 nível): sequências do texto cru que ainda não foram mascaradas. Uma sequência é uma corrida máxima de
+   `[A-Za-z0-9+/_-]` mais até dois `=`, com tamanho ≥ 24; valem no máximo 64 por string. Cada uma é decodificada (até
+   16 KiB) e, se ≥ 900‰ dos code points forem imprimíveis, é reescaneada com as regras e os segredos conhecidos. Um
+   acerto mascara a sequência inteira.
+7. **Propagação**: todo valor aceito com ≥ 12 caracteres também é mascarado onde mais aparecer na string.
+8. Cada trecho vira `[REDACTED:<tipo>]`.
+
+`redactText` repete a passada até o texto parar de mudar (no máximo 6 vezes). Isso torna o `redact` idempotente por
+construção. Uma imagem `data:image/*;base64,` com mais de 16 384 caracteres vira `[IMAGEM_OMITIDA]` antes da primeira
+passada (SR-063).
+
+`redactEvent` percorre objetos e arrays e trata chaves e valores:
+
+- **Valores string:** cada valor é mascarado sozinho. Quando a chave passa no pré-filtro, o par `"chave":"valor"` é
+  mascarado de novo, junto.
+- **JSON dentro de string:** strings que começam com `{` ou `[` são reabertas até a profundidade 3 e reserializadas
+  só quando algo mudou.
+- **Valores fora de JSON:** blocos de imagem viram `{type:"image", omitido:true, mime, bytes}`; binários viram
+  `{omitido:true, tipo:"binario", bytes}`; `BigInt` vira string; `Date` vira ISO; ciclo ou profundidade > 64 levam à
+  falha fechada.
+- **Passada final** sobre o JSON serializado: só a visão crua, mais os valores mascarados no caminho (propagação entre
+  campos). Todo trecho fica dentro de um único literal string, então o resultado continua sendo JSON válido. Se mudar
+  algo, conta como `walkerMiss` (SR-053).
+
+## Diferenças em relação à v0 do contrato (`docs/contratos/redact-regras.md`)
+
+- Ordem: **regra-major** (cada regra percorre todas as visões) em vez de visão-major. Assim uma regra de prioridade
+  maior numa visão normalizada vence uma de prioridade menor na visão crua (P-093: o ghp_ partido por um invisível
+  não pode ser tomado pela regra de entropia).
+- União na mesma regra entre visões (passo 4) e ponto fixo com até 6 passadas.
+- Propagação dos valores aceitos (≥ 12) e segredos conhecidos procurados em todas as visões.
+- `nao_localizado` só acontece quando o mapa de uma visão não resolve: com mapas posicionais, todo valor é localizável.
+- Limite de densidade (16 384 trechos por passada) e orçamento proporcional ao tamanho.
+- `literals` também funcionam como **contexto** em duas regras (`cli_mysql_password`, `cli_docker_login`): a regra só
+  roda se a visão citar o comando. O Rust compila sob demanda pelos mesmos literais, então a semântica é a mesma.
+- O arquivo de produção fica em `packages/core/redact/rules.json` (briefing do techlead), não em `packages/contracts/redact/`.
+
+## Paridade com o Rust
+
+A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o
+que o hook nativo precisa fazer igual. Os vetores byte a byte ficam em `__fixtures__/conformidade.jsonl`
+(regenerar com `REDACT_WRITE_CONFORMANCE=1 pnpm --filter @escritorio/core exec vitest run src/redact/conformance.test.ts`).
+
+## Testes
+
+| Arquivo               | O quê                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `corpus.test.ts`      | Corpus + `__fixtures__/regressao.jsonl`: as 5 métricas de SR-068 (imprime só id e regra)                        |
+| `rules.test.ts`       | Schema, subconjunto, vetores por regra (semântica de `applyRule`), palavras-chave, limites, cobertura de SR-057 |
+| `engine.test.ts`      | Segredos conhecidos, falha fechada, `nao_localizado`, imagens, walker, campos estruturais nas 3 fixtures        |
+| `property.test.ts`    | fast-check, ≥ 10 000 execuções válidas por tipo (semente `20261028` + índice do tipo)                           |
+| `fuzz.test.ts`        | 200 000 mutações do corpus (`REDACT_FUZZ_RUNS`), bytes aleatórios, 1/4/8/9 MiB, objetos hostis                  |
+| `redos.test.ts`       | recheck 4.5.0 em todas as regex; 1 MiB adversarial por regra (≤ 50 ms de CPU); engine completo (≤ 200 ms)       |
+| `version.test.ts`     | SHA-256 × `node:crypto`; `REDACT_VERSION` muda quando uma regra muda                                            |
+| `conformance.test.ts` | Vetores TS × Rust                                                                                               |
+| `redact.bench.ts`     | `pnpm --filter @escritorio/core bench`: os 4 números de SR-062                                                  |

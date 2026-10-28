@@ -1,6 +1,6 @@
 import { AGENT_CATALOG, type NormalizedEvent } from '@escritorio/contracts';
 import { assumeRedacted, deriveSessionView, reduceAll } from '@escritorio/core';
-import { render, screen, waitFor } from '@testing-library/react';
+import { configure, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createTestApi, expectedOf, loadFixtureEvents } from '@/lib/fixtures/testing';
@@ -13,6 +13,9 @@ import { stabilizeAgents, toAgentViews } from './project';
 import { sceneFromAgents, toSceneState } from './scene-state';
 import type { AgentView } from './types';
 import { useSceneController } from './use-scene-controller';
+
+// The fixture adapter parses megabytes on first use; a busy machine needs more than the 1 s default.
+configure({ asyncUtilTimeout: 10_000 });
 
 const apis: FixtureApi[] = [];
 afterEach(() => {

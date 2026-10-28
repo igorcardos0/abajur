@@ -32,7 +32,11 @@ function plan(sql: string, params: unknown[]): string {
     .join('\n');
 }
 
-function eventsPlan(q: Omit<EventQuery, 'ctx'>, filters: { agent: boolean; kinds: number }, params: unknown[]): string {
+function eventsPlan(
+  q: Omit<EventQuery, 'ctx'>,
+  filters: { agent: boolean; kinds: number },
+  params: unknown[],
+): string {
   const ctx = sessionContext(db, sid);
   return plan(buildEventsSql({ ...q, ctx }, filters), params);
 }
@@ -49,15 +53,33 @@ describe.each(['before ANALYZE', 'after ANALYZE'])('query plans %s', (when) => {
   it('timeline pages use idx_events_session_ts without sorting; the agent filter uses idx_events_agent_ts', () => {
     const first = eventsPlan({ limit: 50, withPayload: true }, { agent: false, kinds: 0 }, [1, 51]);
     expect(first).toContain('USING INDEX idx_events_session_ts');
-    const next = eventsPlan({ limit: 50, withPayload: true, after: { tsMs: 1, seq: 1 } }, { agent: false, kinds: 0 }, [1, 1, 1, 51]);
+    const next = eventsPlan(
+      { limit: 50, withPayload: true, after: { tsMs: 1, seq: 1 } },
+      { agent: false, kinds: 0 },
+      [1, 1, 1, 51],
+    );
     expect(next).toContain('idx_events_session_ts (session_ref=? AND ts_ms>?)');
-    const range = eventsPlan({ limit: 50, withPayload: false, fromMs: 1, toMs: 2 }, { agent: false, kinds: 0 }, [1, 1, 2, 51]);
+    const range = eventsPlan(
+      { limit: 50, withPayload: false, fromMs: 1, toMs: 2 },
+      { agent: false, kinds: 0 },
+      [1, 1, 2, 51],
+    );
     expect(range).toContain('idx_events_session_ts (session_ref=? AND ts_ms>? AND ts_ms<?)');
-    const kinds = eventsPlan({ limit: 50, withPayload: true }, { agent: false, kinds: 2 }, [1, 'a', 'b', 51]);
+    const kinds = eventsPlan({ limit: 50, withPayload: true }, { agent: false, kinds: 2 }, [
+      1,
+      'a',
+      'b',
+      51,
+    ]);
     expect(kinds).toContain('idx_events_session_ts');
-    const agent = eventsPlan({ limit: 50, withPayload: true, after: { tsMs: 1, seq: 1 } }, { agent: true, kinds: 0 }, [1, 1, 1, 1, 51]);
+    const agent = eventsPlan(
+      { limit: 50, withPayload: true, after: { tsMs: 1, seq: 1 } },
+      { agent: true, kinds: 0 },
+      [1, 1, 1, 1, 51],
+    );
     expect(agent).toContain('idx_events_agent_ts');
-    for (const p of [first, next, range, kinds, agent]) for (const never of NEVER) expect(p).not.toMatch(never);
+    for (const p of [first, next, range, kinds, agent])
+      for (const never of NEVER) expect(p).not.toMatch(never);
     // payload and user action are rowid lookups
     expect(first).toContain('SEARCH p USING INTEGER PRIMARY KEY');
   });
@@ -69,14 +91,22 @@ describe.each(['before ANALYZE', 'after ANALYZE'])('query plans %s', (when) => {
     );
     expect(at).toContain('idx_replay_snapshots_anchor');
     expect(at).not.toContain('TEMP B-TREE');
-    expect(plan(handleState(db).stmts.delSnapshotsAfter.source, [1, 1])).toContain('idx_replay_snapshots_anchor');
+    expect(plan(handleState(db).stmts.delSnapshotsAfter.source, [1, 1])).toContain(
+      'idx_replay_snapshots_anchor',
+    );
   });
 
   it('the ingestion looks events up by their unique indexes, and the first-prompt recompute walks the session range', () => {
-    expect(plan(handleState(db).stmts.eventIdExists.source, ['x'])).toContain('COVERING INDEX sqlite_autoindex_events_1 (event_id=?)');
-    expect(plan(handleState(db).stmts.selSession.source, ['x'])).toContain('sqlite_autoindex_sessions_1 (session_id=?)');
+    expect(plan(handleState(db).stmts.eventIdExists.source, ['x'])).toContain(
+      'COVERING INDEX sqlite_autoindex_events_1 (event_id=?)',
+    );
+    expect(plan(handleState(db).stmts.selSession.source, ['x'])).toContain(
+      'sqlite_autoindex_sessions_1 (session_id=?)',
+    );
     expect(plan(handleState(db).stmts.selProject.source, ['x'])).toContain('(dir_key=?)');
-    expect(plan(handleState(db).stmts.selAgent.source, [1, 'x'])).toContain('(session_ref=? AND agent_id=?)');
+    expect(plan(handleState(db).stmts.selAgent.source, [1, 'x'])).toContain(
+      '(session_ref=? AND agent_id=?)',
+    );
     const prompts = plan(handleState(db).stmts.mainPrompts.source, [1]);
     expect(prompts).toContain('idx_events_session_ts (session_ref=?)');
     expect(prompts).not.toMatch(/SCAN e\b/);
@@ -90,7 +120,10 @@ describe.each(['before ANALYZE', 'after ANALYZE'])('query plans %s', (when) => {
     expect(list).not.toMatch(/SCAN events/);
     expect(list).toContain('idx_sessions_last');
     expect(list).not.toContain('TEMP B-TREE FOR ORDER BY');
-    const one = plan(`${SESSION_SELECT} WHERE s.project_ref = ? ORDER BY s.last_event_ms DESC, s.id LIMIT ?`, [1, 51]);
+    const one = plan(
+      `${SESSION_SELECT} WHERE s.project_ref = ? ORDER BY s.last_event_ms DESC, s.id LIMIT ?`,
+      [1, 51],
+    );
     expect(one).toContain('idx_sessions_project_last');
   });
 

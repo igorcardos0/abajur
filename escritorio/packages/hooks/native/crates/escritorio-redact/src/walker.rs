@@ -378,11 +378,10 @@ struct Walker<'c, 'a> {
 impl Walker<'_, '_> {
     fn mask(&self, text: &str) -> Result<String, Fail> {
         let short = text.chars().count() <= MEMO_MAX_CHARS;
-        if short {
-            if let Some(hit) = self.memo.borrow().get(text) {
+        if short
+            && let Some(hit) = self.memo.borrow().get(text) {
                 return Ok(hit.clone());
             }
-        }
         let out = engine::redact(self.ctx, text)?;
         if short {
             self.memo.borrow_mut().insert(text.to_owned(), out.clone());
@@ -421,11 +420,10 @@ impl Walker<'_, '_> {
         if out == rendered {
             return Ok((key.to_owned(), value));
         }
-        if let Some(Node::Obj(entries)) = parse(&format!("{{{out}}}")) {
-            if let [(k, Node::Str(v))] = entries.as_slice() {
+        if let Some(Node::Obj(entries)) = parse(&format!("{{{out}}}"))
+            && let [(k, Node::Str(v))] = entries.as_slice() {
                 return Ok((k.clone(), v.clone()));
             }
-        }
         Ok((self.mask(key)?, self.mask(&value)?))
     }
 

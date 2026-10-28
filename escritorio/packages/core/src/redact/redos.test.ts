@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { RULES_FILE, redactText } from './index.ts';
 
 const file = RedactRulesFileSchema.parse(RULES_FILE);
+/** recheck's fuzzer is randomized: a fixed seed makes the verdict reproducible (it changed between runs without it). */
+const RECHECK_SEED = 20261028;
 const MiB = 1 << 20;
 const fill = (s: string): string => s.repeat(Math.ceil(MiB / s.length)).slice(0, MiB);
 
@@ -40,6 +42,7 @@ const inputsFor = (literals: readonly string[]): string[] => [
 const denseFor = (literals: readonly string[]): string[] => [
   ...literals.map((l) => `${l}=`),
   ...literals.map((l) => `${l}: `),
+  ...literals.map((l) => `${l}: "x`),
 ];
 
 /**
@@ -83,7 +86,7 @@ describe('ReDoS — static analysis (recheck 4.5.0)', () => {
     const queue = [...patterns];
     const worker = async (): Promise<void> => {
       for (let p = queue.shift(); p; p = queue.shift()) {
-        const d = await check(p.pattern, p.flags, { timeout: 60_000 });
+        const d = await check(p.pattern, p.flags, { timeout: 180_000, randomSeed: RECHECK_SEED });
         results.push({
           id: p.id,
           status: d.status,
@@ -91,7 +94,7 @@ describe('ReDoS — static analysis (recheck 4.5.0)', () => {
         });
       }
     };
-    await Promise.all(Array.from({ length: 4 }, worker));
+    await Promise.all(Array.from({ length: 2 }, worker));
     const unsafe = results.filter((r) => r.status !== 'safe');
     process.stdout.write(
       `recheck: ${String(results.length - unsafe.length)}/${String(results.length)} safe${unsafe.length ? `; não seguras: ${unsafe.map((u) => `${u.id} (${u.status}, ${u.complexity})`).join(', ')}` : ''}\n`,

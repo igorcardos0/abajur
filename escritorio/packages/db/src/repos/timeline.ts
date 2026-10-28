@@ -40,10 +40,7 @@ export interface TimelinePageOptions extends TimelineFilter {
   readonly limit?: number;
 }
 
-function baseQuery(
-  db: EscritorioDb,
-  filter: TimelineFilter,
-): Omit<EventQuery, 'limit' | 'after'> {
+function baseQuery(db: EscritorioDb, filter: TimelineFilter): Omit<EventQuery, 'limit' | 'after'> {
   checkKinds(filter.kinds);
   const ctx = sessionContext(db, filter.sessionId);
   const agentRef = agentFilterRef(ctx, filter.agentId);
@@ -73,7 +70,9 @@ export function readTimelinePage(
   return {
     items: batch.events,
     nextCursor:
-      batch.hasMore && batch.last !== null ? encodeCursor('t', batch.last.tsMs, batch.last.seq) : null,
+      batch.hasMore && batch.last !== null
+        ? encodeCursor('t', batch.last.tsMs, batch.last.seq)
+        : null,
   };
 }
 
@@ -100,7 +99,11 @@ export function iterateTimeline(
   return (function* walk(): Generator<NormalizedEvent, void, undefined> {
     let after: { tsMs: number; seq: number } | undefined;
     for (;;) {
-      const batch = queryEvents({ ...base, limit: chunk, ...(after === undefined ? {} : { after }) });
+      const batch = queryEvents({
+        ...base,
+        limit: chunk,
+        ...(after === undefined ? {} : { after }),
+      });
       yield* batch.events;
       if (!batch.hasMore || batch.last === null) return;
       after = batch.last;

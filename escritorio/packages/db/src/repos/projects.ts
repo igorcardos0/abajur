@@ -41,7 +41,10 @@ export interface ListProjectsOptions {
 }
 
 /** Projects, most recent activity first (`last_event_ms DESC, id`). */
-export function listProjects(db: EscritorioDb, options: ListProjectsOptions = {}): Page<ProjectSummary> {
+export function listProjects(
+  db: EscritorioDb,
+  options: ListProjectsOptions = {},
+): Page<ProjectSummary> {
   const limit = pageLimit(options.limit);
   const after = options.cursor === undefined ? undefined : decodeCursor('p', options.cursor);
   const where =
@@ -56,12 +59,14 @@ export function listProjects(db: EscritorioDb, options: ListProjectsOptions = {}
   const last = shown.at(-1);
   return {
     items: shown.map(summaryOf),
-    nextCursor: hasMore && last !== undefined ? encodeCursor('p', last.last_event_ms, last.id) : null,
+    nextCursor:
+      hasMore && last !== undefined ? encodeCursor('p', last.last_event_ms, last.id) : null,
   };
 }
 
 /** One project by its public id (`projectId`), or `null`. */
 export function getProject(db: EscritorioDb, projectId: string): ProjectSummary | null {
-  const row = prepared(db.sqlite, `${SELECT} WHERE p.project_id = ?`).get(projectId) as Row | undefined;
+  const row = prepared(db.sqlite, `${SELECT} WHERE p.project_id = ?`).get(projectId) as
+    Row | undefined;
   return row === undefined ? null : summaryOf(row);
 }

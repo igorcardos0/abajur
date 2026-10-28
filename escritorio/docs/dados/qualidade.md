@@ -129,7 +129,29 @@ Percentis (p50/p95) por posto mais próximo (convenção 8) em JS sobre as linha
 (`bench/out/bench-1m.db`, dados-pipelines); se ele não existir, constrói um equivalente com o carregador de teste
 (`bench/out/metrics-fallback-1m.db`: as 3 fixtures clonadas num único projeto + uma sessão gerada de ~21,6 mil eventos) e diz isso na saída.
 
-BENCH_RESULTS
+Máquina: 13th Gen Intel Core i5-13420H (12 threads), 15,7 GiB RAM, Windows 11 (10.0.26300); Node v24.22.0, better-sqlite3 13.0.3,
+SQLite 3.53.4. **Medido com a máquina carregada** (outros agentes rodando benches e testes em paralelo, CPU em 100 %): os números são um
+teto, não o melhor caso. 30 execuções por linha, ms.
+
+| Medida (ms) | Oficial `bench-1m.db` (1.000.000 eventos, 48 sessões de ~21 mil, 1 projeto) | Fallback (1.003.563 eventos, 424 sessões, 1 projeto) |
+|---|---|---|
+| `getProjectMetrics`, handle quente, p50 / p95 / máx. | 50,6 / 73,1 / 80,0 | 76,8 / 97,9 / 99,4 |
+| `getProjectMetrics`, handle frio (reaberto a cada execução), p50 / p95 / máx. | 76,3 / **106,7** / 115,8 | 92,5 / **125,9** / 150,0 |
+| `getProjectMetrics` `refresh: 'none'`, quente, p50 / p95 | 48,9 / 66,8 | 73,2 / 113,9 |
+| `getSessionMetrics` (20.934 eventos), quente / frio, p95 | 21,5 / 19,3 | 30,8 / 25,5 |
+| **Refresh** de uma sessão suja de 20.934 eventos, p50 / p95 / máx. | 189,3 / 240,3 / 270,8 | 228,1 / 319,5 / 2.159 (pico de disputa de CPU) |
+| `getProjectMetrics` com essa sessão suja (refresh + leitura), p50 / p95 | 265,5 / 321,6 | 343,6 / 403,8 |
+| **Refresh frio de todas as sessões** (total) | 17,0 s (48 sessões, 58,8 mil eventos/s, 354 ms/sessão) | 108,3 s (424 sessões, 9,3 mil eventos/s; 62,2 s na primeira medição) |
+| Tamanho dos agregados (7 tabelas + índices) | 8,3 MiB (1,1 % de `events` + payload) | 10,9 MiB (1,4 %) |
+
+**RNF-07 (métricas): atendido.** `getProjectMetrics` p95 ≤ 107 ms no banco oficial e ≤ 126 ms no fallback, contra 300 ms. O custo do
+refresh é **à parte** e honesto: uma sessão ativa suja de ~21 mil eventos custa ~0,2 a 0,3 s para recalcular (lock de escrita nesse tempo),
+e a tela de projeto que encontra essa sessão suja paga refresh + leitura (p95 322 ms no oficial, 404 ms no fallback carregado: **acima de 300 ms**).
+Recomendação ao app: rodar `refreshDirtyAggregates` num worker ocioso (ex.: a cada 2 s com sessão ativa, `limit: 1`) e ler a tela de projeto
+com `refresh: 'none'` enquanto houver sessão sendo gravada, mostrando `stale_sessions`. O refresh frio de 1 milhão de eventos (abrir um banco
+antigo com `METRICS_VERSION` nova) leva de 17 s a ~2 min conforme o número de sessões e a carga da máquina: deve rodar em segundo plano, por lotes.
+"Frio" aqui é o cache de páginas do SQLite vazio (handle novo); o cache de arquivos do Windows continua quente. Com o arquivo fora do cache do SO
+a primeira leitura da consulta de projeto foi medida avulsa em ~0,6 s (soma das 7 instruções; perfil no relatório).
 
 ## 7. Relação com `packages/core`
 

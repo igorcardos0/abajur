@@ -1,4 +1,4 @@
-{"meta":true,"redact_version":"1.0.2+dd9831876f78","casos":257}
+{"meta":true,"redact_version":"1.0.3+98720e4c0e21","casos":257}
 {"id":"private_key_pem:pos:0","input":"-----BEGIN PRIVATE KEY-----\nRVhFTVBMT0ZBTFNPLUNIQVZFLVBSSVZBREEtTkFPLVVTQVI=\n-----END PRIVATE KEY-----","output":"[REDACTED:chave_privada]"}
 {"id":"private_key_pem:pos:1","input":"chave:\r\n-----BEGIN RSA PRIVATE KEY-----\r\nRVhFTVBMT0ZBTFNPLVJTQQ==\r\n-----END RSA PRIVATE KEY-----\r\nfim","output":"chave:\r\n[REDACTED:chave_privada]\r\nfim"}
 {"id":"private_key_pem:pos:2","input":"{\"key\":\"-----BEGIN PRIVATE KEY-----\\nRVhFTVBMT0ZBTFNPLUpTT04tRVNDQVBBRE8=\\n-----END PRIVATE KEY-----\"}","output":"{\"key\":\"[REDACTED:chave_privada]\"}"}
