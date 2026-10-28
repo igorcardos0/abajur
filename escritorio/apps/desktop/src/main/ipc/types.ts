@@ -165,4 +165,9 @@ export interface IpcRegistration {
   dispose(): void;
   /** Calls per stable code (`OK`, `SENDER_REJECTED`, `output_invalid`...), for diagnostics and tests. */
   stats(): Readonly<Record<string, number>>;
+  /**
+   * A live field of these sessions changed outside an ingested batch (QA-230: `needsAttention`): pushes
+   * `onSessionsChanged` with the same grouping as the batches. No-op after `dispose`. Optional (added later).
+   */
+  notifySessionsChanged?(sessionIds: readonly string[]): void;
 }

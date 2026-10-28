@@ -7,9 +7,12 @@ import { buildIngestService, type IngestQueries } from './service.ts';
 export type { IngestQueries } from './service.ts';
 export type * from './ports.ts';
 
+/** The facade as both implementations provide it: the members added to the port later are always there. */
+export type IngestServiceImpl = IngestService & { readonly queries: IngestQueries } & Required<
+    Pick<IngestService, 'submitAndConfirm' | 'setNeedsAttention' | 'clearHostedAttention'>
+  >;
+
 /** Creates the ingestor. Call `start()` (idempotent) and, when the app quits, `stop()` off the window-close path. */
-export function createIngestService(
-  options: IngestServiceOptions,
-): IngestService & { readonly queries: IngestQueries } {
+export function createIngestService(options: IngestServiceOptions): IngestServiceImpl {
   return buildIngestService(options);
 }

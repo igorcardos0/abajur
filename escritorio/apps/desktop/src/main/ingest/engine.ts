@@ -189,7 +189,11 @@ export interface EngineStats {
 
 export interface Engine {
   start(): Promise<void>;
-  submit(events: readonly unknown[], origin: SubmitOrigin, seq?: number): void;
+  /**
+   * Buffers the valid events for the next batch. Returns how many were dropped by back-pressure (`submit_overflow`):
+   * those are acked like the invalid ones, so a caller that must know they were not stored looks at this number.
+   */
+  submit(events: readonly unknown[], origin: SubmitOrigin, seq?: number): number;
   query(method: QueryMethod, input: unknown): Result<unknown>;
   getState(): IngestStateView;
   stats(): EngineStats;
@@ -681,17 +685,19 @@ class IngestEngine implements Engine {
 
   // -------------------------------------------------------------------------------------------- submit
 
-  submit(events: readonly unknown[], origin: SubmitOrigin, seq?: number): void {
+  submit(events: readonly unknown[], origin: SubmitOrigin, seq?: number): number {
     if (seq !== undefined) this.lastSubmitSeqSeen = Math.max(this.lastSubmitSeqSeen, seq);
     const itemSeq = seq ?? 0;
     if (!Array.isArray(events)) {
       this.count('submit_not_array');
       this.ackSubmits();
-      return;
+      return 0;
     }
+    let overflow = 0;
     for (const raw of events) {
       if (this.submitQueued >= this.tuning.submitQueueMax) {
         this.count('submit_overflow');
+        overflow += 1;
         continue;
       }
       const outcome = acceptSubmitted(raw, origin, (sessionId) => this.projectDirOf(sessionId));
@@ -705,6 +711,7 @@ class IngestEngine implements Engine {
     }
     this.ackSubmits();
     this.schedule(this.tuning.batchWindowMs);
+    return overflow;
   }
 
   private ackSubmits(): void {

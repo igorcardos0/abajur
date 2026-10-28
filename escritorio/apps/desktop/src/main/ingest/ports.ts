@@ -143,6 +143,24 @@ export interface IngestService {
    * ingested in the next batch. Never throws; invalid items are counted and dropped (no content in logs).
    */
   submit(events: readonly unknown[], origin: SubmitOrigin): void;
+  /**
+   * QA-240: `submit`, and resolves `true` once every event of the call was committed to the database (or dropped as
+   * invalid, which a retry would not change), `false` when the service could not store them (stopped or stopping,
+   * back-pressure overflow, worker given up). Never rejects. The transcript reader moves its checkpoint only after
+   * `true`. Optional: added after the first version of the port.
+   */
+  submitAndConfirm?(events: readonly unknown[], origin: SubmitOrigin): Promise<boolean>;
+  /**
+   * QA-230 (RF-19): writes the "needs you" flag of a session (`setSessionLiveState` of @escritorio/db). `applied:
+   * false` = the session has no row yet (its first event is still in the batch window): the caller writes again once
+   * `onIngested` reports the session. Never rejects. Optional (added after the first version of the port).
+   */
+  setNeedsAttention?(input: {
+    readonly sessionId: string;
+    readonly needsAttention: boolean;
+  }): Promise<Result<{ readonly applied: boolean }>>;
+  /** QA-230: clears the flag of every hosted session (none survives a restart; a crash may have left one on). */
+  clearHostedAttention?(): Promise<Result<{ readonly cleared: number }>>;
   readonly queries: DataQueries;
   /**
    * Replaces the set of known secrets of the ingestion `redact` (SR-065). The worker_thread has its own copy of the

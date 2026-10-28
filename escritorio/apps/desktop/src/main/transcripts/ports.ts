@@ -64,9 +64,19 @@ export interface TranscriptReader {
 export interface TranscriptReaderOptions {
   /** `CLAUDE_CONFIG_DIR` or `%USERPROFILE%\.claude` (production); a temporary folder in tests. Read-only, never written. */
   readonly claudeConfigDir: string;
-  /** Where the reader keeps its checkpoints (`<dataDir>\transcripts\checkpoints.json`). */
+  /**
+   * Where the reader keeps its checkpoints (`<dataDir>\transcripts\checkpoints.json`) and the set of files it follows
+   * (`followed.json`, QA-240: a file learned in a previous run is followed again at start).
+   */
   readonly dataDir: string;
   readonly submit: (events: readonly unknown[], origin: SubmitOrigin) => void;
+  /**
+   * QA-240: like `submit`, and resolves `true` once the ingestor committed the events (or dropped them as invalid for
+   * good), `false` when they were not stored. When present the reader moves its checkpoint past a read only after
+   * `true` (on `false` it reads those bytes again); without it a submitted read counts as stored at once. The runtime
+   * passes `IngestService.submitAndConfirm`.
+   */
+  readonly submitAndConfirm?: (events: readonly unknown[], origin: SubmitOrigin) => Promise<boolean>;
   readonly warn?: (code: string) => void;
   readonly now?: () => number;
 }

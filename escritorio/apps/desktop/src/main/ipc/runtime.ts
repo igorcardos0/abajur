@@ -13,8 +13,9 @@
 // for hosted sessions, a failed ingestor => its queries answer with problems, and so on.
 //
 // `dispose()` is the single, idempotent shutdown: IPC registration, host bridge (denies pending cards, SR-095), transcript
-// reader, notifier, ingestor (flush + checkpoint + `close()` with `PRAGMA optimize`). It is called off the window-close
-// path (runtime-electron.ts) and each step has its own time limit.
+// reader (drains: its checkpoint covers only what the ingestor confirmed, QA-240), notifier, the last "needs you" writes
+// (QA-230), ingestor (flush + checkpoint + `close()` with `PRAGMA optimize`). It is called off the window-close path
+// (runtime-electron.ts) and each step has its own time limit.
 import path from 'node:path';
 
 import { problem, type Result, type Unsubscribe } from '@escritorio/contracts';
@@ -39,6 +40,7 @@ import { createSessionDocuments, createTranscriptReader } from '../transcripts/i
 import type { SessionDocuments, TranscriptReader } from '../transcripts/ports.ts';
 import { createAppActionLog, createAuditTrail, type AuditTrail } from './audit-trail.ts';
 import { createEndedTargetRelay } from './ended-targets.ts';
+import { createNeedsAttention } from './needs-attention.ts';
 import { registerIpc } from './register.ts';
 import type { BrowserWindowLike, IpcElectron, IpcLogRecord, IpcRegistration } from './types.ts';
 
@@ -127,6 +129,8 @@ export interface Runtime {
 }
 
 const DEFAULT_STEP_TIMEOUT_MS = 15_000;
+/** Bound of the last "needs you" writes at shutdown (QA-230). */
+const ATTENTION_FLUSH_MS = 2_000;
 
 function withTimeout(work: Promise<unknown>, ms: number, onTimeout: () => void): Promise<void> {
   return new Promise<void>((resolve) => {
@@ -242,6 +246,16 @@ export async function startRuntime<W extends BrowserWindowLike>(
   } catch {
     warn('ingest_start_failed');
   }
+  // QA-230: no hosted session survives a restart, so a "needs you" a crash left on is cleared. Not awaited: it goes
+  // through the same queue as every later read and write of the ingestor, so nothing reads the stale flag.
+  void ingest.clearHostedAttention().then(
+    (result) => {
+      if (!result.ok) warn('attention_clear_failed');
+    },
+    () => {
+      warn('attention_clear_failed');
+    },
+  );
 
   // 3. Transcripts (read only) and the session documents.
   const transcripts = createTranscriptReader({
@@ -250,6 +264,8 @@ export async function startRuntime<W extends BrowserWindowLike>(
     submit: (events, origin) => {
       ingest.submit(events, origin);
     },
+    // QA-240: the reader's checkpoint moves only past what the ingestor confirmed it stored.
+    submitAndConfirm: (events, origin) => ingest.submitAndConfirm(events, origin),
     warn: sub('transcripts'),
   });
   try {
@@ -279,12 +295,27 @@ export async function startRuntime<W extends BrowserWindowLike>(
       return targets.some((t) => t.target.sessionId === sessionId) ? 'confirmed' : 'unconfirmed';
     },
   });
+  // QA-230 (RF-19): "Precisa de você" of the hosted sessions, from the host's pending requests (step 6) to
+  // `needs_attention`; each write that lands is pushed as `onSessionsChanged` once the IPC layer exists (step 7).
+  let notifySessionsChanged: ((sessionIds: readonly string[]) => void) | null = null;
+  const attention = createNeedsAttention({
+    write: (sessionId, needsAttention) => ingest.setNeedsAttention({ sessionId, needsAttention }),
+    changed: (sessionId) => {
+      notifySessionsChanged?.([sessionId]);
+    },
+    warn: sub('attention'),
+  });
   unsubscribes.push(
     ingest.onIngested((batch) => {
       try {
         transcripts.observe(batch.events);
       } catch {
         warn('transcripts_observe_failed');
+      }
+      try {
+        attention.onSessionsIngested(batch.sessionIds);
+      } catch {
+        warn('attention_listener_failed');
       }
       notifier.observe(batch.events);
     }),
@@ -330,6 +361,13 @@ export async function startRuntime<W extends BrowserWindowLike>(
   if (bridge !== undefined) {
     unsubscribes.push(
       bridge.subscribe((e: ManagerEvent) => {
+        // QA-230: a pending request lights the session's "needs you", its answer (or the end of the session) turns it
+        // off. Own guard: a failure here never keeps the event from the ingestor.
+        try {
+          attention.onHostEvent(e);
+        } catch {
+          warn('attention_listener_failed');
+        }
         try {
           const m = e.message;
           switch (m.type) {
@@ -419,6 +457,9 @@ export async function startRuntime<W extends BrowserWindowLike>(
     ...(options.ipcLog === undefined ? {} : { log: options.ipcLog }),
     warn: sub('ipc'),
   });
+  notifySessionsChanged = (sessionIds) => {
+    registration.notifySessionsChanged?.(sessionIds);
+  };
 
   let ipcDetached = false;
   function detachIpc(): void {
@@ -449,6 +490,8 @@ export async function startRuntime<W extends BrowserWindowLike>(
         warn('unsubscribe_failed');
       }
     }
+    // QA-240: the reader drains first (its last reads are confirmed by the ingestor, still running) and only then
+    // writes its checkpoint.
     await withTimeout(transcripts.stop(), stepTimeoutMs, () => {
       warn('transcripts_stop_timeout');
     });
@@ -460,6 +503,12 @@ export async function startRuntime<W extends BrowserWindowLike>(
     } catch {
       warn('notifier_dispose_failed');
     }
+    // QA-230: the "needs you" turned off by the end of the hosted sessions lands before the database closes. Short
+    // bound: best effort, the next start clears any flag left on.
+    await withTimeout(attention.flush(), Math.min(stepTimeoutMs, ATTENTION_FLUSH_MS), () => {
+      warn('attention_flush_timeout');
+    });
+    attention.dispose();
     await withTimeout(ingest.stop(), stepTimeoutMs, () => {
       warn('ingest_stop_timeout');
     });

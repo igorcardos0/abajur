@@ -83,7 +83,14 @@ export function saveCheckpoints(file: string, positions: ReadonlyMap<string, Fil
     { o: number; b: number }
   >;
   for (const [key, value] of positions) files[key] = { o: value.offset, b: value.birth };
-  const body = JSON.stringify({ version: 1, files });
+  writeFileAtomic(file, JSON.stringify({ version: 1, files }));
+}
+
+/**
+ * Replaces `file` with `body` atomically: temporary file, fsync, rename over the old one (retried while Windows holds
+ * the target). Throws on failure; the old file stays valid.
+ */
+export function writeFileAtomic(file: string, body: string): void {
   const tmp = `${file}.tmp`;
   const fd = fs.openSync(tmp, 'w');
   try {

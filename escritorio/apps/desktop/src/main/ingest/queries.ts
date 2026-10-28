@@ -34,6 +34,7 @@ import {
   listTasks,
   readTimelinePage,
   refreshDirtyAggregates,
+  setSessionLiveState,
   type EscritorioDb,
   type MetricsV1,
   type ReadOptions,
@@ -42,7 +43,11 @@ import {
 
 import type { SessionContextRow, SessionRow } from './ports.ts';
 
-/** Methods served by the worker. `getAgentTaskId` is an extra of this implementation (see SessionDocuments). */
+/**
+ * Methods served by the worker. `getAgentTaskId` is an extra of this implementation (see SessionDocuments).
+ * `setNeedsAttention` / `clearHostedAttention` (QA-230) write the live "needs you" flag; they are not part of
+ * `DataQueries` (the IPC handlers never reach them): the runtime calls them through `IngestService`.
+ */
 export const QUERY_METHODS = [
   'listProjects',
   'listSessions',
@@ -56,8 +61,13 @@ export const QUERY_METHODS = [
   'getProjectDeletionInfo',
   'deleteProject',
   'getAgentTaskId',
+  'setNeedsAttention',
+  'clearHostedAttention',
 ] as const;
 export type QueryMethod = (typeof QUERY_METHODS)[number];
+
+/** Hosted sessions whose flag is cleared at start, at most (there are a handful). */
+const CLEAR_ATTENTION_MAX = 1_000;
 
 /** `agent_type` values returned in `activeAgentTypes` at most (L-01: up to 33 characters on screen). */
 export const MAX_ACTIVE_AGENT_TYPES = 33;
@@ -110,6 +120,8 @@ export const QUERY_INPUTS = {
   getProjectDeletionInfo: z.strictObject({ projectId: ProjectId }),
   deleteProject: z.strictObject({ projectId: ProjectId }),
   getAgentTaskId: z.strictObject({ sessionId: SessionIdSchema, agentId: AgentIdSchema }),
+  setNeedsAttention: z.strictObject({ sessionId: SessionIdSchema, needsAttention: z.boolean() }),
+  clearHostedAttention: z.strictObject({}),
 } as const satisfies Record<QueryMethod, z.ZodType>;
 
 export type QueryInput<M extends QueryMethod> = z.output<(typeof QUERY_INPUTS)[M]>;
@@ -423,6 +435,28 @@ function dispatch(
       const tasks = withMaterialized(db, input.sessionId, (o) => listTasks(db, input.sessionId, o));
       const task = tasks.find((t) => t.executor === input.agentId && t.task_id !== null);
       return ok(task?.task_id ?? null);
+    }
+    case 'setNeedsAttention': {
+      // QA-230 (RF-19): `applied: false` = no row for the session yet (its first event is not stored).
+      const input = data as QueryInput<'setNeedsAttention'>;
+      const applied = setSessionLiveState(db, input.sessionId, {
+        needsAttention: input.needsAttention,
+      });
+      return ok({ applied });
+    }
+    case 'clearHostedAttention': {
+      // QA-230: no hosted session survives a restart, so a flag still on at start was left by a crash.
+      const ids = db.sqlite
+        .prepare(
+          `SELECT session_id FROM sessions WHERE origin = 'hosted' AND needs_attention = 1 LIMIT ?`,
+        )
+        .pluck()
+        .all(CLEAR_ATTENTION_MAX) as string[];
+      let cleared = 0;
+      for (const id of ids) {
+        if (setSessionLiveState(db, id, { needsAttention: false })) cleared += 1;
+      }
+      return ok({ cleared });
     }
   }
 }

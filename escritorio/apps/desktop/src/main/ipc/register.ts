@@ -460,5 +460,9 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
     stats() {
       return Object.freeze(Object.fromEntries(counters));
     },
+    notifySessionsChanged(sessionIds) {
+      if (disposed) return;
+      sessionsChanged(sessionIds);
+    },
   };
 }

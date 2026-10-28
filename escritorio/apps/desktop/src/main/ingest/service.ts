@@ -152,6 +152,35 @@ class Listeners {
   }
 }
 
+/**
+ * Waiters of `submitAndConfirm` (QA-240), resolved by the engine's cumulative acks ("every submit up to `seq` is
+ * committed or dropped as invalid"). Sequence numbers only grow, so the waiters are kept in order.
+ */
+class Confirmations {
+  private acked = 0;
+  private readonly waiters: { readonly seq: number; readonly resolve: (stored: boolean) => void }[] =
+    [];
+
+  wait(seq: number): Promise<boolean> {
+    if (seq <= this.acked) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      this.waiters.push({ seq, resolve });
+    });
+  }
+
+  ack(seq: number): void {
+    if (seq > this.acked) this.acked = seq;
+    while (this.waiters.length > 0 && (this.waiters[0]?.seq ?? Infinity) <= this.acked) {
+      this.waiters.shift()?.resolve(true);
+    }
+  }
+
+  /** Whatever is still waiting was not stored (the service stopped or gave up). */
+  failAll(): void {
+    for (const waiter of this.waiters.splice(0)) waiter.resolve(false);
+  }
+}
+
 function defaultWarn(code: string): void {
   console.warn(`[ingest] ${code}`);
 }
@@ -179,6 +208,9 @@ export class InlineIngestService implements IngestService {
   private readonly warn: (code: string) => void;
   private starting: Promise<void> | null = null;
   private readonly knownSecrets: KnownSecretsApplier;
+  private readonly confirmations = new Confirmations();
+  private nextSeq = 1;
+  private stopped = false;
 
   constructor(options: IngestServiceOptions, internals: InlineInternals = {}) {
     const warn = options.warn ?? defaultWarn;
@@ -198,7 +230,9 @@ export class InlineIngestService implements IngestService {
       warn,
       busy: () => undefined,
       idle: () => undefined,
-      submitAck: () => undefined,
+      submitAck: (seq) => {
+        this.confirmations.ack(seq);
+      },
     };
     this.engine = createEngine(
       {
@@ -234,6 +268,39 @@ export class InlineIngestService implements IngestService {
     }
   }
 
+  submitAndConfirm(events: readonly unknown[], origin: SubmitOrigin): Promise<boolean> {
+    if (this.stopped) return Promise.resolve(false);
+    const seq = this.nextSeq;
+    this.nextSeq += 1;
+    try {
+      // Dropped by back-pressure: acked like the invalid ones, but NOT stored (QA-240).
+      if (this.engine.submit(events, origin, seq) > 0) return Promise.resolve(false);
+    } catch {
+      this.warn('submit_failed');
+      return Promise.resolve(false);
+    }
+    return this.confirmations.wait(seq);
+  }
+
+  setNeedsAttention(input: {
+    readonly sessionId: string;
+    readonly needsAttention: boolean;
+  }): Promise<Result<{ readonly applied: boolean }>> {
+    return this.write('setNeedsAttention', input);
+  }
+
+  clearHostedAttention(): Promise<Result<{ readonly cleared: number }>> {
+    return this.write('clearHostedAttention', {});
+  }
+
+  private write<T>(method: QueryMethod, input: unknown): Promise<Result<T>> {
+    try {
+      return Promise.resolve(this.engine.query(method, input) as Result<T>);
+    } catch {
+      return Promise.resolve({ ok: false, error: problem('INTERNAL_ERROR') });
+    }
+  }
+
   onIngested(listener: (batch: IngestedBatch) => void): Unsubscribe {
     return this.listeners.onIngested(listener);
   }
@@ -251,8 +318,14 @@ export class InlineIngestService implements IngestService {
     return this.engine.stats();
   }
 
-  stop(): Promise<void> {
-    return this.engine.stop();
+  async stop(): Promise<void> {
+    this.stopped = true;
+    try {
+      // The final flush acks what it writes; whatever is left was not stored.
+      await this.engine.stop();
+    } finally {
+      this.confirmations.failAll();
+    }
   }
 }
 
@@ -323,6 +396,7 @@ export class WorkerIngestService implements IngestService {
   private nextSeq = 1;
   private unacked: Unacked[] = [];
   private unackedEvents = 0;
+  private readonly confirmations = new Confirmations();
   private stopWaiter: (() => void) | null = null;
   /** Last set of known secrets (SR-065), re-sent in every `init` so a restarted worker masks with them too. */
   private knownSecrets: KnownSecret[] = [];
@@ -560,6 +634,8 @@ export class WorkerIngestService implements IngestService {
     this.restarts = this.restarts.filter((t) => now - t < 60_000);
     if (this.restarts.length >= this.maxRestarts) {
       this.stoppedForGood = true;
+      // Nothing still unacked will be stored (QA-240: the transcript reader reads it again next time).
+      this.confirmations.failAll();
       this.warn('worker_crashed');
       this.listeners.emitState({
         ...this.listeners.state,
@@ -624,18 +700,52 @@ export class WorkerIngestService implements IngestService {
       this.warn('submit_dropped_stopped');
       return;
     }
+    this.enqueue(events, origin);
+  }
+
+  submitAndConfirm(events: readonly unknown[], origin: SubmitOrigin): Promise<boolean> {
+    if (this.stoppedForGood || this.stopping) return Promise.resolve(false);
+    const last = this.enqueue(events, origin);
+    if (last === null) return Promise.resolve(false);
+    if (last === 0) return Promise.resolve(true);
+    // Acked once the worker committed every chunk up to `last` (resent after a restart until then).
+    return this.confirmations.wait(last);
+  }
+
+  setNeedsAttention(input: {
+    readonly sessionId: string;
+    readonly needsAttention: boolean;
+  }): Promise<Result<{ readonly applied: boolean }>> {
+    return this.request('setNeedsAttention', input) as Promise<Result<{ readonly applied: boolean }>>;
+  }
+
+  clearHostedAttention(): Promise<Result<{ readonly cleared: number }>> {
+    return this.request('clearHostedAttention', {}) as Promise<
+      Result<{ readonly cleared: number }>
+    >;
+  }
+
+  /**
+   * Queues the events in chunks (posted at once when the worker is ready, resent after a restart until acked).
+   * Returns the sequence number of the last chunk, 0 when there was nothing to queue, `null` on back-pressure overflow
+   * (the chunks from there on are dropped and counted).
+   */
+  private enqueue(events: readonly unknown[], origin: SubmitOrigin): number | null {
+    let last = 0;
     for (let i = 0; i < events.length; i += MAX_SUBMIT_ITEMS) {
       const chunk = events.slice(i, i + MAX_SUBMIT_ITEMS);
       if (this.unackedEvents + chunk.length > SUBMIT_QUEUE_MAX) {
         this.warn('submit_overflow');
-        return;
+        return null;
       }
       const entry: Unacked = { seq: this.nextSeq, origin, events: chunk };
       this.nextSeq += 1;
       this.unacked.push(entry);
       this.unackedEvents += chunk.length;
       if (this.ready) this.post(entry);
+      last = entry.seq;
     }
+    return last;
   }
 
   private post(entry: Unacked): void {
@@ -674,6 +784,7 @@ export class WorkerIngestService implements IngestService {
       const entry = this.unacked.shift();
       if (entry !== undefined) this.unackedEvents -= entry.events.length;
     }
+    this.confirmations.ack(seq);
   }
 
   onIngested(listener: (batch: IngestedBatch) => void): Unsubscribe {
@@ -699,23 +810,29 @@ export class WorkerIngestService implements IngestService {
     if (this.watchdog !== null) clearInterval(this.watchdog);
     this.watchdog = null;
     this.releaseWaiters();
-    const worker = this.worker;
-    const port = this.port;
-    if (worker === null || port === null) return;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        this.warn('worker_stop_timeout');
-        void worker.terminate();
-        resolve();
-      }, STOP_TIMEOUT_MS);
-      this.stopWaiter = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      port.postMessage({ t: 'stop' } satisfies MainToWorker);
-    });
-    this.stopWaiter = null;
-    await worker.terminate();
+    try {
+      const worker = this.worker;
+      const port = this.port;
+      if (worker === null || port === null) return;
+      // The worker's final flush acks what it writes before it says `stopped` (same port, in order).
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          this.warn('worker_stop_timeout');
+          void worker.terminate();
+          resolve();
+        }, STOP_TIMEOUT_MS);
+        this.stopWaiter = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        port.postMessage({ t: 'stop' } satisfies MainToWorker);
+      });
+      this.stopWaiter = null;
+      await worker.terminate();
+    } finally {
+      // QA-240: whatever was not acked by now was not stored.
+      this.confirmations.failAll();
+    }
   }
 }
 
