@@ -68,7 +68,8 @@ const CORPUS_FILE = path.join(
   '__fixtures__',
   'regressao.jsonl',
 );
-const TRIPWIRE_MESSAGE = 'Segredo sem máscara chegou ao renderer';
+// ASCII part of the message: the minifier writes `máscara` as `máscara` in the bundle, so the full text never matches.
+const TRIPWIRE_MESSAGE = 'chegou ao renderer em';
 const PROJECT = 'cafe-aurora';
 const SESSION = '171300dd-374b-44b2-841c-2b1951f20769';
 const AT = { prompt: 1, write: 118, bash: 127, ended: 241, error: 498 } as const;
@@ -314,7 +315,9 @@ test.describe('SR-162/163 e SR-116: canário do pipeline de mascaramento', () =>
     const dom: string[] = [await domText(page)];
     await openSessionFromBuilding(page, PROJECT);
     dom.push(await domText(page));
-    for (const name of ['TechLead', 'Lead de Design', 'Marca e Artes', 'UI']) {
+    // O agente principal (TechLead) não é uma linha da lista nesta sessão: os painéis dos subagentes cobrem briefing,
+    // relatório e erro (patches acima).
+    for (const name of ['Lead de Design', 'Marca e Artes', 'UI']) {
       await agentRow(page, name).click();
       await expect(agentPanel(page, name)).toBeVisible();
       await expandAll(page, '[role="complementary"]');
@@ -356,7 +359,13 @@ test.describe('SR-162/163 e SR-116: canário do pipeline de mascaramento', () =>
     };
     await attachSummary(testInfo, 'canario-sr162.json', summary);
 
-    expect(live.unreadable, 'arquivos que a varredura não conseguiu ler').toEqual([]);
+    // Com o app aberto o Chromium segura em modo exclusivo o `LOCK` dos leveldb e o `Cookies` do userData (dele, sem dados do
+    // app): só esses ficam de fora da varredura ao vivo. A varredura com o app fechado (abaixo) tem de ler tudo.
+    const heldByChromium = new Set(['LOCK', 'Cookies', 'Cookies-journal']);
+    expect(
+      live.unreadable.filter((file) => !heldByChromium.has(path.basename(file))),
+      'arquivos que a varredura não conseguiu ler',
+    ).toEqual([]);
     expect(closed.unreadable, 'arquivos que a varredura não conseguiu ler (app fechado)').toEqual(
       [],
     );

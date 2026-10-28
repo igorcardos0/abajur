@@ -65,8 +65,10 @@ test.describe('SR-079: janelas e WebContents', () => {
       webSecurity: true,
       allowRunningInsecureContent: false,
       webviewTag: false,
-      navigateOnDragDrop: false,
     });
+    // O Electron não devolve em `getLastWebPreferences` as chaves cujo valor é o padrão `false` (`navigateOnDragDrop`):
+    // ausente ou `false` é o mesmo estado; `true` é o que não pode haver.
+    expect(prefs?.navigateOnDragDrop ?? false).toBe(false);
   });
 
   for (const [label, webPreferences] of [

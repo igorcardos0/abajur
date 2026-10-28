@@ -90,3 +90,37 @@ Para aprovar na próxima rodada: (1) backend corrige QA-240 e QA-230; (2) um nov
 - Resultados do `packages/core` (2 execuções, inclui `redos.test.ts` 243 regras e sentinela de orçamento) entram no resumo final se terminarem; o orçamento exato é `test:budget` da janela.
 - Visual (baselines), carga e RNF-04 seguem para a janela de testes, não foram tocados. Não medi fps.
 - Nada de produto alterado por QA. Nenhum git add/commit feito por mim. Os spec/helper novos do sub (F4, F2b, hosted-script) e minhas edições ficam sem commit na árvore para o techlead commitar.
+
+## RETOMADA (2026-10-28 18:00 a 18:20, após a pausa) - veredito final desta rodada
+Mesmo build da rodada anterior (`a5e6555`, 14:48; `verify:build` = STALE por edições posteriores do infra e do backend; rodei assim mesmo, como pedido; SHA-256 dos 4 artefatos iguais ao carimbo). Nenhum build feito por mim; `electron:lock` e janela oculta em tudo; `~/.claude` intacto; fps não medido. Nenhum commit de produto novo desde a rodada (`git log` parado em `e7fa9c8`), então os achados abertos continuam abertos.
+
+**Veredito: REPROVADO (BLOQUEADO).** Bloqueiam por regra do techlead (CRITICA/ALTA/MEDIA): QA-240 e QA-230 (ALTA, backend) e as MEDIA QA-231, 232, 233, 234, 235, 236 e QA-118 (parcial). Os 5 ALTA do ciclo 1 (QA-101, 102, 103, 213, 221) e as MEDIA 104-112, 115, 121, 122, 201, 202, 204, 210, 212, 214, 216, 219 seguem FECHADOS.
+
+### O que refiz nesta retomada
+| Item | Resultado |
+|---|---|
+| Unitários no HEAD (`delivery-confirm` 28 + `privileged-actions` + guarda + janela = 121; `packages/hooks` 315) | verdes (SEC-064/065 do ciclo 3 não quebraram o QA-101/102/103) |
+| Suíte E2E completa (default do `playwright.config`, 6,5 min, 1 worker, retries 0): 140 passaram, 13 pulados, 19 falharam | 9 = `visual` sem baseline (QA-220, janela de testes); 1 = F1-B2 (QA-240); 9 = specs de segurança novos (commit 57ebfec), todos **defeitos do próprio spec**, corrigidos por mim abaixo |
+| F4 passos 8 a 17 e F2b | verdes nesta suíte (e 2 vezes na rodada anterior); 5 `fixme` (QA-230/231/232/233/235) seguem como cobrem os achados |
+| `specs/security` depois das correções de spec | 47 passaram, 1 pulado (inclui o canário SR-162/163: 0 trechos no banco, logs, IPC e DOM) |
+| `tsc` e `eslint` do e2e | limpos |
+
+### Correções que fiz em código de teste (regra de ouro)
+1. `helpers/hostile.ts`: "document.baseURI changed" comparava com a URL da 1a página; com a navegação por clique funcionando (QA-221) a URL muda a cada rota. Passou a exigir `baseURI === document.URL` (continua pegando `<base>` injetado). Destravou 4 specs (hosted-cards x3, xss x2).
+2. `helpers/hostile-data.ts`: `TROJAN_ESCAPES` exigia `⟨U+001B⟩`, mas o produto remove a sequência ANSI inteira (`stripAnsi`, decisão documentada) e o próprio teste confere que `[8m`/`[2K` somem. Tirei o ESC. Divergência de texto: o threat model RD-04/SR-107 diz "exibidos como escapes visíveis"; o produto mostra o texto escondido e não o ESC (BAIXA, texto, aceita).
+3. `specs/security/xss.spec.ts`: abre a seção "Arquivos" (acordeão fechado) antes de procurar `logo-hostil.svg`.
+4. `specs/security/electron-hardening.spec.ts`: `getLastWebPreferences` não devolve `navigateOnDragDrop` quando é o padrão `false`; ausente ou `false` passa, `true` falha.
+5. `specs/security/canary.spec.ts`: (a) o minificador grava `máscara` como `máscara`, então o needle do tripwire nunca casava; agora usa a parte ASCII (o tripwire ESTÁ compilado no `out/`); (b) o TechLead não é linha da lista nesta sessão, removido da volta dos painéis; (c) na varredura ao vivo, `LOCK`/`Cookies`/`Cookies-journal` do Chromium (travados com o app aberto) ficam de fora, a varredura com o app fechado continua exigindo tudo lido.
+6. Limpei do working tree 9 PNG de baseline que a suíte `visual` gravou sozinha na 1a execução (`git clean` em `screens.visual.spec.ts-snapshots/`; só `predio-vazio-win32.png` é rastreado). Baseline sem revisão do usuário não entra.
+Sugestão ao techlead: `window:all` deve rodar `visual` com `--update-snapshots=none` fora do passo de aceitação, para uma suíte comum nunca criar baseline.
+
+### QA-240 atualizado: causa localizada, não é intermitente
+Reprodução (build `a5e6555`): `pnpm electron:lock run -- pnpm --dir tests/e2e exec playwright test specs/flows/f1b-pipeline-real.spec.ts -g F1-B2 --repeat-each=8 --workers=1 --retries=0` falhou **8 de 8** (1 de 1 isolado), sempre `1077` em vez de `1128`. Sonda temporária (apagada), mesmo cenário com e sem pausa:
+- Sem pausa entre a 1a abertura e o fechamento: 2 de 3 execuções ficam com 1077 (tally: `usage/transcript` 291 em vez de 342; os 786 eventos de hook completos). Faltam exatamente **51 eventos `usage` vindos do transcript**.
+- Com 1,5 s de pausa depois do primeiro lote: 1128 (ok). Em ambos a 3a abertura mantém o número: perda permanente.
+Causa provável (por leitura, `apps/desktop/src/main/transcripts/reader.ts:331-357` e `:416-424`): `readFollowed` chama `options.submit(...)` sem esperar a confirmação do ingestor e já avança `positions`; `stop()` chama `persist()` e grava o checkpoint do transcript com o que foi só submetido. Em `ipc/runtime.ts:452-463` o leitor para antes do `ingest.stop()`. Fechar o app logo depois de uma rajada deixa o checkpoint do transcript à frente do que o banco confirmou, e a leitura não volta. (O comentário do arquivo assume "o ingestor confirma em ~100 ms".) O spool está correto (os 786 hooks chegam). Efeito para o usuário: tokens e custo de uma sessão ficam permanentemente subcontados se ele fechar o Abajur nos primeiros segundos de uma sessão ativa (RNF-03).
+Correção sugerida (backend): gravar o checkpoint do transcript só depois do ack do lote pelo ingestor (ou, no `stop()`, esperar o drenar antes do `persist()`), e não em timer cego de 2 s. Teste que reproduz: o F1-B2 atual (já falha) mais um unitário do leitor com ingestor que confirma tarde.
+
+### Ainda abertos (sem mudança)
+QA-230 (ALTA, confirmado de novo: `setSessionLiveState` sem nenhum chamador fora de teste), QA-231/232/233/234/235/236 e QA-118 (MEDIA), QA-220 (baselines, janela de testes). Para aprovar: backend corrige QA-240 e QA-230 e decide as MEDIA com o techlead; novo build limpo (a rodada final do infra serve); reverificação só de F1-B2 x10, dos `fixme` de QA-230/232 e da suíte completa 2x.
+

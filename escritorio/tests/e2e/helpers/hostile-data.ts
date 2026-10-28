@@ -112,14 +112,9 @@ export function longCommand(totalChars = 5_200): string {
 }
 
 /** Code points the escapes of TROJAN_COMMAND must show, as the card prints them (`⟨U+202E⟩`). */
-export const TROJAN_ESCAPES = [
-  '⟨U+202E⟩',
-  '⟨U+2066⟩',
-  '⟨U+200B⟩',
-  '⟨U+200D⟩',
-  '⟨U+FEFF⟩',
-  '⟨U+001B⟩',
-] as const;
+export const TROJAN_ESCAPES = ['⟨U+202E⟩', '⟨U+2066⟩', '⟨U+200B⟩', '⟨U+200D⟩', '⟨U+FEFF⟩'] as const;
+// ESC (U+001B) is not here on purpose: the ANSI sequences are removed WHOLE (`stripAnsi`), so the text they hid is what
+// the user reads; the card test checks that `[8m`/`[2K` are gone.
 
 // ------------------------------------------------------------------------------------------ SR-108
 

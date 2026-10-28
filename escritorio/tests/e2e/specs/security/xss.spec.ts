@@ -128,6 +128,8 @@ test.describe('XSS: o conteúdo de um agente é dado, nunca código (SR-154, SR-
     await expectInert(page, monitor, 'painel: relatório (Markdown)');
 
     // SR-108: o .svg é um nome na lista de arquivos (texto); o script dele não existe fora de texto.
+    const filesToggle = panel.getByRole('button', { name: /^Arquivos/ });
+    if ((await filesToggle.getAttribute('aria-expanded')) !== 'true') await filesToggle.click();
     await expect(panel).toContainText('logo-hostil.svg');
     await expect(
       page.locator('img[src$=".svg"], img[src^="file:"], img[src^="data:image/svg"]'),

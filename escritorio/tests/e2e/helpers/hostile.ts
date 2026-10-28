@@ -135,7 +135,9 @@ export async function domViolations(page: Page): Promise<string[]> {
         out.push(`${tag(a)} has an unparsable href`);
       }
     }
-    if (window.__baselineBaseUri !== undefined && document.baseURI !== window.__baselineBaseUri) {
+    // The base URL of a document without `<base>` is its own URL, which the router changes on every navigation (since
+    // QA-221 the clicks navigate): the injection that matters is a base that is NOT the document URL.
+    if (window.__baselineBaseUri !== undefined && document.baseURI !== document.URL) {
       out.push('document.baseURI changed');
     }
     return out;
