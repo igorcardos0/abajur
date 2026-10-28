@@ -171,11 +171,13 @@ export function runOnHiddenDesktop(request: HiddenRunRequest): HiddenRunResult {
 
 /**
  * Starts `request` on a hidden desktop WITHOUT blocking, so the caller can probe the child while it runs (SEC-053).
- * Returns the result file path, the helper child and a promise that resolves to the parsed result when it finishes
- * (the helper enforces `request.timeoutMs` and kills the tree, then writes the result).
+ * Returns a promise that resolves to the parsed result when it finishes (the helper enforces `request.timeoutMs` and
+ * kills the tree, then writes the result) and `readOutput()`, the child's stdout + stderr so far (the helper hands the
+ * child file handles opened with read sharing, so they can be read while it writes; '' once the run is over).
  */
 export function runOnHiddenDesktopAsync(request: HiddenRunRequest): {
   readonly done: Promise<HiddenRunResult>;
+  readonly readOutput: () => string;
 } {
   const helper = buildHelper();
   const work = path.join(
@@ -232,7 +234,18 @@ export function runOnHiddenDesktopAsync(request: HiddenRunRequest): {
       resolve(out);
     });
   });
-  return { done };
+  const readOutput = (): string => {
+    let text = '';
+    for (const file of [stdoutFile, stderrFile]) {
+      try {
+        text += readFileSync(file, 'utf8');
+      } catch {
+        // not created yet, or the run is over (work folder removed)
+      }
+    }
+    return text;
+  };
+  return { done, readOutput };
 }
 
 /** Top-level windows on the USER's desktop owned by a process whose image name is in `images` (visible or not). */

@@ -367,4 +367,30 @@ describe('NSIS include (build/installer.nsh)', () => {
     expect(nsh).toContain('/KEEP_APP_DATA');
     expect(nsh).toMatch(/\$escritorioUpdate == "1"[\s\S]*preservados/);
   });
+
+  it('after --escritorio-uninstall-hooks it waits for the processes of that exact exe before files go', () => {
+    const removeHooks =
+      /Function un\.escritorioRemoveHooks([\s\S]*?)FunctionEnd/.exec(nsh)?.[1] ?? '';
+    const execAt = removeHooks.indexOf('--escritorio-uninstall-hooks');
+    const waitAt = removeHooks.indexOf('Call un.escritorioWaitAppExit');
+    expect(execAt).toBeGreaterThan(-1);
+    expect(waitAt).toBeGreaterThan(execAt);
+    const wait = /Function un\.escritorioWaitAppExit([\s\S]*?)FunctionEnd/.exec(nsh)?.[1] ?? '';
+    // Exact path (not a prefix of $INSTDIR): the in-place uninstaller also lives there and must not be awaited.
+    expect(wait).toContain("$$_.Path -eq '$INSTDIR\\${PRODUCT_FILENAME}.exe'");
+    expect(wait).not.toContain('StartsWith');
+    expect(wait).toMatch(/\$R8 >= 20/);
+  });
+
+  it('installer pass: --escritorio-no-shortcuts turns the template shortcut macros into no-ops (smoke)', () => {
+    const installerPass = /!ifndef BUILD_UNINSTALLER([\s\S]*?)!endif/.exec(nsh)?.[1] ?? '';
+    expect(installerPass).toMatch(/!macro customFiles_x64[\s\S]*!macroend/);
+    expect(installerPass).toContain('${StdUtils.TestParameter} $R9 "escritorio-no-shortcuts"');
+    expect(installerPass).toContain('StrCpy $keepShortcuts "true"');
+    // Only that macro in the installer pass; nothing else of the template is replaced.
+    expect(installerPass.match(/!macro /g)).toHaveLength(1);
+    const uninstallerPass = nsh.slice(nsh.indexOf('!ifdef BUILD_UNINSTALLER'));
+    expect(uninstallerPass).not.toContain('customFiles_x64');
+    expect(nsh).not.toMatch(/!macro (customCheckAppRunning|customUnInstallCheck|customInstall)\b/);
+  });
 });

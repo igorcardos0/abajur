@@ -857,6 +857,19 @@ iniciado. **Nunca** rode `pnpm dist` quando outras áreas estiverem usando o `di
 Durante o empacotamento (`scripts/package.ts`), depois do electron-builder, roda a **checagem de fuses** do exe gerado
 (`scripts/lib/fuse-check.ts`, a partir de `fusesFor(flavor)`); o empacotamento **falha** se um fuse divergir.
 
+**Árvore com trabalho de outro agente em andamento** (O4-IN-02, 2026-10-28): o `pnpm dist` e o `pnpm dist:snapshot`
+empacotam a árvore inteira, inclusive edições não commitadas de outras áreas, e o carimbo fica STALE se alguém editar
+durante o build. Para montar **do HEAD**, use uma worktree isolada (não mexe na árvore de ninguém):
+
+```bash
+git worktree add --detach "$LOCALAPPDATA/Temp/ew" HEAD          # na raiz do repositório (AGENTES)
+cp <arquivos da sua tarefa> "$LOCALAPPDATA/Temp/ew/escritorio/..." # só se ainda não estiverem commitados
+cd "$LOCALAPPDATA/Temp/ew/escritorio" && pnpm install --frozen-lockfile --offline   # pela trava do pnpm (§ regras)
+pnpm dist && pnpm verify:build                                      # carimbo OK dentro da worktree
+cp -r apps/desktop/release/{release,test} <árvore>/apps/desktop/release/   # artefatos de volta
+git worktree remove --force "$LOCALAPPDATA/Temp/ew"
+```
+
 ### 14.2 Artefatos e tamanhos
 
 Saída em `apps/desktop/release/{release,test}/`: `<instalador>.exe`, `win-unpacked/` e `build-info.json`
@@ -904,13 +917,25 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
 - **Instalar (silencioso):** `"<instalador>.exe" /S /D=<pasta>` — o `/D=` é o **último** argumento, **sem aspas** (NSIS).
   Sem `/D`, instala em `%LOCALAPPDATA%\Programs\Abajur` (ou `...\Abajur-Teste`). One-click, sem elevação, cria atalhos na
   área de trabalho e no menu Iniciar, e não roda nada ao terminar (`runAfterFinish:false`).
+  - **Sem atalhos:** `--no-desktop-shortcut` (do template) **e** `--escritorio-no-shortcuts` (nosso, `build/installer.nsh`
+    `customFiles_x64`: com ele o template não cria nem o atalho da área de trabalho nem o do menu Iniciar). É o que o
+    `smoke:installed` usa; sem o switch, o instalador se comporta como antes.
+  - Fora da pasta de instalação o instalador também grava `HKCU\Software\<guid>`, `HKCU\...\Uninstall\<guid>` (guid =
+    UUID v5 do appId: release `06cd82bb-984a-5f85-a11c-66dba9bfbf43`, teste `c3a77d8c-14b0-548c-b3b2-95e245243aba`) e
+    uma cópia de si mesmo em `%LOCALAPPDATA%\abajur[-teste]-updater\installer.exe` (pasta de shell, não a variável).
+  - Se já existe uma instalação do mesmo appId, o instalador **roda o desinstalador dela** antes (`uninstallOldVersion`,
+    mesmo com `/D` para outra pasta). Por isso o smoke recusa instalar um sabor que já esteja instalado no PC (§14.9).
 - **Atualizar:** o instalador novo roda o desinstalador antigo com `/S /KEEP_APP_DATA --updated`; **não** mexe em hooks
   nem em dados. (Ressalva: numa atualização a pasta `resources\hooks` é recriada e o `escritorio-hook.json` por máquina
   se perde — pedido O4-IN-02 §2.)
 - **Desinstalar (silencioso):** `"<instalação>\Uninstall Abajur.exe" /S`. O desinstalador do NSIS **se recopia para
-  `%TEMP%`** e relança, então o primeiro processo retorna na hora; espere pelo fim conferindo que o exe da instalação
-  sumiu (é o que o `smoke:installed` faz). Antes de apagar arquivos, ele roda `<app>.exe --escritorio-uninstall-hooks`
-  (remove os hooks do `settings.json`, com backup) e, só interativo, pergunta se apaga os dados.
+  `%TEMP%`** e relança, então o primeiro processo retorna na hora. Para esperar o fim e ler o código de saída de verdade,
+  rode-o **no lugar**: `"<instalação>\Uninstall Abajur.exe" /S _?=<instalação>` (`_?=` é o último argumento, sem aspas;
+  sobra só o próprio desinstalador na pasta, que você apaga depois). É o que o `smoke:installed` faz, com
+  `--keep-shortcuts` para o desinstalador não apagar atalhos. Antes de apagar arquivos, ele roda
+  `<app>.exe --escritorio-uninstall-hooks` (remove os hooks do `settings.json`, com backup), **espera** os processos
+  auxiliares dessa execução soltarem o exe (até ~10 s, `un.escritorioWaitAppExit`; sem isso o `Abajur.exe` ficava na
+  pasta) e, só interativo, pergunta se apaga os dados.
 - **Códigos de saída do desinstalador** (silencioso): `0` ok · `2` hooks não removidos (abortou) · `3` build de teste sem
   ambiente isolado (`CLAUDE_CONFIG_DIR`/`LOCALAPPDATA` fora de `%TEMP%`) · `4` apagar dados confirmado mas sobrou banco.
 - **Apagar dados** só acontece com confirmação: na produção, só no desinstalador **interativo** (MessageBox, padrão NÃO);
@@ -940,6 +965,8 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
 | `check-fuses` falha num exe | fuse divergente (build velho ou corrompido) | Regere o instalador (`pnpm dist:snapshot`); o `package.ts` já barra isso no empacotamento |
 | Asar adulterado abre | integridade desligada | Confirme `EnableEmbeddedAsarIntegrityValidation ON` (`check:fuses`) e o recurso `INTEGRITY/ELECTRONASAR` no exe |
 | Hooks sem configuração depois de atualizar | o `escritorio-hook.json` por máquina foi recriado | Reinstale os hooks pela UI; correção definitiva: pedido O4-IN-02 §2 |
+| `smoke:installed` diz `REFUSED` no pre-flight | o sabor está instalado de verdade no PC, ou um `Abajur.exe`/`Abajur Teste.exe` está rodando | Correto: instalar por cima rodaria o desinstalador da instalação real. Rode o smoke num PC/usuário sem o Abajur instalado, ou feche o app |
+| Sobra `%APPDATA%\Abajur` (Local State, GPUPersistentCache, ShaderCache) depois de desinstalar | o `--escritorio-uninstall-hooks` roda antes do app trocar a `userData`, e o Chromium cria o perfil padrão | Inofensivo (só caches). O smoke apaga o que ele mesmo criou; correção no app: pedido O4-IN-02 §5 |
 
 ### 14.8 Checklist de release
 
@@ -948,9 +975,46 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
 - [ ] `pnpm verify` **verde** no commit final (techlead/QA).
 - [ ] `stage:hooks` com `REDACT_VERSION` **igual** ao do `@escritorio/core/redact` e `rules_source: core`.
 - [ ] `pnpm --filter @escritorio/desktop check:fuses` **verde** nos dois exes (release e teste), contra-prova OK.
-- [ ] `pnpm --filter @escritorio/desktop smoke:installed` **verde** (instalar, abrir o teste, controle up, ingestor live,
-      evento no banco, janela oculta pelo SO, desinstalar; produção: instalar, conferir, desinstalar; real intacto).
+- [ ] `pnpm electron:lock run --owner <você> -- node apps/desktop/scripts/smoke-installed.ts` **verde** (instalar sem
+      atalhos, abrir o teste, controle up, ingestor live, evento no banco, desinstalar; produção: instalar, conferir,
+      desinstalar; nenhum atalho, chave HKCU, pasta lateral ou processo sobrando; real intacto). Regras no §14.9.
 - [ ] `scripts/asar-tamper.ts` e `scripts/sec053-probe.ts` verdes.
 - [ ] **SHA-256** dos dois instaladores anotados; `build-info.json` de cada sabor guardado.
 - [ ] Nada de build **de dev** no `dist` (o empacotador recusa `dev: true` e flavor trocado).
 - [ ] Redistribuição do SDK (licença proprietária) revisada; `THIRD-PARTY-NOTICES.txt` em dia (§12.2, dependencias.md).
+
+### 14.9 Smoke do instalado: regras de segurança (incidente de 2026-10-28)
+
+Incidente: o `smoke:installed` antigo deixou um atalho **real** na área de trabalho por alguns segundos, o usuário abriu
+o app por ele, e a limpeza do smoke matou todo `Abajur.exe` pelo nome da imagem, fechando o app do usuário. Regras do
+`apps/desktop/scripts/smoke-installed.ts` (o que o NSIS toca fora da pasta está em `scripts/lib/install-footprint.ts`):
+
+1. **Nunca um atalho:** instala com `--no-desktop-shortcut --escritorio-no-shortcuts` e desinstala com `--keep-shortcuts`,
+   então não cria nem apaga atalho. Um `Abajur*.lnk` que aponte para a pasta do smoke é removido na hora (e de novo no
+   `finally`) e conta como FAIL. No fim, os `Abajur*.lnk` das áreas de trabalho e do menu Iniciar são exatamente os de antes.
+2. **Só mata o que é dele:** pelo **caminho** do executável dentro da pasta do smoke, nunca pelo nome da imagem. (O próprio
+   NSIS 26.18.0 também fecha o app por caminho sob `$INSTDIR` quando há PowerShell.)
+3. **Nunca por cima de uma instalação real:** um sabor com `HKCU\Software\<guid>`, entrada em Adicionar/Remover ou um exe
+   de mesmo nome rodando em qualquer lugar é **recusado** antes de instalar qualquer coisa (instalar o mesmo appId rodaria
+   o desinstalador da instalação real). Depois que o usuário instalar o Abajur, o smoke do sabor release não roda mais
+   neste PC: é o esperado.
+4. **Janela oculta:** instalador, desinstalador e o app de teste rodam numa área de trabalho Win32 oculta
+   (`scripts/lib/hidden-desktop.ts`); o exe de produção que o desinstalador abre para o `--escritorio-uninstall-hooks`, e
+   qualquer caixa de diálogo, nunca chegam à tela. O helper também confere que nenhuma janela visível apareceu na área de
+   trabalho do usuário.
+5. **Ambiente isolado** em todo processo (`LOCALAPPDATA`, `APPDATA`, `CLAUDE_CONFIG_DIR`, `ESCRITORIO_CLAUDE_SETTINGS_PATH`,
+   `ESCRITORIO_USER_DATA_DIR`, `ESCRITORIO_TEST_UNINSTALL_DATA_ROOT` dentro da pasta do smoke). O `settings.json` real
+   (e o `settings.local.json`) só é consultado por tamanho e data, nunca lido nem escrito.
+6. **Desinstalador no lugar** (`_?=`): devolve o código de saída real e terminou quando volta (as checagens de HKCU não
+   correm mais contra a cópia em `%TEMP%`).
+7. **`finally`:** desinstala se ainda estiver instalado, mata o que roda da pasta do smoke, remove atalhos e chaves HKCU que
+   apontem para ela, apaga `%LOCALAPPDATA%\abajur[-teste]-updater` e `%APPDATA%\Abajur[ Teste]` **só** se o smoke os criou
+   e só se contêm o esperado (a cópia do instalador; os caches do Chromium), e apaga a pasta temporária.
+8. **Só sob o `electron:lock`.**
+
+```bash
+pnpm electron:lock run --owner <você> -- node apps/desktop/scripts/smoke-installed.ts [--flavor release|test|both] \
+     [--release-root <pasta com <sabor>/<instalador>.exe>] [--evidence <arquivo>]
+```
+
+Evidência padrão: `docs/infra/evidencias/O4-IN-02-smoke-installed.txt`.

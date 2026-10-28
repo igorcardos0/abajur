@@ -1,7 +1,16 @@
-; Abajur (code name Escritorio): custom behaviour of the NSIS uninstaller (task O4-IN-02.1).
+; Abajur (code name Escritorio): custom behaviour of the NSIS installer and uninstaller (task O4-IN-02.1).
 ; Included by electron-builder through `nsis.include` (apps/desktop/electron-builder.config.ts) in the header of BOTH
-; makensis passes: the uninstaller pass (BUILD_UNINSTALLER defined, where everything below lives) and the installer
-; pass (nothing here). Template read: app-builder-lib 26.18.0 templates/nsis/uninstaller.nsh and installUtil.nsh.
+; makensis passes: the uninstaller pass (BUILD_UNINSTALLER defined, almost everything below) and the installer pass
+; (only customFiles_x64). Template read: app-builder-lib 26.18.0 templates/nsis/installSection.nsh, uninstaller.nsh,
+; include/installer.nsh, include/extractAppPackage.nsh and include/installUtil.nsh.
+;
+; Installer pass (O4-IN-02, after the 2026-10-28 incident of the installed smoke):
+;   customFiles_x64  inserted by the template's install section right after the files are extracted and BEFORE
+;                    addStartMenuLink / addDesktopLink. With `--escritorio-no-shortcuts` on the command line it sets
+;                    the template's $keepShortcuts to "true": on a fresh install there is no shortcut under an obsolete
+;                    name to move, so both macros create NOTHING (no Desktop and no Start menu shortcut). Used by
+;                    scripts/smoke-installed.ts, which must never put a shortcut on the user's real Desktop or Start
+;                    menu. Without the switch the template behaves exactly as before.
 ;
 ; Where each macro runs (uninstaller.nsh):
 ;   customUnInit     end of un.onInit, AFTER the template's own checks. With oneClick the template calls `SetSilent
@@ -18,7 +27,8 @@
 ;   * Real uninstall: `"$INSTDIR\<exe>" --escritorio-uninstall-hooks` (ExecWait; the app opens no window in that mode,
 ;     src/main/hooks-config/uninstall-mode.ts) BEFORE any file is removed. Exit code 0 = removed or nothing to remove;
 ;     anything else = failure: interactive -> MessageBox (default NO = abort); /S -> abort with exit code 2. A hook
-;     pointing at deleted executables is never left behind silently.
+;     pointing at deleted executables is never left behind silently. Then it waits (at most ~10 s) until no process
+;     of that run still maps the exe, so RMDir /r $INSTDIR does not leave it behind (un.escritorioWaitAppExit).
 ;   * Data (%LOCALAPPDATA%\Escritorio and %APPDATA%\Escritorio, runbook §11.10): interactive -> MessageBox YES/NO,
 ;     default NO; /S -> never deleted. After deleting, no *.db, *.db-wal, *.db-shm nor *.bak-v* may remain.
 ;   * The deletion function is the SAME in both flavours; only where the roots and the confirmation come from differs:
@@ -44,6 +54,20 @@
 !endif
 
 !define ESCRITORIO_DATA_DIR_NAME "Escritorio"
+
+!ifndef BUILD_UNINSTALLER
+; See the header. $keepShortcuts is the template's own variable (installSection.nsh), declared before this macro is
+; inserted; $R9 is the scratch register of the template's flag macros and is restored.
+!macro customFiles_x64
+  Push $R9
+  ${StdUtils.TestParameter} $R9 "escritorio-no-shortcuts"
+  ${If} $R9 == "true"
+    StrCpy $keepShortcuts "true"
+    DetailPrint "Instalação sem atalhos (--escritorio-no-shortcuts)."
+  ${EndIf}
+  Pop $R9
+!macroend
+!endif
 
 !ifdef BUILD_UNINSTALLER
 
@@ -153,6 +177,37 @@ Function un.escritorioRequireIsolatedEnvironment
 FunctionEnd
 !endif
 
+; After the `--escritorio-uninstall-hooks` run: Electron helper processes of that run (crashpad, GPU, utility) can
+; outlive its main process for a moment and keep "<exe>" mapped, and RMDir /r $INSTDIR would then leave the exe behind
+; (seen in the installed smoke, O4-IN-02). Waits, at most ~10 s, until no process runs "$INSTDIR\<exe>". Exact path on
+; purpose: the in-place uninstaller (`_?=`), which also lives in $INSTDIR, is not matched. Same PowerShell test as the
+; template's FIND_PROCESS (include/allowOnlyOneInstallerInstance.nsh); without PowerShell, a fixed 2 s grace period.
+Function un.escritorioWaitAppExit
+  Push $R8
+  Push $R9
+  StrCpy $R8 0
+  escritorio_wait_loop:
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "if ((Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path -eq '$INSTDIR\${PRODUCT_FILENAME}.exe'}).Count -gt 0) { exit 0 } else { exit 1 }"`
+    Pop $R9
+    ${If} $R9 == "1"
+      Goto escritorio_wait_done
+    ${EndIf}
+    ${If} $R9 != "0"
+      Sleep 2000
+      Goto escritorio_wait_done
+    ${EndIf}
+    IntOp $R8 $R8 + 1
+    ${If} $R8 >= 20
+      DetailPrint "O Abajur ainda tem processos abertos; a desinstalação continua."
+      Goto escritorio_wait_done
+    ${EndIf}
+    Sleep 500
+    Goto escritorio_wait_loop
+  escritorio_wait_done:
+  Pop $R9
+  Pop $R8
+FunctionEnd
+
 ; Runs the app in its uninstall mode (no window, no database) BEFORE any file is removed.
 Function un.escritorioRemoveHooks
   DetailPrint "Removendo os hooks do Abajur do settings.json do Claude Code..."
@@ -162,6 +217,7 @@ Function un.escritorioRemoveHooks
   ${If} ${Errors}
     StrCpy $R0 "nao executou"
   ${EndIf}
+  Call un.escritorioWaitAppExit
   ${If} $R0 == "0"
     DetailPrint "Hooks do Abajur removidos (ou nada a remover)."
   ${Else}

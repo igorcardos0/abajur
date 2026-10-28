@@ -53,6 +53,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - Para terminar mais cedo: os BAIXOS de segurança e de QA que ainda não estiverem corrigidos no fim do ciclo 2 ficam como RISCO ACEITO, registrado (o usuário revisa). Só bloqueiam a v1 os CRÍTICOS, os ALTOS e os MÉDIOS.
 - INF-R2-f: o fallback do sshpass mascara todo -p de um texto que cite sshpass. Fica aceito, porque é perda de preservação e não falha de segurança.
 - SEC-061: as formas comuns são corrigidas no ciclo 3; a cauda longa fica como residual da RX-23 para o usuário aceitar.
+- QA MÉDIOS de UX (QA-231 aviso de 5 min, 232 sem projeto, 233, 234 Negar nos 700 ms, 235 reabrir sessão encerrada, 236 notificações com janela oculta, 118 parcial): ficam como CONHECIDOS DA v1.0, para corrigir na v1.1. Não são de segurança nem perdem dados. Prioridade é entregar o app para o usuário testar. Só QA-230 e QA-240 (ALTA) bloqueiam.
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).
