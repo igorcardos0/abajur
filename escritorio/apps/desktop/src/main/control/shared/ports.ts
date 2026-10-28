@@ -79,7 +79,7 @@ export function targetKey(target: AgentTarget): string {
 /**
  * Log record allowlist (SR-033): never the request body, the key, an HMAC, a nonce or the message text.
  * `status` is a short code (e.g. `none`, `message`, `deny`, `held`, `released`, `client-hmac-mismatch`,
- * `request-invalid`, `request-too-big`, `hello-invalid`, `handshake-timeout`, `pipe-in-use`, `acl-applied`).
+ * `request-invalid`, `request-too-big`, `hello-invalid`, `hello-timeout`, `request-timeout`, `pipe-in-use`, `acl-applied`).
  */
 export interface ControlLogRecord {
   readonly ts: string;

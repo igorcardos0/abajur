@@ -6,7 +6,7 @@
 
 "Pipeline" neste produto é o caminho **evento normalizado → banco → leitura/replay**, dentro de um único processo com SQLite (ADR-005). Não há CDC, fila, Dagster nem warehouse externo: o `redact` já rodou antes (hook e ingestor), o modelo está em [`modelo.md`](modelo.md) e as métricas em [`metricas.md`](metricas.md)/[`qualidade.md`](qualidade.md).
 
-**Padrão escolhido: lote por transação (batch incremental), sem streaming.** O ingestor do app (O2-BE-03) lê o spool com checkpoint, acumula eventos e chama `ingestBatch` por lote. Motivos: um só escritor local, RNF-02 pede ≤ 1 s do evento à tela (um lote fecha em ~100 ms), e a idempotência por `event_id`/`dedup_key` torna seguro reenviar qualquer trecho do spool (backfill = reenviar). CDC/Kafka/streaming não se aplicam: não há banco de origem a observar nem consumidor externo.
+**Padrão escolhido: lote por transação (batch incremental), sem streaming.** O ingestor do app (O2-BE-03) lê o spool com checkpoint, acumula eventos e chama `ingestBatch` por lote. Motivos: um só escritor local, RNF-02 pede ≤ 1 s do evento à tela (um lote de 500 fecha em 154 ms de mediana e 284 ms de p95, §9.1), e a idempotência por `event_id`/`dedup_key` torna seguro reenviar qualquer trecho do spool (backfill = reenviar). CDC/Kafka/streaming não se aplicam: não há banco de origem a observar nem consumidor externo.
 
 ## 1. Fluxo
 
@@ -169,7 +169,7 @@ function flush(batch: NormalizedEvent[]): void {
 }
 ```
 
-- **Tamanho do lote:** **500 eventos ou 200 ms** (o que ocorrer primeiro). Medido (§9): 100 a 1000 eventos por lote rendem quase o mesmo por segundo de CPU; 500 fecha em ~100 ms de mediana, deixa folga para RNF-02 (≤ 1 s do evento à tela) e limita o tempo que o lock fica tomado (o refresh, `deleteProject` e o reprocesso esperam esse tempo).
+- **Tamanho do lote:** **500 eventos ou 200 ms** (o que ocorrer primeiro). Medido (§9): 100 a 1000 eventos por lote rendem quase o mesmo por segundo de CPU; 500 fecha em 154 ms de mediana (p95 284 ms; pior lote isolado 1100,8 ms na máquina compartilhada), deixa folga para RNF-02 (≤ 1 s do evento à tela) na grande maioria dos lotes e limita o tempo que o lock fica tomado (o refresh, `deleteProject` e o reprocesso esperam esse tempo).
 - **Back-pressure:** buffer limitado (ex. 10 mil eventos); se encher, pare de ler o spool (ele é a fonte de verdade).
 - **Reenvio/backfill:** reenviar qualquer trecho do spool é seguro (idempotente). Um backfill é só repetir `ingestBatch` em lotes de 500 na ordem do spool; um único escritor, sem limite de concorrência a configurar.
 - **Leitura:** abra outro handle (`readonly: true`) na thread que serve a UI; WAL deixa ler enquanto o ingestor escreve (testado e medido no bench).
@@ -211,21 +211,90 @@ Reproduzir (no diretório `packages/db`; Node 24, sem dependências novas; arqui
 
 ```
 pnpm --filter @escritorio/db bench:load      # = node bench/load-db.ts --events 1000000 --out bench/out/bench-1m.db
-pnpm --filter @escritorio/db bench:ingest    # = node bench/ingest.ts   (200 mil eventos, 5 repetições por linha)
+pnpm --filter @escritorio/db bench:ingest    # = node bench/ingest.ts   (215.830 eventos oferecidos, 208.555 distintos; 5 repetições por linha)
 pnpm --filter @escritorio/db bench:replay    # = node bench/replay.ts   (5 repetições, 1000 seeks)
 ```
 
-RESULTADOS_PLACEHOLDER
+**Origem dos números.** Copiados, sem arredondar para melhor, de `packages/db/bench/out/logs/{load,ingest,replay}.txt`, `bench/out/{ingest,replay}.json` e `bench/out/bench-1m.db.meta.json` (execução de 2026-10-28; `load` até 01:47, `replay` até 01:49, `ingest` terminou às 02:15). Nesta rodada de documentação os benches **não foram repetidos**. Mediana e pior caso são sobre as 5 repetições de cada linha; "pior" = o pior valor entre as repetições (o menor, quando maior é melhor).
+
+**Máquina e versões** (iguais nos três logs): Intel Core i5-13420H (12 threads), 15,7 GiB de RAM, Windows 11 (`Windows_NT 10.0.26300 x64`), Node v24.22.0, SQLite 3.53.4, better-sqlite3 13.0.3, drizzle-orm 0.45.4, schema v1; disco com ~241 GiB livres (tipo do disco não registrado pelo bench). **A máquina estava compartilhada**: outras frentes (testes, builds, outros benches) usavam CPU e disco durante as medições. Os tempos são, portanto, mais pessimistas e mais ruidosos que numa máquina quieta (a dispersão aparece nos "piores" abaixo); o `ev/CPU-s` (`threadCpuUsage`) é o número menos sensível à disputa.
+
+### 9.1 Ingestão sustentada (`bench:ingest`, RNF-07 e RNF-03)
+
+Comando: `node bench/ingest.ts` (padrão: `--events 200000 --reps 5 --batches 100,500,1000`, mais a fase com leitor). Carga: 5 sessões de um projeto intercaladas (round-robin), banco em **arquivo** novo a cada repetição, WAL, `synchronous = NORMAL`; **215.830 eventos oferecidos, 208.555 distintos esperados** (7.275 repetições entre origens descartadas pela `dedupKey`), 5 repetições por linha.
+
+| Fase | Eventos/s médios (mediana \| pior) | Eventos por CPU-s (mediana) | p5 das janelas de 1 s (mediana \| pior) | p95 de latência do lote, ms (mediana \| pior) | Lote mais lento (pior), ms | WAL máx., MiB | RNF-07 | RNF-03 |
+|---|---|---|---|---|---|---|---|---|
+| lote 100 | 2685 \| 2240 | 3657 | 2190 \| 1495 | 113,8 \| 150,9 | 459,2 | 4,9 | PASS | PASS |
+| lote 500 | 3031 \| 2193 | 3993 | 2345 \| 985 | 284,2 \| 524,2 | 1100,8 | 6,2 | PASS | PASS |
+| lote 1000 | 3403 \| 2576 | 4150 | 2775 \| 1000 | 389,8 \| 647,3 | 1050,5 | 7,9 | PASS | PASS |
+| lote 500 + leitor | 3326 \| 2766 | 4079 | 1995 \| 1945 | 274,5 \| 282,7 | 368,9 | 16,1 | PASS | PASS |
+
+Lidos de `ingest.json` (mediana \| pior das 5 repetições) para completar a tabela: latência **mediana (p50) do lote** 21,3 \| 22,7 ms (lote 100), **154,5 \| 185,3 ms (lote 500)**, 279,4 \| 345,3 ms (lote 1000), 133,4 \| 167,0 ms (500 + leitor); pior janela isolada de 1 s: 1225 (lote 100), **500** (lote 500), 860 (lote 1000) e 1495 (500 + leitor) eventos/s; duração de uma repetição (mediana): 77,7 s (lote 100), 68,8 s (lote 500), 61,3 s (lote 1000), 62,7 s (500 + leitor); banco final de 163,0 MiB em todas.
+
+- **Veredito RNF-07 (>= 500 eventos/s sustentados): PASS.** O critério do bench exige que a **menor** média e o **menor** p5 entre as repetições fiquem >= 500: o pior caso medido foi **2.193 eventos/s de média** (lote 500) e **985 eventos/s de p5** (lote 500), 4,4 e 2,0 vezes o exigido, mesmo com a máquina compartilhada. Ressalva honesta: uma única janela de 1 s chegou a **500 eventos/s** (lote 500, repetição mais lenta), exatamente no limite; nenhuma janela ficou abaixo.
+- **Veredito RNF-03 (0 perda, 0 duplicata): PASS.** Em todas as 20 execuções: `inserted = expected = 208.555`, `lost = 0`, `integrity_check = ok`.
+- **Leitor concorrente em WAL: PASS.** Outra conexão, em outra thread, leu as linhas do tempo das 5 sessões (páginas de 200) durante toda a ingestão, sem nenhum `SQLITE_BUSY` (`errors = 0` nas 5 repetições):
+
+| Repetição | Páginas lidas | Eventos lidos | Latência da página p50 (ms) | p95 (ms) | máx. (ms) | Erros |
+|---|---|---|---|---|---|---|
+| 1 | 3363 | 667894 | 17,97 | 61,36 | 155,5 | 0 |
+| 2 | 4910 | 976401 | 9,38 | 37,60 | 176,7 | 0 |
+| 3 | 5776 | 1146392 | 5,79 | 19,28 | 65,5 | 0 |
+| 4 | 4865 | 965915 | 6,44 | 20,26 | 74,4 | 0 |
+| 5 | 5234 | 1041789 | 9,44 | 25,77 | 116,3 | 0 |
+
+  A fase "+ leitor" não é mais lenta que a sem leitor (mediana 3326 contra 3031 eventos/s); a diferença entre fases está dentro do ruído da máquina compartilhada e **não** deve ser lida como "o leitor acelera a escrita".
+- **Tamanho do lote.** Entre 100 e 1000 eventos por lote, a CPU por evento muda pouco (3657 a 4150 eventos por CPU-s, +13 %), mas a latência do lote cresce quase linearmente (p50 de 21 para 279 ms). A recomendação de §7 (500 eventos ou 200 ms) mantém o p95 do lote em 284 ms (pior 524 ms), com folga para RNF-02 na maioria dos lotes; o **pior lote isolado de 500 foi 1100,8 ms** (e de 1000, 1050,5 ms), medido com a máquina disputada, ou seja, acima de 1 s. RNF-02 (<= 1 s do evento à tela) não é medido ponta a ponta aqui (falta o canal até a UI), e esse pior lote é um risco a revalidar em máquina quieta (§10 item 10).
+
+### 9.2 Abrir 20 mil eventos e seek (`bench:replay`, RNF-05)
+
+Comando: `node bench/replay.ts` (5 repetições, 1.000 seeks por repetição; "frio" = conexão reaberta antes de cada medida). Sessão: **20.934 eventos** (`produto-medio`, `--scale 5`), **41 snapshots** (a cada 500 eventos, estado opaco de ~50 KB, 0,5 MiB guardados comprimidos), arquivo de 16,7 MiB. Delta do seek: mediana de 252 eventos, no máximo 499.
+
+| Medida (ms) | Mediana | Pior |
+|---|---|---|
+| `loadReplay`, com payload, frio | 870,2 | 1060,1 |
+| `loadReplay`, com payload, quente | 885,4 | 991,1 |
+| `loadReplay`, `withPayload: false`, frio | 125,1 | 136,9 |
+| `loadReplay`, `withPayload: false`, quente | 125,9 | 134,9 |
+| `iterateTimeline` (todos os eventos), frio | 992,1 | 1034,4 |
+| `iterateTimeline` (todos os eventos), quente | 983,7 | 1032,5 |
+| seek, o primeiro numa conexão fria | 18,6 | 19,4 |
+| seek p50, frio | 10,4 | 10,6 |
+| seek p95, frio | 42,0 | 43,6 |
+| seek p99, frio | 67,5 | 72,4 |
+| seek máx., frio | 99,8 | 116,9 |
+| seek p50, quente | 10,1 | 10,8 |
+| seek p95, quente | 41,8 | 44,1 |
+| seek p99, quente | 63,5 | 74,1 |
+| seek máx., quente | 100,0 | 108,4 |
+
+- **RNF-05, abrir 20 mil eventos <= 2 s: PASS.** Frio e com payload: mediana 870 ms, pior 1060 ms (53 % do orçamento).
+- **RNF-05, seek <= 200 ms: PASS.** Frio: pior seek individual entre 5 x 1.000 = **116,9 ms**; pior p99 = 72,4 ms.
+- Sem payload a abertura leva 125 ms (mediana): decodificar os payloads responde por ~86 % do custo da abertura com payload.
+
+### 9.3 Banco de 1 milhão de eventos (`bench:load`)
+
+Comando: `node bench/load-db.ts --events 1000000 --out bench/out/bench-1m.db` (padrão: `--scenario produto-medio`, sem semente, lotes de 500, `ingestBatch` por lote).
+
+| Eventos | Sessões | Projetos | Tempo (s) | Eventos/s | Tamanho | Bytes/evento | Repetições descartadas | Digest do conteúdo |
+|---|---|---|---|---|---|---|---|---|
+| 1.000.000 | 48 | 1 | 487,7 | 2050 | 783,3 MiB | 821 (821,32) | 34.869 | `3a6dc5fbb51f46e5` |
+
+Base replicada: 21.664 eventos gerados, 20.934 distintos, copiados em 48 sessões distintas; o tempo total do comando foi 8 min 35 s (inclui gerar a base e escrever o arquivo). Vazão parcial: 2216, 2257, 2218, 2018 e 2050 eventos/s ao fim de 10, 20, 30, 40 e 48 sessões (queda de ~8 % com o banco crescendo). Gravados exatamente 1.000.000, WAL de 0 MiB ao final.
+
+- **Bytes por evento: 821,3**, contra 809,6 medidos pela modelagem em 195 mil eventos (`modelo.md` §7): +1,4 %. Extrapolação linear: **5 milhões = ~3,8 GiB (~4,1 GB)**, dentro da faixa de 2 a 5 GB do PLANO e abaixo da estimativa conservadora de ~4,5 GB; o gatilho para reabrir o D-05 (hash de `dedup_key`) continua sendo passar de ~4,5 GB.
+- O arquivo `bench-1m.db` hoje mede 830.038.016 bytes (791,6 MiB) e foi modificado às 01:49, depois do fim do `load` (01:47): a diferença de ~8 MiB provavelmente vem das tabelas de agregado preenchidas por outra frente (`bench:metrics`, que atualiza as sessões `dirty`); isso não foi verificado nesta rodada. Os 783,3 MiB e os 821 B/evento acima são os do `load`, antes disso.
 
 ## 10. Limites conhecidos
 
 1. **Um escritor por vez.** Dois ingestores, o refresh de agregados, o reprocesso e `deleteProject` disputam o lock de escrita (esperam o `busy_timeout`, 5 s, depois `BUSY`). O app deve ter **um** ingestor.
 2. **Sessão pertence ao projeto do primeiro evento.** Uma sessão que começa sem `project_dir` e ganha um depois continua em "(sem projeto)".
 3. **Evento envenenado trava o lote.** `ingestBatch` desfaz o lote todo e aponta o `index`; quem chama precisa isolar o evento (o ingestor valida antes, então só um `CHECK` do banco chega aqui).
-4. **Decodificar payload é o custo da abertura do replay** (~80 % dos ~0,9 s para 20 mil eventos). `withPayload: false` leva ~0,12 s. Se o reducer precisar de payload só de alguns tipos, leia o esqueleto e peça os payloads por `kinds`.
-5. **A compressão com dicionário é ~37 % da CPU da ingestão** (perfil: `zlib` ~4 s de 13 s para 42 mil eventos). Sobra folga (≥ 4 mil eventos por segundo de CPU contra 500 exigidos); se for preciso mais, é a primeira alavanca (nível/dicionário do codec, ou compressão fora da thread de escrita).
+4. **Decodificar payload é o custo da abertura do replay** (~86 % dos 870 ms medidos para 20.934 eventos: 870 contra 125 ms sem payload, §9.2). `withPayload: false` leva ~0,12 s. Se o reducer precisar de payload só de alguns tipos, leia o esqueleto e peça os payloads por `kinds`.
+5. **A compressão com dicionário é ~37 % da CPU da ingestão** (perfil: `zlib` ~4 s de 13 s para 42 mil eventos). Sobra folga (3,7 a 4,2 mil eventos por segundo de CPU, mediana por linha do §9.1, contra 500 exigidos); se for preciso mais, é a primeira alavanca (nível/dicionário do codec, ou compressão fora da thread de escrita).
 6. **Resíduo anterior ao `secure_delete = FAST`** só sai com `VACUUM` completo (§5).
 7. **`activeAgents`** não conta agente cujo `agent_start` nunca foi observado (só aparece em eventos de outros) e vale 0 em sessão `stopped`/`ended`.
 8. **A trilha de ações (`listUserActions`)** varre o intervalo da sessão em `events` (kind não é indexado, modelo.md D-12) ou a tabela `user_actions`: milissegundos por sessão.
 9. **Eventos de uma sessão em dois processos** (hook externo e sessão hospedada do mesmo `session_id`) convergem pela mesma `dedupKey`, mas a `origin` vira `hosted` se qualquer um vier do SDK.
-10. **Bench em máquina compartilhada.** Os números de tempo oscilam com a carga de outros processos; por isso `bench:ingest` também reporta eventos por segundo de CPU (`threadCpuUsage`), que não depende da disputa pelo processador.
+10. **Bench em máquina compartilhada.** Os resultados do §9 foram medidos com outras frentes usando CPU e disco; o pior lote de 500 eventos (1100,8 ms) passou de 1 s e deve ser revalidado em máquina quieta antes de se afirmar RNF-02 ponta a ponta. Os números de tempo oscilam com a carga de outros processos; por isso `bench:ingest` também reporta eventos por segundo de CPU (`threadCpuUsage`), que não depende da disputa pelo processador.

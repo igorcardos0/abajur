@@ -301,6 +301,67 @@ describe('createControlService', () => {
     expect(h.call().responses).toEqual([{ action: 'none' }]);
   });
 
+  it('targetEnded of a subagent acts on the exact target only', async () => {
+    const h = await harness();
+    await h.service.stop(tA);
+    await h.service.stop(tB);
+    await h.service.targetEnded(tA);
+    expect(h.call({ agent_id: A }).responses).toEqual([{ action: 'none' }]);
+    expect(h.call({ agent_id: B }).responses).toEqual([{ action: 'deny' }]); // sibling untouched
+  });
+
+  it('targetEnded of the main agent ends the whole session: subagents, pauses, held calls and queues', async () => {
+    const h = await harness();
+    const C = 'agent-c';
+    const OTHER = 'sess-other-session';
+    const tC = { sessionId: S, agentId: C };
+    const tOther = { sessionId: OTHER, agentId: A };
+    const tOtherStopped = { sessionId: OTHER, agentId: B };
+
+    // Session S: A stopped, B has two queued messages, C paused with a held call and a queued message.
+    await h.service.stop(tA);
+    const b1 = await h.service.enqueueMessage(tB, 'b1');
+    const b2 = await h.service.enqueueMessage(tB, 'b2');
+    await h.service.pause(tC, 60_000);
+    const heldC = h.call({ agent_id: C });
+    const c1 = await h.service.enqueueMessage(tC, 'c1');
+    if (!b1.ok || !b2.ok || !c1.ok) throw new Error('enqueue failed');
+    expect(heldC.responses).toEqual([]);
+
+    // Another session: a stop, a pause with a held call and a queued message.
+    await h.service.stop(tOtherStopped);
+    await h.service.pause(tOther, 60_000);
+    const heldOther = h.call({ session_id: OTHER, agent_id: A });
+    const o1 = await h.service.enqueueMessage(tOther, 'o1');
+    if (!o1.ok) throw new Error('enqueue failed');
+
+    const result = await h.service.targetEnded(tMain);
+
+    // Messages of the session failed, in creation order; none from the other session.
+    expect(result.failedMessageIds).toEqual([b1.value.messageId, b2.value.messageId, c1.value.messageId]);
+    // The held call of C was released with none (never deny, never the failed message).
+    expect(heldC.responses).toEqual([{ action: 'none' }]);
+    expect(h.service.heldCount).toBe(1); // only the other session's call is still held
+    // Nothing denies anymore in the ended session.
+    for (const agent of [A, B, C, null]) {
+      expect(h.call({ agent_id: agent }).responses).toEqual([{ action: 'none' }]);
+    }
+    // Persisted: no stop left in S, the stop of the other session survives.
+    const saved = h.saves.at(-1);
+    expect(saved?.stops.map((s) => s.sessionId)).toEqual([OTHER]);
+    // The pause timer of S is gone (no auto-release notice), the other session keeps its own.
+    vi.advanceTimersByTime(60_000);
+    const autoReleased = h.events.filter((e) => e.type === 'pause_auto_released');
+    expect(autoReleased).toHaveLength(1);
+    expect(autoReleased[0]).toMatchObject({ target: tOther, heldReleased: 1 });
+    // Other session: held call got the queued message on release, stop still denies.
+    expect(heldOther.responses[0]?.action).toBe('message');
+    expect(h.call({ session_id: OTHER, agent_id: B }).responses).toEqual([{ action: 'deny' }]);
+    const view = h.service.snapshot();
+    expect(view.messages.filter((m) => m.target.sessionId === S && m.status === 'queued')).toEqual([]);
+    expect(view.messages.filter((m) => m.target.sessionId === S && m.status === 'failed')).toHaveLength(3);
+  });
+
   it('a client that goes away is removed from the held calls', async () => {
     const h = await harness();
     await h.service.pause(tA, 60_000);

@@ -39,7 +39,12 @@ Ao chamar seus subagentes pela ferramenta `Agent`, passe o parâmetro `model`:
 - A revisão final é sua, no seu próprio modelo.
 - Registre no relatório que modelo cada subagente usou.
 
-## 4.1 O usuário está usando o PC (jogando) enquanto o time trabalha
+## 4.1 Janelas e GPU
+> **Atualização (2026-10-28):** o usuário deixou o PC só para o desenvolvimento.
+> - **Liberado:** o teste visual e a medição de fps, uma de cada vez. Avise o techlead antes de rodar o `perf:fps`.
+> - **Continua valendo:** nada de janela desnecessária, `windowsHide` em todos os processos filhos e folga de CPU.
+
+Regra original, de quando o usuário estava jogando:
 - **Nenhuma janela visível.**
   - Todo processo filho que você criar (Node `spawn`/`execFile`, Rust `Command`, scripts) usa `windowsHide: true`, ou `CREATE_NO_WINDOW` no Rust, para não piscar console.
   - Playwright e navegadores rodam só em modo headless.

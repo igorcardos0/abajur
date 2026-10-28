@@ -3,6 +3,11 @@
 // process creation + client startup, no server). Added p95 = p95(total) − p95(floor) must be ≤ 10 ms (RNF-01 as
 // proposed in controle-pipe.md §8.1). Server internal time = connection accepted → response written (msFrom
 // 'connection' of the pipe server log). Run this file alone: parallel test files distort the numbers.
+//
+// OPT-IN: the benchmark only runs with ESCRITORIO_CTL_BENCH=1 (in the default suite it shows up as skipped, because
+// CPU contention from other test files makes the p95 flaky). Official command (from the repo root):
+//   ESCRITORIO_CTL_BENCH=1 pnpm --filter @escritorio/desktop exec vitest run src/main/control/integration/latency.test.ts --maxWorkers=1
+// PowerShell: $env:ESCRITORIO_CTL_BENCH='1'; pnpm --filter @escritorio/desktop exec vitest run src/main/control/integration/latency.test.ts --maxWorkers=1
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -39,17 +44,20 @@ let exe = '';
 let dir = '';
 let svc: ControlService | undefined;
 
+const BENCH = process.env.ESCRITORIO_CTL_BENCH === '1';
+
 beforeAll(async () => {
+  if (!BENCH) return;
   exe = await ensureHookCtlExe();
   dir = await mkdtemp(path.join(os.tmpdir(), 'escritorio-ctl-bench-'));
 }, 600_000);
 
 afterAll(async () => {
   await svc?.close();
-  await rm(dir, { recursive: true, force: true });
+  if (dir !== '') await rm(dir, { recursive: true, force: true });
 });
 
-describe('latency of the control server (real exe)', () => {
+describe.runIf(BENCH)('latency of the control server (real exe)', () => {
   it(`adds ≤ 10 ms at p95 over the process floor (${String(N)} + ${String(N)} calls)`, async () => {
     const { keyFile, key } = await writeTestKey(dir);
     const pipeName = uniqueTestPipeName();

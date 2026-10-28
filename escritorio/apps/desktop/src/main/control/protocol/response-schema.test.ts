@@ -167,8 +167,10 @@ const hostileInput = fc.oneof(
 
 describe('encodeResponseBody: property "never allow / updatedInput / updatedPermissions"', () => {
   it('every emitted body is exactly one of the three shapes (10 000 cases)', () => {
+    let runs = 0;
     fc.assert(
       fc.property(hostileInput, (input) => {
+        runs += 1;
         const out = encodeResponseBody(input);
         assertSafeBody(out.body);
         const parsed = JSON.parse(out.body.toString('utf8')) as { action: string; text?: string };
@@ -177,6 +179,8 @@ describe('encodeResponseBody: property "never allow / updatedInput / updatedPerm
       }),
       { numRuns: 10_000 },
     );
+    // The acceptance criterion is "at least 10 000 cases": prove the property really ran that many times.
+    expect(runs).toBeGreaterThanOrEqual(10_000);
   }, 300_000);
 
   it('a valid message survives unchanged (2 000 cases)', () => {

@@ -316,5 +316,8 @@ os testes registram o número exato. Esta tabela é completada pelos testes de `
 11. **Visitante** (`general-purpose`, `Explore`) → conta em totais, `role: visitor`, fora de ondas e de correções.
 
 ## 9. Mudanças desta definição
-Mudar uma fórmula é mudança de contrato: aumente a versão deste documento, o `metrics_version` gravado nos agregados (coluna em `session_aggregates`;
+Mudar uma fórmula é mudança de contrato: aumente a versão deste documento, o `metrics_version` gravado nos agregados (coluna **inteira** em `session_aggregates`, `>= 1`; a versão 1.0 deste documento é `metrics_version = 1`, constante `METRICS_VERSION` em `packages/db`;
 agregados de versão antiga são recalculados na abertura, ver `modelo.md` §Agregados) e avise o lead-backend para atualizar `packages/core`.
+
+## 10. Implementação no banco e leituras conservadoras
+`packages/db` implementa esta definição (`src/metrics/compute.ts`) e fixa as extensões que o `expected.json` não cobre (tarefas, ondas, esperas, pausas, lacunas, `tokens_subtree`, categorias, ações) em `packages/db/src/metrics/testing/reference-literals.ts`; `packages/core` deve testar contra os mesmos números. Os pontos em que este texto é omisso e a leitura adotada estão em `docs/dados/qualidade.md` §9 (D-1 a D-19); mudar qualquer um exige `metrics_version` 2 nas duas implementações.

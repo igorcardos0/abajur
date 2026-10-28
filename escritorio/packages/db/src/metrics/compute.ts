@@ -210,7 +210,8 @@ function truncate(text: string, max: number): string {
 /** M-13: is a (normalized) written path a code file of the project? */
 export function isCorrectionPath(path: string, projectKeyValue: string): boolean {
   if (projectKeyValue !== '') {
-    const prefix = `${projectKeyValue}/`;
+    // A project at the filesystem root has key '/', whose prefix is '/' (not '//').
+    const prefix = projectKeyValue.endsWith('/') ? projectKeyValue : `${projectKeyValue}/`;
     if (!path.startsWith(prefix)) return false;
     const rel = path.slice(prefix.length);
     return !rel.startsWith('docs/') && !rel.startsWith('.claude/');

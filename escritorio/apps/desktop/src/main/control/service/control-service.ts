@@ -80,6 +80,10 @@ export interface ControlService {
   resume(target: AgentTarget): Promise<{ wasPaused: boolean; released: number }>;
   /** Resolves after the stop is on disk (REC-11). Held calls of the target get `deny` at once. */
   stop(target: AgentTarget): Promise<StopResult>;
+  /**
+   * SubagentStop (`agentId` set): acts on the exact target. SessionEnd/main agent ended (`agentId === null`): the whole
+   * session ends (`ControlState.sessionEnded`): every target's stop, pause, held calls (released with `none`) and queue.
+   */
   targetEnded(target: AgentTarget): Promise<TargetEndedResult>;
   snapshot(): ControlSnapshot;
   readonly status: { readonly pipeName: string; readonly aclApplied: boolean; readonly maxPauseMs: number };
@@ -359,6 +363,20 @@ export async function createControlService(opts: ControlServiceOptions): Promise
     return released;
   }
 
+  /** Session over: drops the pause timers and releases (re-deciding) the held calls of every target of the session. */
+  function releaseSession(sessionId: string): void {
+    for (const armed of [...pauseTimers.values()]) {
+      if (armed.target.sessionId === sessionId) clearPauseTimer(armed.target);
+    }
+    const targets = new Map<string, AgentTarget>();
+    for (const set of held.values()) {
+      for (const entry of set) {
+        if (entry.sessionId === sessionId) targets.set(entry.key, targetOf(entry.call));
+      }
+    }
+    for (const target of targets.values()) releaseTarget(target);
+  }
+
   function clearPauseTimer(target: AgentTarget): void {
     const key = targetKey(target);
     const armed = pauseTimers.get(key);
@@ -482,9 +500,16 @@ export async function createControlService(opts: ControlServiceOptions): Promise
     },
     async targetEnded(target) {
       assertOpen();
-      const result = state.targetEnded(target);
-      clearPauseTimer(target);
-      releaseTarget(target);
+      let result: TargetEndedResult;
+      if (target.agentId === null) {
+        // The main agent ended = the session ended: subagents (stops, pauses, queues) go with it.
+        result = state.sessionEnded(target.sessionId);
+        releaseSession(target.sessionId);
+      } else {
+        result = state.targetEnded(target);
+        clearPauseTimer(target);
+        releaseTarget(target);
+      }
       changed();
       await persistOrThrow();
       return result;

@@ -10,13 +10,13 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O0-BE-01 | lead-backend | 0 | Opus | APROVADO_COM_RESSALVAS. `contracts` com 450 testes passando e as 3 fixtures validadas, conferido pelo techlead. RNF-01 redefinido como acréscimo sobre o piso | relatorios/O0-BE-01-lead-backend.md |
 | O1-BE-02a | lead-backend #2 | 1 | Opus · alto | em andamento | — |
 | O1-BE-02b | lead-backend #3 | 1 | Fable 5.1 · alto | em andamento | — |
-| O1-DA-01 | lead-dados | 1 | Sonnet · alto | em andamento | — |
+| O1-DA-01 | lead-dados | 1 | Sonnet · alto | CONCLUIDO_COM_RESSALVAS. 405 testes, lint e typecheck conferidos pelo techlead. RNF-07: ingestão de 3.031 ev/s, métricas com 1 milhão de eventos em 107 ms p95. RNF-05: 20 mil eventos em 870 ms. Ressalva: projeto com sessão ativa suja leva de 322 a 404 ms; o refresh vai para um worker | relatorios/O1-DA-01-lead-dados.md |
 | O1-QA-00 | lead-qa | 1 | Sonnet · médio | APROVADO_COM_RESSALVAS. E2E com 43 passando e 11 em fixme; perf 45/45; conferido pelo techlead | relatorios/O1-QA-00-lead-qa.md |
 | O1-IN-03 | lead-infra | 1 | Haiku · médio | CONCLUIDO. `verify:supply-chain` 22/22 PASS e scripts 49/49, conferidos pelo techlead. `verifyDepsBeforeRun: warn`. Fichas a recoletar no fim da onda | relatorios/O1-IN-03.1-infra-cicd-observabilidade.md |
-| O1-FE-01a | lead-frontend #1 | 1 | Opus · alto | APROVADO_COM_RESSALVAS. Lint, typecheck e build ok, 251 testes, conferidos pelo techlead. Pendente: repetir perf:fps e test:visual na janela de testes visuais | relatorios/O1-FE-01a-lead-frontend.md |
+| O1-FE-01a | lead-frontend #1 | 1 | Opus · alto | APROVADO_COM_RESSALVAS. Lint, typecheck e build ok, 251 testes, conferidos pelo techlead. perf:fps repetido pelo techlead em 2026-10-28 com o PC livre: RNF-04 PASS, p50 144,9 fps, p5 140,8 fps, intervalo p95 7,1 ms, 33 agentes, Intel UHD. Pendente: test:visual | relatorios/O1-FE-01a-lead-frontend.md |
 | O1-FE-01b | lead-frontend #2 | 1 | Sonnet · alto | em andamento | — |
 | O2-BE-03a | lead-backend #5 | 2 | Sonnet · alto | em andamento (host do SDK) | — |
-| O2-BE-03b | lead-backend #4 | 2 | Opus · alto | em andamento (servidor de controle) | — |
+| O2-BE-03b | lead-backend #4 | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 361 testes com o exe real, conferidos pelo techlead; o servidor acrescenta 1,55 ms no p95. Pedidos: entrada no tsdown, contratos, allowed_server_images | relatorios/O2-BE-03b-lead-backend.md |
 | O2-BE-03c | lead-backend | 2 | — | pendente (ingestor, IPC, notificações; depende da O1-DA-01) | — |
 | O2-FE-02 | lead-frontend | 2 | — | pendente | — |
 | O3-SE-00 | lead-seguranca | 3 | Opus · alto | em andamento (revisão antecipada) | — |
@@ -34,3 +34,8 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - CORRECAO para a O1-IN-03, ainda não enviada. Dois achados MÉDIOS da revisão de segurança do commit e4368d6:
   1. Incluir `configDependencies` em MECHANISM_KEYS e POLICY_KEYS.
   2. Aplicar as mesmas regras a `pnpm.packageExtensions`, `pnpm.patchedDependencies`, `pnpm.pnpmfile` e `pnpm.globalPnpmfile` no `package.json` da raiz e nos manifests do workspace.
+
+## Decisões tomadas pelo techlead (modo autônomo; o usuário revisa no fim)
+- As dúvidas D-1 a D-19 de métricas (docs/dados/qualidade.md §9) ficam como o lead-dados implementou, e METRICS_VERSION continua 1. Motivo: as métricas batem com as fixtures e com um oráculo independente.
+- D-05: o dedup_key continua TEXT.
+- Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).

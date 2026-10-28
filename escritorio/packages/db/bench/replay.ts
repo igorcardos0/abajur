@@ -337,6 +337,7 @@ function main(): void {
     `RNF-05 seek  <= ${String(SEEK_BUDGET_MS)} ms  : ${result.verdict.seekPass ? 'PASS' : 'FAIL'} (cold, worst single seek over ${String(reps)} x ${String(seekCount)}: ${fmt(seekMax.worst, 1)} ms; p99 worst ${fmt(seekP99.worst, 1)} ms)`,
   );
   stdout(`json: ${jsonPath}`);
+  if (!result.verdict.openPass || !result.verdict.seekPass) process.exitCode = 1;
 }
 
 main();

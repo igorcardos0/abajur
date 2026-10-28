@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EscritorioDb } from '../client.ts';
 import { verifyAggregates } from '../quality/verify.ts';
 import { oracleSession } from './oracle.ts';
+import { isCorrectionPath } from './compute.ts';
 import { getProjectMetrics, getSessionMetrics } from './queries.ts';
 import { refreshSessionAggregates } from './refresh.ts';
 import {
@@ -797,5 +798,19 @@ describe('extras of the briefing', () => {
     });
     expect(r.metrics.agents.X1?.tool_ms).toBeNull();
     agreeWithOracle(r);
+  });
+});
+
+describe('isCorrectionPath (M-13)', () => {
+  it('a project at the filesystem root (key "/") counts its code files and still skips docs/.claude', () => {
+    expect(isCorrectionPath('/src/app.ts', '/')).toBe(true);
+    expect(isCorrectionPath('/docs/a.md', '/')).toBe(false);
+    expect(isCorrectionPath('/.claude/x.md', '/')).toBe(false);
+  });
+
+  it('a normal project key needs the separator after the key', () => {
+    expect(isCorrectionPath('c:/p/src/a.ts', 'c:/p')).toBe(true);
+    expect(isCorrectionPath('c:/p2/src/a.ts', 'c:/p')).toBe(false);
+    expect(isCorrectionPath('c:/p/docs/a.md', 'c:/p')).toBe(false);
   });
 });
