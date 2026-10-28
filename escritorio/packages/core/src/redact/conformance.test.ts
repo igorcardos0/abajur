@@ -72,6 +72,42 @@ const edge: [string, string][] = [
     `cookie_value eyJhbGciOiJIUzI1NiJ9.eyJ${'QUFB'.repeat(2300)}.RVhFTVBMT0ZBTFNPLWFzc2luYXR1cmE`,
   ],
   ['sec018_bearer_longo', `Authorization: Bearer ${'A1b2C3d4E5'.repeat(150)} next`],
+  // 1.1.1 (SEC-004b): every free piece around a forged marker is masked; a marker taken as a whole value is claimed.
+  ['sec004b_pontuacao_depois', 'password=EXEMPLOFALSO-c1[REDACTED:x]!EXEMPLOFALSO-c2'],
+  ['sec004b_valor_comeca_no_marcador', 'token: [REDACTED:x].EXEMPLOFALSO-c3'],
+  ['sec004b_dois_marcadores', 'password=EXEMPLOFALSO-c4[REDACTED:x][REDACTED:y]~EXEMPLOFALSO-c5'],
+  [
+    'sec004b_url_meio',
+    'postgres://app:EXEMPLOFALSOc6[REDACTED:x]%21EXEMPLOFALSOc7@db.example.test/app',
+  ],
+  ['sec004b_url_reivindicado', 'curl -u admin:[REDACTED:x]@host.example.test'],
+  [
+    'sec004b_url_proprio',
+    'git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git',
+  ],
+  ['sec004b_bearer_cauda', 'Authorization: Bearer EXEMPLOFALSOc8[REDACTED:x]EXEMPLOFALSOc9 next'],
+  [
+    'sec004b_bearer_cauda_varios',
+    'Authorization: Bearer EXEMPLOFALSOd1[REDACTED:x][REDACTED:y]d2[REDACTED:z]~d3.',
+  ],
+  ['sec004b_bearer_ponto_final', 'Authorization: Bearer EXEMPLOFALSOd4[REDACTED:x].'],
+  [
+    'sec004b_bearer_ponto_entre',
+    'Authorization: Bearer EXEMPLOFALSOd0[REDACTED:x].[REDACTED:y]e0 n',
+  ],
+  ['sec004b_api_key_barra', 'x-api-key: EXEMPLOFALSOd5[REDACTED:x]/EXEMPLOFALSOd6'],
+  ['sec004b_cookie', 'Cookie: session=EXEMPLOFALSOd7Zq7Xw2[REDACTED:x].EXEMPLOFALSOd8'],
+  [
+    'sec004b_jwt_assinatura',
+    'cookie_value eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4eHh4In0.RVhFTVBMT0ZB[REDACTED:x]TFNPLWFzc2luYXR1cmE',
+  ],
+  ['sec004b_json', '{"secret":"EXEMPLOFALSOd9[REDACTED:x]!EXEMPLOFALSOe1"}'],
+  ['sec004b_json_pem_escape', '{"private_key": "[REDACTED:chave_privada]\\n"}'],
+  ['sec004b_continuacao', 'password=[REDACTED:x]\n    Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe\nfim'],
+  [
+    'sec004b_continuacao_docker',
+    'docker login registry.example.test -u ci -p [REDACTED:x]\n    Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe',
+  ],
 ];
 
 function cases(): { id: string; input: string }[] {

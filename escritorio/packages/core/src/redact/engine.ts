@@ -3,19 +3,22 @@
  * runs in the main process, workers and the renderer.
  *
  * One pass over a string:
- *  1. markers already in the text (`[REDACTED:<type>]`) are protected: nothing may overlap them (SR-056);
+ *  1. markers already in the text (`[REDACTED:<type>]`) are protected: nothing may overlap them (SR-056). A match
+ *     over markers masks every free piece of its value (SEC-004b); a match whose value is only markers claims them;
  *  2. views are built (raw → json_unescape ×depth → clean → percent_decode), each mapped back to the original;
  *  3. known secrets (SR-060) are searched in every view (highest precedence);
  *  4. rules run by priority (desc, ties in file order); for each rule, every view in order; for each view the
  *     literal pre-filter, then non-overlapping leftmost-first matches; post-filters on the mask group; a match whose
  *     original range overlaps an accepted one is dropped; a rejected match is dropped with no new search inside it;
- *  5. continuation lines (entropy.continuation_line, SR-059 b) after accepted spans;
+ *  5. continuation lines (entropy.continuation_line, SR-059 b) after claimed markers, then after accepted spans;
  *  6. base64 sequences of the raw text not yet covered are decoded and rescanned (rules + known secrets, one level);
  *     a hit masks the whole sequence;
  *  7. every accepted value with ≥ 12 units is also masked wherever else it appears in the string (any view);
  *  8. spans are replaced by `[REDACTED:<type>]` in the original.
  * `redactText` repeats the pass until the output stops changing (≤ 6 passes), which makes it idempotent by
- * construction: redact(redact(x)) === redact(x). Any failure, the time budget or input > 8 MiB → fail closed (SR-061).
+ * construction: redact(redact(x)) === redact(x). That needs the pass to be a pure function of its text: it never
+ * depends on which pass or call left a marker (SEC-004b). Any failure, the time budget or input > 8 MiB → fail
+ * closed (SR-061).
  */
 import type { RedactRule, RedactRulesFile } from '@escritorio/contracts';
 import { RedactRulesFileSchema, canonicalizeRedactRules } from '@escritorio/contracts';
@@ -75,8 +78,10 @@ export interface RedactStats {
   base64: number;
   /** SEC-005: base64 sequences masked whole because the limits left them unscanned. */
   base64Unexamined: number;
-  /** SEC-004: masks clipped around a `[REDACTED:` marker found inside the value. */
+  /** SEC-004/SEC-004b: masks clipped around a `[REDACTED:` marker found inside the value (and tail pieces after one). */
   markerClipped: number;
+  /** SEC-004b: markers a rule took as its whole value (they then block lower-priority overlapping matches). */
+  markerClaimed: number;
   /** SEC-018: masks extended over the rest of the token after the rule's upper bound. */
   tokenTail: number;
   notLocated: number;
@@ -181,6 +186,14 @@ class SpanSet {
     }
     return out;
   }
+  /** The span that starts exactly at `pos`, if any. */
+  startingAt(pos: number): Span | undefined {
+    return this.owner[pos] === pos + 1 ? this.byStart.get(pos) : undefined;
+  }
+  /** SEC-004b: marks protected markers as claimed (same extent, same text: only the view id changes). */
+  claim(markers: readonly Span[]): void {
+    for (const m of markers) this.byStart.set(m.start, { ...m, view: CLAIMED_VIEW });
+  }
   /** Replaces `old` spans by `span` (the caller checked that `span` covers all of them). */
   replace(old: readonly Span[], span: Span): void {
     for (const o of old) {
@@ -215,12 +228,9 @@ function onlyClosers(text: string, from: number, to: number): boolean {
   return true;
 }
 
-/** `[A-Za-z0-9_-]`: a piece after a marker that starts with one of these is a glued value (SEC-004). */
-function isWordCode(c: number): boolean {
-  return (
-    (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 45
-  );
-}
+/** View id of a protected marker found in the text, and of one a rule claimed as its whole value (SEC-004b). */
+const MARKER_VIEW = 'marker';
+const CLAIMED_VIEW = 'claimed';
 
 /**
  * Token tail (SEC-018): characters of a JWT or of a header credential — `[A-Za-z0-9+/=_.~-]`, the value class of the
@@ -379,6 +389,7 @@ function emptyStats(): RedactStats {
     base64: 0,
     base64Unexamined: 0,
     markerClipped: 0,
+    markerClaimed: 0,
     tokenTail: 0,
     notLocated: 0,
     imagesOmitted: 0,
@@ -656,12 +667,14 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         end: m.index + m[0].length,
         type: '',
         rule: '',
-        view: 'marker',
+        view: MARKER_VIEW,
       });
     }
     const views = buildViews(text, jsonFinal);
     const layout = jsonFinal ? jsonStringLayout(text) : null;
     const detections: Detection[] = [];
+    /** SEC-004b: ends of the rule matches that claimed markers (continuation lines are looked for after them). */
+    const claimAnchors: Detection[] = [];
     const state = { unlocated: false };
 
     const rawText = views[0]?.id === 'raw' && views[0].text === text ? views[0] : null;
@@ -673,31 +686,75 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     };
 
     /**
-     * SEC-004: the mask of a match overlaps only `[REDACTED:` markers that were already in the text (a forged marker
-     * glued to the value). The marker stays protected (SR-056) and, instead of dropping the whole match, the free
-     * pieces of the value are masked: the piece before the first marker always, and a piece after a marker only
-     * when it starts with a word character `[A-Za-z0-9_-]` (a value glued after the marker). A piece that starts
-     * otherwise (`@host/...` after a masked userinfo, `/getMe` after a token) is the context our own masks leave
-     * and stays. Pieces made only of blanks and closing punctuation are never masked.
+     * Pieces of [start, end) left free by `markers` (sorted by start, all overlapping the range), in order. A piece
+     * made only of blanks and closing punctuation is not a value and is left out.
+     */
+    const freePieces = (
+      start: number,
+      end: number,
+      markers: readonly Span[],
+    ): [number, number][] => {
+      const out: [number, number][] = [];
+      let at = start;
+      const piece = (from: number, to: number): void => {
+        if (to > from && !onlyClosers(text, from, to)) out.push([from, to]);
+      };
+      for (const m of markers) {
+        piece(at, Math.min(m.start, end));
+        at = Math.max(at, m.end);
+      }
+      piece(at, end);
+      return out;
+    };
+
+    /**
+     * SEC-004/SEC-004b: the mask of a match overlaps only protected `[REDACTED:` markers (forged, or left by an
+     * earlier pass or call: the engine cannot tell them apart, and must not, or `redact(redact(x))` would differ).
+     * The markers stay (SR-056) and every free piece of the value is masked, wherever it sits: before, between or
+     * after the markers. Only pieces made of blanks and closing punctuation stay. The context our own masks leave
+     * (`@host/...` after a masked userinfo) is kept by the claim (see `free` in step 4), not here.
      */
     const clipAroundMarkers = (span: Span, markers: readonly Span[]): boolean => {
-      const sorted = [...markers].sort((a, b) => a.start - b.start);
       let added = false;
-      let at = span.start;
-      const piece = (from: number, to: number, first: boolean): void => {
-        if (to <= from || onlyClosers(text, from, to)) return;
-        if (!first && !isWordCode(text.charCodeAt(from))) return;
-        if (!accepted.add({ ...span, start: from, end: to })) return;
+      for (const [from, to] of freePieces(span.start, span.end, markers)) {
+        if (!accepted.add({ ...span, start: from, end: to })) continue;
         added = true;
         stats.markerClipped++;
         if (rawText !== null) record(rawText, from, to, span.type);
-      };
-      for (const m of sorted) {
-        piece(at, Math.min(m.start, span.end), at === span.start);
-        at = Math.max(at, m.end);
       }
-      piece(at, span.end, at === span.start);
       return added;
+    };
+
+    /**
+     * SEC-004b: a marker does not stop the token tail (SEC-018). After the tail, while an unclaimed marker starts
+     * right there, the tail characters that follow it are masked as one more piece (the marker stays) and the tail
+     * goes on; markers glued to each other are crossed one by one. A piece made only of closing punctuation (a
+     * final `.`) stays unmasked, and ends the tail unless another marker starts right after it.
+     */
+    const tailPastMarkers = (span: Span): boolean => {
+      let end = span.end;
+      let grew = false;
+      for (;;) {
+        const m = accepted.startingAt(end);
+        if (m?.view !== MARKER_VIEW) return grew;
+        let to = m.end;
+        while (to < text.length && isTail(to) && accepted.startingAt(to) === undefined) to++;
+        if (to === m.end) {
+          end = m.end;
+          continue;
+        }
+        if (onlyClosers(text, m.end, to)) {
+          // Not a value (a final `.`): it stays, and the tail goes on only if another marker follows it.
+          if (accepted.startingAt(to)?.view !== MARKER_VIEW) return grew;
+          end = to;
+          continue;
+        }
+        if (!accepted.add({ ...span, start: m.end, end: to })) return grew;
+        grew = true;
+        stats.markerClipped++;
+        if (rawText !== null) record(rawText, m.end, to, span.type);
+        end = to;
+      }
     };
 
     /** `tail`: extend the mask over the rest of the token (SEC-018); rules of kind `jwt`/`header` only. */
@@ -727,7 +784,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       const span: Span = { start: r[0], end: r[1], type, rule, view: view.id };
       if (!accepted.add(span)) {
         const old = accepted.overlapping(span.start, span.end);
-        if (old.length > 0 && old.every((o) => o.view === 'marker'))
+        if (old.length > 0 && old.every((o) => o.view === MARKER_VIEW))
           return clipAroundMarkers(span, old);
         // The same rule found, in another view, a larger occurrence of a token it had masked in part (a token
         // split by an invisible character or an escape): the union is the real extent of the token.
@@ -743,8 +800,10 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       }
       // The detection keeps the matched value (not the tail): propagation searches it and re-applies the tail.
       const tails = tail && layout === null;
-      if (tails && accepted.extend(span, text.length, isTail) !== span) stats.tokenTail++;
+      const grown = tails ? accepted.extend(span, text.length, isTail) : span;
+      if (grown !== span) stats.tokenTail++;
       record(view, s, e, type, tails);
+      if (tails) tailPastMarkers(grown);
       return true;
     };
 
@@ -780,10 +839,32 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         const free = (s: number, e: number): boolean => {
           const r = mapRange(view, s, e, text.length);
           if (r === null || !accepted.overlaps(r[0], r[1])) return true;
+          const old = accepted.overlapping(r[0], r[1]);
+          // SEC-004b, claim: the value is only markers (plus blanks and closing punctuation), i.e. the rule takes
+          // the markers as its whole value, exactly as if they were the value it had masked. They become claimed:
+          // a later overlapping match (lower priority, or a later view) is dropped as it would be by that mask, so
+          // `token:[REDACTED:senha]@host/path` keeps `@host/path` (url_userinfo claims before assignment_keyword).
+          // The end of the match anchors a continuation line (step 5). Checked before the post-filters: a marker
+          // is never a value, whatever the exclusions say.
+          if (
+            old.every((o) => o.view === MARKER_VIEW) &&
+            freePieces(r[0], r[1], old).length === 0
+          ) {
+            accepted.claim(old);
+            stats.markerClaimed += old.length;
+            claimAnchors.push({
+              view,
+              viewStart: s,
+              viewEnd: e,
+              type: rule.markerType,
+              tail: false,
+            });
+            return false;
+          }
           // Same-rule overlap from another view: let `accept` decide whether it grows the span.
-          return accepted
-            .overlapping(r[0], r[1])
-            .every((o) => o.view === 'marker' || (o.rule === rule.id && o.view !== view.id));
+          return old.every(
+            (o) => o.view === MARKER_VIEW || (o.rule === rule.id && o.view !== view.id),
+          );
         };
         ruleMatches(rule, view, {
           free,
@@ -797,27 +878,30 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
 
     // 5. continuation lines
     if (ent.continuation_line) {
-      // The array grows while it is iterated: a continuation line can be followed by another one.
-      for (const d of detections) {
+      const continueAfter = (d: Detection): void => {
         const t = d.view.text;
         let p = d.viewEnd;
         if (t.charCodeAt(p) === 13) p++;
-        if (t.charCodeAt(p) !== 10) continue;
+        if (t.charCodeAt(p) !== 10) return;
         p++;
         const indentStart = p;
         while (p - indentStart < 64 && (t.charCodeAt(p) === 32 || t.charCodeAt(p) === 9)) p++;
-        if (p === indentStart) continue;
+        if (p === indentStart) return;
         const tokStart = p;
         while (p < t.length && p - tokStart <= 512 && isTokenChar(t[p] ?? '')) p++;
         const len = p - tokStart;
-        if (len < ent.min_length || len > 512) continue;
-        if (p < t.length && t.charCodeAt(p) !== 10 && t.charCodeAt(p) !== 13) continue;
+        if (len < ent.min_length || len > 512) return;
+        if (p < t.length && t.charCodeAt(p) !== 10 && t.charCodeAt(p) !== 13) return;
         const token = t.slice(tokStart, p);
-        if (shannonMillibits(token) < ent.min_millibits_per_char) continue;
+        if (shannonMillibits(token) < ent.min_millibits_per_char) return;
         if (identifierEx.some((re) => re.test(token)) || referenceEx.some((re) => re.test(token)))
-          continue;
+          return;
         if (accept(d.view, tokStart, p, d.type)) stats.continuation++;
-      }
+      };
+      // Claim anchors first (SEC-004b: a marker taken as a value is followed like the value it stands for), then
+      // the detections. That array grows while it is iterated: a continuation line can be followed by another one.
+      for (const d of claimAnchors) continueAfter(d);
+      for (const d of detections) continueAfter(d);
     }
 
     // 6. base64 (one level, raw text only)

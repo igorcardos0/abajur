@@ -107,6 +107,27 @@ Cada item tem a reprodução em `security-review.test.ts` e casos novos em `__fi
 
 Os itens que o Rust precisa reproduzir estão em `docs/techlead/pedidos/O1-BE-02a.md` (P1).
 
+## 1.1.1: SEC-004b (O1-BE-02a-CORR-01, lead-backend)
+
+A revisão do commit 5764dcb achou um contorno do SEC-004: um pedaço depois de um marcador forjado que começava com
+um caractere fora de `[A-Za-z0-9_-]` (`password=abc[REDACTED:x]!resto`) ficava em claro, e a cauda de um `Bearer`
+parava no marcador. Nenhuma regra mudou; só o `catalog_version` (1.1.0 → 1.1.1), porque a semântica do motor mudou.
+
+- **Recorte sem isenção.** Se a máscara se sobrepõe só a marcadores não reivindicados, mascara-se **todo** pedaço
+  livre do valor (antes, entre e depois dos marcadores). Só fica o pedaço feito de espaço e pontuação de fechamento.
+- **Reivindicação.** Se o valor casado é só marcadores (mais espaço e fechamento), a regra toma os marcadores como
+  seu valor: eles passam a bloquear os casamentos seguintes que se sobreponham (prioridade menor ou visão posterior),
+  como o faria a máscara daquela regra. É isso que mantém o `@host/caminho` de
+  `https://x-access-token:[REDACTED:senha]@host/caminho` (o `url_userinfo` reivindica antes do `assignment_keyword`).
+  O fim do casamento ancora uma linha de continuação.
+- **Cauda através do marcador.** Nas regras `jwt`/`header`, a cauda atravessa marcadores colados e mascara os
+  caracteres de cauda depois de cada um.
+- **Por que não identificar os nossos marcadores pela posição ou pela passada.** O hook mascara e o ingestor mascara
+  de novo; `redact(redact(x)) === redact(x)` (SR-056) só vale se a passada for função pura do texto. Um marcador
+  "nosso" de uma chamada anterior é indistinguível de um forjado, e a regra tem de dar o mesmo resultado para os dois.
+  A reivindicação garante que um marcador forjado nunca rende mais do que um valor real no mesmo lugar.
+- Contador novo: `markerClaimed`. Regra exata e vetores para o Rust: `docs/techlead/pedidos/O1-BE-02a.md`, SEC-004b.
+
 ## Paridade com o Rust
 
 A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o

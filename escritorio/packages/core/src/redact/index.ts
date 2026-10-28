@@ -107,6 +107,7 @@ function structuredCloneEmpty(): RedactStats {
     base64: 0,
     base64Unexamined: 0,
     markerClipped: 0,
+    markerClaimed: 0,
     tokenTail: 0,
     notLocated: 0,
     imagesOmitted: 0,

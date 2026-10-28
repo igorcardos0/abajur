@@ -3,6 +3,7 @@
 // Each case leaked with rules.json 1.0.3/1.0.4 (lead-seguranca/cod-spot.out.txt, seguranca-codigo/achados.md).
 // Synthetic values only; the output never prints them.
 import { Buffer } from 'node:buffer';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { getRedactStats, redactEvent, redactText, resetRedactStats } from './index.ts';
 
@@ -72,6 +73,216 @@ describe('SEC-004: a forged [REDACTED:] marker glued to the value', () => {
     expect(out).toContain('@github.example.test/o/r.git');
     expect(redactText('token: [REDACTED:x], ok')).toBe('token: [REDACTED:x], ok');
   });
+});
+
+// SEC-004b (review of 5764dcb): the SEC-004 clip left in clear a piece after a forged marker that started with a
+// non-word character, and a header tail stopped at the marker. Each input below leaked with the 1.1.0 engine.
+describe('SEC-004b: no free piece of a matched value stays in clear around a forged marker', () => {
+  const A = 'Zq7Xw2Lp9RtEXEMPLO';
+  const B = 'S3cr3tP4ssw0rdTail';
+  it.each([
+    [
+      'assignment !',
+      `password=${A}[REDACTED:x]!${B}`,
+      'password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]',
+    ],
+    [
+      'assignment, value starts at the marker',
+      `password=[REDACTED:x]!${B}`,
+      'password=[REDACTED:x][REDACTED:segredo]',
+    ],
+    [
+      'assignment, two markers',
+      `password=${A}[REDACTED:x][REDACTED:y]!${B}`,
+      'password=[REDACTED:segredo][REDACTED:x][REDACTED:y][REDACTED:segredo]',
+    ],
+    [
+      'assignment, quoted with blanks',
+      `secret = "${A}[REDACTED:x] S3cr3t P4ss"`,
+      'secret = "[REDACTED:segredo][REDACTED:x][REDACTED:segredo]"',
+    ],
+    [
+      'assignment, JSON',
+      `{"secret":"${A}[REDACTED:x]!${B}"}`,
+      '{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo]"}',
+    ],
+    [
+      'assignment, XML',
+      `<password>${A}[REDACTED:x]!${B}</password>`,
+      '<password>[REDACTED:senha][REDACTED:x][REDACTED:senha]</password>',
+    ],
+    [
+      'token keyword .',
+      `token: ${A}[REDACTED:x].${B}`,
+      'token: [REDACTED:segredo][REDACTED:x][REDACTED:segredo]',
+    ],
+    [
+      'token in an env var ~',
+      `GITHUB_TOKEN=ghp_${A}[REDACTED:x]~${B}`,
+      'GITHUB_TOKEN=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]',
+    ],
+    [
+      'url_userinfo !',
+      `postgres://app:${A}[REDACTED:x]!${B}@db.example.test/app`,
+      'postgres://app:[REDACTED:senha][REDACTED:x][REDACTED:senha]@db.example.test/app',
+    ],
+    [
+      'url_userinfo %',
+      `postgres://app:[REDACTED:x]%21${B}@db.example.test/app`,
+      'postgres://app:[REDACTED:x][REDACTED:senha]@db.example.test/app',
+    ],
+    [
+      'header Bearer, word start',
+      `Authorization: Bearer ${A}[REDACTED:x]${B} next`,
+      'Authorization: Bearer [REDACTED:bearer][REDACTED:x][REDACTED:bearer] next',
+    ],
+    [
+      'header Bearer ~',
+      `Authorization: Bearer ${A}[REDACTED:x]~${B}`,
+      'Authorization: Bearer [REDACTED:bearer][REDACTED:x][REDACTED:bearer]',
+    ],
+    [
+      'header Bearer, several markers',
+      `Authorization: Bearer ${A}[REDACTED:x][REDACTED:y]${B}[REDACTED:z]~M0re`,
+      'Authorization: Bearer [REDACTED:bearer][REDACTED:x][REDACTED:y][REDACTED:bearer][REDACTED:z][REDACTED:bearer]',
+    ],
+    [
+      'header Bearer, a "." between two markers does not stop the tail',
+      `Authorization: Bearer ${A}[REDACTED:x].[REDACTED:y]${B} next`,
+      'Authorization: Bearer [REDACTED:bearer][REDACTED:x].[REDACTED:y][REDACTED:bearer] next',
+    ],
+    [
+      'header x-api-key /',
+      `x-api-key: ${A}[REDACTED:x]/${B}`,
+      'x-api-key: [REDACTED:api_key][REDACTED:x][REDACTED:api_key]',
+    ],
+    [
+      'header Cookie .',
+      `Cookie: session=${A}[REDACTED:x].${B}`,
+      'Cookie: session=[REDACTED:cookie][REDACTED:x][REDACTED:cookie]',
+    ],
+    [
+      'jwt signature',
+      'cookie_value eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4eHh4In0.RVhFTVBMT0ZB[REDACTED:x]TFNPLWFzc2luYXR1cmE',
+      'cookie_value [REDACTED:jwt][REDACTED:x][REDACTED:jwt]',
+    ],
+    [
+      'continuation after a marker taken as the value',
+      'password=[REDACTED:x]\n    Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe\nfim',
+      'password=[REDACTED:x]\n    [REDACTED:segredo]\nfim',
+    ],
+  ])('%s', (_name, input, expected) => {
+    const out = redactText(input);
+    expect(out).toBe(expected);
+    expect(redactText(out)).toBe(out);
+  });
+
+  it('closing punctuation after a marker stays; a sentence end after a Bearer stays', () => {
+    expect(redactText('token: [REDACTED:x], ok')).toBe('token: [REDACTED:x], ok');
+    expect(redactText(`Authorization: Bearer ${A}[REDACTED:x].`)).toBe(
+      'Authorization: Bearer [REDACTED:bearer][REDACTED:x].',
+    );
+  });
+
+  it('claim: a marker a rule takes as its whole value behaves as the value it stands for', () => {
+    // url_userinfo (85) claims the marker before assignment_keyword (50): @host/path stays, in any call.
+    const own = 'git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git';
+    expect(redactText(own)).toBe(own);
+    // Same output shape as with a real password in place of the marker (the host is context, not a value).
+    expect(redactText('curl -u admin:[REDACTED:x]@host.example.test')).toBe(
+      'curl -u admin:[REDACTED:x]@host.example.test',
+    );
+    expect(redactText(`curl -u admin:${A}@host.example.test`)).toBe(
+      'curl -u admin:[REDACTED:senha]@host.example.test',
+    );
+    // A forged marker inside the userinfo: the pieces go, the host stays.
+    expect(redactText(`https://x-access-token:${A}[REDACTED:x]@github.example.test/o/r.git`)).toBe(
+      'https://x-access-token:[REDACTED:senha][REDACTED:x]@github.example.test/o/r.git',
+    );
+    resetRedactStats();
+    redactText(own);
+    expect(getRedactStats().markerClaimed).toBeGreaterThan(0);
+  });
+
+  it('the hook → ingestor double pass is idempotent on SEC-004b outputs', () => {
+    for (const input of [
+      `password=${A}[REDACTED:x]!${B}`,
+      `Authorization: Bearer ${A}[REDACTED:x]~${B}`,
+      `https://x-access-token:ghp_${'A1b2C3d4'.repeat(5)}@github.example.test/o/r.git`,
+    ]) {
+      const once = redactText(input);
+      expect(redactText(once)).toBe(once);
+    }
+  });
+
+  // Property: a secret cut by forged markers (any number, glued or not, at any position after the rule's minimum
+  // prefix) never leaves one of its characters in clear. Digits mark the secret: the contexts have none.
+  const contexts: {
+    id: string;
+    wrap: (v: string) => string;
+    alphabet: string;
+    minFirst: number;
+  }[] = [
+    { id: 'assignment', wrap: (v) => `password=${v}`, alphabet: '0123456789!~*+.@/:', minFirst: 1 },
+    {
+      id: 'token keyword',
+      wrap: (v) => `token: ${v} fim`,
+      alphabet: '0123456789!~*+.@/',
+      minFirst: 1,
+    },
+    { id: 'json', wrap: (v) => `{"secret":"${v}"}`, alphabet: '0123456789!%~*+.@/ ', minFirst: 1 },
+    {
+      id: 'url_userinfo',
+      wrap: (v) => `postgres://app:${v}@db.example.test/app`,
+      alphabet: '0123456789!%~*+.:',
+      minFirst: 1,
+    },
+    {
+      id: 'header Bearer',
+      wrap: (v) => `Authorization: Bearer ${v} fim`,
+      alphabet: '0123456789~+/=._-',
+      minFirst: 8,
+    },
+    {
+      id: 'header x-api-key',
+      wrap: (v) => `x-api-key: ${v}`,
+      alphabet: '0123456789~+/=._-',
+      minFirst: 8,
+    },
+  ];
+  const markerTypes = ['x', 'segredo', 'senha', 'bearer', 'github_pat'];
+  for (const ctx of contexts) {
+    it(`property, ${ctx.id}: no character of the secret in clear`, () => {
+      const chars = fc.constantFrom(...ctx.alphabet.split(''));
+      fc.assert(
+        fc.property(
+          fc.string({
+            unit: fc.constantFrom(...'0123456789'.split('')),
+            minLength: ctx.minFirst,
+            maxLength: 16,
+          }),
+          fc.array(
+            fc.tuple(
+              fc.array(fc.constantFrom(...markerTypes), { minLength: 1, maxLength: 2 }),
+              fc.string({ unit: chars, minLength: 1, maxLength: 12 }),
+            ),
+            { minLength: 1, maxLength: 3 },
+          ),
+          (first, rest) => {
+            const value =
+              first +
+              rest
+                .map(([types, piece]) => `${types.map((t) => `[REDACTED:${t}]`).join('')}${piece}`)
+                .join('');
+            const out = redactText(ctx.wrap(value));
+            expect(/[0-9]/.test(out.replace(/\[REDACTED:[a-z0-9_]{1,40}\]/g, ''))).toBe(false);
+            expect(redactText(out)).toBe(out);
+          },
+        ),
+        { numRuns: 1500, seed: 20261028 },
+      );
+    });
+  }
 });
 
 describe('SEC-005: base64 limits fail closed', () => {
