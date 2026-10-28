@@ -39,6 +39,18 @@ Ao chamar seus subagentes pela ferramenta `Agent`, passe o parâmetro `model`:
 - A revisão final é sua, no seu próprio modelo.
 - Registre no relatório que modelo cada subagente usou.
 
+## 4.1 O usuário está usando o PC (jogando) enquanto o time trabalha
+- **Nenhuma janela visível.**
+  - Todo processo filho que você criar (Node `spawn`/`execFile`, Rust `Command`, scripts) usa `windowsHide: true`, ou `CREATE_NO_WINDOW` no Rust, para não piscar console.
+  - Playwright e navegadores rodam só em modo headless.
+  - O Electron dos testes abre com a janela oculta: `show: false` ou fora da tela, via variável de ambiente de teste. Se o app ainda não suporta isso, **não rode** os testes que abrem janela agora e marque-os como "pendente: janela de testes visuais".
+- **Não rode agora** medições de fps/GPU (RNF-04) nem testes de regressão visual: elas disputariam a GPU com o jogo e dariam números falsos. O techlead roda essas medições numa janela própria, depois.
+- **Não abra** dev servers no navegador do usuário nem `start <url>`.
+- **Builds pesados com folga de CPU:**
+  - `cargo build -j 4`;
+  - Vitest com `--maxWorkers=4`;
+  - Turbo com `--concurrency=2`.
+
 ## 5. Proibições que continuam valendo
 - Nada de `~/.claude/**`.
 - Nada de commit, push ou exclusão de dados do usuário: o techlead faz os commits.

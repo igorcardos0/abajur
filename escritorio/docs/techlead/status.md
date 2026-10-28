@@ -11,12 +11,15 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O1-BE-02a | lead-backend #2 | 1 | Opus · alto | em andamento | — |
 | O1-BE-02b | lead-backend #3 | 1 | Fable 5.1 · alto | em andamento | — |
 | O1-DA-01 | lead-dados | 1 | Sonnet · alto | em andamento | — |
-| O1-QA-00 | lead-qa | 1 | Sonnet · médio | em andamento | — |
+| O1-QA-00 | lead-qa | 1 | Sonnet · médio | APROVADO_COM_RESSALVAS. E2E com 43 passando e 11 em fixme; perf 45/45; conferido pelo techlead | relatorios/O1-QA-00-lead-qa.md |
 | O1-IN-03 | lead-infra | 1 | Haiku · médio | CONCLUIDO. `verify:supply-chain` 22/22 PASS e scripts 49/49, conferidos pelo techlead. `verifyDepsBeforeRun: warn`. Fichas a recoletar no fim da onda | relatorios/O1-IN-03.1-infra-cicd-observabilidade.md |
 | O1-FE-01a | lead-frontend #1 | 1 | Opus · alto | em andamento | — |
 | O1-FE-01b | lead-frontend #2 | 1 | Sonnet · alto | em andamento | — |
-| O2-BE-03 | lead-backend | 2 | — | pendente | — |
+| O2-BE-03a | lead-backend #5 | 2 | Sonnet · alto | em andamento (host do SDK) | — |
+| O2-BE-03b | lead-backend #4 | 2 | Opus · alto | em andamento (servidor de controle) | — |
+| O2-BE-03c | lead-backend | 2 | — | pendente (ingestor, IPC, notificações; depende da O1-DA-01) | — |
 | O2-FE-02 | lead-frontend | 2 | — | pendente | — |
+| O3-SE-00 | lead-seguranca | 3 | Opus · alto | em andamento (revisão antecipada) | — |
 | O3-QA-01 | lead-qa | 3 | — | pendente | — |
 | O3-SE-02 | lead-seguranca | 3 | — | pendente | — |
 | O4-IN-02 | lead-infra | 4 | — | pendente | — |
@@ -26,3 +29,8 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - ~~Nome do app~~: **Abajur**, escolhido pelo usuário em 2026-10-27. "Escritório" segue só como nome de código no repositório e nos pacotes.
 - Ouvir os 8 sons em `docs/design/previews/sons/`.
 - Política de uso do login do Claude Code no SDK por apps de terceiros (O0-BE-01, pendência 3). Registrar em ADR.
+
+## Pendências abertas (techlead)
+- CORRECAO para a O1-IN-03, ainda não enviada. Dois achados MÉDIOS da revisão de segurança do commit e4368d6:
+  1. Incluir `configDependencies` em MECHANISM_KEYS e POLICY_KEYS.
+  2. Aplicar as mesmas regras a `pnpm.packageExtensions`, `pnpm.patchedDependencies`, `pnpm.pnpmfile` e `pnpm.globalPnpmfile` no `package.json` da raiz e nos manifests do workspace.
