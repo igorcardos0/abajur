@@ -72,7 +72,11 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     ...(hidden ? { backgroundThrottling: false } : {}),
   };
   // SR-079: the factory never builds a window outside the table (a future edit that weakens it fails here).
-  const violations = webPreferencesViolations(webPreferences, { isPackaged: app.isPackaged });
+  // SEC-065: packaged, the preload must be inside OUR ASAR (`<resourcesPath>/app.asar/`), not any `app.asar`.
+  const violations = webPreferencesViolations(webPreferences, {
+    isPackaged: app.isPackaged,
+    resourcesPath: app.isPackaged ? process.resourcesPath : undefined,
+  });
   if (violations.length > 0) throw new Error(`unsafe webPreferences: ${violations.join(', ')}`);
   const window = new BrowserWindow({
     title: 'Escritório',

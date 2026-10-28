@@ -66,9 +66,9 @@ describe('webPreferencesViolations', () => {
     ).toEqual(['nodeIntegration', 'webviewTag']);
     const { contextIsolation: _omitted, ...missing } = REQUIRED_WEB_PREFERENCES;
     expect(webPreferencesViolations({ ...missing, ...base }, dev)).toEqual(['contextIsolation']);
-    // Nothing at all: every fixed value plus the preload.
+    // Nothing at all: every fixed value plus the preload and devTools (SEC-065: absent devTools is a violation).
     expect(webPreferencesViolations(undefined)).toHaveLength(
-      Object.keys(REQUIRED_WEB_PREFERENCES).length + 1,
+      Object.keys(REQUIRED_WEB_PREFERENCES).length + 2,
     );
   });
 
@@ -135,6 +135,79 @@ describe('webPreferencesViolations', () => {
       expect(webPreferencesViolations({ ...OK, backgroundThrottling: 'no' }, packaged)).toEqual([
         'backgroundThrottling',
       ]);
+    });
+  });
+
+  describe('SEC-065 (INF-R2-01): devTools absent, a lexical preload and inherited keys', () => {
+    const RES = 'C:\\Program Files\\Escritorio\\resources';
+    const PRELOAD = `${RES}\\app.asar\\dist\\preload\\index.cjs`;
+    const OK = { ...REQUIRED_WEB_PREFERENCES, preload: PRELOAD, devTools: false };
+    const packaged = { isPackaged: true, resourcesPath: RES };
+    const dev = { isPackaged: false };
+
+    it('packaged: devTools absent or undefined is a violation (Electron defaults to true); dev: only boolean', () => {
+      const { devTools: _omit, ...noDevTools } = OK;
+      expect(webPreferencesViolations(noDevTools, packaged)).toEqual(['devTools']);
+      expect(webPreferencesViolations({ ...OK, devTools: undefined }, packaged)).toEqual([
+        'devTools',
+      ]);
+      expect(webPreferencesViolations(noDevTools)).toEqual(['devTools']);
+      const devPrefs = { ...OK, preload: 'C:\\repo\\apps\\desktop\\dist\\preload\\index.cjs' };
+      expect(webPreferencesViolations({ ...devPrefs, devTools: true }, dev)).toEqual([]);
+      expect(webPreferencesViolations({ ...devPrefs, devTools: 'yes' }, dev)).toEqual(['devTools']);
+      expect(webPreferencesViolations(OK, packaged)).toEqual([]);
+    });
+
+    it.each([
+      ['UNC', '\\\\srv\\share\\app.asar\\p.cjs'],
+      ['UNC with forward slashes', '//srv/share/app.asar/p.cjs'],
+      ['long path prefix', `\\\\?\\${PRELOAD}`],
+      ['device path', '\\\\.\\pipe\\app.asar\\p.cjs'],
+      ['another program ASAR', 'C:\\Users\\u\\Downloads\\app.asar\\evil.cjs'],
+      ['.. out of the ASAR', `${RES}\\app.asar\\..\\..\\evil.cjs`],
+      ['. segment', `${RES}\\app.asar\\.\\dist\\preload\\index.cjs`],
+      ['empty segment', `${RES}\\app.asar\\\\dist\\preload\\index.cjs`],
+      ['NUL in the middle', `${RES}\\app.asar\\dist\\preload\\index.cjs\0.txt`],
+    ])('packaged: a preload with %s is a violation', (_name, preload) => {
+      expect(webPreferencesViolations({ ...OK, preload }, packaged)).toEqual(['preload']);
+    });
+
+    it('our ASAR in any case and separator passes; without resourcesPath the lexical rules still refuse UNC and ..', () => {
+      expect(
+        webPreferencesViolations(
+          { ...OK, preload: PRELOAD.toUpperCase().replace(/\\/g, '/') },
+          packaged,
+        ),
+      ).toEqual([]);
+      expect(webPreferencesViolations({ ...OK, preload: PRELOAD }, { isPackaged: true })).toEqual(
+        [],
+      );
+      for (const preload of [
+        '\\\\srv\\share\\app.asar\\p.cjs',
+        `${RES}\\app.asar\\..\\..\\evil.cjs`,
+      ]) {
+        expect(webPreferencesViolations({ ...OK, preload }, { isPackaged: true })).toEqual([
+          'preload',
+        ]);
+        expect(webPreferencesViolations({ ...OK, preload }, dev)).toEqual(['preload']);
+      }
+    });
+
+    it('a key inherited from the prototype, a class instance and an accessor are violations', () => {
+      const withProto = (proto: object | null): Record<string, unknown> =>
+        Object.assign(Object.create(proto) as Record<string, unknown>, OK);
+      const inherited = withProto({ plugins: true, enableBlinkFeatures: 'X' });
+      expect(webPreferencesViolations(inherited, packaged)).toEqual(['prototype']);
+      const instance = withProto(new Map<string, unknown>());
+      expect(webPreferencesViolations(instance, packaged)).toEqual(['prototype']);
+      expect(webPreferencesViolations(withProto(null), packaged)).toEqual([]);
+      let reads = 0;
+      const flipping = { ...OK };
+      Object.defineProperty(flipping, 'sandbox', {
+        enumerable: true,
+        get: () => (reads++ === 0 ? true : false),
+      });
+      expect(webPreferencesViolations(flipping, packaged)).toEqual(['sandbox']);
     });
   });
 });

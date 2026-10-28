@@ -196,6 +196,17 @@ inclusive a porta de um `ssh -p` depois) e `SSHPASS=` (`env_sshpass`); `.pgpass`
 linha. 22 casos novos em `regressao.jsonl` (P-R046..P-R067), conformidade regenerada (403 casos), `N-R007` sem o `-p`. recheck
 das regras novas: seguras nas 3 sementes; `redact-compare.mjs --build`: TS = Rust (613/613 e 30/30).
 
+## 1.1.7: formas comuns do SEC-061 (O3-CORR ciclo 3, lead-backend)
+
+Só regras (o motor não mudou): `.pgpass` indentado (`pgpass_line`) e escrito por script, entre aspas ou não, com o
+literal `pgpass` no texto (`pgpass_quoted`, `pgpass_bare`); `NOMEPASS=`/`NOMEPWD=` em maiúsculas (`env_name_pass_upper`) e
+uma lista fechada de prefixos (`dbpass:`, `smtpPass`, `env_name_pass_prefixed`); `SSHPASS:` em mapa do compose, do Actions e
+em JSON (`env_sshpass_map`) e o par `name:`/`value:` do Kubernetes com nome em maiúsculas (`env_name_value`); `net user` com
+conta entre aspas e opção antes, e pré-filtro `net` no `net use`/`net user`. 25 casos novos em `regressao.jsonl`
+(P-R068..P-R092) e 4 negativos (N-R009..N-R012), conformidade regenerada (450 casos). Cauda longa que continua (aceite do
+usuário, RR da RX-23): CDATA com quebra de linha, `.pgpass` com 3 escapes num campo, tag YAML verbosa e o binário
+`SSHPASS -p` em maiúsculas. Aceito: `BYPASS=`/`COMPASS=` em maiúsculas são mascarados.
+
 ## Paridade com o Rust
 
 A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o

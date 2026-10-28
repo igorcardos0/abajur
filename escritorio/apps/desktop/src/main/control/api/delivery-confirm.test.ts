@@ -95,7 +95,10 @@ function fakeIngest(now: () => number = () => FAR_FUTURE) {
         };
       },
     },
-    /** Ingests events `{ source, session_id, tool_use_id, kind }` (only what the confirmer reads matters). */
+    /**
+     * Ingests events `{ source, session_id, tool_use_id, kind, agent_id }` (only what the confirmer reads matters).
+     * `agent` defaults to `agent-a`, the target of {@link delivered}; `null` = the main agent (no `agent_id`).
+     */
     ingested(
       ...events: {
         source: string;
@@ -104,6 +107,7 @@ function fakeIngest(now: () => number = () => FAR_FUTURE) {
         kind?: string;
         hook?: string;
         at?: number;
+        agent?: string | null;
       }[]
     ): void {
       const batch: IngestedBatch = {
@@ -116,6 +120,7 @@ function fakeIngest(now: () => number = () => FAR_FUTURE) {
               ts: new Date(e.at ?? now()).toISOString(),
               ...(e.hook === undefined ? {} : { hook_event_name: e.hook }),
               kind: e.kind ?? 'tool_start',
+              ...(e.agent === null ? {} : { agent_id: e.agent ?? 'agent-a' }),
               ...(e.toolUseId === undefined ? {} : { tool_use_id: e.toolUseId }),
             }) as unknown as RedactedEvent,
         ),
@@ -133,6 +138,7 @@ function delivered(
   toolUseId?: string,
   atMs = T0,
   outcome: 'delivered' | 'queued' = 'delivered',
+  agent: string | null = 'agent-a',
 ): ControlApiEvent {
   const event: UserActionEvent = UserActionEventSchema.parse({
     event_id: uuidv7(),
@@ -140,7 +146,7 @@ function delivered(
     source: 'app',
     session_id: session,
     project_dir: null,
-    agent_id: 'agent-a',
+    ...(agent === null ? {} : { agent_id: agent }),
     ...(toolUseId === undefined ? {} : { tool_use_id: toolUseId }),
     ts: new Date(atMs).toISOString(),
     redact_version: USER_ACTION_REDACT_VERSION,
@@ -372,6 +378,52 @@ describe('attachDeliveryConfirmer', () => {
     ctl.emit(delivered(n, S, 'toolu_n'));
     clock.advance(120_000);
     expect(ctl.markUnconfirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it('SEC-064: only a call of the TARGET agent confirms; another agent of the same session does not', () => {
+    const { clock, ctl, ing } = setup();
+    // PoC E of the gate (AUT-R2-02): agent A2 uses its OWN fresh PreToolUse id to confirm a message sent to X.
+    const toX = uuidv7();
+    ctl.emit(delivered(toX, S, undefined, T0, 'queued', 'agent-x'));
+    clock.advance(1_000);
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_A2_OWN', agent: 'agent-a2' });
+    clock.advance(500);
+    ctl.emit(delivered(toX, S, 'toolu_A2_OWN', clock.now(), 'delivered', 'agent-x'));
+    // Same in direct order, and the main agent's call (no agent_id) for a subagent target.
+    const toX2 = uuidv7();
+    ctl.emit(delivered(toX2, S, 'toolu_A2_late', clock.now(), 'delivered', 'agent-x'));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_A2_late', agent: 'agent-a2' });
+    const toX3 = uuidv7();
+    ctl.emit(delivered(toX3, S, 'toolu_main', clock.now(), 'delivered', 'agent-x'));
+    ing.ingested({ source: 'transcript', session: S, toolUseId: 'toolu_main', agent: null });
+    // A subagent's call never confirms a message to the main agent.
+    const toMain = uuidv7();
+    ctl.emit(delivered(toMain, S, 'toolu_sub', clock.now(), 'delivered', null));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_sub', agent: 'agent-x' });
+    clock.advance(DELIVERY_CONFIRM_TIMEOUT_MS + 1);
+    expect(ctl.markUnconfirmed.mock.calls.map((c) => c[0]).sort()).toEqual(
+      [toX, toX2, toX3, toMain].sort(),
+    );
+  });
+
+  it('SEC-064: the target agent confirms (both orders); an SDK event without agent_id still does (documented)', () => {
+    const { clock, ctl, ing } = setup();
+    const toX = uuidv7();
+    ctl.emit(delivered(toX, S, 'toolu_x', T0, 'delivered', 'agent-x'));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_x', agent: 'agent-x' });
+    // Reverse order: the target's evidence remembered before the delivered event.
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_rev_x', agent: 'agent-x' });
+    const rev = uuidv7();
+    ctl.emit(delivered(rev, S, 'toolu_rev_x', clock.now(), 'delivered', 'agent-x'));
+    const toMain = uuidv7();
+    ctl.emit(delivered(toMain, S, 'toolu_m', clock.now(), 'delivered', null));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_m', agent: null });
+    // Hosted session: the SDK stream has no agent_id for a subagent call.
+    const viaSdk = uuidv7();
+    ctl.emit(delivered(viaSdk, S, 'toolu_sdk_sub', clock.now(), 'delivered', 'agent-x'));
+    ing.ingested({ source: 'sdk', session: S, toolUseId: 'toolu_sdk_sub', agent: null });
+    clock.advance(10 * DELIVERY_CONFIRM_TIMEOUT_MS);
+    expect(ctl.markUnconfirmed).not.toHaveBeenCalled();
   });
 
   it('ignores every other control event', () => {
@@ -688,7 +740,7 @@ describe('delivery confirmation with the real ControlApi (scripted transport)', 
         at: new Date(clock.now()).toISOString(),
       },
     });
-    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_real' });
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_real', agent: null });
     clock.advance(120_000);
     expect(statuses).toEqual(['delivered']);
     await api.dispose();

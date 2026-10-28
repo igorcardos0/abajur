@@ -36,23 +36,44 @@ export const OPTIONAL_WEB_PREFERENCES = [
 export interface WebPreferencesContext {
   /** `app.isPackaged`: a packaged app never has DevTools and its preload lives inside the ASAR (§4.12). */
   readonly isPackaged: boolean;
+  /**
+   * `process.resourcesPath` of the packaged app (SEC-065): the preload must be inside `<resourcesPath>/app.asar/`, not
+   * in any other `app.asar`. Without it only the lexical rules apply (tests, a guard without Electron).
+   */
+  readonly resourcesPath?: string | undefined;
 }
 
-/** Separator-agnostic "is inside app.asar" (Windows and POSIX paths). */
-function insideAsar(file: string): boolean {
-  return /[\\/]app\.asar[\\/]/i.test(file);
+/** Lower case with `/` separators, for the separator-agnostic comparisons below. */
+function canonical(file: string): string {
+  return file.replace(/\\/g, '/').toLowerCase();
 }
 
-/** Drive path (`C:\`), UNC (`\\server`) or POSIX root. */
+/** "Is inside app.asar" (Windows and POSIX paths); inside OUR ASAR when `resourcesPath` is known (SEC-065). */
+function insideAsar(file: string, resourcesPath: string | undefined): boolean {
+  if (resourcesPath === undefined) return /[\\/]app\.asar[\\/]/i.test(file);
+  return canonical(file).startsWith(`${canonical(resourcesPath).replace(/\/+$/, '')}/app.asar/`);
+}
+
+/**
+ * Canonical local absolute path (SEC-065): a drive path (`C:\`) or a POSIX root; never UNC or a device path
+ * (`\\srv`, `\\?\`, `\\.\pipe`, `//srv`), a NUL, or a `.`, `..` or empty segment (what `path.resolve` would rewrite).
+ */
 function isAbsolutePath(file: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(file) || file.startsWith('/') || file.startsWith('\\\\');
+  if (!/^(?:[A-Za-z]:[\\/]|\/(?![\\/]))/.test(file) || file.includes('\0')) return false;
+  return file
+    .split(/[\\/]/)
+    .slice(1)
+    .every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
 /**
  * Names of the preferences of `prefs` that break the §4.12 table (SR-079, SEC-055): a required one missing or with
- * another value (absent counts: no implicit defaults), a key outside the allowlist, `devTools` on in a packaged app,
- * a `preload` that is not an absolute path (inside the ASAR when packaged), `additionalArguments` other than
- * `--escritorio-*` switches, a non-boolean `backgroundThrottling`. Without `context`, the packaged rules apply.
+ * another value (absent counts: no implicit defaults), a key outside the allowlist, `devTools` not boolean or, in a
+ * packaged app, not exactly `false` (absent counts: Electron's default is `true`, SEC-065), a `preload` that is not a
+ * canonical local absolute path (inside our ASAR when packaged), `additionalArguments` other than `--escritorio-*`
+ * switches, a non-boolean `backgroundThrottling`. SEC-065: a prototype other than `Object.prototype`/`null` is
+ * `prototype` (Electron reads inherited keys, this check does not see them), and an accessor property (its value may
+ * change after the check) is a violation under its own name. Without `context`, the packaged rules apply.
  */
 export function webPreferencesViolations(
   prefs: Readonly<Record<string, unknown>> | undefined,
@@ -61,25 +82,27 @@ export function webPreferencesViolations(
   const violations = Object.entries(REQUIRED_WEB_PREFERENCES)
     .filter(([name, value]) => prefs?.[name] !== value)
     .map(([name]) => name);
-  if (prefs === undefined) return [...violations, 'preload'];
+  if (prefs === undefined) return [...violations, 'preload', 'devTools'];
+  const proto: unknown = Object.getPrototypeOf(prefs);
+  if (proto !== Object.prototype && proto !== null) violations.push('prototype');
   const allowed = new Set<string>([
     ...Object.keys(REQUIRED_WEB_PREFERENCES),
     ...OPTIONAL_WEB_PREFERENCES,
   ]);
-  for (const name of Object.keys(prefs)) if (!allowed.has(name)) violations.push(name);
+  for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(prefs))) {
+    const bad = !allowed.has(name) || !('value' in descriptor);
+    if (bad && !violations.includes(name)) violations.push(name);
+  }
   const preload = prefs.preload;
   if (
     typeof preload !== 'string' ||
     !isAbsolutePath(preload) ||
-    (context.isPackaged && !insideAsar(preload))
+    (context.isPackaged && !insideAsar(preload, context.resourcesPath))
   ) {
     violations.push('preload');
   }
   const devTools = prefs.devTools;
-  if (
-    devTools !== undefined &&
-    (typeof devTools !== 'boolean' || (context.isPackaged && devTools))
-  ) {
+  if (typeof devTools !== 'boolean' || (context.isPackaged && devTools)) {
     violations.push('devTools');
   }
   const args = prefs.additionalArguments;

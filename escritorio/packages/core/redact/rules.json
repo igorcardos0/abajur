@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "catalog_version": "1.1.6",
+  "catalog_version": "1.1.7",
   "marker": {
     "prefix": "[REDACTED:",
     "suffix": "]",
@@ -1520,11 +1520,11 @@
       "priority": 55,
       "marker_type": "senha",
       "case_insensitive": true,
-      "description": "SEC-035: senha do `net use [X:] \\\\servidor\\pasta <senha> [/user:...]` (ou depois do `/user:`). O compartilhamento começa com `\\`; `*` (pedir a senha) e opções `/...` não são senha. SEC-052 (1.1.6): `/u:`, compartilhamento e senha entre aspas.",
+      "description": "SEC-035: senha do `net use [X:] \\\\servidor\\pasta <senha> [/user:...]` (ou depois do `/user:`). O compartilhamento começa com `\\`; `*` (pedir a senha) e opções `/...` não são senha. SEC-052 (1.1.6): `/u:`, compartilhamento e senha entre aspas. SEC-061 (1.1.7): pré-filtro `net` (`net  use`).",
       "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_])net[ \\t]{1,8}use[ \\t]{1,8}(?:[A-Za-z]:[ \\t]{1,8})?(?:\\\\[^ \\t\\r\\n\"]{1,512}|\"\\\\[^\"\\r\\n]{1,512}\")[ \\t]{1,8}(?:/(?:user|u):[^ \\t\\r\\n]{1,256}[ \\t]{1,8})?[\"']?)(?<secret>[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})",
       "mask_group": "secret",
       "preserve_groups": ["ctx"],
-      "literals": ["net use"],
+      "literals": ["net"],
       "tests": {
         "positive": [
           {
@@ -1546,6 +1546,11 @@
             "input": "net use Z: \"\\\\srv\\share\" \"EXEMPLOFALSO-net-04\" /user:app",
             "masked": ["EXEMPLOFALSO-net-04"],
             "preserved": ["net use Z: \"\\\\srv\\share\" \"", "\" /user:app"]
+          },
+          {
+            "input": "net  use \\\\srv\\share EXEMPLOFALSO-net-05",
+            "masked": ["EXEMPLOFALSO-net-05"],
+            "preserved": ["net  use \\\\srv\\share "]
           }
         ],
         "negative": [
@@ -1568,11 +1573,11 @@
       "priority": 55,
       "marker_type": "senha",
       "case_insensitive": true,
-      "description": "SEC-052 (1.1.6): senha do `net user <conta> <senha> [/add]`. `*` (pedir a senha) e opções `/...` não são senha.",
-      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_])net[ \\t]{1,8}user[ \\t]{1,8}[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255}[ \\t]{1,8}[\"']?)(?<secret>[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})",
+      "description": "SEC-052 (1.1.6): senha do `net user <conta> <senha> [/add]`. `*` (pedir a senha) e opções `/...` não são senha. SEC-061 (1.1.7): conta entre aspas, uma opção `/x` antes da conta e mais de um espaço entre `net` e `user` (o pré-filtro é `net`).",
+      "pattern": "(?<ctx>(?:^|[^A-Za-z0-9_])net[ \\t]{1,8}user[ \\t]{1,8}(?:/[A-Za-z]{1,16}[ \\t]{1,8})?(?:\"[^\"\\r\\n]{1,256}\"|[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})[ \\t]{1,8}[\"']?)(?<secret>[^ \\t\\r\\n/\"'*][^ \\t\\r\\n\"']{0,255})",
       "mask_group": "secret",
       "preserve_groups": ["ctx"],
-      "literals": ["net user"],
+      "literals": ["net"],
       "tests": {
         "positive": [
           {
@@ -1584,13 +1589,26 @@
             "input": "NET USER svc \"EXEMPLOFALSO-nu-02\"",
             "masked": ["EXEMPLOFALSO-nu-02"],
             "preserved": ["NET USER svc \"", "\""]
+          },
+          {
+            "input": "net user \"svc app\" EXEMPLOFALSO-nu-03 /add",
+            "masked": ["EXEMPLOFALSO-nu-03"],
+            "preserved": ["net user \"svc app\" ", " /add"]
+          },
+          {
+            "input": "net user /domain app EXEMPLOFALSO-nu-04",
+            "masked": ["EXEMPLOFALSO-nu-04"],
+            "preserved": ["net user /domain app "]
           }
         ],
         "negative": [
           "net user app * /add",
           "net user app /delete",
           "net user administrator /active:yes",
-          "net user $USER $SENHA"
+          "net user $USER $SENHA",
+          "net user /domain app",
+          "net user \"svc app\" * /add",
+          "net user /add"
         ],
         "corpus_refs": []
       }
@@ -1794,13 +1812,173 @@
       "entropy_filter": false,
       "identifier_exclusions": false,
       "reference_exclusions": true,
+      "id": "env_name_pass_upper",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "SEC-061 (1.1.7): variável de ambiente em MAIÚSCULAS com o sufixo `PASS`/`PWD` grudado (`DBPASS=`, `export SMTPPASS=\"...\"`, `DBPWD=`), só com `=`. Com separador (`DB_PASS`) já casa em `assignment_keyword`. Aceito: `BYPASS=`/`COMPASS=` em maiúsculas também são mascarados.",
+      "pattern": "(?<name>(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9]{1,30}(?:PASS|PWD))(?<op>[ \\t]{0,8}=[ \\t]{0,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\]{1,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "op"],
+      "literals": ["PASS", "PWD"],
+      "tests": {
+        "positive": [
+          {
+            "input": "DBPASS=EXEMPLOFALSO-up-01 ./migrate",
+            "masked": ["EXEMPLOFALSO-up-01"],
+            "preserved": ["DBPASS=", " ./migrate"]
+          },
+          {
+            "input": "export SMTPPASS=\"EXEMPLOFALSO-up-02\"",
+            "masked": ["EXEMPLOFALSO-up-02"],
+            "preserved": ["export SMTPPASS=\"", "\""]
+          },
+          {
+            "input": "DBPWD=EXEMPLOFALSO-up-03",
+            "masked": ["EXEMPLOFALSO-up-03"],
+            "preserved": ["DBPWD="]
+          }
+        ],
+        "negative": [
+          "DBPASS=$SENHA ./migrate",
+          "DBPASS=",
+          "CACHE_BYPASS_DIR=/tmp/x",
+          "dbpass_file=x",
+          "PASS=1"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "env_name_pass_prefixed",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": true,
+      "description": "SEC-061 (1.1.7): nome comum de serviço com o sufixo `pass`/`pwd` grudado, em qualquer caixa (`dbpass: <senha>` no YAML, `\"smtpPass\":`, `DBPASS:` no compose), com `:` ou `=`. Lista fechada de prefixos para não pegar `bypass`/`compass`.",
+      "pattern": "(?<name>(?:^|[^A-Za-z0-9_])(?:db|sql|mysql|mariadb|pg|postgres|mongo|redis|smtp|mail|imap|ftp|sftp|root|admin|user|app|api|ldap|vpn|wifi|proxy|svc|service)(?:pass|pwd))(?<op>[\"']?[ \\t]{0,8}[:=]{1,2}>?[ \\t]{0,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\]{1,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "op"],
+      "literals": ["pass", "pwd"],
+      "tests": {
+        "positive": [
+          {
+            "input": "dbpass: EXEMPLOFALSO-pre-01",
+            "masked": ["EXEMPLOFALSO-pre-01"],
+            "preserved": ["dbpass: "]
+          },
+          {
+            "input": "{\"smtpPass\":\"EXEMPLOFALSO-pre-02\",\"host\":\"h\"}",
+            "masked": ["EXEMPLOFALSO-pre-02"],
+            "preserved": ["{\"smtpPass\":\"", "\",\"host\":\"h\"}"]
+          },
+          {
+            "input": "environment:\n  MYSQLPASS: EXEMPLOFALSO-pre-03",
+            "masked": ["EXEMPLOFALSO-pre-03"],
+            "preserved": ["environment:\n  MYSQLPASS: "]
+          }
+        ],
+        "negative": [
+          "bypass: true",
+          "compass: norte",
+          "dbpass: string;",
+          "dbpass: ${DB_PASS}",
+          "userpass:"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "env_sshpass_map",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "SEC-061 (1.1.7): `SSHPASS` como chave de mapa, com `:` (`environment:` do compose, `env:` do GitHub Actions, JSON `{\"SSHPASS\":\"...\"}`). Só em MAIÚSCULAS e no começo da linha ou entre aspas (não pega a prosa `Use SSHPASS: defina`).",
+      "pattern": "(?<name>(?:(?:^|[\\r\\n])[ \\t]{0,64}(?:-[ \\t]{1,8})?|[\"'])SSHPASS)(?<op>[\"']?[ \\t]{0,8}:[ \\t]{0,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\]{1,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["name", "op"],
+      "literals": ["SSHPASS"],
+      "tests": {
+        "positive": [
+          {
+            "input": "environment:\n  SSHPASS: EXEMPLOFALSO-map-01",
+            "masked": ["EXEMPLOFALSO-map-01"],
+            "preserved": ["environment:\n  SSHPASS: "]
+          },
+          {
+            "input": "{\"SSHPASS\":\"EXEMPLOFALSO-map-02\"}",
+            "masked": ["EXEMPLOFALSO-map-02"],
+            "preserved": ["{\"SSHPASS\":\"", "\"}"]
+          },
+          {
+            "input": "  SSHPASS: \"EXEMPLOFALSO-map-03\"",
+            "masked": ["EXEMPLOFALSO-map-03"],
+            "preserved": ["  SSHPASS: \"", "\""]
+          }
+        ],
+        "negative": [
+          "SSHPASS: ${{ secrets.SSHPASS }}",
+          "sshpass: instale o pacote",
+          "SSHPASS:",
+          "Use SSHPASS: defina a variável"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "env_name_value",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": false,
+      "description": "SEC-061 (1.1.7): par `name:`/`value:` de variável de ambiente do Kubernetes, com `value:` na linha seguinte (`- name: SSHPASS` / `value: <senha>`, `- name: DB_PASSWORD`). Nome em MAIÚSCULAS terminado em PASSWORD, PASSWD, PASS, PWD, SECRET ou TOKEN (convenção de env).",
+      "pattern": "(?<ctx>name:[ \\t]{0,8}[\"']?[A-Za-z0-9_]{0,63}(?:PASSWORD|PASSWD|PASS|PWD|SECRET|TOKEN)[\"']?[ \\t]{0,8}\\r?\\n[ \\t]{0,64}(?:-[ \\t]{1,8})?value:[ \\t]{0,8}[\"']?)(?<secret>[^ \\t\\r\\n\"'`<>$%{};&\\\\]{1,512})",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx"],
+      "literals": ["value:"],
+      "tests": {
+        "positive": [
+          {
+            "input": "- name: SSHPASS\n  value: EXEMPLOFALSO-kv-01",
+            "masked": ["EXEMPLOFALSO-kv-01"],
+            "preserved": ["- name: SSHPASS\n  value: "]
+          },
+          {
+            "input": "env:\n  - name: DB_PASSWORD\n    value: \"EXEMPLOFALSO-kv-02\"",
+            "masked": ["EXEMPLOFALSO-kv-02"],
+            "preserved": ["env:\n  - name: DB_PASSWORD\n    value: \"", "\""]
+          }
+        ],
+        "negative": [
+          "- name: SSHPASS\n  valueFrom:\n    secretKeyRef: {name: s, key: k}",
+          "- name: LOG_LEVEL\n  value: debug",
+          "- name: DB_PASSWORD\n  value: $(DB_PASSWORD)"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
       "id": "pgpass_line",
       "kind": "assignment",
       "priority": 55,
       "marker_type": "senha",
       "case_insensitive": false,
-      "description": "SEC-035/052: linha de `.pgpass` (`host:porta:banco:usuario:senha`, `*` curinga, até 2 escapes `\\:` ou `\\\\` por campo) no começo da linha; a senha vai até o fim da linha (aceita espaço). Pré-filtro: `:` e o 1º caractere da porta.",
-      "pattern": "(?<ctx>(?:^|[\\r\\n])(?:[A-Za-z0-9._-]{0,253}(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?|\\*):(?:[0-9]{1,5}|\\*):(?:[A-Za-z0-9_.$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?|\\*):(?:[A-Za-z0-9_.@$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?|\\*):)(?<secret>[^ \\t\\r\\n:][^\\r\\n]{0,255})",
+      "description": "SEC-035/052: linha de `.pgpass` (`host:porta:banco:usuario:senha`, `*` curinga, até 2 escapes `\\:` ou `\\\\` por campo) no começo da linha; a senha vai até o fim da linha (aceita espaço). SEC-061 (1.1.7): indentação de até 16 espaços/tabs (Markdown, bloco YAML).",
+      "pattern": "(?<ctx>(?:^|[\\r\\n])[ \\t]{0,16}(?:[A-Za-z0-9._-]{0,253}(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?|\\*):(?:[0-9]{1,5}|\\*):(?:[A-Za-z0-9_.$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?|\\*):(?:[A-Za-z0-9_.@$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?|\\*):)(?<secret>[^ \\t\\r\\n:][^\\r\\n]{0,255})",
       "mask_group": "secret",
       "preserve_groups": ["ctx"],
       "literals": [":0", ":1", ":2", ":3", ":4", ":5", ":6", ":7", ":8", ":9", ":*"],
@@ -1825,14 +2003,98 @@
             "input": "\\:\\:1:5432:db:CORP\\\\u:abc EXEMPLOFALSO-pg-05",
             "masked": ["abc EXEMPLOFALSO-pg-05"],
             "preserved": ["\\:\\:1:5432:db:CORP\\\\u:"]
+          },
+          {
+            "input": "    db:5432:app:app:EXEMPLOFALSO-pg-06",
+            "masked": ["EXEMPLOFALSO-pg-06"],
+            "preserved": ["    db:5432:app:app:"]
+          },
+          {
+            "input": "pgpass: |\n  db:5432:app:app:EXEMPLOFALSO-pg-07",
+            "masked": ["EXEMPLOFALSO-pg-07"],
+            "preserved": ["pgpass: |\n  db:5432:app:app:"]
           }
         ],
         "negative": [
           "12:30:45",
           "db.example.test:5432:app:appuser:",
           "url http://h:80/a:b:c:d mais texto",
-          "2026-10-28 12:30:45 INFO x"
+          "2026-10-28 12:30:45 INFO x",
+          "    12:30:45",
+          "  - 2026-10-28 12:30:45 INFO x"
         ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "pgpass_quoted",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": true,
+      "description": "SEC-061 (1.1.7): linha de `.pgpass` entre aspas, escrita por script (`echo \"h:5432:db:u:<senha>\" > ~/.pgpass`, `RUN echo`, `printf`, `Set-Content ...\\pgpass.conf \"...\"`). Os campos são os do `pgpass_line`; a senha vai até a aspa ou o fim da linha. Contexto: o literal `pgpass` no texto.",
+      "pattern": "(?<ctx>[\"'](?:[A-Za-z0-9._-]{0,253}(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?|\\*):(?:[0-9]{1,5}|\\*):(?:[A-Za-z0-9_.$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?|\\*):(?:[A-Za-z0-9_.@$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?|\\*):)(?<secret>[^ \\t\\r\\n:\"'][^\\r\\n\"']{0,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx"],
+      "literals": ["pgpass"],
+      "tests": {
+        "positive": [
+          {
+            "input": "echo \"db:5432:app:app:EXEMPLOFALSO-pgq-01\" > ~/.pgpass",
+            "masked": ["EXEMPLOFALSO-pgq-01"],
+            "preserved": ["echo \"db:5432:app:app:", "\" > ~/.pgpass"]
+          },
+          {
+            "input": "RUN echo 'db:5432:*:app:EXEMPLOFALSO pgq 02' >> /root/.pgpass && chmod 600 /root/.pgpass",
+            "masked": ["EXEMPLOFALSO pgq 02"],
+            "preserved": [
+              "RUN echo 'db:5432:*:app:",
+              "' >> /root/.pgpass && chmod 600 /root/.pgpass"
+            ]
+          },
+          {
+            "input": "Set-Content $env:APPDATA\\postgresql\\pgpass.conf \"db:5432:app:app:EXEMPLOFALSO-pgq-03\"",
+            "masked": ["EXEMPLOFALSO-pgq-03"],
+            "preserved": [
+              "Set-Content $env:APPDATA\\postgresql\\pgpass.conf \"db:5432:app:app:",
+              "\""
+            ]
+          }
+        ],
+        "negative": [
+          "echo \"db:5432:app:app:\" > ~/.pgpass",
+          "echo \"12:30:45\" >> ~/.pgpass.log",
+          "printf \"%s:%s\" a b > ~/.pgpass"
+        ],
+        "corpus_refs": []
+      }
+    },
+    {
+      "entropy_filter": false,
+      "identifier_exclusions": false,
+      "reference_exclusions": true,
+      "id": "pgpass_bare",
+      "kind": "assignment",
+      "priority": 55,
+      "marker_type": "senha",
+      "case_insensitive": true,
+      "description": "SEC-061 (1.1.7): linha de `.pgpass` sem aspas depois de espaço (`echo h:5432:db:u:<senha> > ~/.pgpass`); a senha vai até o próximo espaço. Contexto: o literal `pgpass` no texto.",
+      "pattern": "(?<ctx>(?:^|[ \\t])(?:[A-Za-z0-9._-]{0,253}(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?(?:\\\\[:\\\\][A-Za-z0-9._-]{0,253})?|\\*):(?:[0-9]{1,5}|\\*):(?:[A-Za-z0-9_.$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.$-]{0,63})?|\\*):(?:[A-Za-z0-9_.@$-]{0,63}(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?(?:\\\\[:\\\\][A-Za-z0-9_.@$-]{0,63})?|\\*):)(?<secret>[^ \\t\\r\\n:\"'][^ \\t\\r\\n\"']{0,255})",
+      "mask_group": "secret",
+      "preserve_groups": ["ctx"],
+      "literals": ["pgpass"],
+      "tests": {
+        "positive": [
+          {
+            "input": "echo db:5432:app:app:EXEMPLOFALSO-pgb-01 > ~/.pgpass",
+            "masked": ["EXEMPLOFALSO-pgb-01"],
+            "preserved": ["echo db:5432:app:app:", " > ~/.pgpass"]
+          }
+        ],
+        "negative": ["echo db:5432:app:app: > ~/.pgpass", "ls -la ~/.pgpass 12:30:45"],
         "corpus_refs": []
       }
     },

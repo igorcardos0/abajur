@@ -1150,6 +1150,55 @@ fn o3corr2_sec052_variants_and_sshpass_fallback_are_masked() {
     );
 }
 
+/// SEC-061 (O3-CORR ciclo 3, catalog 1.1.7): the common forms of COD-R2-01 that leaked in 1.1.6, same cases as the
+/// TS `o3-corr3.test.ts` and the regression file (P-R068..P-R092; parity checked by `redact-compare.mjs`).
+#[test]
+fn o3corr3_sec061_common_forms_are_masked() {
+    let v = "EXEMPLOFALSOsec061rs";
+    for input in [
+        format!("echo \"db:5432:app:app:{v}\" > ~/.pgpass"),
+        format!("echo 'db:5432:app:app:{v}' >> ~/.pgpass"),
+        format!("echo db:5432:app:app:{v} > ~/.pgpass"),
+        format!("RUN echo \"db:5432:*:app:{v}\" > /root/.pgpass && chmod 600 /root/.pgpass"),
+        format!("printf '%s\\n' \"db:5432:app:app:{v}\" > ~/.pgpass"),
+        format!("Set-Content $env:APPDATA\\postgresql\\pgpass.conf \"db:5432:app:app:{v}\""),
+        format!("    db:5432:app:app:{v}"),
+        format!("pgpass: |\n  db:5432:app:app:{v}"),
+        format!("DBPASS={v}"),
+        format!("export DBPASS=\"{v}\""),
+        format!("SMTPPASS={v}"),
+        format!("DBPWD={v}"),
+        format!("dbpass: {v}"),
+        format!("environment:\n  SSHPASS: {v}"),
+        format!("  SSHPASS: \"{v}\""),
+        format!("{{\"SSHPASS\":\"{v}\"}}"),
+        format!("- name: SSHPASS\n  value: {v}"),
+        format!("env:\n  - name: DB_PASSWORD\n    value: \"{v}\""),
+        format!("net user \"svc app\" {v} /add"),
+        format!("net user /add app {v}"),
+        format!("net user /domain app {v}"),
+        format!("net  use \\\\srv\\share {v}"),
+    ] {
+        let out = masked(&input);
+        assert!(!out.contains(v), "vazou: {out}");
+    }
+    assert_eq!(
+        masked(&format!("echo \"db:5432:app:app:{v}\" > ~/.pgpass")),
+        "echo \"db:5432:app:app:[REDACTED:senha]\" > ~/.pgpass"
+    );
+    for s in [
+        "chmod 600 ~/.pgpass && ls -la ~/.pgpass 12:30:45",
+        "CACHE_BYPASS_DIR=/tmp/x",
+        "DBPASS=$DB_SENHA ./migrate",
+        "bypass: true",
+        "Use SSHPASS: defina a variável antes do sshpass -e",
+        "- name: SSHPASS\n  valueFrom:\n    secretKeyRef: {name: s, key: k}",
+        "net user /domain app",
+    ] {
+        assert_eq!(masked(s), s);
+    }
+}
+
 #[test]
 fn o3corr1_sec049_a_number_under_a_sensitive_key_is_masked_like_a_string() {
     assert_eq!(

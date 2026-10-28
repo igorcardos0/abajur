@@ -1,4 +1,4 @@
-{"meta":true,"redact_version":"1.1.6+fb5772c5da1d","casos":403}
+{"meta":true,"redact_version":"1.1.7+76dea6f1e66a","casos":450}
 {"id":"private_key_pem:pos:0","input":"-----BEGIN PRIVATE KEY-----\nRVhFTVBMT0ZBTFNPLUNIQVZFLVBSSVZBREEtTkFPLVVTQVI=\n-----END PRIVATE KEY-----","output":"[REDACTED:chave_privada]"}
 {"id":"private_key_pem:pos:1","input":"chave:\r\n-----BEGIN RSA PRIVATE KEY-----\r\nRVhFTVBMT0ZBTFNPLVJTQQ==\r\n-----END RSA PRIVATE KEY-----\r\nfim","output":"chave:\r\n[REDACTED:chave_privada]\r\nfim"}
 {"id":"private_key_pem:pos:2","input":"{\"key\":\"-----BEGIN PRIVATE KEY-----\\nRVhFTVBMT0ZBTFNPLUpTT04tRVNDQVBBRE8=\\n-----END PRIVATE KEY-----\"}","output":"{\"key\":\"[REDACTED:chave_privada]\"}"}
@@ -142,6 +142,7 @@
 {"id":"cli_net_use:pos:1","input":"NET USE \\\\srv\\share /user:app EXEMPLOFALSO-net-02","output":"NET USE \\\\srv\\share /user:app [REDACTED:senha]"}
 {"id":"cli_net_use:pos:2","input":"net use \\\\srv\\share /u:app EXEMPLOFALSO-net-03","output":"net use \\\\srv\\share /u:app [REDACTED:senha]"}
 {"id":"cli_net_use:pos:3","input":"net use Z: \"\\\\srv\\share\" \"EXEMPLOFALSO-net-04\" /user:app","output":"net use Z: \"\\\\srv\\share\" \"[REDACTED:senha]\" /user:app"}
+{"id":"cli_net_use:pos:4","input":"net  use \\\\srv\\share EXEMPLOFALSO-net-05","output":"net  use \\\\srv\\share [REDACTED:senha]"}
 {"id":"cli_net_use:neg:0","input":"net use \\\\srv\\share * /user:app","output":"net use \\\\srv\\share * /user:app"}
 {"id":"cli_net_use:neg:1","input":"net use Z: /delete","output":"net use Z: /delete"}
 {"id":"cli_net_use:neg:2","input":"net use \\\\srv\\share /persistent:yes","output":"net use \\\\srv\\share /persistent:yes"}
@@ -150,10 +151,15 @@
 {"id":"cli_net_use:neg:5","input":"net use Z: \"\\\\srv\\share\" /persistent:no","output":"net use Z: \"\\\\srv\\share\" /persistent:no"}
 {"id":"cli_net_user:pos:0","input":"net user app EXEMPLOFALSO-nu-01 /add","output":"net user app [REDACTED:senha] /add"}
 {"id":"cli_net_user:pos:1","input":"NET USER svc \"EXEMPLOFALSO-nu-02\"","output":"NET USER svc \"[REDACTED:senha]\""}
+{"id":"cli_net_user:pos:2","input":"net user \"svc app\" EXEMPLOFALSO-nu-03 /add","output":"net user \"svc app\" [REDACTED:senha] /add"}
+{"id":"cli_net_user:pos:3","input":"net user /domain app EXEMPLOFALSO-nu-04","output":"net user /domain app [REDACTED:senha]"}
 {"id":"cli_net_user:neg:0","input":"net user app * /add","output":"net user app * /add"}
 {"id":"cli_net_user:neg:1","input":"net user app /delete","output":"net user app /delete"}
 {"id":"cli_net_user:neg:2","input":"net user administrator /active:yes","output":"net user administrator /active:yes"}
 {"id":"cli_net_user:neg:3","input":"net user $USER $SENHA","output":"net user $USER $SENHA"}
+{"id":"cli_net_user:neg:4","input":"net user /domain app","output":"net user /domain app"}
+{"id":"cli_net_user:neg:5","input":"net user \"svc app\" * /add","output":"net user \"svc app\" * /add"}
+{"id":"cli_net_user:neg:6","input":"net user /add","output":"net user /add"}
 {"id":"cli_redis_password:pos:0","input":"redis-cli -h db -p 6379 -a EXEMPLOFALSO-redis-01 ping","output":"redis-cli -h db -p 6379 -a [REDACTED:senha] ping"}
 {"id":"cli_redis_password:pos:1","input":"redis-cli -a EXEMPLOFALSO-redis-02 -n 0 ping","output":"redis-cli -a [REDACTED:senha] -n 0 ping"}
 {"id":"cli_redis_password:neg:0","input":"redis-cli -h db ping","output":"redis-cli -h db ping"}
@@ -181,14 +187,55 @@
 {"id":"env_sshpass:pos:1","input":"export SSHPASS='EXEMPLOFALSO-env-02'","output":"export SSHPASS='[REDACTED:senha]'"}
 {"id":"env_sshpass:neg:0","input":"SSHPASS=$SENHA sshpass -e ssh h","output":"SSHPASS=$SENHA sshpass -e ssh h"}
 {"id":"env_sshpass:neg:1","input":"MY_SSHPASS_FILE=x","output":"MY_SSHPASS_FILE=x"}
+{"id":"env_name_pass_upper:pos:0","input":"DBPASS=EXEMPLOFALSO-up-01 ./migrate","output":"DBPASS=[REDACTED:senha] ./migrate"}
+{"id":"env_name_pass_upper:pos:1","input":"export SMTPPASS=\"EXEMPLOFALSO-up-02\"","output":"export SMTPPASS=\"[REDACTED:senha]\""}
+{"id":"env_name_pass_upper:pos:2","input":"DBPWD=EXEMPLOFALSO-up-03","output":"DBPWD=[REDACTED:senha]"}
+{"id":"env_name_pass_upper:neg:0","input":"DBPASS=$SENHA ./migrate","output":"DBPASS=$SENHA ./migrate"}
+{"id":"env_name_pass_upper:neg:1","input":"DBPASS=","output":"DBPASS="}
+{"id":"env_name_pass_upper:neg:2","input":"CACHE_BYPASS_DIR=/tmp/x","output":"CACHE_BYPASS_DIR=/tmp/x"}
+{"id":"env_name_pass_upper:neg:3","input":"dbpass_file=x","output":"dbpass_file=x"}
+{"id":"env_name_pass_upper:neg:4","input":"PASS=1","output":"PASS=[REDACTED:segredo]"}
+{"id":"env_name_pass_prefixed:pos:0","input":"dbpass: EXEMPLOFALSO-pre-01","output":"dbpass: [REDACTED:senha]"}
+{"id":"env_name_pass_prefixed:pos:1","input":"{\"smtpPass\":\"EXEMPLOFALSO-pre-02\",\"host\":\"h\"}","output":"{\"smtpPass\":\"[REDACTED:senha]\",\"host\":\"h\"}"}
+{"id":"env_name_pass_prefixed:pos:2","input":"environment:\n  MYSQLPASS: EXEMPLOFALSO-pre-03","output":"environment:\n  MYSQLPASS: [REDACTED:senha]"}
+{"id":"env_name_pass_prefixed:neg:0","input":"bypass: true","output":"bypass: true"}
+{"id":"env_name_pass_prefixed:neg:1","input":"compass: norte","output":"compass: norte"}
+{"id":"env_name_pass_prefixed:neg:2","input":"dbpass: string;","output":"dbpass: string;"}
+{"id":"env_name_pass_prefixed:neg:3","input":"dbpass: ${DB_PASS}","output":"dbpass: ${DB_PASS}"}
+{"id":"env_name_pass_prefixed:neg:4","input":"userpass:","output":"userpass:"}
+{"id":"env_sshpass_map:pos:0","input":"environment:\n  SSHPASS: EXEMPLOFALSO-map-01","output":"environment:\n  SSHPASS: [REDACTED:senha]"}
+{"id":"env_sshpass_map:pos:1","input":"{\"SSHPASS\":\"EXEMPLOFALSO-map-02\"}","output":"{\"SSHPASS\":\"[REDACTED:senha]\"}"}
+{"id":"env_sshpass_map:pos:2","input":"  SSHPASS: \"EXEMPLOFALSO-map-03\"","output":"  SSHPASS: \"[REDACTED:senha]\""}
+{"id":"env_sshpass_map:neg:0","input":"SSHPASS: ${{ secrets.SSHPASS }}","output":"SSHPASS: ${{ secrets.SSHPASS }}"}
+{"id":"env_sshpass_map:neg:1","input":"sshpass: instale o pacote","output":"sshpass: instale o pacote"}
+{"id":"env_sshpass_map:neg:2","input":"SSHPASS:","output":"SSHPASS:"}
+{"id":"env_sshpass_map:neg:3","input":"Use SSHPASS: defina a variável","output":"Use SSHPASS: defina a variável"}
+{"id":"env_name_value:pos:0","input":"- name: SSHPASS\n  value: EXEMPLOFALSO-kv-01","output":"- name: SSHPASS\n  value: [REDACTED:senha]"}
+{"id":"env_name_value:pos:1","input":"env:\n  - name: DB_PASSWORD\n    value: \"EXEMPLOFALSO-kv-02\"","output":"env:\n  - name: DB_PASSWORD\n    value: \"[REDACTED:senha]\""}
+{"id":"env_name_value:neg:0","input":"- name: SSHPASS\n  valueFrom:\n    secretKeyRef: {name: s, key: k}","output":"- name: SSHPASS\n  valueFrom:\n    secretKeyRef: {name: s, key: k}"}
+{"id":"env_name_value:neg:1","input":"- name: LOG_LEVEL\n  value: debug","output":"- name: LOG_LEVEL\n  value: debug"}
+{"id":"env_name_value:neg:2","input":"- name: DB_PASSWORD\n  value: $(DB_PASSWORD)","output":"- name: DB_PASSWORD\n  value: $(DB_PASSWORD)"}
 {"id":"pgpass_line:pos:0","input":"db.example.test:5432:app:appuser:EXEMPLOFALSO-pg-01","output":"db.example.test:5432:app:appuser:[REDACTED:senha]"}
 {"id":"pgpass_line:pos:1","input":"# ~/.pgpass\n*:*:*:postgres:EXEMPLOFALSO-pg-02\nlocalhost:5432:loja:app:EXEMPLOFALSO-pg-03\n","output":"# ~/.pgpass\n*:*:*:postgres:[REDACTED:senha]\nlocalhost:5432:loja:app:[REDACTED:senha]\n"}
 {"id":"pgpass_line:pos:2","input":"h:5432:my\\:db:u:EXEMPLOFALSO-pg-04","output":"h:5432:my\\:db:u:[REDACTED:senha]"}
 {"id":"pgpass_line:pos:3","input":"\\:\\:1:5432:db:CORP\\\\u:abc EXEMPLOFALSO-pg-05","output":"\\:\\:1:5432:db:CORP\\\\u:[REDACTED:senha]"}
+{"id":"pgpass_line:pos:4","input":"    db:5432:app:app:EXEMPLOFALSO-pg-06","output":"    db:5432:app:app:[REDACTED:senha]"}
+{"id":"pgpass_line:pos:5","input":"pgpass: |\n  db:5432:app:app:EXEMPLOFALSO-pg-07","output":"pgpass: [REDACTED:senha]\n  db:5432:app:app:[REDACTED:senha]"}
 {"id":"pgpass_line:neg:0","input":"12:30:45","output":"12:30:45"}
 {"id":"pgpass_line:neg:1","input":"db.example.test:5432:app:appuser:","output":"db.example.test:5432:app:appuser:"}
 {"id":"pgpass_line:neg:2","input":"url http://h:80/a:b:c:d mais texto","output":"url http://h:80/a:b:c:d mais texto"}
 {"id":"pgpass_line:neg:3","input":"2026-10-28 12:30:45 INFO x","output":"2026-10-28 12:30:45 INFO x"}
+{"id":"pgpass_line:neg:4","input":"    12:30:45","output":"    12:30:45"}
+{"id":"pgpass_line:neg:5","input":"  - 2026-10-28 12:30:45 INFO x","output":"  - 2026-10-28 12:30:45 INFO x"}
+{"id":"pgpass_quoted:pos:0","input":"echo \"db:5432:app:app:EXEMPLOFALSO-pgq-01\" > ~/.pgpass","output":"echo \"db:5432:app:app:[REDACTED:senha]\" > ~/.pgpass"}
+{"id":"pgpass_quoted:pos:1","input":"RUN echo 'db:5432:*:app:EXEMPLOFALSO pgq 02' >> /root/.pgpass && chmod 600 /root/.pgpass","output":"RUN echo 'db:5432:*:app:[REDACTED:senha]' >> /root/.pgpass && chmod 600 /root/.pgpass"}
+{"id":"pgpass_quoted:pos:2","input":"Set-Content $env:APPDATA\\postgresql\\pgpass.conf \"db:5432:app:app:EXEMPLOFALSO-pgq-03\"","output":"Set-Content $env:APPDATA\\postgresql\\pgpass.conf \"db:5432:app:app:[REDACTED:senha]\""}
+{"id":"pgpass_quoted:neg:0","input":"echo \"db:5432:app:app:\" > ~/.pgpass","output":"echo \"db:5432:app:app:\" > ~/.pgpass"}
+{"id":"pgpass_quoted:neg:1","input":"echo \"12:30:45\" >> ~/.pgpass.log","output":"echo \"12:30:45\" >> ~/.pgpass.log"}
+{"id":"pgpass_quoted:neg:2","input":"printf \"%s:%s\" a b > ~/.pgpass","output":"printf \"%s:%s\" a b > ~/.pgpass"}
+{"id":"pgpass_bare:pos:0","input":"echo db:5432:app:app:EXEMPLOFALSO-pgb-01 > ~/.pgpass","output":"echo db:5432:app:app:[REDACTED:senha] > ~/.pgpass"}
+{"id":"pgpass_bare:neg:0","input":"echo db:5432:app:app: > ~/.pgpass","output":"echo db:5432:app:app: > ~/.pgpass"}
+{"id":"pgpass_bare:neg:1","input":"ls -la ~/.pgpass 12:30:45","output":"ls -la ~/.pgpass 12:30:45"}
 {"id":"assignment_double_quoted:pos:0","input":"{\"client_secret\": \"EXEMPLOFALSO 0000\"}","output":"{\"client_secret\": \"[REDACTED:segredo]\"}"}
 {"id":"assignment_double_quoted:pos:1","input":"$env:MY_API_KEY = \"EXEMPLOFALSO$1234\"","output":"$env:MY_API_KEY = \"[REDACTED:segredo]\""}
 {"id":"assignment_double_quoted:pos:2","input":"const dbPassword = \"EXEMPLOFALSO;99\";","output":"const dbPassword = \"[REDACTED:segredo]\";"}

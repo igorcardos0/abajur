@@ -19,8 +19,12 @@
 //   the control pipe; forging one of them means writing our data files, the same residual as forging the spool
 //   (RR-09).
 // - Matching is by the pair (session_id, tool_use_id), the contract's "spool da sessão" (ipc.md, threat model
-//   SR-034): an id seen in another session never confirms (PI-06). `agent_id` is not compared: the SDK stream does
-//   not carry it for subagent tool calls, and a tool_use_id is unique to one call of one agent.
+//   SR-034): an id seen in another session never confirms (PI-06). The agent is compared too (SEC-064, O3-CORR
+//   ciclo 3): only a call of the TARGET agent proves the delivery, so another agent of the same session cannot confirm
+//   with its own fresh id. The evidence's `agent_id` must equal the target's (absent = the main agent on both sides):
+//   the hook payload and the subagent transcript carry it (the server routes to the (session, agent_id) pair from that
+//   same payload, PI-08). The one exception is an `sdk` event WITHOUT `agent_id`: the SDK stream does not carry it for
+//   subagent tool calls, so it may confirm a delivery to any agent of the session (residual inside RR-09).
 // - A `delivered` without `tool_use_id` cannot be confirmed (SR-034 requires the id): it becomes `unconfirmed` at
 //   once, on a 0 ms timer, so the `unconfirmed` records always follow the `delivered` ones in every listener of the
 //   control API. The server never delivers on a `truncated` request (controle-pipe.md), so this only happens when
@@ -80,7 +84,21 @@ interface Pending {
   readonly deadline: number;
   /** Evidence older than this (`queued` of the message) does not count. */
   readonly notBefore: number;
+  /** Target agent of the delivery (`undefined` = the main agent). */
+  readonly agentId: string | undefined;
   timer: TimerHandle;
+}
+
+/** Who made the evidence call: its `agent_id` and source. */
+interface EvidenceAgent {
+  readonly agentId: string | undefined;
+  readonly source: string;
+}
+
+/** SEC-064: whether the call was made by the target agent (see the header for the `sdk` exception). */
+export function evidenceFromTarget(target: string | undefined, evidence: EvidenceAgent): boolean {
+  if (evidence.agentId !== undefined) return evidence.agentId === target;
+  return target === undefined || evidence.source === 'sdk';
 }
 
 function keyOf(sessionId: string, toolUseId: string): string {
@@ -111,6 +129,7 @@ function deliveryOf(e: ControlApiEvent): {
   outcome: 'queued' | 'delivered';
   messageId: string;
   sessionId: string;
+  agentId: string | undefined;
   toolUseId: string | undefined;
   at: number;
 } | null {
@@ -126,6 +145,7 @@ function deliveryOf(e: ControlApiEvent): {
     outcome: ev.outcome,
     messageId,
     sessionId: ev.session_id,
+    agentId: ev.agent_id,
     toolUseId: ev.tool_use_id,
     at,
   };
@@ -171,7 +191,10 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
   /** (session, tool_use_id) -> pending messages waiting for it (normally one). */
   const byKey = new Map<string, Set<string>>();
   /** session -> tool_use_id -> evidence kept until it confirms one delivery. Both maps in LRU order. */
-  const recent = new Map<string, Map<string, { seenAt: number; evidenceAt: number }>>();
+  const recent = new Map<
+    string,
+    Map<string, { seenAt: number; evidenceAt: number; by: EvidenceAgent }>
+  >();
   /** messageId -> `ts` of its `queued` (bounded like the pending deliveries). */
   const queuedAt = new Map<string, number>();
   /** (session, tool_use_id) pairs that already confirmed a delivery (LRU). */
@@ -187,7 +210,12 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     }
   }
 
-  function remember(sessionId: string, toolUseId: string, evidenceAt: number): void {
+  function remember(
+    sessionId: string,
+    toolUseId: string,
+    evidenceAt: number,
+    by: EvidenceAgent,
+  ): void {
     const at = now();
     let ids = recent.get(sessionId);
     if (ids === undefined) ids = new Map();
@@ -195,17 +223,23 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     recent.set(sessionId, ids);
     trimOldest(recent, maxRecentSessions);
     ids.delete(toolUseId);
-    ids.set(toolUseId, { seenAt: at, evidenceAt });
+    ids.set(toolUseId, { seenAt: at, evidenceAt, by });
     pruneExpired(ids, at);
     trimOldest(ids, maxRecentPerSession);
   }
 
-  /** Takes (consumes) remembered evidence of the pair when it is recent and not older than `notBefore`. */
-  function takeRecent(sessionId: string, toolUseId: string, notBefore: number): boolean {
+  /** Takes (consumes) remembered evidence of the pair: recent, not older than `notBefore`, made by the target. */
+  function takeRecent(
+    sessionId: string,
+    toolUseId: string,
+    notBefore: number,
+    target: string | undefined,
+  ): boolean {
     const ids = recent.get(sessionId);
     const entry = ids?.get(toolUseId);
     if (ids === undefined || entry === undefined) return false;
     if (now() - entry.seenAt > recentTtlMs || entry.evidenceAt < notBefore) return false;
+    if (!evidenceFromTarget(target, entry.by)) return false;
     ids.delete(toolUseId);
     return true;
   }
@@ -251,7 +285,13 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     }
   }
 
-  function arm(messageId: string, key: string | null, delayMs: number, notBefore: number): void {
+  function arm(
+    messageId: string,
+    key: string | null,
+    delayMs: number,
+    notBefore: number,
+    agentId: string | undefined,
+  ): void {
     // Iterates the keys while `drop` deletes them (allowed for a Map); stops once there is room for one more.
     for (const oldest of pending.keys()) {
       if (pending.size < maxPending) break;
@@ -262,6 +302,7 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
       key,
       deadline: now() + delayMs,
       notBefore,
+      agentId,
       timer: undefined,
     };
     pending.set(messageId, entry);
@@ -284,6 +325,7 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
   function onDelivered(d: {
     messageId: string;
     sessionId: string;
+    agentId: string | undefined;
     toolUseId: string | undefined;
     at: number;
   }): void {
@@ -293,7 +335,7 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     if (d.toolUseId === undefined) {
       // Nothing can ever confirm it (SR-034 needs the id): unconfirmed right after this event.
       warn('delivery_without_tool_use_id');
-      arm(d.messageId, null, 0, notBefore);
+      arm(d.messageId, null, 0, notBefore, d.agentId);
       return;
     }
     const key = keyOf(d.sessionId, d.toolUseId);
@@ -302,17 +344,22 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     if (usedBy !== undefined) {
       // One PreToolUse call delivers one message: an id that already confirmed another one is a replay.
       warn('delivery_tool_use_id_reused');
-      arm(d.messageId, null, 0, notBefore);
+      arm(d.messageId, null, 0, notBefore, d.agentId);
       return;
     }
-    if (takeRecent(d.sessionId, d.toolUseId, notBefore)) {
+    if (takeRecent(d.sessionId, d.toolUseId, notBefore, d.agentId)) {
       markUsed(key, d.messageId); // the spool was faster than the control channel
       return;
     }
-    arm(d.messageId, key, timeoutMs, notBefore);
+    arm(d.messageId, key, timeoutMs, notBefore, d.agentId);
   }
 
-  function onEvidence(sessionId: string, toolUseId: string, evidenceAt: number): void {
+  function onEvidence(
+    sessionId: string,
+    toolUseId: string,
+    evidenceAt: number,
+    by: EvidenceAgent,
+  ): void {
     const key = keyOf(sessionId, toolUseId);
     if (used.has(key)) return; // replayed evidence confirms nothing
     const ids = byKey.get(key);
@@ -320,12 +367,13 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
       for (const messageId of ids) {
         const entry = pending.get(messageId);
         if (entry === undefined || evidenceAt < entry.notBefore) continue;
+        if (!evidenceFromTarget(entry.agentId, by)) continue; // another agent's call (SEC-064)
         drop(messageId);
         markUsed(key, messageId);
         return; // at most one delivery per evidence
       }
     }
-    remember(sessionId, toolUseId, evidenceAt);
+    remember(sessionId, toolUseId, evidenceAt, by);
   }
 
   // ------------------------------------------------------------------------------------- listeners
@@ -350,7 +398,10 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
         if (toolUseId === undefined) continue;
         const at = callEvidenceAt(event);
         if (at === null) continue;
-        onEvidence(event.session_id, toolUseId, at);
+        onEvidence(event.session_id, toolUseId, at, {
+          agentId: event.agent_id,
+          source: event.source,
+        });
       }
     } catch {
       warn('delivery_confirm_failed');
