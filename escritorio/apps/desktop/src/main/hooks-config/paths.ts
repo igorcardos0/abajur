@@ -1,0 +1,93 @@
+// Where the hooks configuration of the main points (O2-BE-03c.3). Pure: the environment and the app location come from
+// the caller, so tests never reach the real `~/.claude` (SR-022, pedido O1-QA-00 P-7).
+//
+// - settings.json: `resolveSettingsPath({ env })` of @escritorio/hooks (`CLAUDE_CONFIG_DIR` or
+//   `%USERPROFILE%\.claude`). Only when the app is NOT packaged, `ESCRITORIO_CLAUDE_SETTINGS_PATH` (absolute) replaces it:
+//   the E2E and the smoke point it at a temporary file.
+// - hook executables: packaged `<resourcesPath>\hooks` (the packager copies them there, request to infra/O4); not packaged
+//   `ESCRITORIO_HOOKS_BIN_DIR` (absolute) or `packages/hooks/native/target/release` of the monorepo.
+import path from 'node:path';
+
+import { HooksInstallError, resolveSettingsPath } from '@escritorio/hooks';
+
+export const SETTINGS_PATH_VARIABLE = 'ESCRITORIO_CLAUDE_SETTINGS_PATH';
+export const HOOKS_BIN_DIR_VARIABLE = 'ESCRITORIO_HOOKS_BIN_DIR';
+/** Folder of the hook executables inside `process.resourcesPath` of the packaged app. */
+export const PACKAGED_HOOKS_DIR_NAME = 'hooks';
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+export interface HooksLocationInput {
+  readonly env: Env;
+  /** `app.isPackaged`. */
+  readonly isPackaged: boolean;
+  /** `process.resourcesPath`. */
+  readonly resourcesPath: string;
+  /** `app.getAppPath()`: `apps/desktop` when not packaged. */
+  readonly appPath: string;
+}
+
+export interface HooksLocation {
+  readonly settingsPath: string;
+  readonly binDir: string;
+  /** Where each path came from (diagnostics; the values themselves are never logged). */
+  readonly settingsSource: 'claude' | 'test_variable';
+  readonly binSource: 'packaged' | 'variable' | 'monorepo';
+}
+
+function readVariable(env: Env, name: string): string | undefined {
+  const value = env[name]?.trim();
+  return value === undefined || value === '' ? undefined : value;
+}
+
+function absoluteOrThrow(value: string): string {
+  if (!path.win32.isAbsolute(value) || value.includes('\0') || /^[\\/]{2}/.test(value)) {
+    throw new HooksInstallError(
+      'INVALID_ARGUMENT',
+      'the variable must hold an absolute local path',
+    );
+  }
+  return path.win32.normalize(value);
+}
+
+/** Throws `HooksInstallError` (INVALID_ARGUMENT / HOME_NOT_RESOLVED) when nothing valid can be resolved. */
+export function resolveHooksLocation(input: HooksLocationInput): HooksLocation {
+  const testSettings = input.isPackaged
+    ? undefined
+    : readVariable(input.env, SETTINGS_PATH_VARIABLE);
+  const settingsPath =
+    testSettings === undefined
+      ? resolveSettingsPath({ env: input.env })
+      : absoluteOrThrow(testSettings);
+
+  let binDir: string;
+  let binSource: HooksLocation['binSource'];
+  const variableBin = input.isPackaged
+    ? undefined
+    : readVariable(input.env, HOOKS_BIN_DIR_VARIABLE);
+  if (input.isPackaged) {
+    binDir = path.join(input.resourcesPath, PACKAGED_HOOKS_DIR_NAME);
+    binSource = 'packaged';
+  } else if (variableBin !== undefined) {
+    binDir = absoluteOrThrow(variableBin);
+    binSource = 'variable';
+  } else {
+    binDir = path.resolve(
+      input.appPath,
+      '..',
+      '..',
+      'packages',
+      'hooks',
+      'native',
+      'target',
+      'release',
+    );
+    binSource = 'monorepo';
+  }
+  return {
+    settingsPath,
+    binDir,
+    settingsSource: testSettings === undefined ? 'claude' : 'test_variable',
+    binSource,
+  };
+}

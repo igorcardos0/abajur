@@ -1,10 +1,12 @@
-# Contrato do canal de controle por named pipe (v0, proposta)
+# Contrato do canal de controle por named pipe (v0.3)
 
 ## Changelog
 
 | Versão | Data | Autor | Mudança |
 |---|---|---|---|
 | 0.1 | 2026-10-27 | backend-async-integracoes (O0-BE-01.1) | Proposta inicial, validada pelo protótipo `tests/fixtures/spike/native-ctl` e pelo servidor de teste `tests/fixtures/spike/hooks/ctl-server.mjs` |
+| 0.2 | 2026-10-28 | backend-api (O2-BE-03c.1) | Ajustes da implementação (pedido `docs/techlead/pedidos/O1-BE-02b.md` §1): dois executáveis (`escritorio-hook.exe` observe e `escritorio-hook-ctl.exe` ctl), parâmetros do cliente em `escritorio-hook.json` ao lado do exe, nome do pipe derivado do SID em runtime, `max_wait_ms` padrão 570 000 e `additionalContext` medido em unidades UTF-16 |
+| 0.3 | 2026-10-28 | lead-backend #6 (O2-BE-03c, pedido `docs/techlead/pedidos/O1-BE-02b.md` §5) | Revisão de segurança antecipada do cliente (SEC-007, 008, 015, 016, 019–021, 023): processo servidor aberto uma vez, com integridade ≥ Medium, fora de AppContainer e PID reconferido (§4); dono e DACL da `ctl.key` conferidos antes do HELLO (§4); `truncated: true` só com os pares de nível 1 e o servidor aplica o estado mais restritivo da sessão (§5); `additionalContext` sem `Cf` bidi/largura zero e resposta com chave repetida recusada (§5); códigos novos (§7); requisitos do servidor real (§3) |
 
 Partes: **cliente** = `escritorio-hook-ctl.exe ctl` (`packages/hooks/native`, O1), chamado pelo hook `PreToolUse` síncrono;
 **servidor** = servidor de controle do app (`utilityProcess`, O2, REC-02). Decisões de origem: ADR-009 (REC-01, REC-03, REC-04),
@@ -22,6 +24,15 @@ SR-031 a SR-038. Evidências: `docs/techlead/spike-o0-be-01.md`.
 5. O cliente não manda nada ao servidor antes de autenticá-lo (§4) e nunca manda `tool_input`/`tool_response` (§5).
 
 ## 2. Configuração do hook (gerada pelo instalador, O1)
+
+Dois executáveis, ambos com hash no manifesto do instalador: `escritorio-hook.exe` (observação, grava o spool) e
+`escritorio-hook-ctl.exe` (controle, este contrato). O hook de **observação** é assíncrono e nunca bloqueia:
+
+```json
+{"type":"command","command":"<bin>\\escritorio-hook.exe","args":["observe","--escritorio-hook=v1"],"async":true,"timeout":10,"onFailure":"continue"}
+```
+
+O de **controle** (síncrono, `PreToolUse`):
 
 ```json
 {
@@ -41,12 +52,19 @@ SR-031 a SR-038. Evidências: `docs/techlead/spike-o0-be-01.md`.
 - Exec form (`args`), caminho absoluto, sem `shell`, sem `if` (SR-007, SR-009). O spike provou que, em exec form, o Claude Code
   resolve um `command` sem caminho **só pelo PATH** (o `cwd` da sessão não entra) — mesmo assim o caminho é absoluto.
 - `timeout` = pausa máxima + 30 s (REC-04). O spike provou pausas de 30 s, 120 s e **660 s com `timeout: 900`** (não há teto em 600 s).
-- Parâmetros (pipe, allowlist, chave, prazos) ficam **compilados** no binário ou num arquivo de configuração ao lado dele com hash no
-  manifesto (SR-008). No spike eles vieram por `args` (`--pipe`, `--allow`, `--key-file`, `--max-wait-ms`).
+- Parâmetros do cliente (v0.2): arquivo **`<bin>\escritorio-hook.json`** ao lado dos exes, gravado pelo instalador, com o SHA-256
+  registrado pelo instalador (`status`/`verify`, SR-008):
+  `{"schema_version":1,"spool_dir":"…","key_file":"…","pipe_name":"escritorio-ctl","allowed_server_images":["<exe do app>"],"connect_ms":20,"handshake_ms":100,"max_wait_ms":570000}`.
+  Arquivo **estrito**: campo desconhecido ou inválido = o arquivo inteiro é ignorado e valem os padrões compilados.
+  `allowed_server_images` vazio (padrão) = o `ctl` não autentica nenhum servidor e fica em silêncio (pedido O2-BE-03b §3: o
+  instalador grava o caminho do exe do app empacotado e regrava a cada atualização). O instalador valida
+  `max_wait_ms ≤ timeout − 30 000`. No spike os parâmetros vieram por `args` (`--pipe`, `--allow`, `--key-file`, `--max-wait-ms`).
 
 ## 3. Nome do pipe e servidor
 
-- Nome: `\\.\pipe\escritorio-ctl-<SID do usuário>` (ex.: `\\.\pipe\escritorio-ctl-S-1-5-21-…-1001`). Pipes são **globais** na máquina
+- Nome (derivado em runtime, v0.2): `\\.\pipe\<pipe_name>-<SID do usuário>`, com `pipe_name` = `escritorio-ctl` por padrão; o SID vem
+  do token do próprio cliente e não fica no arquivo. Um `pipe_name` que começa com `\\` é usado literalmente (só testes).
+  Ex.: `\\.\pipe\escritorio-ctl-S-1-5-21-…-1001`. Pipes são **globais** na máquina
   (não são separados por sessão de logon nem virtualizados pelo MSIX): o SID evita colisão entre contas. O nome não é segredo.
 - O servidor usa `net.createServer().listen(nome)` (Node 24). Fatos medidos no spike:
   - o libuv cria o pipe com `FILE_FLAG_FIRST_PIPE_INSTANCE`: se outro processo criou o nome antes, `listen` falha com
@@ -67,9 +85,16 @@ SR-031 a SR-038. Evidências: `docs/techlead/spike-o0-be-01.md`.
 |---|---|---|
 | 1 | `CreateFileW(nome, GENERIC_READ\|GENERIC_WRITE, 0, NULL, OPEN_EXISTING, SECURITY_SQOS_PRESENT\|SECURITY_IDENTIFICATION)` — o servidor só consegue **identificar** o cliente, nunca se passar por ele. `ERROR_PIPE_BUSY` → `WaitNamedPipeW(nome, 20 ms)` uma vez | `pipe-absent` / `pipe-busy` → silêncio |
 | 2 | `GetSecurityInfo(SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION)` → dono == SID do token do cliente (`EqualSid`) | `owner-mismatch` |
-| 3 | `GetNamedPipeServerProcessId` → `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `QueryFullProcessImageNameW` → caminho canônico na allowlist | `server-image-not-allowed` |
-| 4 | `OpenProcessToken(TOKEN_QUERY)` do servidor → `TokenUser` == SID do cliente | `server-token-sid-mismatch` |
+| 3 | `GetNamedPipeServerProcessId` → `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` **uma única vez** (v0.3); do mesmo handle: `QueryFullProcessImageNameW` → caminho canônico na allowlist | `server-pid` / `server-process` (não abre) / `server-image-not-allowed` |
+| 4 | `OpenProcessToken(TOKEN_QUERY)` do mesmo handle → `TokenUser` == SID do cliente; `TokenIntegrityLevel` ≥ **Medium**; `TokenIsAppContainer` = falso. Depois, `GetNamedPipeServerProcessId` de novo: o PID tem de ser o mesmo | `server-token-sid-mismatch` / `server-integrity-low` / `server-appcontainer` / `server-pid-changed` |
+| 4b | Antes do HELLO (v0.3): a `ctl.key` tem dono == SID do usuário e DACL só com ACEs de permissão para {usuário, SYSTEM, Administrators}; DACL nula, ACE de tipo desconhecido ou de outro SID recusam | `key-owner-mismatch` / `key-acl-weak` / `key-security-query` (consulta falhou) |
 | 5 | Desafio HMAC mútuo (§5) com a chave de 32 bytes | `server-hmac-mismatch` |
+
+Requisitos do **servidor real** que decorrem dos passos acima (v0.3; donos: `apps/desktop/src/main/control`, pedido ao
+techlead em `docs/techlead/pedidos/O2-BE-03c.md`): (a) a `ctl.key` é criada com DACL só do usuário **e** rótulo de
+integridade obrigatório com `NO_READ_UP` (SEC-008); (b) o `utilityProcess` roda com integridade ≥ Medium e fora de
+AppContainer, senão o cliente recusa; (c) a imagem do servidor (o exe do app; em desenvolvimento, `electron.exe`) está em
+`allowed_server_images`, que o instalador grava com o `appExePath` obrigatório de `install()`.
 
 Chave: 32 bytes aleatórios num arquivo com ACL só do usuário (sem herança), criado pelo app na instalação, fora do pacote MSIX
 (ver §8). No spike: `%LOCALAPPDATA%\Escritorio-spike\ctl.key`, criado pelo servidor de teste com
@@ -99,8 +124,12 @@ Todas começam com o magic `ESC1` (4 bytes) e 1 byte de tipo. HMAC = HMAC-SHA256
 ```
 
 - Só esses campos (SR-033). `agent_id`/`agent_type` = `null` no agente principal (no payload do hook eles **não existem** no main).
-- stdin até 1 MiB: parse completo. Acima: o cliente guarda os primeiros e os últimos 64 KiB e extrai os campos por varredura
-  (`tool_use_id` vem **depois** de `tool_input` no payload real), com `truncated: true`. Provado com stdin de 2 MiB.
+- stdin até 1 MiB: parse completo. Acima (v0.3, SEC-007): o cliente extrai **só os pares de nível 1 do prefixo** e marca
+  `truncated: true`; um `tool_use_id` que vem depois de um `tool_input` enorme chega `null` (no payload real ele vem
+  **depois** de `tool_input`). Nunca usa campos da cauda.
+- **`truncated: true` no servidor**: a requisição não identifica com segurança a chamada; o servidor aplica o **estado mais
+  restritivo da sessão** (parada ou pausa do agente principal vale para ela; parada de qualquer alvo da sessão = `deny`) e
+  não entrega mensagem que dependa de `tool_use_id`.
 - `hook_event_name` diferente de `PreToolUse` → o cliente sai em silêncio sem conectar (REC-03).
 
 ### Resposta (JSON da mensagem 4) e o que o cliente imprime
@@ -108,9 +137,13 @@ Todas começam com o magic `ESC1` (4 bytes) e 1 byte de tipo. HMAC = HMAC-SHA256
 | Resposta do servidor | Chaves permitidas | stdout do cliente |
 |---|---|---|
 | `{"action":"none"}` | `action` | vazio |
-| `{"action":"message","text":"…"}` | `action`, `text` | `additionalContext` = `text` sem controles C0/C1 (exceto `\n`, `\t`); vazio ou > 9.000 caracteres → vazio |
+| `{"action":"message","text":"…"}` | `action`, `text` | `additionalContext` = `text` sem controles C0/C1 (exceto `\n`, `\t`); vazio ou > 9.000 **unidades UTF-16** (o teto de 10.000 do Claude Code é o `length` do JavaScript) → vazio |
 | `{"action":"deny"}` | `action` | `deny` com o motivo **constante** do cliente (SR-038) |
-| qualquer outra coisa (`allow`, `ask`, `updatedInput`, chave extra, JSON inválido, HMAC errado, > 16 KiB) | — | vazio (`response-unknown-action`, `response-extra-keys`, …) |
+| qualquer outra coisa (`allow`, `ask`, `updatedInput`, chave extra, **chave repetida**, JSON inválido, HMAC errado, > 16 KiB) | — | vazio (`response-unknown-action`, `response-extra-keys`, `response-duplicate-key`, …) |
+
+Limpeza do `text` (v0.3): além dos controles C0/C1, o cliente remove os `Cf` bidi e de largura zero — U+00AD, U+061C, U+180E,
+U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF, U+FFF9–U+FFFB, as tags U+E0001 e U+E0020–U+E007F e
+U+1D173–U+1D17A. O teto de 9 000 unidades UTF-16 vale depois da limpeza.
 
 O rótulo e o ID da mensagem (SR-036) são montados pelo **main** ao enfileirar; o cliente não interpreta o texto.
 
@@ -120,7 +153,7 @@ O rótulo e o ID da mensagem (SR-036) são montados pelo **main** ao enfileirar;
 |---|---|---|
 | Conectar | `WaitNamedPipeW` 20 ms, só em `ERROR_PIPE_BUSY` | silêncio |
 | Conectar + autenticar + enviar | 120 ms (20 + 100) | silêncio (`deadline`); impostor que segura a conexão custa ~125 ms por chamada (medido) |
-| Esperar a decisão (pausa) | `max_wait` = timeout do hook − 30 s (REC-04) | silêncio: a ferramenta segue |
+| Esperar a decisão (pausa) | `max_wait` = timeout do hook − 30 s (REC-04): **570 000 ms** com `timeout: 600` (padrão de `max_wait_ms`, v0.2) | silêncio: a ferramenta segue |
 | Processo pai (Claude Code) morreu | verificação contínua por `WaitForSingleObject(pai)` | silêncio imediato (medido: 31 ms) |
 
 Se o Claude Code estoura o `timeout` do hook, ele **cancela e mata** o cliente (registro `hook_cancelled`, `timedOut: true`) e a
@@ -133,6 +166,9 @@ ferramenta roda normalmente com `onFailure: "continue"`; nenhum processo fica ó
 `hello-write`, `challenge-read`, `server-hmac-mismatch`, `request-write`, `response-read`, `response-too-big`, `response-body`,
 `response-hmac-mismatch`, `response-invalid`, `response-not-object`, `response-unknown-action`, `response-extra-keys`,
 `message-no-text`, `message-size`, `deadline`, `parent-exited`, `action-none`, `emitted-deny`, `emitted-message`, `panic`.
+Novos na v0.3: `config-absent` (sem `escritorio-hook.json` válido ao lado do exe: o binário de produção não aceita argumentos de
+teste e sai em silêncio), `server-process`, `server-pid-changed`, `server-appcontainer`, `server-integrity-low`,
+`key-owner-mismatch`, `key-acl-weak`, `key-security-query`, `response-duplicate-key`, `spool-reparse`.
 Todos terminam com código 0. Em produção, o cliente pode gravar só o código (sem payload) num log com ACL do usuário, se a O1 quiser
 telemetria local.
 

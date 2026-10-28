@@ -28,6 +28,7 @@ import {
   type SubscribeSpec,
   type Unsubscribe,
 } from './ipc.ts';
+import { sessionMetricsV1 } from './metrics-v1.test-fixtures.ts';
 
 const SESSION = '2420a440-4efe-4f52-ba7b-770525fb8b92';
 const TS = '2026-10-27T21:00:00.000Z';
@@ -134,6 +135,23 @@ const SAMPLES: Record<InvokeMethodName, { input: unknown; output: unknown }> = {
       ],
     },
   },
+  getSession: {
+    input: { sessionId: SESSION },
+    output: {
+      sessionId: SESSION,
+      projectId: PROJECT,
+      origin: 'hosted',
+      status: 'idle',
+      title: 'Landing',
+      startedAt: TS,
+      lastEventAt: TS,
+      activeAgents: 0,
+      needsAttention: false,
+      activeAgentTypes: ['techlead'],
+      eventCount: 10,
+    },
+  },
+  getMetricsV1: { input: { scope: 'session', sessionId: SESSION }, output: sessionMetricsV1 },
   getSessionBoard: {
     input: { sessionId: SESSION },
     output: {
@@ -170,6 +188,42 @@ const SAMPLES: Record<InvokeMethodName, { input: unknown; output: unknown }> = {
   resumeAgent: { input: { sessionId: SESSION, agentId: null }, output: { status: 'running' } },
   stopAgent: { input: { sessionId: SESSION, agentId: null }, output: { outcome: 'cancelled' } },
   stopSession: { input: { sessionId: SESSION }, output: { outcome: 'stopping' } },
+  getControlState: {
+    input: { sessionId: SESSION },
+    output: {
+      maxPauseMs: 565_000,
+      targets: [{ agentId: null, state: 'paused', pausedUntil: TS, queued: 2 }],
+    },
+  },
+  inspectProjectFolder: {
+    input: { folderToken: uuidv7() },
+    output: {
+      displayPath: 'C:\\proj',
+      files: [{ relativePath: '.mcp.json', status: 'read', bytes: 10, sha256: SHA }],
+      settingsSha256: SHA,
+      hooks: [],
+      mcpServers: [{ file: '.mcp.json', name: 'docs', type: 'stdio' }],
+      allowRules: [],
+      envNames: [],
+      defaultModes: [],
+      agents: [],
+      commands: [],
+      skills: [],
+      truncated: false,
+    },
+  },
+  getHostedSessionInfo: {
+    input: { sessionId: SESSION },
+    output: {
+      hostedSessionId: uuidv7(),
+      access: 'claude-login',
+      permissionMode: 'default',
+      projectSettingsLoaded: false,
+      state: 'running',
+      startedAt: TS,
+    },
+  },
+  interruptSession: { input: { sessionId: SESSION }, output: { outcome: 'interrupted' } },
   pickProjectFolder: {
     input: {},
     output: {
@@ -231,6 +285,7 @@ const SAMPLES: Record<InvokeMethodName, { input: unknown; output: unknown }> = {
   setSoundSettings: { input: { muted: true, volume: 0 }, output: { muted: true, volume: 0 } },
   deleteProject: { input: { projectId: PROJECT }, output: { outcome: 'deleted' } },
   getConnectionState: { input: {}, output: connection },
+  openExternal: { input: { url: 'https://example.com/docs' }, output: { outcome: 'opened' } },
 };
 
 const SUBSCRIPTION_SAMPLES: Record<SubscribeMethodName, unknown> = {
@@ -249,6 +304,8 @@ const SUBSCRIPTION_SAMPLES: Record<SubscribeMethodName, unknown> = {
     createdAt: TS,
   },
   onOpenSession: { sessionId: SESSION },
+  onControlNotice: { kind: 'server_down', at: TS, code: 'exit_1', message: 'fora do ar' },
+  onControlState: { sessionId: SESSION, agentId: null, state: 'running', pausedUntil: null },
 };
 
 const entries = Object.entries(IPC_CONTRACT) as [string, InvokeSpec | SubscribeSpec][];
@@ -286,6 +343,7 @@ describe('IPC_CONTRACT table (SR-073)', () => {
       [
         'deleteProject',
         'installHooks',
+        'openExternal',
         'removeApiKey',
         'setApiKey',
         'stopAgent',
@@ -426,7 +484,9 @@ describe('security invariants of the contract', () => {
   it('no method returns the API key (SR-100)', () => {
     for (const [name, spec] of invokes) {
       const shape = JSON.stringify(spec.output.toJSONSchema({ unrepresentable: 'any' }));
-      expect(shape, name).not.toMatch(/apiKey"|"key"|secret/i);
+      expect(shape, name).not.toMatch(/apiKey"|secret|password|credential/i);
+      // `getMetricsV1` ranks bottlenecks by a data `key` (agent/task key), not a secret.
+      if (name !== 'getMetricsV1') expect(shape, name).not.toMatch(/"key"/i);
     }
     expect(
       IPC_CONTRACT.getApiKeyStatus.output.safeParse({ configured: true, apiKey: 'sk-ant-x' })
@@ -538,7 +598,7 @@ describe('EscritorioApi type', () => {
       [{ sessionId: string; agentId: string | null; text: string }]
     >();
     expectTypeOf<IpcOutput<'sendMessage'>['status']>().toEqualTypeOf<
-      'queued' | 'delivered' | 'unconfirmed' | 'failed'
+      'queued' | 'sent' | 'delivered' | 'unconfirmed' | 'failed' | 'cancelled'
     >();
     expectTypeOf<EscritorioApi['onOpenSession']>().toEqualTypeOf<
       (listener: (payload: { sessionId: string }) => void) => Unsubscribe

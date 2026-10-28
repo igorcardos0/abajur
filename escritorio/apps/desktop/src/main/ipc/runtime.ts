@@ -1,0 +1,459 @@
+// Composition of the main runtime (O2-BE-03c.3): builds and wires the ingestor, the transcript reader, the session
+// documents, the API key store, the hooks configuration, the notifier, the session host bridge and the IPC layer.
+// Electron is injected (`RuntimeElectron`): this module never imports it, so the E2E runs it in plain Node with fakes.
+// The production adapter is runtime-electron.ts.
+//
+// Order (SR-065: the stored key is a known secret of the redact BEFORE the first event is ingested and before any
+// hosted session):
+//   1. API key store `open()`                 4. notifier (fed by the ingestor and by the host)
+//   2. ingestor `start()`                     5. control `user_action` -> ingestor (`app`)
+//   3. transcripts + session documents        6. session host bridge (`event` -> ingestor `sdk`, cards -> notifier)
+//   7. `registerIpc` with every dependency
+// Whatever fails becomes `warn('<code>')` (no data) and the app keeps what came up: a failed host => HOST_UNAVAILABLE
+// for hosted sessions, a failed ingestor => its queries answer with problems, and so on.
+//
+// `dispose()` is the single, idempotent shutdown: IPC registration, host bridge (denies pending cards, SR-095), transcript
+// reader, notifier, ingestor (flush + checkpoint + `close()` with `PRAGMA optimize`). It is called off the window-close
+// path (runtime-electron.ts) and each step has its own time limit.
+import path from 'node:path';
+
+import { problem, type Result, type Unsubscribe } from '@escritorio/contracts';
+import { registerKnownSecret, unregisterKnownSecret } from '@escritorio/core/redact';
+
+import type { ControlApi } from '../control/api/control-api.ts';
+import { createHooksConfig } from '../hooks-config/index.ts';
+import type { HooksConfig } from '../hooks-config/ports.ts';
+import { createIngestService } from '../ingest/index.ts';
+import type { IngestService, KnownSecret } from '../ingest/ports.ts';
+import {
+  createNotifier,
+  type NotificationFactoryLike,
+  type NotifierImpl,
+} from '../notifications/index.ts';
+import { createApiKeyStore, type ApiKeyStoreImpl, type SafeStorageLike } from '../secrets/index.ts';
+import type { SessionHostBridge } from '../session-host-bridge.ts';
+import type { Logger } from '../../session-host/logger.ts';
+import type { ManagerEvent } from '../../session-host/manager.ts';
+import { createSessionDocuments, createTranscriptReader } from '../transcripts/index.ts';
+import type { SessionDocuments, TranscriptReader } from '../transcripts/ports.ts';
+import { registerIpc } from './register.ts';
+import type { BrowserWindowLike, IpcElectron, IpcLogRecord, IpcRegistration } from './types.ts';
+
+/** Marker type of the API key in the redact (`[REDACTED:chave_api]`). */
+const API_KEY_SECRET_TYPE = 'chave_api';
+
+export interface RuntimeElectron<
+  W extends BrowserWindowLike = BrowserWindowLike,
+> extends IpcElectron<W> {
+  readonly safeStorage: SafeStorageLike;
+  /** `null` = Windows notifications unsupported (only the in-app push). */
+  readonly notifications: NotificationFactoryLike | null;
+}
+
+export interface RuntimeOptions<W extends BrowserWindowLike = BrowserWindowLike> {
+  /** `%LOCALAPPDATA%\Escritorio` (`resolveControlDataDir`), a temporary folder in tests. */
+  readonly dataDir: string;
+  /** Default `<dataDir>\escritorio.db`. */
+  readonly databasePath?: string;
+  /** Folder of the SQL migrations (the bundled default of @escritorio/db points at an empty folder, see the report). */
+  readonly migrationsDir?: string;
+  /** `worker` (production) or `inline`; `worker` without an existing `workerPath` falls back to inline + warning. */
+  readonly ingestMode: 'worker' | 'inline';
+  readonly workerPath?: string;
+  /** `CLAUDE_CONFIG_DIR` or `%USERPROFILE%\.claude`. Only READ (transcripts under `projects\`). */
+  readonly claudeConfigDir: string;
+  /** `null` when the paths could not be resolved (every hooks call then answers with a problem). */
+  readonly hooks: {
+    readonly settingsPath: string;
+    readonly binDir: string;
+    /** `process.execPath`: the image the control hook accepts as the pipe server. */
+    readonly appExePath: string;
+  } | null;
+  readonly electron: RuntimeElectron<W>;
+  readonly getMainWindow: () => W | null;
+  /** Main window visible, not minimized and focused (notifications: toast in the app vs. Windows notification). */
+  readonly isWindowFocused: () => boolean;
+  /** Restores/shows/focuses the main window (click on a Windows notification). */
+  readonly focusWindow: () => void;
+  readonly allowedOrigins: readonly string[];
+  /** `app.getPath('userData')` (small settings files of the IPC layer). */
+  readonly settingsDir: string;
+  readonly electronSupport: 'supported' | 'eol';
+  readonly knownFolders?: readonly string[];
+  /** `getControlApi` of control/index.ts (registered separately by `registerControl`). */
+  readonly getControlApi: () => ControlApi | undefined;
+  /** `initSessionHostBridge` of session-host-bridge.ts; absent = no hosted sessions (HOST_UNAVAILABLE). */
+  readonly initSessionHost?: (options: {
+    readonly getApiKey: () => Promise<string | null>;
+    readonly logger: Logger;
+  }) => Promise<SessionHostBridge>;
+  /** Environment for the IPC folder policy. Default `process.env`. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly now?: () => number;
+  readonly newId: () => string;
+  /** Stable codes only. Default `console.warn('[runtime] <code>')`. */
+  readonly warn?: (code: string) => void;
+  /** IPC call log (default: failures to `console.warn`, record only). */
+  readonly ipcLog?: (record: IpcLogRecord) => void;
+  /** Interval to attach the control API if it appears late (default 2 s). */
+  readonly attachPollMs?: number;
+  /** Time limit of each shutdown step (default 15 s). */
+  readonly stepTimeoutMs?: number;
+}
+
+export interface Runtime {
+  readonly ingest: IngestService;
+  readonly apiKey: ApiKeyStoreImpl;
+  readonly hooks: HooksConfig;
+  readonly notifier: NotifierImpl;
+  readonly transcripts: TranscriptReader;
+  readonly documents: SessionDocuments;
+  readonly registration: IpcRegistration;
+  /** The session host bridge, `undefined` when it did not start. */
+  sessionHost(): SessionHostBridge | undefined;
+  /** Removes the IPC handlers and pushes only (first step of the shutdown, safe to call before `dispose`). */
+  detachIpc(): void;
+  /** The whole shutdown, once (later calls return the same promise). Never rejects. */
+  dispose(): Promise<void>;
+}
+
+const DEFAULT_STEP_TIMEOUT_MS = 15_000;
+
+function withTimeout(work: Promise<unknown>, ms: number, onTimeout: () => void): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      onTimeout();
+      resolve();
+    }, ms);
+    (timer as { unref?: () => void }).unref?.();
+    work.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+    );
+  });
+}
+
+/** Hooks configuration when its paths could not be resolved (no user profile, invalid test variable). */
+function unavailableHooks(): HooksConfig {
+  const failure = (): Promise<Result<never>> =>
+    Promise.resolve({
+      ok: false,
+      error: problem('INTERNAL_ERROR', {
+        detail: 'Não foi possível localizar o settings.json do Claude Code nem a pasta dos hooks.',
+      }),
+    });
+  return { status: failure, preview: failure, install: failure, uninstall: failure };
+}
+
+/** Logger handed to the session host bridge: event name and `code` field only (the bridge sanitises again). */
+function hostLogger(warn: (code: string) => void): Logger {
+  const report = (event: string, fields?: Readonly<Record<string, unknown>>) => {
+    const code = fields?.code;
+    warn(
+      typeof code === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(code)
+        ? `host_${event}:${code}`
+        : `host_${event}`,
+    );
+  };
+  return {
+    debug: () => undefined,
+    info: () => undefined,
+    warn: report,
+    error: report,
+  };
+}
+
+export async function startRuntime<W extends BrowserWindowLike>(
+  options: RuntimeOptions<W>,
+): Promise<Runtime> {
+  const warn =
+    options.warn ??
+    ((code: string) => {
+      console.warn(`[runtime] ${code}`);
+    });
+  const now = options.now ?? Date.now;
+  const stepTimeoutMs = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
+  const unsubscribes: Unsubscribe[] = [];
+  const sub = (scope: string) => (code: string) => {
+    warn(`${scope}:${code}`);
+  };
+
+  // 1. API key (SR-065: registered before the first event is ingested). The registry relays every change to the
+  //    redact of this thread AND to the ingestor, whose worker_thread has its own copy of the redact registry.
+  const known = new Map<string, KnownSecret>();
+  let relayTo: Pick<IngestService, 'setKnownSecrets'> | null = null;
+  const relay = (): void => {
+    relayTo?.setKnownSecrets?.([...known.values()]);
+  };
+  const apiKey = createApiKeyStore({
+    dataDir: options.dataDir,
+    safeStorage: options.electron.safeStorage,
+    warn: sub('secrets'),
+    registry: {
+      register: (value) => {
+        registerKnownSecret(value, API_KEY_SECRET_TYPE);
+        known.set(value, { value, type: API_KEY_SECRET_TYPE });
+        relay();
+      },
+      unregister: (value) => {
+        unregisterKnownSecret(value);
+        known.delete(value);
+        relay();
+      },
+    },
+  });
+  await apiKey.open();
+
+  // 2. Ingestor.
+  const ingest = createIngestService({
+    dataDir: options.dataDir,
+    databasePath: options.databasePath ?? path.join(options.dataDir, 'escritorio.db'),
+    ...(options.migrationsDir === undefined ? {} : { migrationsDir: options.migrationsDir }),
+    mode: options.ingestMode,
+    ...(options.workerPath === undefined ? {} : { workerPath: options.workerPath }),
+    warn: sub('ingest'),
+    onTargetEnded: (target) => {
+      const control = options.getControlApi();
+      if (control === undefined) return;
+      control.targetEnded(target).then(
+        (r) => {
+          if (!r.ok) warn(`control_target_ended:${r.error.code}`);
+        },
+        () => {
+          warn('control_target_ended_threw');
+        },
+      );
+    },
+  });
+  // The known secrets reach the ingestor before it reads the first spool line (SR-065).
+  relayTo = ingest;
+  relay();
+  try {
+    await ingest.start();
+  } catch {
+    warn('ingest_start_failed');
+  }
+
+  // 3. Transcripts (read only) and the session documents.
+  const transcripts = createTranscriptReader({
+    claudeConfigDir: options.claudeConfigDir,
+    dataDir: options.dataDir,
+    submit: (events, origin) => {
+      ingest.submit(events, origin);
+    },
+    warn: sub('transcripts'),
+  });
+  try {
+    await transcripts.start();
+  } catch {
+    warn('transcripts_start_failed');
+  }
+  unsubscribes.push(transcripts.onError(sub('transcripts')));
+  const documents = createSessionDocuments({ queries: ingest.queries });
+
+  // 4. Notifier. A session is vouched for when it is hosted, or known to the control channel (SR-103).
+  let bridge: SessionHostBridge | undefined;
+  const hostedSessionOf = (hostedSessionId: string): string | null =>
+    bridge?.list().find((s) => s.hostedSessionId === hostedSessionId)?.sessionId ?? null;
+  const notifier = createNotifier({
+    notifications: options.electron.notifications,
+    isWindowFocused: options.isWindowFocused,
+    focusWindow: options.focusWindow,
+    newId: options.newId,
+    now,
+    documents,
+    queries: ingest.queries,
+    warn: sub('notifications'),
+    sessionTrust: (sessionId) => {
+      if (bridge?.list().some((s) => s.sessionId === sessionId) === true) return 'hosted';
+      const targets = options.getControlApi()?.getState().targets ?? [];
+      return targets.some((t) => t.target.sessionId === sessionId) ? 'confirmed' : 'unconfirmed';
+    },
+  });
+  unsubscribes.push(
+    ingest.onIngested((batch) => {
+      try {
+        transcripts.observe(batch.events);
+      } catch {
+        warn('transcripts_observe_failed');
+      }
+      notifier.observe(batch.events);
+    }),
+  );
+
+  // 5. Control: the audit trail of the user's actions goes to the database (`app`).
+  let attachedControl: ControlApi | undefined;
+  function attachControl(): void {
+    const control = options.getControlApi();
+    if (control === undefined || control === attachedControl) return;
+    attachedControl = control;
+    try {
+      unsubscribes.push(
+        control.onEvent((e) => {
+          if (e.type === 'user_action') ingest.submit([e.event], 'app');
+        }),
+      );
+    } catch {
+      warn('control_attach_failed');
+    }
+  }
+  attachControl();
+  const attachTimer = setInterval(attachControl, options.attachPollMs ?? 2_000);
+  (attachTimer as { unref?: () => void }).unref?.();
+
+  // 6. Session host (failure = hosted sessions unavailable, the app goes on).
+  if (options.initSessionHost !== undefined) {
+    try {
+      bridge = await options.initSessionHost({
+        getApiKey: () => apiKey.getApiKey(),
+        logger: hostLogger(sub('host')),
+      });
+    } catch {
+      warn('session_host_start_failed');
+      bridge = undefined;
+    }
+  }
+  if (bridge !== undefined) {
+    unsubscribes.push(
+      bridge.subscribe((e: ManagerEvent) => {
+        try {
+          const m = e.message;
+          switch (m.type) {
+            case 'event':
+              ingest.submit([m.event], 'sdk');
+              return;
+            case 'interaction':
+              notifier.notifyInteraction({
+                sessionId: m.interaction.sessionId,
+                kind:
+                  m.interaction.kind === 'question'
+                    ? 'question'
+                    : m.interaction.toolName === 'ExitPlanMode'
+                      ? 'plan'
+                      : 'permission',
+                agentId: m.interaction.agentId,
+              });
+              return;
+            case 'interaction_resolved':
+              if (m.resolved.outcome === 'expired') {
+                notifier.notifyHostProblem({
+                  sessionId: m.resolved.sessionId,
+                  problem: 'request_expired',
+                });
+              }
+              return;
+            case 'status':
+            case 'fatal': {
+              const failed = m.type === 'fatal' || (m.state === 'ended' && m.error !== undefined);
+              const sessionId = hostedSessionOf(e.hostedSessionId);
+              if (failed && sessionId !== null) {
+                notifier.notifyHostProblem({ sessionId, problem: 'session_error' });
+              }
+              return;
+            }
+            default:
+              return;
+          }
+        } catch {
+          warn('host_listener_failed');
+        }
+      }),
+    );
+  }
+
+  // 7. Hooks configuration and the IPC layer.
+  const hooks: HooksConfig =
+    options.hooks === null
+      ? unavailableHooks()
+      : createHooksConfig({
+          settingsPath: options.hooks.settingsPath,
+          binDir: options.hooks.binDir,
+          dataDir: options.dataDir,
+          appExePath: options.hooks.appExePath,
+          warn: sub('hooks'),
+        });
+  const registration = registerIpc<W>({
+    ingest,
+    documents,
+    control: options.getControlApi,
+    sessionHost: () => bridge,
+    apiKey,
+    hooks,
+    notifier,
+    electron: options.electron,
+    getMainWindow: options.getMainWindow,
+    allowedOrigins: options.allowedOrigins,
+    settingsDir: options.settingsDir,
+    electronSupport: options.electronSupport,
+    now,
+    newId: options.newId,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.knownFolders === undefined ? {} : { knownFolders: options.knownFolders }),
+    ...(options.ipcLog === undefined ? {} : { log: options.ipcLog }),
+    warn: sub('ipc'),
+  });
+
+  let ipcDetached = false;
+  function detachIpc(): void {
+    if (ipcDetached) return;
+    ipcDetached = true;
+    try {
+      registration.dispose();
+    } catch {
+      warn('ipc_dispose_failed');
+    }
+  }
+
+  let disposing: Promise<void> | null = null;
+  async function doDispose(): Promise<void> {
+    clearInterval(attachTimer);
+    detachIpc();
+    for (const off of unsubscribes.splice(0)) {
+      try {
+        off();
+      } catch {
+        warn('unsubscribe_failed');
+      }
+    }
+    if (bridge !== undefined) {
+      await withTimeout(bridge.dispose(), stepTimeoutMs, () => {
+        warn('host_dispose_timeout');
+      });
+    }
+    await withTimeout(transcripts.stop(), stepTimeoutMs, () => {
+      warn('transcripts_stop_timeout');
+    });
+    try {
+      notifier.dispose();
+    } catch {
+      warn('notifier_dispose_failed');
+    }
+    await withTimeout(ingest.stop(), stepTimeoutMs, () => {
+      warn('ingest_stop_timeout');
+    });
+  }
+
+  return {
+    ingest,
+    apiKey,
+    hooks,
+    notifier,
+    transcripts,
+    documents,
+    registration,
+    sessionHost: () => bridge,
+    detachIpc,
+    dispose() {
+      disposing ??= doDispose().catch(() => {
+        warn('dispose_failed');
+      });
+      return disposing;
+    },
+  };
+}

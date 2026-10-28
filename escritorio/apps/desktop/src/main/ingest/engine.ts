@@ -1,0 +1,1116 @@
+// The ingestion engine: spool tail with checkpoint -> batches -> SQLite, plus the idle jobs and the queries. It runs
+// in a worker_thread in production (worker/entry.ts, REC-02/SR-047) and inline in tests or as a fallback; the code is
+// the same. Single-threaded and cooperative: one "pump" step at a time, each bounded (a chunk of reading, one batch,
+// one idle slice), so queries and heartbeats are served between steps.
+//
+// Delivery guarantee: AT LEAST ONCE + IDEMPOTENT. A line is read, normalized, masked and written in a batch; only
+// after the batch COMMIT does the checkpoint of its file move past the line, and the checkpoint file is written
+// atomically after that. A crash anywhere re-reads lines that may already be stored; `ingestBatch` drops them by
+// `event_id`/`dedupKey` and reports only the really new ones, which are the only ones broadcast (`onIngested`) and
+// the only ones that end targets (`onTargetEnded`).
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { problem, type JsonObject, type NormalizedEvent, type Result } from '@escritorio/contracts';
+import { REDACT_VERSION, redactEvent, redactText } from '@escritorio/core/redact';
+import {
+  IngestError,
+  countPendingRedaction,
+  ingestBatch,
+  migrateUp,
+  openDatabase,
+  refreshDirtyAggregates,
+  reprocessRedaction,
+  type EscritorioDb,
+  type IngestResult,
+  type RedactFn,
+} from '@escritorio/db';
+import { ensureDataDirs } from '@escritorio/hooks';
+
+import { loadCheckpoints, saveCheckpoints, type FilePosition } from './checkpoint-store.ts';
+import {
+  AGGREGATE_REFRESH_EVERY_MS,
+  BATCH_MAX_BYTES,
+  BATCH_MAX_EVENTS,
+  BATCH_WINDOW_MS,
+  CHECKPOINTS_FILE_NAME,
+  CLEANUP_EVERY_MS,
+  CLEANUP_IDLE_MS,
+  IDLE_JOB_DELAY_MS,
+  INGEST_DIR_NAME,
+  MAX_LINE_BYTES,
+  QUARANTINE_FILE_NAME,
+  QUARANTINE_LOG_MAX_BYTES,
+  READ_CHUNK_BYTES,
+  RETRY_FIRST_MS,
+  RETRY_MAX_MS,
+  SCAN_INTERVAL_MS,
+  SUBMIT_QUEUE_MAX,
+  type JobKind,
+} from './constants.ts';
+import { TailCursor, isLineBoundary, readInto, type LineUnit } from './line-tail.ts';
+import {
+  acceptSubmitted,
+  processMetadataOnly,
+  processSpoolText,
+  type LineOutcome,
+} from './pipeline.ts';
+import type {
+  EndedTarget,
+  IngestedBatch,
+  IngestLiveState,
+  IngestStateView,
+  SubmitOrigin,
+} from './ports.ts';
+import { runQuery, type QueryMethod } from './queries.ts';
+import {
+  isInside,
+  keyOf,
+  listSpoolFiles,
+  tombNameOf,
+  utcDay,
+  verifyInside,
+  type SpoolFileRef,
+} from './spool-files.ts';
+
+/** A byte range of a spool file that was in a batch when the worker had to be killed (watchdog). */
+export interface QuarantineRange {
+  readonly key: string;
+  readonly start: number;
+  readonly end: number;
+  /** 1: re-read one line per batch to find the culprit; 2+: metadata only (fail closed, SR-047/SR-061). */
+  readonly strikes: number;
+}
+
+export interface EngineTuning {
+  readonly batchMaxEvents: number;
+  readonly batchWindowMs: number;
+  readonly batchMaxBytes: number;
+  readonly maxLineBytes: number;
+  readonly readChunkBytes: number;
+  readonly scanIntervalMs: number;
+  readonly cleanupIdleMs: number;
+  readonly cleanupEveryMs: number;
+  readonly idleJobDelayMs: number;
+  readonly aggregateRefreshEveryMs: number;
+  readonly retryFirstMs: number;
+  readonly retryMaxMs: number;
+  readonly submitQueueMax: number;
+}
+
+const DEFAULT_TUNING: EngineTuning = {
+  batchMaxEvents: BATCH_MAX_EVENTS,
+  batchWindowMs: BATCH_WINDOW_MS,
+  batchMaxBytes: BATCH_MAX_BYTES,
+  maxLineBytes: MAX_LINE_BYTES,
+  readChunkBytes: READ_CHUNK_BYTES,
+  scanIntervalMs: SCAN_INTERVAL_MS,
+  cleanupIdleMs: CLEANUP_IDLE_MS,
+  cleanupEveryMs: CLEANUP_EVERY_MS,
+  idleJobDelayMs: IDLE_JOB_DELAY_MS,
+  aggregateRefreshEveryMs: AGGREGATE_REFRESH_EVERY_MS,
+  retryFirstMs: RETRY_FIRST_MS,
+  retryMaxMs: RETRY_MAX_MS,
+  submitQueueMax: SUBMIT_QUEUE_MAX,
+};
+
+export interface EngineConfig {
+  readonly dataDir: string;
+  readonly databasePath: string;
+  readonly migrationsDir?: string;
+  readonly quarantine?: readonly QuarantineRange[];
+  readonly now?: () => number;
+  readonly tuning?: Partial<EngineTuning>;
+  /** `fs.watch` on the spool (default true); the periodic scan runs either way. */
+  readonly watch?: boolean;
+  /** Test seam (inline engine only): runs right before each `ingestBatch`, e.g. to simulate a full disk. */
+  readonly beforeBatch?: (db: EscritorioDb) => void;
+}
+
+/** Callbacks of the engine; in the worker each one becomes a validated message to the main. */
+export interface EngineHost {
+  ingested(batch: IngestedBatch): void;
+  targetsEnded(targets: readonly EndedTarget[]): void;
+  state(view: IngestStateView): void;
+  warn(code: string): void;
+  /** A bounded job starts (the watchdog's input); `ranges` = spool lines in the batch. */
+  busy(job: JobKind, ranges: readonly QuarantineRange[]): void;
+  idle(): void;
+  /** Every `submit` with a sequence number up to this one is committed (or dropped as invalid). */
+  submitAck(seq: number): void;
+}
+
+export interface EngineStats {
+  readonly counters: Readonly<Record<string, number>>;
+  readonly batches: number;
+  readonly inserted: number;
+  readonly duplicates: number;
+  readonly trackedFiles: number;
+}
+
+export interface Engine {
+  start(): Promise<void>;
+  submit(events: readonly unknown[], origin: SubmitOrigin, seq?: number): void;
+  query(method: QueryMethod, input: unknown): Result<unknown>;
+  getState(): IngestStateView;
+  stats(): EngineStats;
+  stop(): Promise<void>;
+}
+
+interface FileState {
+  ref: SpoolFileRef;
+  readonly cursor: TailCursor;
+  /** Offset confirmed in the database (what the checkpoint stores). */
+  committed: number;
+  birth: number;
+  size: number;
+  mtimeMs: number;
+  /** Lines of this file waiting in the buffer. */
+  inflight: number;
+  /** When the cleanup renamed it (tombs are deleted a few seconds later, see cleanup). */
+  tombAt: number;
+}
+
+type Item =
+  | { readonly kind: 'line'; readonly key: string; readonly unit: LineUnit; readonly bytes: number }
+  | { readonly kind: 'submit'; readonly seq: number; readonly event: NormalizedEvent };
+
+/** A spool file renamed by the cleanup is deleted only after this delay, so a write of a hook that opened it just
+ * before the rename (Windows share-delete) lands in a file we still read. */
+const TOMB_GRACE_MS = 5_000;
+
+function errnoOf(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? code : null;
+}
+
+/** Stable code of a failed write: what `lastErrorCode` shows. */
+export function writeFailureCode(error: unknown): 'disk_full' | 'io_error' {
+  const code = error instanceof IngestError ? error.sqliteCode : errnoOf(error);
+  if (code === null) return 'io_error';
+  return code.startsWith('SQLITE_FULL') || code === 'ENOSPC' ? 'disk_full' : 'io_error';
+}
+
+const reprocessRedact: RedactFn = (input) => {
+  const masked = redactEvent(input.payload);
+  if (typeof masked !== 'object' || masked === null || Array.isArray(masked)) {
+    throw new Error('redact did not return an object');
+  }
+  return {
+    target: input.target === null ? null : redactText(input.target),
+    payload: masked as JsonObject,
+  };
+};
+
+function compressRanges(
+  items: readonly Item[],
+  strikesOf: (key: string) => number,
+): QuarantineRange[] {
+  const byKey = new Map<string, { start: number; end: number }>();
+  for (const item of items) {
+    if (item.kind !== 'line') continue;
+    const range = byKey.get(item.key);
+    if (range === undefined) byKey.set(item.key, { start: item.unit.start, end: item.unit.end });
+    else {
+      range.start = Math.min(range.start, item.unit.start);
+      range.end = Math.max(range.end, item.unit.end);
+    }
+  }
+  return [...byKey].map(([key, r]) => ({
+    key,
+    start: r.start,
+    end: r.end,
+    strikes: strikesOf(key),
+  }));
+}
+
+export function createEngine(config: EngineConfig, host: EngineHost): Engine {
+  return new IngestEngine(config, host);
+}
+
+class IngestEngine implements Engine {
+  private readonly tuning: EngineTuning;
+  private readonly now: () => number;
+  private readonly spoolDir: string;
+  private readonly ingestDir: string;
+  private readonly checkpointFile: string;
+  private readonly quarantineFile: string;
+
+  private db: EscritorioDb | null = null;
+  private started = false;
+  private stopping = false;
+  private stopped = false;
+  private timer: NodeJS.Timeout | null = null;
+  private timerDue = Number.POSITIVE_INFINITY;
+  private watcher: fs.FSWatcher | null = null;
+
+  private readonly files = new Map<string, FileState>();
+  private positions = new Map<string, FilePosition>();
+  private positionsDirty = false;
+  private readonly items: Item[] = [];
+  private bufferedBytes = 0;
+  private firstItemAt = 0;
+  private submitQueued = 0;
+  private lastSubmitSeqSeen = 0;
+  private lastAck = 0;
+  private readonly rejectedIds = new Set<string>();
+  private quarantine: QuarantineRange[];
+
+  private scanDue = true;
+  private nextScanAt = 0;
+  private scannedOnce = false;
+  private live: IngestLiveState = 'catching_up';
+  private lastErrorCode: string | null = null;
+  private lastEventMs: number | null = null;
+  private retryAt = 0;
+  private retryDelay = 0;
+  private openDelay = 0;
+  private lastWorkAt = 0;
+  private nextCleanupAt = 0;
+  private nextRefreshAt = 0;
+  private pendingReprocess = false;
+  private reprocessLastPending = Number.POSITIVE_INFINITY;
+  private consumedBytes = 0;
+  private consumedLines = 0;
+  private readTurn = 0;
+
+  private lastEmitted: IngestStateView | null = null;
+  private lastEmitAt = 0;
+
+  private readonly counters = new Map<string, number>();
+  private batches = 0;
+  private inserted = 0;
+  private duplicates = 0;
+  private readonly projectDirCache = new Map<string, string | null>();
+
+  private readonly config: EngineConfig;
+  private readonly host: EngineHost;
+
+  constructor(config: EngineConfig, host: EngineHost) {
+    this.config = config;
+    this.host = host;
+    this.tuning = { ...DEFAULT_TUNING, ...config.tuning };
+    this.now = config.now ?? Date.now;
+    this.spoolDir = path.join(config.dataDir, 'spool');
+    this.ingestDir = path.join(config.dataDir, INGEST_DIR_NAME);
+    this.checkpointFile = path.join(this.ingestDir, CHECKPOINTS_FILE_NAME);
+    this.quarantineFile = path.join(this.ingestDir, QUARANTINE_FILE_NAME);
+    this.quarantine = [...(config.quarantine ?? [])];
+  }
+
+  // ------------------------------------------------------------------------------------------ lifecycle
+
+  async start(): Promise<void> {
+    if (this.started) return;
+    this.started = true;
+    // MSIX lesson (spike (b)): the spool folder must exist before any hook runs, so it comes first of all.
+    try {
+      await ensureDataDirs({ dataDir: this.config.dataDir });
+    } catch {
+      this.count('data_dirs_failed');
+      fs.mkdirSync(this.spoolDir, { recursive: true });
+    }
+    fs.mkdirSync(this.ingestDir, { recursive: true });
+    const loaded = loadCheckpoints(this.checkpointFile);
+    this.positions = loaded.positions;
+    if (loaded.status === 'corrupt' || loaded.status === 'unreadable') {
+      // Everything in the spool is read again; the database drops what it already has.
+      this.count(`checkpoint_${loaded.status}`);
+    }
+    this.openDb();
+    this.startWatch();
+    this.schedule(0);
+    this.emitState(true);
+  }
+
+  async stop(): Promise<void> {
+    if (this.stopped) return;
+    this.stopping = true;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    this.watcher?.close();
+    this.watcher = null;
+    if (this.db !== null) {
+      // Flush what was read; a failure leaves the lines in the spool (checkpoint not moved): nothing is lost.
+      let guard = 0;
+      while (this.items.length > 0 && guard < 10_000 && this.flush()) guard += 1;
+    }
+    this.persistPositions();
+    const db = this.db;
+    this.db = null;
+    db?.close();
+    this.stopped = true;
+    await Promise.resolve();
+  }
+
+  private openDb(): boolean {
+    try {
+      const migrationsDir = this.config.migrationsDir;
+      const db = openDatabase({
+        path: this.config.databasePath,
+        migrate: migrationsDir === undefined,
+      });
+      try {
+        if (migrationsDir !== undefined) migrateUp(db, { migrationsDir });
+        const last = db.sqlite.prepare('SELECT max(last_event_ms) FROM sessions').pluck().get() as
+          number | null;
+        this.lastEventMs = last;
+        this.pendingReprocess = countPendingRedaction(db, REDACT_VERSION) > 0;
+      } catch (error) {
+        db.close();
+        throw error;
+      }
+      this.db = db;
+      if (this.lastErrorCode === 'db_open_failed') this.lastErrorCode = null;
+      this.openDelay = 0;
+      return true;
+    } catch {
+      this.count('db_open_failed');
+      this.lastErrorCode = 'db_open_failed';
+      this.openDelay = Math.min(
+        this.tuning.retryMaxMs,
+        this.openDelay === 0 ? this.tuning.retryFirstMs : this.openDelay * 2,
+      );
+      this.emitState(true);
+      return false;
+    }
+  }
+
+  private startWatch(): void {
+    if (this.config.watch === false) return;
+    try {
+      const watcher = fs.watch(this.spoolDir, { recursive: true }, () => {
+        this.scanDue = true;
+        this.schedule(0);
+      });
+      watcher.on('error', () => {
+        this.count('spool_watch_failed');
+        watcher.close();
+        if (this.watcher === watcher) this.watcher = null;
+      });
+      this.watcher = watcher;
+    } catch {
+      this.count('spool_watch_failed');
+    }
+  }
+
+  // --------------------------------------------------------------------------------------- scheduling
+
+  private schedule(delayMs: number): void {
+    if (this.stopping) return;
+    const due = this.now() + Math.max(0, delayMs);
+    if (this.timer !== null && this.timerDue <= due) return;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timerDue = due;
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        this.timerDue = Number.POSITIVE_INFINITY;
+        this.pump();
+      },
+      Math.max(0, delayMs),
+    );
+  }
+
+  private pump(): void {
+    if (this.stopping) return;
+    try {
+      this.step();
+    } catch {
+      // A bug must not stop the loop: count it and try again a little later.
+      this.count('pump_failed');
+      this.schedule(this.tuning.scanIntervalMs);
+    }
+    this.emitState(false);
+  }
+
+  private step(): void {
+    const now = this.now();
+    if (this.db === null) {
+      if (!this.openDb()) {
+        this.schedule(this.openDelay);
+        return;
+      }
+    }
+    if (now < this.retryAt) {
+      this.schedule(this.retryAt - now);
+      return;
+    }
+    if (this.scanDue || now >= this.nextScanAt) this.scan(now);
+    if (this.items.length > 0 && this.shouldFlush(now)) {
+      this.flush();
+      this.schedule(0);
+      return;
+    }
+    if (
+      this.countEvents() < this.tuning.batchMaxEvents &&
+      this.bufferedBytes < this.tuning.batchMaxBytes
+    ) {
+      const read = this.readSome();
+      if (read > 0) {
+        this.lastWorkAt = now;
+        this.schedule(0);
+        return;
+      }
+    }
+    if (this.items.length > 0) {
+      this.schedule(this.firstItemAt + this.tuning.batchWindowMs - now);
+      return;
+    }
+    if (this.scannedOnce && this.live === 'catching_up' && this.lastErrorCode === null) {
+      this.live = 'live';
+    }
+    if (now - this.lastWorkAt >= this.tuning.idleJobDelayMs && this.runIdleJob(now)) {
+      this.schedule(0);
+      return;
+    }
+    this.schedule(Math.max(1, this.nextScanAt - now));
+  }
+
+  private countEvents(): number {
+    return this.items.length;
+  }
+
+  private shouldFlush(now: number): boolean {
+    return (
+      this.items.length >= this.tuning.batchMaxEvents ||
+      this.bufferedBytes >= this.tuning.batchMaxBytes ||
+      now - this.firstItemAt >= this.tuning.batchWindowMs
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------- spool scan
+
+  private scan(now: number): void {
+    this.scanDue = false;
+    this.nextScanAt = now + this.tuning.scanIntervalMs;
+    const listing = listSpoolFiles(this.spoolDir);
+    if (listing.rejected > 0) this.count('spool_entry_rejected', listing.rejected);
+    const seen = new Set<string>();
+    for (const ref of listing.files) {
+      seen.add(ref.key);
+      let state = this.files.get(ref.key);
+      let info: fs.Stats;
+      try {
+        info = fs.statSync(ref.path);
+      } catch {
+        continue;
+      }
+      if (state === undefined) {
+        if (!verifyInside(this.spoolDir, ref.path)) {
+          this.count('spool_entry_rejected');
+          continue;
+        }
+        state = this.track(ref, info);
+      }
+      if (info.size < state.cursor.readPosition) {
+        // Truncated or replaced: read it again from the start (idempotent).
+        this.count('spool_file_shrunk');
+        state.cursor.reset(0);
+        state.committed = 0;
+        state.birth = info.birthtimeMs;
+        this.positions.set(state.ref.key, { offset: 0, birth: state.birth });
+        this.positionsDirty = true;
+      }
+      state.size = info.size;
+      state.mtimeMs = info.mtimeMs;
+    }
+    for (const [key, state] of this.files) {
+      if (seen.has(key) || state.inflight > 0) continue;
+      this.files.delete(key);
+      if (this.positions.delete(key)) this.positionsDirty = true;
+    }
+    this.scannedOnce = true;
+  }
+
+  private track(ref: SpoolFileRef, info: fs.Stats): FileState {
+    const saved = this.positions.get(ref.key);
+    let offset = 0;
+    if (saved !== undefined) {
+      const sameFile = saved.birth === 0 || saved.birth === info.birthtimeMs;
+      let boundary = false;
+      try {
+        boundary = saved.offset <= info.size && isLineBoundary(ref.path, saved.offset);
+      } catch {
+        boundary = false;
+      }
+      if (sameFile && boundary) offset = saved.offset;
+      else this.count('checkpoint_reset');
+    }
+    const state: FileState = {
+      ref,
+      cursor: new TailCursor(offset, { maxLineBytes: this.tuning.maxLineBytes }),
+      committed: offset,
+      birth: info.birthtimeMs,
+      size: info.size,
+      mtimeMs: info.mtimeMs,
+      inflight: 0,
+      tombAt: ref.tomb ? this.now() : 0,
+    };
+    this.files.set(ref.key, state);
+    if (saved?.offset !== offset || saved.birth !== info.birthtimeMs) {
+      this.positions.set(ref.key, { offset, birth: info.birthtimeMs });
+      this.positionsDirty = true;
+    }
+    return state;
+  }
+
+  private readSome(): number {
+    let total = 0;
+    const budget = this.tuning.readChunkBytes;
+    // Round robin: a big backlog in one file does not starve the others.
+    const states = [...this.files.values()];
+    const startAt = states.length === 0 ? 0 : this.readTurn % states.length;
+    this.readTurn += 1;
+    for (let n = 0; n < states.length; n += 1) {
+      const state = states[(startAt + n) % states.length];
+      if (state === undefined) continue;
+      if (total >= budget) break;
+      if (this.items.length >= this.tuning.batchMaxEvents) break;
+      if (state.cursor.readPosition >= state.size) continue;
+      const units: LineUnit[] = [];
+      const room = this.tuning.batchMaxEvents - this.items.length;
+      let consumed: number;
+      try {
+        consumed = readInto(state.ref.path, state.cursor, state.size, budget - total, units, room);
+      } catch {
+        this.count('spool_read_failed');
+        continue;
+      }
+      total += consumed;
+      for (const unit of units) this.enqueueLine(state, unit);
+    }
+    return total;
+  }
+
+  private enqueueLine(state: FileState, unit: LineUnit): void {
+    const bytes = unit.end - unit.start;
+    if (this.items.length === 0) this.firstItemAt = this.now();
+    this.items.push({ kind: 'line', key: state.ref.key, unit, bytes });
+    this.bufferedBytes += unit.text === null ? 0 : bytes;
+    state.inflight += 1;
+    this.consumedBytes += bytes;
+    this.consumedLines += 1;
+  }
+
+  // -------------------------------------------------------------------------------------------- submit
+
+  submit(events: readonly unknown[], origin: SubmitOrigin, seq?: number): void {
+    if (seq !== undefined) this.lastSubmitSeqSeen = Math.max(this.lastSubmitSeqSeen, seq);
+    const itemSeq = seq ?? 0;
+    if (!Array.isArray(events)) {
+      this.count('submit_not_array');
+      this.ackSubmits();
+      return;
+    }
+    for (const raw of events) {
+      if (this.submitQueued >= this.tuning.submitQueueMax) {
+        this.count('submit_overflow');
+        continue;
+      }
+      const outcome = acceptSubmitted(raw, origin, (sessionId) => this.projectDirOf(sessionId));
+      if (!outcome.ok) {
+        this.count(outcome.code);
+        continue;
+      }
+      if (this.items.length === 0) this.firstItemAt = this.now();
+      this.items.push({ kind: 'submit', seq: itemSeq, event: outcome.event });
+      this.submitQueued += 1;
+    }
+    this.ackSubmits();
+    this.schedule(this.tuning.batchWindowMs);
+  }
+
+  private ackSubmits(): void {
+    let minPending = Number.POSITIVE_INFINITY;
+    for (const item of this.items) {
+      if (item.kind === 'submit' && item.seq > 0 && item.seq < minPending) minPending = item.seq;
+    }
+    const ackable =
+      minPending === Number.POSITIVE_INFINITY ? this.lastSubmitSeqSeen : minPending - 1;
+    if (ackable > this.lastAck) {
+      this.lastAck = ackable;
+      this.host.submitAck(ackable);
+    }
+  }
+
+  private projectDirOf(sessionId: string): string | null {
+    const cached = this.projectDirCache.get(sessionId);
+    if (cached !== undefined) return cached;
+    const db = this.db;
+    if (db === null) return null;
+    const dir = db.sqlite
+      .prepare(
+        `SELECT p.dir FROM sessions s JOIN projects p ON p.id = s.project_ref WHERE s.session_id = ?`,
+      )
+      .pluck()
+      .get(sessionId) as string | null | undefined;
+    if (dir === undefined) return null;
+    if (this.projectDirCache.size >= 1000) this.projectDirCache.clear();
+    const value = dir === null || dir === '' ? null : dir;
+    this.projectDirCache.set(sessionId, value);
+    return value;
+  }
+
+  // --------------------------------------------------------------------------------------------- batch
+
+  private strikesOf(key: string, unit: LineUnit): number {
+    let strikes = 0;
+    for (const q of this.quarantine) {
+      if (q.key === key && unit.start < q.end && unit.end > q.start)
+        strikes = Math.max(strikes, q.strikes);
+    }
+    return strikes;
+  }
+
+  private lineOutcome(item: Extract<Item, { kind: 'line' }>): LineOutcome {
+    const { unit } = item;
+    if (this.strikesOf(item.key, unit) >= 2) {
+      this.count('line_fail_closed');
+      const text = unit.text ?? '';
+      const head = unit.oversize?.head ?? text.slice(0, 65_536);
+      const tail = unit.oversize?.tail ?? text.slice(-65_536);
+      return processMetadataOnly(
+        head,
+        tail,
+        unit.oversize?.bytes ?? Buffer.byteLength(text),
+        'redact_failed',
+      );
+    }
+    if (unit.oversize !== null) {
+      this.count('line_too_big');
+      return processMetadataOnly(
+        unit.oversize.head,
+        unit.oversize.tail,
+        unit.oversize.bytes,
+        'too_big',
+      );
+    }
+    return processSpoolText(unit.text ?? '');
+  }
+
+  /** Writes one batch. Returns false when the write failed (the items are back at the front of the buffer). */
+  private flush(): boolean {
+    const db = this.db;
+    if (db === null || this.items.length === 0) return false;
+    const take: Item[] = [];
+    let isolate = false;
+    while (this.items.length > 0 && take.length < this.tuning.batchMaxEvents) {
+      const next = this.items[0];
+      if (next === undefined) break;
+      const strikes = next.kind === 'line' ? this.strikesOf(next.key, next.unit) : 0;
+      if (strikes === 1) {
+        // Searching for the line that hung the previous worker: it goes alone in its batch.
+        if (take.length > 0) break;
+        isolate = true;
+      }
+      take.push(next);
+      this.items.shift();
+      if (isolate) break;
+    }
+    for (const item of take) {
+      if (item.kind === 'line' && item.unit.text !== null) this.bufferedBytes -= item.bytes;
+    }
+    this.host.busy(
+      'batch',
+      compressRanges(take, (key) => {
+        const first = take.find((t) => t.kind === 'line' && t.key === key);
+        return first?.kind === 'line' ? this.strikesOf(key, first.unit) : 0;
+      }),
+    );
+    const events: NormalizedEvent[] = [];
+    for (const item of take) {
+      if (item.kind === 'submit') {
+        if (!this.rejectedIds.has(item.event.event_id)) events.push(item.event);
+        continue;
+      }
+      const outcome = this.lineOutcome(item);
+      if (outcome.kind === 'event') {
+        if (outcome.salvaged) this.count('line_salvaged');
+        if (!this.rejectedIds.has(outcome.event.event_id)) events.push(outcome.event);
+      } else if (outcome.kind === 'invalid') {
+        this.count(`line_${outcome.code.toLowerCase()}`);
+        this.logQuarantine(item.key, item.unit, outcome.code);
+      }
+    }
+    let result: IngestResult;
+    try {
+      this.config.beforeBatch?.(db);
+      result = ingestBatch(db, events, { validate: true });
+    } catch (error) {
+      this.requeue(take);
+      this.onWriteError(error, events);
+      this.host.idle();
+      return false;
+    }
+    this.rejectedIds.clear();
+    this.afterCommit(take, events, result);
+    this.host.idle();
+    return true;
+  }
+
+  private requeue(take: readonly Item[]): void {
+    this.items.unshift(...take);
+    for (const item of take) {
+      if (item.kind === 'line' && item.unit.text !== null) this.bufferedBytes += item.bytes;
+    }
+    if (this.items.length > 0) this.firstItemAt = Math.min(this.firstItemAt, this.now());
+  }
+
+  private onWriteError(error: unknown, events: readonly NormalizedEvent[]): void {
+    if (
+      error instanceof IngestError &&
+      (error.code === 'REJECTED_EVENT' || error.code === 'INVALID_EVENT') &&
+      error.index !== null
+    ) {
+      // Poison event (a CHECK of the database): set it aside and write the rest at once.
+      const poison = events[error.index];
+      if (poison !== undefined) {
+        this.rejectedIds.add(poison.event_id);
+        this.count('event_rejected');
+        return;
+      }
+    }
+    if (error instanceof IngestError && error.code === 'BUSY') {
+      this.count('db_busy');
+      this.backoff();
+      return;
+    }
+    const code = writeFailureCode(error);
+    this.count(code);
+    this.lastErrorCode = code;
+    this.live = 'stopped';
+    this.backoff();
+    this.emitState(true);
+  }
+
+  private backoff(): void {
+    this.retryDelay = Math.min(
+      this.tuning.retryMaxMs,
+      this.retryDelay === 0 ? this.tuning.retryFirstMs : this.retryDelay * 2,
+    );
+    this.retryAt = this.now() + this.retryDelay;
+  }
+
+  private afterCommit(
+    take: readonly Item[],
+    events: readonly NormalizedEvent[],
+    result: IngestResult,
+  ): void {
+    this.batches += 1;
+    this.inserted += result.inserted;
+    this.duplicates += result.duplicate_event_id + result.duplicate_dedup_key;
+    this.retryDelay = 0;
+    this.retryAt = 0;
+    if (this.lastErrorCode !== null && this.lastErrorCode !== 'db_open_failed') {
+      this.lastErrorCode = null;
+      this.live = 'catching_up';
+      this.emitState(true);
+    }
+    for (const item of take) {
+      if (item.kind === 'submit') {
+        this.submitQueued -= 1;
+        continue;
+      }
+      const state = this.files.get(item.key);
+      if (state === undefined) continue;
+      state.inflight -= 1;
+      if (item.unit.end > state.committed) state.committed = item.unit.end;
+      this.positions.set(item.key, { offset: state.committed, birth: state.birth });
+      this.positionsDirty = true;
+    }
+    this.persistPositions();
+    this.ackSubmits();
+
+    if (result.inserted === 0) return;
+    const fresh = new Set(result.inserted_event_ids);
+    const added = events.filter((e) => fresh.has(e.event_id));
+    for (const e of added) {
+      const ms = Date.parse(e.ts);
+      if (this.lastEventMs === null || ms > this.lastEventMs) this.lastEventMs = ms;
+    }
+    this.host.ingested({ events: added, sessionIds: result.session_ids_touched });
+    const ended: EndedTarget[] = [];
+    for (const e of added) {
+      if (e.kind === 'agent_end' && e.agent_id !== undefined) {
+        ended.push({ sessionId: e.session_id, agentId: e.agent_id });
+      } else if (e.kind === 'session_end') {
+        ended.push({ sessionId: e.session_id, agentId: null });
+      }
+    }
+    if (ended.length > 0) this.host.targetsEnded(ended);
+  }
+
+  /** Writes the checkpoint if it changed. Returns true when the file on disk is up to date. */
+  private persistPositions(): boolean {
+    if (!this.positionsDirty) return true;
+    try {
+      saveCheckpoints(this.checkpointFile, this.positions);
+      this.positionsDirty = false;
+      return true;
+    } catch {
+      // The database already has the lines; a stale checkpoint only means reading them again (idempotent).
+      this.count('checkpoint_write_failed');
+      return false;
+    }
+  }
+
+  private logQuarantine(key: string, unit: LineUnit, code: string): void {
+    // Metadata only (file key, offsets, length, code): never a byte of the line (SR-061).
+    const line = `${JSON.stringify({
+      at: new Date(this.now()).toISOString(),
+      file: key,
+      start: unit.start,
+      end: unit.end,
+      code,
+    })}\n`;
+    try {
+      let size = 0;
+      try {
+        size = fs.statSync(this.quarantineFile).size;
+      } catch {
+        size = 0;
+      }
+      if (size + line.length > QUARANTINE_LOG_MAX_BYTES) {
+        fs.renameSync(this.quarantineFile, `${this.quarantineFile}.1`);
+      }
+      fs.appendFileSync(this.quarantineFile, line);
+    } catch {
+      this.count('quarantine_log_failed');
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------- idle jobs
+
+  private runIdleJob(now: number): boolean {
+    const db = this.db;
+    if (db === null) return false;
+    if (this.positionsDirty) this.persistPositions();
+    if (this.pendingReprocess) {
+      this.reprocessSlice(db);
+      return true;
+    }
+    if (now >= this.nextRefreshAt) {
+      this.nextRefreshAt = now + this.tuning.aggregateRefreshEveryMs;
+      this.host.busy('refresh', []);
+      try {
+        const r = refreshDirtyAggregates(db, { limit: 1 });
+        this.host.idle();
+        if (r.refreshed.length > 0) return true;
+      } catch {
+        this.host.idle();
+        this.count('aggregate_refresh_failed');
+      }
+    }
+    if (now >= this.nextCleanupAt) {
+      this.nextCleanupAt = now + this.tuning.cleanupEveryMs;
+      this.host.busy('cleanup', []);
+      try {
+        this.cleanup(now);
+      } finally {
+        this.host.idle();
+      }
+    }
+    return false;
+  }
+
+  private reprocessSlice(db: EscritorioDb): void {
+    this.host.busy('reprocess', []);
+    let batches = 0;
+    try {
+      const stats = reprocessRedaction(db, {
+        currentVersion: REDACT_VERSION,
+        redact: reprocessRedact,
+        batchSize: 500,
+        shouldStop: () => batches >= 1,
+        onProgress: (p) => {
+          batches = p.batches;
+        },
+      });
+      if (stats.failed > 0) this.count('reprocess_event_failed', stats.failed);
+      if (stats.pendingAfter === 0) {
+        this.pendingReprocess = false;
+      } else if (stats.pendingAfter >= this.reprocessLastPending) {
+        // Only events whose redact fails are left: retried at the next start, not in a loop.
+        this.count('reprocess_stalled');
+        this.pendingReprocess = false;
+      }
+      this.reprocessLastPending = stats.pendingAfter;
+    } catch {
+      this.count('reprocess_failed');
+      this.pendingReprocess = false;
+    } finally {
+      this.host.idle();
+    }
+  }
+
+  /**
+   * SR-048: deletes only spool files whose committed checkpoint equals their size, idle for 10 min (or of a past day),
+   * after the commit and the checkpoint write, with the real path inside the spool. The file is first RENAMED (a hook
+   * that opens the name afterwards creates a new file, read from 0) and deleted a few seconds later only if nothing
+   * was appended to it meanwhile; a busy file is retried at the next round.
+   */
+  private cleanup(now: number): void {
+    if (!this.persistPositions()) return;
+    const today = utcDay(now);
+    for (const state of [...this.files.values()]) {
+      if (state.inflight > 0 || state.cursor.pendingBytes > 0) continue;
+      if (state.committed !== state.size || state.cursor.offset !== state.size) continue;
+      if (!state.ref.tomb) {
+        const idle = now - state.mtimeMs >= this.tuning.cleanupIdleMs || state.ref.day < today;
+        if (!idle) continue;
+        this.toTomb(state, now);
+        continue;
+      }
+      if (now - state.tombAt < TOMB_GRACE_MS) continue;
+      this.deleteTomb(state);
+    }
+    const listing = listSpoolFiles(this.spoolDir);
+    for (const day of listing.days) {
+      if (day >= today) continue;
+      try {
+        fs.rmdirSync(path.join(this.spoolDir, day));
+      } catch {
+        // Not empty (or busy): next round.
+      }
+    }
+  }
+
+  private toTomb(state: FileState, now: number): void {
+    if (!verifyInside(this.spoolDir, state.ref.path)) return;
+    const name = path.basename(state.ref.path);
+    const tombName = tombNameOf(name, randomBytes(4).toString('hex'));
+    const tombPath = path.join(path.dirname(state.ref.path), tombName);
+    if (!isInside(this.spoolDir, tombPath)) return;
+    try {
+      fs.renameSync(state.ref.path, tombPath);
+    } catch {
+      this.count('cleanup_busy');
+      return;
+    }
+    const oldKey = state.ref.key;
+    const newKey = keyOf(state.ref.day, tombName);
+    state.ref = { key: newKey, path: tombPath, day: state.ref.day, tomb: true };
+    state.tombAt = now;
+    this.files.delete(oldKey);
+    this.files.set(newKey, state);
+    this.positions.delete(oldKey);
+    this.positions.set(newKey, { offset: state.committed, birth: state.birth });
+    this.positionsDirty = true;
+    this.persistPositions();
+    this.count('spool_file_retired');
+  }
+
+  private deleteTomb(state: FileState): void {
+    let size: number;
+    try {
+      size = fs.statSync(state.ref.path).size;
+    } catch {
+      return;
+    }
+    if (size !== state.committed) {
+      // A late write landed in the renamed file: read it first.
+      state.size = size;
+      return;
+    }
+    if (!verifyInside(this.spoolDir, state.ref.path)) return;
+    try {
+      fs.unlinkSync(state.ref.path);
+    } catch {
+      this.count('cleanup_busy');
+      return;
+    }
+    this.files.delete(state.ref.key);
+    this.positions.delete(state.ref.key);
+    this.positionsDirty = true;
+    this.persistPositions();
+    this.count('spool_file_deleted');
+  }
+
+  // ------------------------------------------------------------------------------------------- queries
+
+  query(method: QueryMethod, input: unknown): Result<unknown> {
+    const db = this.db;
+    if (db === null) {
+      return {
+        ok: false,
+        error: problem('HOST_UNAVAILABLE', { detail: 'O banco ainda não abriu.' }),
+      };
+    }
+    const job: JobKind = method === 'deleteProject' ? 'delete' : 'query';
+    if (job === 'delete') {
+      // Serialized with the ingestion: what is already read is written first, so nothing of the project lands after.
+      let guard = 0;
+      while (this.items.length > 0 && guard < 1000 && this.flush()) guard += 1;
+    }
+    this.host.busy(job, []);
+    try {
+      const result = runQuery(db, method, input, {
+        warn: (code) => {
+          this.count(code);
+        },
+        beforeDelete: () => undefined,
+      });
+      if (method === 'deleteProject') this.projectDirCache.clear();
+      return result;
+    } finally {
+      this.host.idle();
+    }
+  }
+
+  // --------------------------------------------------------------------------------------------- state
+
+  getState(): IngestStateView {
+    let unread = 0;
+    for (const state of this.files.values())
+      unread += Math.max(0, state.size - state.cursor.offset);
+    const avg =
+      this.consumedLines === 0 ? 1024 : Math.max(1, this.consumedBytes / this.consumedLines);
+    const pending = Math.round(unread / avg) + this.items.length;
+    const ingest: IngestLiveState = this.lastErrorCode !== null ? 'stopped' : this.live;
+    return {
+      ingest,
+      pendingEvents: ingest === 'live' && pending === 0 ? 0 : pending,
+      lastEventAt: this.lastEventMs === null ? null : new Date(this.lastEventMs).toISOString(),
+      lastErrorCode: this.lastErrorCode,
+    };
+  }
+
+  private emitState(force: boolean): void {
+    const view = this.getState();
+    const prev = this.lastEmitted;
+    const now = this.now();
+    let changedKind = true;
+    let changedNumbers = true;
+    if (prev !== null) {
+      changedKind = prev.ingest !== view.ingest || prev.lastErrorCode !== view.lastErrorCode;
+      changedNumbers =
+        prev.pendingEvents !== view.pendingEvents || prev.lastEventAt !== view.lastEventAt;
+    }
+    if (!changedKind && !changedNumbers) return;
+    // Numbers alone (pending count, last event) are throttled; a change of state goes out at once.
+    if (!force && !changedKind && now - this.lastEmitAt < 250) return;
+    this.lastEmitted = view;
+    this.lastEmitAt = now;
+    this.host.state(view);
+  }
+
+  stats(): EngineStats {
+    return {
+      counters: Object.fromEntries(this.counters),
+      batches: this.batches,
+      inserted: this.inserted,
+      duplicates: this.duplicates,
+      trackedFiles: this.files.size,
+    };
+  }
+
+  private count(code: string, by = 1): void {
+    const before = this.counters.get(code) ?? 0;
+    this.counters.set(code, before + by);
+    // First occurrence of each code goes to the diagnostic sink; the counters keep the totals (no flood, no content).
+    if (before === 0) this.host.warn(code);
+  }
+}

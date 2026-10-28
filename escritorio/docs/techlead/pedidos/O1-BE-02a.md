@@ -28,6 +28,9 @@ quê, por quê e a proposta. O techlead consolida e repassa.
   3. **SEC-018, cauda de token:** depois de aceita, a máscara de uma regra de kind `jwt` ou `header` se estende pelos
      caracteres seguintes do texto cru em `[A-Za-z0-9+/=_.~-]`, até a primeira posição já coberta. Isso não vale na
      passada final sobre o JSON serializado (`layout`). No TS: `SpanSet.extend` e `tailRules`.
+     - A propagação procura o valor **casado**, sem a cauda, e reaplica a cauda nas outras ocorrências do valor.
+     - Um valor com mais de 4 096 unidades (`MAX_PROPAGATED_LENGTH`) não é propagado. Isso vale para todos os
+       valores, não só para os da cauda.
 - **Vetores:** `packages/core/src/redact/__fixtures__/conformidade.jsonl` foi regenerado e tem 293 casos, entre eles
   `borda:sec004_*`, `borda:sec005_*` e `borda:sec018_*`. Também entraram 21 casos novos em `regressao.jsonl`, de
   P-R005 a P-R022 e de N-R004 a N-R006, para o `tests/corpus.rs`.

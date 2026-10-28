@@ -9,9 +9,12 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, Menu, protocol, session } from 'electron';
 
 import { APP_SCHEME, APP_SCHEME_PRIVILEGES } from './app-protocol.ts';
-import { registerControl } from './control/index.ts';
+import { registerControl, resolveControlDataDir } from './control/index.ts';
+import { refusedSwitches } from './debug-switches.ts';
 import { parseCspManifest, type CspManifest } from './csp-manifest.ts';
 import { resolveRendererTarget, type RendererTarget } from './env.ts';
+import { isUninstallHooksMode, runUninstallHooksMode } from './hooks-config/index.ts';
+import { registerRuntime } from './ipc/runtime-electron.ts';
 import {
   resolveCspManifestPath,
   resolvePreloadPath,
@@ -54,7 +57,7 @@ function readCspManifest(): CspManifest | undefined {
   }
 }
 
-function start(target: RendererTarget): void {
+function start(target: RendererTarget): BrowserWindow | undefined {
   hardenSession(session.defaultSession, target);
 
   if (target.mode === 'production') {
@@ -65,16 +68,16 @@ function start(target: RendererTarget): void {
     });
     if (!existsSync(path.join(rootDir, 'index.html'))) {
       exitWithError(`Renderer not found at ${rootDir}. Run "pnpm build" at the repository root.`);
-      return;
+      return undefined;
     }
     const cspManifest = readCspManifest();
-    if (cspManifest === undefined) return;
+    if (cspManifest === undefined) return undefined;
     protocol.handle(APP_SCHEME, createAppProtocolHandler({ rootDir, cspManifest }));
     // No application menu in production (no reload/DevTools shortcuts, no product menus yet).
     Menu.setApplicationMenu(null);
   }
 
-  createMainWindow({
+  return createMainWindow({
     entryUrl: target.entryUrl,
     preloadPath: resolvePreloadPath(import.meta.dirname),
     devTools: target.mode === 'development',
@@ -82,6 +85,35 @@ function start(target: RendererTarget): void {
 }
 
 function main(target: RendererTarget): void {
+  // SEC-011 / SR-086: a packaged app never starts with a debugging channel or a weakened sandbox. Checked on
+  // process.argv before anything else (Chromium switches are all there; the value is never logged).
+  const refused = refusedSwitches(process.argv, app.isPackaged);
+  if (refused.length > 0) {
+    exitWithError(
+      `Start refused: debugging/unsafe switches are not allowed (${refused.join(', ')}).`,
+    );
+    return;
+  }
+  // SR-023: the uninstaller's `--escritorio-uninstall-hooks`. No window, no database and BEFORE the single-instance
+  // lock: with the app open, a second instance behind the lock would quit without removing the hooks (AI-05). The
+  // removal is the same merge-safe transaction as the UI (hooks-config/uninstall-mode.ts); exit code 0 or 1.
+  if (isUninstallHooksMode(process.argv)) {
+    void runUninstallHooksMode({
+      env: process.env,
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+      resolveDataDir: () => resolveControlDataDir(process.env),
+    }).then(
+      (code) => {
+        app.exit(code);
+      },
+      () => {
+        app.exit(1);
+      },
+    );
+    return;
+  }
   // Before the single-instance lock, which is keyed by this directory.
   app.setPath('userData', resolveUserDataDir(app.getPath('appData'), target.mode));
   // Sandbox every renderer, including any created later without explicit webPreferences.
@@ -113,8 +145,11 @@ function main(target: RendererTarget): void {
   app
     .whenReady()
     .then(() => {
-      start(target);
+      const window = start(target);
       registerControl();
+      // Ingestor, transcripts, API key, hooks, notifications, session host and IPC (O2-BE-03c); after the control
+      // registration so the runtime finds `getControlApi()` at once.
+      if (window !== undefined) registerRuntime({ target, window });
     })
     .catch((error: unknown) => {
       exitWithError('Failed to start.', error);

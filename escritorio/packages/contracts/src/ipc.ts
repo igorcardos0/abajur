@@ -9,12 +9,16 @@ import {
 } from './events.ts';
 import { uuidV7 } from './ids.ts';
 import { JsonObjectSchema } from './json.ts';
+import { MetricsV1Schema } from './metrics-v1.ts';
 
 /**
  * Preload API contract (docs/contratos/ipc.md). One table of named methods (SR-073: no generic
  * invoke/send/on), each with a strict zod input and output schema (SR-075). The main validates inputs,
  * the preload validates outputs. Errors are RFC 9457 problems without stack, absolute paths or content.
  */
+
+/** Version of this contract (docs/contratos/ipc.md). v1.2 only adds methods and optional output fields. */
+export const IPC_CONTRACT_VERSION = '1.2';
 
 // ------------------------------------------------------------------------------------------- limits
 
@@ -72,6 +76,10 @@ export const PROBLEM_CATALOG = {
   FOLDER_NOT_ALLOWED: { status: 422, title: 'Pasta não permitida para sessão hospedada' },
   PERMISSION_MODE_NOT_ALLOWED: { status: 422, title: 'Modo de permissão não permitido' },
   RATE_LIMITED: { status: 429, title: 'Muitas ações em pouco tempo' },
+  /** v1.2: the control queue of the target is full (pedido O2-BE-03b §2.3); possible in `sendMessage`. */
+  QUEUE_FULL: { status: 429, title: 'A fila de mensagens deste agente está cheia.' },
+  /** v1.2: the host already runs the maximum of simultaneous hosted sessions (pedido O2-BE-03a §2). */
+  SESSION_LIMIT_REACHED: { status: 429, title: 'Limite de sessões simultâneas atingido' },
   INTERNAL_ERROR: { status: 500, title: 'Erro interno' },
   ENCRYPTION_UNAVAILABLE: { status: 503, title: 'Criptografia do sistema indisponível' },
   HOST_UNAVAILABLE: { status: 503, title: 'Serviço interno indisponível' },
@@ -198,6 +206,9 @@ export const SessionStatusSchema = z.enum([
   'stopped',
   'ended',
 ]);
+/** v1.2 (L-01): at most this many distinct agent types in `SessionSummary.activeAgentTypes` (the team size). */
+export const MAX_ACTIVE_AGENT_TYPES = 33;
+
 export const SessionSummarySchema = z.strictObject({
   sessionId: SessionIdSchema,
   projectId: ProjectIdSchema,
@@ -209,9 +220,17 @@ export const SessionSummarySchema = z.strictObject({
   activeAgents: z.int().nonnegative(),
   /** "Precisa de você" (RF-06): pending question/permission or blocked. */
   needsAttention: z.boolean(),
+  /** v1.2 (L-01): `agent_type` of the agents active now, without duplicates. */
+  activeAgentTypes: list(text(256), MAX_ACTIVE_AGENT_TYPES).optional(),
+  /** v1.2 (L-17): events stored for the session. */
+  eventCount: z.int().nonnegative().optional(),
 });
 
-/** Opaque replay state: its schema belongs to packages/core (O1); versioned by `stateVersion`. */
+/**
+ * Opaque replay state: its schema belongs to packages/core (O1); versioned by `stateVersion`.
+ * P-2 (v1.2): `seq` is `events.seq` of the LAST event applied to `state` (ingestion order, unique and increasing per
+ * installation). The canonical order of the timeline is `(ts, seq)`.
+ */
 export const ReplaySnapshotSchema = z.strictObject({
   seq: z.int().nonnegative(),
   ts: Timestamp,
@@ -227,7 +246,10 @@ const TokensSchema = z.strictObject({
   cacheRead: z.int().nonnegative(),
 });
 
-/** Metrics v0 (provisional: the definition belongs to lead-dados in O1). `null` = unavailable, never estimated. */
+/**
+ * Metrics v0 (provisional). OBSOLETE since v1.2: use `getMetricsV1` (`MetricsV1Schema`). `getMetrics` keeps returning this
+ * shape, derived by the main from the v1 metrics. `null` = unavailable, never estimated.
+ */
 export const MetricsV0Schema = z.strictObject({
   version: z.literal(0),
   scope: z.enum(['session', 'agent', 'project']),
@@ -282,7 +304,24 @@ export const SessionDocumentUnavailableSchema = z.strictObject({
   reason: z.enum(['no_file', 'session_dir_unknown', 'not_allowed', 'unreadable']),
 });
 
-export const MessageStatusSchema = z.enum(['queued', 'delivered', 'unconfirmed', 'failed']);
+/** v1.2 (L-02): wave parsed by the main from a strict "Onda N de M" header of the board. */
+export const BoardWaveSchema = z
+  .strictObject({ current: z.int().min(1).max(1000), total: z.int().min(1).max(1000) })
+  .refine((w) => w.current <= w.total, { message: 'current must not exceed total' });
+
+/**
+ * v1.2 (pedido O2-BE-03a §2): `sent` = handed to the hosted session's streaming input, not yet seen by the model;
+ * `cancelled` = withdrawn before delivery (interrupt with `cancel_queued`, stop). The control channel of external
+ * sessions keeps using `queued -> delivered | failed`; `failed` with `reason: 'cancelled'` stays valid for old producers.
+ */
+export const MessageStatusSchema = z.enum([
+  'queued',
+  'sent',
+  'delivered',
+  'unconfirmed',
+  'failed',
+  'cancelled',
+]);
 export const MessageFailureReasonSchema = z.enum([
   'agent_ended',
   'session_ended',
@@ -341,6 +380,10 @@ export const ConnectionStateSchema = z.strictObject({
   controlServer: z.enum(['up', 'down']),
   hooks: z.enum(['installed', 'not_installed', 'outdated', 'broken']),
   lastEventAt: Timestamp.nullable(),
+  /** v1.2 (L-03): spool lines known to be unread (best effort); 0 when live. */
+  pendingEvents: z.int().nonnegative().optional(),
+  /** v1.2 (L-14, SR-089): whether the embedded Electron still has upstream security support. */
+  electronSupport: z.enum(['supported', 'eol']).optional(),
 });
 
 export const HooksStatusSchema = z.strictObject({
@@ -358,21 +401,242 @@ export const HooksStatusSchema = z.strictObject({
   ),
 });
 
+const SoundBusSchema = z.strictObject({ enabled: z.boolean(), volume: z.number().min(0).max(1) });
 export const SoundSettingsSchema = z.strictObject({
   muted: z.boolean(),
   volume: z.number().min(0).max(1),
+  /** v1.2 (L-04): per-bus settings (docs/design/sons.md §2). Absent = every bus enabled at the general volume. */
+  buses: z
+    .strictObject({ ui: SoundBusSchema, cena: SoundBusSchema, ambiente: SoundBusSchema })
+    .optional(),
 });
+
+/** v1.2 (L-12): what exactly a notification is about (`needs_you`: permission/question/plan/blocked; `error`: ...). */
+export const NOTIFICATION_SUBKINDS = [
+  'permission',
+  'question',
+  'plan',
+  'blocked',
+  'repeated',
+  'session',
+  'expired',
+] as const;
 
 export const NotificationPayloadSchema = z.strictObject({
   notificationId: uuidV7,
   kind: z.enum(['needs_you', 'wave_done', 'error', 'delivered']),
+  /** v1.2 (L-12). */
+  subkind: z.enum(NOTIFICATION_SUBKINDS).optional(),
   sessionId: SessionIdSchema,
   title: text(200),
   body: text(500),
+  /** v1.2 (L-12): the Windows notification played its own sound (the UI then stays silent). */
+  systemSound: z.boolean().optional(),
   createdAt: Timestamp,
 });
 
+// ------------------------------------------------------------------------------ v1.2: control channel
+
+/**
+ * `redact_version` of the `user_action` events built by the control API (pedido O2-BE-03b §2.2). The event never carries
+ * free text (ids, codes and the SHA-256 of the message only), so nothing goes through `redact`. In those events
+ * `project_dir` is `null`: the ingestor fills it by joining with the session.
+ */
+export const USER_ACTION_REDACT_VERSION = 'control-api-no-text-v1';
+
+/** Notices of the control channel (pedido O2-BE-03b §2.1). `message` is a constant PT-BR text, never interpolated. */
+export const CONTROL_NOTICE_KINDS = [
+  'pause_auto_released',
+  'pipe_in_use',
+  'acl_not_applied',
+  'key_restored',
+  'state_quarantined',
+  'server_restarted',
+  'server_down',
+] as const;
+const noticeText = text(200);
+const plainNotice = <K extends string>(kind: K) =>
+  z.strictObject({ kind: z.literal(kind), at: Timestamp, message: noticeText });
+export const ControlNoticeSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('pause_auto_released'),
+    target: z.strictObject({ sessionId: SessionIdSchema, agentId: AgentRefSchema }),
+    at: Timestamp,
+    message: noticeText,
+  }),
+  plainNotice('pipe_in_use'),
+  plainNotice('acl_not_applied'),
+  plainNotice('key_restored'),
+  plainNotice('state_quarantined'),
+  plainNotice('server_restarted'),
+  z.strictObject({
+    kind: z.literal('server_down'),
+    at: Timestamp,
+    /** Stable diagnostic code (`control_entry_missing`, `exit_1`, `restart_limit`...). */
+    code: z
+      .string()
+      .regex(/^[A-Za-z0-9_.:-]{1,64}$/)
+      .nullable(),
+    message: noticeText,
+  }),
+]);
+export type ControlNotice = z.infer<typeof ControlNoticeSchema>;
+export type ControlNoticeKind = ControlNotice['kind'];
+
+/** v1.2 (L-06): control state of one target. `stopped` wins over `paused`. */
+export const AgentControlStateSchema = z.enum(['running', 'paused', 'stopped']);
+export const ControlTargetStateSchema = z.strictObject({
+  agentId: AgentRefSchema,
+  state: AgentControlStateSchema,
+  /** End of the pause (only when `state = "paused"`). */
+  pausedUntil: Timestamp.nullable(),
+  /** Messages still queued for the target. */
+  queued: z.int().nonnegative(),
+});
+export const ControlStatePayloadSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  agentId: AgentRefSchema,
+  state: AgentControlStateSchema,
+  pausedUntil: Timestamp.nullable(),
+});
+
+// ------------------------------------------------------------------------- v1.2: hosted sessions
+
+/** v1.2 (L-08, SR-114): what the console shows permanently about a hosted session. */
+export const HostedSessionInfoSchema = z.strictObject({
+  hostedSessionId: uuidV7,
+  access: AccessModeSchema,
+  permissionMode: HostedPermissionModeSchema,
+  /** `settingSources: ["user","project"]` + project MCP were confirmed and loaded (SR-090). */
+  projectSettingsLoaded: z.boolean(),
+  state: z.enum(['running', 'stopping', 'ended']),
+  startedAt: Timestamp,
+});
+
+/** Files of a project folder that change what a hosted session runs (SR-090), relative to the folder. */
+export const PROJECT_SETTINGS_FILES = [
+  '.claude/settings.json',
+  '.claude/settings.local.json',
+  '.mcp.json',
+] as const;
+export const ProjectSettingsFileSchema = z.enum(PROJECT_SETTINGS_FILES);
+export const MAX_INSPECTED_FILE_BYTES = 1_048_576;
+/** Items of each list of the inspection; more than this sets `truncated`. */
+export const MAX_INSPECTION_ITEMS = 100;
+
+const inspectionList = <T extends z.ZodType>(item: T) => list(item, MAX_INSPECTION_ITEMS);
+/**
+ * v1.2 (L-19, SR-090): pre-flight of a picked folder, masked by the main. Only names and masked commands: never
+ * the values of `env`, never file contents. `settingsSha256` is what `createHostedSession` binds the confirmation to:
+ * SHA-256 of the UTF-8 text `"<relativePath>\n<sha256>\n"` of each file read, in the order of `PROJECT_SETTINGS_FILES`
+ * (`null` when none of the files exists).
+ */
+export const ProjectFolderInspectionSchema = z.strictObject({
+  displayPath: text(4096),
+  files: list(
+    z.strictObject({
+      relativePath: ProjectSettingsFileSchema,
+      /** `read`: parsed; `invalid_json`; `too_large` (> 1 MiB, not read); `unreadable`; `not_allowed` (link, not a file). */
+      status: z.enum(['read', 'invalid_json', 'too_large', 'unreadable', 'not_allowed']),
+      bytes: z.int().nonnegative(),
+      /** SHA-256 of the bytes when the file was read (`read` / `invalid_json`), else `null`. */
+      sha256: Sha256Hex.nullable(),
+    }),
+    PROJECT_SETTINGS_FILES.length,
+  ),
+  settingsSha256: Sha256Hex.nullable(),
+  /** Hooks: event + masked command (they run commands as soon as the session starts). */
+  hooks: inspectionList(
+    z.strictObject({
+      file: ProjectSettingsFileSchema,
+      event: text(64),
+      matcher: text(256).nullable(),
+      command: text(512),
+    }),
+  ),
+  /** MCP servers: name + transport only. */
+  mcpServers: inspectionList(
+    z.strictObject({
+      file: ProjectSettingsFileSchema,
+      name: text(128),
+      type: z.enum(['stdio', 'http', 'sse', 'unknown']),
+    }),
+  ),
+  /** `permissions.allow` rules (masked): they approve tools without asking. */
+  allowRules: inspectionList(z.strictObject({ file: ProjectSettingsFileSchema, rule: text(512) })),
+  /** Only the NAMES of the `env` variables. */
+  envNames: inspectionList(z.strictObject({ file: ProjectSettingsFileSchema, name: text(128) })),
+  /** `permissions.defaultMode` of each settings file that declares one. */
+  defaultModes: list(
+    z.strictObject({ file: ProjectSettingsFileSchema, mode: text(64) }),
+    PROJECT_SETTINGS_FILES.length,
+  ),
+  /** Names in `.claude/agents`, `.claude/commands` (files) and `.claude/skills` (folders). */
+  agents: inspectionList(text(128)),
+  commands: inspectionList(text(128)),
+  skills: inspectionList(text(128)),
+  /** Some list had more items than the limit (the dialog says "e mais N"). */
+  truncated: z.boolean(),
+});
+
+// ------------------------------------------------------------------------------ v1.2: openExternal
+
+export const MAX_EXTERNAL_URL_LENGTH = 2_048;
+
+/**
+ * SR-081 / L-21: the normalized form of a URL the main may open in the system browser, or `null`. Only `https:`, no
+ * user/password, a host, at most 2,048 characters, no whitespace, backslash or control characters (the WHATWG parser
+ * would silently drop or rewrite them). The result is `URL.href` (punycode host), which is what the confirmation shows.
+ */
+export function normalizeExternalUrl(raw: string): string | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_EXTERNAL_URL_LENGTH)
+    return null;
+  for (let i = 0; i < raw.length; i += 1) {
+    const c = raw.charCodeAt(i);
+    if (c <= 0x20 || c === 0x7f || c === 0x5c) return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.hostname === ''
+  ) {
+    return null;
+  }
+  return url.href.length > MAX_EXTERNAL_URL_LENGTH ? null : url.href;
+}
+
+export const ExternalUrlSchema = z
+  .string()
+  .max(MAX_EXTERNAL_URL_LENGTH)
+  .refine((u) => normalizeExternalUrl(u) !== null, {
+    message: 'only https URLs without credentials',
+  });
+
+/** Name of a backup file (L-05): a single path segment, never a path. */
+export const BackupFileNameSchema = text(255).refine(
+  (n) => n.length > 0 && !/[\\/:]/.test(n) && n !== '.' && n !== '..',
+  { message: 'must be a file name' },
+);
+
 const Cancelled = z.strictObject({ outcome: z.literal('cancelled') });
+
+/** Input of `getMetrics` and `getMetricsV1`. */
+export const MetricsInputSchema = z.discriminatedUnion('scope', [
+  z.strictObject({ scope: z.literal('project'), projectId: ProjectIdSchema }),
+  z.strictObject({ scope: z.literal('session'), sessionId: SessionIdSchema }),
+  z.strictObject({
+    scope: z.literal('agent'),
+    sessionId: SessionIdSchema,
+    agentId: AgentRefSchema,
+  }),
+]);
 /** Input of methods without parameters: the API function takes no argument. */
 export const EmptyInputSchema = z.strictObject({});
 const empty = EmptyInputSchema;
@@ -414,6 +678,8 @@ const MESSAGE_LIMIT: RateLimit = { max: 10, windowMs: 60_000, per: 'agent' };
 const CONTROL_LIMIT: RateLimit = { max: 30, windowMs: 60_000, per: 'app' };
 const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000, per: 'session' };
 const ONE_AT_A_TIME: RateLimit = { concurrency: 1 };
+/** v1.2: `openExternal` (every call also asks in a native dialog). */
+const OPEN_EXTERNAL_LIMIT: RateLimit = { max: 10, windowMs: 60_000, per: 'app' };
 
 export const IPC_CONTRACT = {
   // ---- projects, sessions, timeline, replay, metrics
@@ -458,17 +724,24 @@ export const IPC_CONTRACT = {
     nativeConfirmation: 'never',
     rateLimit: null,
   }),
+  /** v1.2: one session by id (pedido O1-FE-01b). `SESSION_NOT_FOUND` when unknown. */
+  getSession: invoke({
+    input: z.strictObject({ sessionId: SessionIdSchema }),
+    output: SessionSummarySchema,
+    nativeConfirmation: 'never',
+    rateLimit: null,
+  }),
+  /** Obsolete since v1.2 (derived from v1 by the main): use `getMetricsV1`. */
   getMetrics: invoke({
-    input: z.discriminatedUnion('scope', [
-      z.strictObject({ scope: z.literal('project'), projectId: ProjectIdSchema }),
-      z.strictObject({ scope: z.literal('session'), sessionId: SessionIdSchema }),
-      z.strictObject({
-        scope: z.literal('agent'),
-        sessionId: SessionIdSchema,
-        agentId: AgentRefSchema,
-      }),
-    ]),
+    input: MetricsInputSchema,
     output: MetricsV0Schema,
+    nativeConfirmation: 'never',
+    rateLimit: null,
+  }),
+  /** v1.2 (P-1, L-13): metrics of docs/dados/metricas.md §5 in camelCase. */
+  getMetricsV1: invoke({
+    input: MetricsInputSchema,
+    output: MetricsV1Schema,
     nativeConfirmation: 'never',
     rateLimit: null,
   }),
@@ -476,7 +749,8 @@ export const IPC_CONTRACT = {
   getSessionBoard: invoke({
     input: z.strictObject({ sessionId: SessionIdSchema }),
     output: z.discriminatedUnion('outcome', [
-      SessionDocumentSchema,
+      /** v1.2 (L-02): `wave` parsed from a strict "Onda N de M" header; `null` without it. */
+      SessionDocumentSchema.extend({ wave: BoardWaveSchema.nullable().optional() }),
       SessionDocumentUnavailableSchema,
     ]),
     nativeConfirmation: 'never',
@@ -556,6 +830,16 @@ export const IPC_CONTRACT = {
     nativeConfirmation: 'always',
     rateLimit: CONTROL_LIMIT,
   }),
+  /** v1.2 (L-06): pause/stop state of the targets of a session, for the UI after a reload. */
+  getControlState: invoke({
+    input: z.strictObject({ sessionId: SessionIdSchema }),
+    output: z.strictObject({
+      maxPauseMs: z.int().positive(),
+      targets: list(ControlTargetStateSchema),
+    }),
+    nativeConfirmation: 'never',
+    rateLimit: null,
+  }),
 
   // ---- hosted sessions
   pickProjectFolder: invoke({
@@ -575,6 +859,13 @@ export const IPC_CONTRACT = {
     ]),
     nativeConfirmation: 'never',
     rateLimit: ONE_AT_A_TIME,
+  }),
+  /** v1.2 (L-19, SR-090): what the picked folder has, masked (does not consume the token). */
+  inspectProjectFolder: invoke({
+    input: z.strictObject({ folderToken: uuidV7 }),
+    output: ProjectFolderInspectionSchema,
+    nativeConfirmation: 'never',
+    rateLimit: null,
   }),
   createHostedSession: invoke({
     input: z.strictObject({
@@ -608,6 +899,20 @@ export const IPC_CONTRACT = {
     ]),
     nativeConfirmation: 'conditional',
     confirmationNote: 'toda elevação para um modo mais permissivo (SR-092)',
+    rateLimit: CONTROL_LIMIT,
+  }),
+  /** v1.2 (L-08): indicator of a hosted session (mode, access, project settings). */
+  getHostedSessionInfo: invoke({
+    input: z.strictObject({ sessionId: SessionIdSchema }),
+    output: HostedSessionInfoSchema,
+    nativeConfirmation: 'never',
+    rateLimit: null,
+  }),
+  /** v1.2 (L-10): interrupts the running turn of a hosted session without ending it. */
+  interruptSession: invoke({
+    input: z.strictObject({ sessionId: SessionIdSchema }),
+    output: z.strictObject({ outcome: z.literal('interrupted') }),
+    nativeConfirmation: 'never',
     rateLimit: CONTROL_LIMIT,
   }),
   listPendingInteractions: invoke({
@@ -668,17 +973,27 @@ export const IPC_CONTRACT = {
   installHooks: invoke({
     input: empty,
     output: z.discriminatedUnion('outcome', [
-      z.strictObject({ outcome: z.literal('installed'), backupCreated: z.boolean() }),
+      z.strictObject({
+        outcome: z.literal('installed'),
+        backupCreated: z.boolean(),
+        /** v1.2 (L-05): name of the backup file (never its path). */
+        backupFileName: BackupFileNameSchema.nullable().optional(),
+      }),
       Cancelled,
     ]),
     nativeConfirmation: 'always',
+    /** v1.2 (L-05): on a `broken`/`outdated` installation this repairs it (same method). */
     confirmationNote: 'mostra o diff das entradas do Escritório no settings.json',
     rateLimit: ONE_AT_A_TIME,
   }),
   uninstallHooks: invoke({
     input: empty,
     output: z.discriminatedUnion('outcome', [
-      z.strictObject({ outcome: z.literal('uninstalled'), backupCreated: z.boolean() }),
+      z.strictObject({
+        outcome: z.literal('uninstalled'),
+        backupCreated: z.boolean(),
+        backupFileName: BackupFileNameSchema.nullable().optional(),
+      }),
       Cancelled,
     ]),
     nativeConfirmation: 'always',
@@ -742,6 +1057,17 @@ export const IPC_CONTRACT = {
     nativeConfirmation: 'never',
     rateLimit: null,
   }),
+  /** v1.2 (L-21, SR-081): opens an https link in the system browser after a native confirmation of the URL. */
+  openExternal: invoke({
+    input: z.strictObject({ url: ExternalUrlSchema }),
+    output: z.discriminatedUnion('outcome', [
+      z.strictObject({ outcome: z.literal('opened') }),
+      Cancelled,
+    ]),
+    nativeConfirmation: 'always',
+    confirmationNote: 'mostra a URL normalizada (punycode)',
+    rateLimit: OPEN_EXTERNAL_LIMIT,
+  }),
 
   // ---- subscriptions (each returns an unsubscribe function)
   onEvents: subscribe(z.strictObject({ events: list(NormalizedEventSchema) })),
@@ -753,6 +1079,10 @@ export const IPC_CONTRACT = {
   onNotification: subscribe(NotificationPayloadSchema),
   /** Notification clicked (main-side): open the session by its internal id (SR-087). */
   onOpenSession: subscribe(z.strictObject({ sessionId: SessionIdSchema })),
+  /** v1.2: notices of the control channel (pedido O2-BE-03b §2.1). */
+  onControlNotice: subscribe(ControlNoticeSchema),
+  /** v1.2 (L-06): a target changed state (pause, resume, stop, automatic release). */
+  onControlState: subscribe(ControlStatePayloadSchema),
 } as const satisfies Record<string, InvokeSpec | SubscribeSpec>;
 
 export type IpcContract = typeof IPC_CONTRACT;

@@ -2,9 +2,20 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.1 (`schema_version: 1`) | 2026-10-27 | lead-backend | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
+| 1.2 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-api, O2-BE-03c.1) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
 
 ## Changelog
+- **1.2 (2026-10-28, backend-api, O2-BE-03c.1)** — só documentação (o `schema_version` continua `1`; nenhum schema mudou),
+  conforme o pedido `docs/techlead/pedidos/O1-BE-02b.md` §2:
+  - **Arquivos do spool**: pasta do dia, nome do arquivo derivado da sessão, `unknown.jsonl` e **rotação** `-r<N>` a partir de
+    64 MiB (seção "Arquivos do spool"). O ingestor lê todos os `*.jsonl` da pasta do dia.
+  - **Exemplo de linha só com metadados com `meta`** (o hook grava em `meta` só os campos de formato válido, SR-064).
+  - **`meta` só do nível 1 do prefixo** (lead-backend #6, pedido `O1-BE-02b.md` §5, SEC-007): numa linha `too_big` ou
+    `invalid_json`, o hook extrai os campos estruturais só dos pares de nível 1 do **começo** do stdin, nunca da cauda; por
+    isso `meta.tool_use_id` pode faltar num `too_big` (no payload real ele vem depois de um `tool_input` grande). Sem mudança
+    de schema: todos os campos de `meta` já eram opcionais.
+  - **`user_action` do controle**: `redact_version = USER_ACTION_REDACT_VERSION` (`'control-api-no-text-v1'`, exportado de
+    `@escritorio/contracts` desde o IPC 1.2) e `project_dir: null`, que o ingestor preenche por junção com a sessão.
 - **1.1 (2026-10-27, lead-backend, revisão da O0-BE-01)** — mudança compatível (o `schema_version` continua `1`):
   - **Linha de spool só com metadados** (`SpoolErrorLineSchema`, `AnySpoolLineSchema`): quando o stdin do hook não é JSON, não
     é objeto, passa do limite do hook ou o `redact` do hook falha, o hook grava `payload: null`, `payload_error`, `stdin_bytes`
@@ -79,6 +90,22 @@ Mesmos campos de envelope acima, com estas diferenças:
   `payload: { payload_omitted: true, payload_error, stdin_bytes }`, sem `target`. A chave de deduplicação continua valendo, então
   o mesmo evento vindo completo por outra origem (SDK) prevalece no painel.
 - Use `AnySpoolLineSchema` para validar qualquer linha; o hook nativo (O1) deve produzir só essas duas formas.
+- Exemplo **com `meta`** (stdin acima do limite do hook; o hook leu os campos estruturais de nível 1 do prefixo, v1.2 —
+  aqui o `tool_use_id` veio antes do conteúdo grande; quando vem depois, ele simplesmente não aparece em `meta`):
+  `{"schema_version":1,"event_id":"019a…","spool_ts":"2026-10-28T02:10:00.120Z","source":"hook","redact_version":"2026.10.1","project_dir":"C:\\Users\\usuario\\repo","payload":null,"payload_error":"too_big","stdin_bytes":2097152,"meta":{"session_id":"2420a440-4efe-4f52-ba7b-770525fb8b92","hook_event_name":"PostToolUse","tool_name":"Read","agent_id":"acf6f1dfcffb269d2","agent_type":"spike-b","tool_use_id":"toolu_013Qnu47KAfHUYemaWETS5TZ"}}`
+  → evento `tool_end` com `payload: { payload_omitted: true, payload_error: "too_big", stdin_bytes: 2097152 }`, sem `target`.
+  No `redact_failed` o hook grava o `meta` (se leu) e **nunca** o conteúdo.
+
+### Arquivos do spool (v1.2)
+Gravados pelo hook nativo `escritorio-hook.exe observe` (`packages/hooks/native/crates/escritorio-hook/src/spool.rs`):
+
+| Regra | Valor |
+|---|---|
+| Pasta | `%LOCALAPPDATA%\Escritorio\spool\<AAAA-MM-DD>\` (dia UTC do `spool_ts`); o app cria `%LOCALAPPDATA%\Escritorio\spool` antes de registrar os hooks (MSIX, `controle-pipe.md` §8) |
+| Nome do arquivo | `<nome>.jsonl`, com `<nome>` = o próprio `session_id` quando ele é `[A-Za-z0-9_-]{1,64}`; senão o **SHA-256** (64 hex) do `session_id`; sem `session_id` legível, `unknown` (SR-004: o nome nunca tem separador, `.` ou `:`) |
+| Rotação | um arquivo com **≥ 64 MiB** não recebe mais linhas: a linha vai para `<nome>-r2.jsonl`, depois `-r3`, … (o primeiro com < 64 MiB; até `-r9999`, acima disso o evento é descartado com o código `spool-rotate-exhausted`) |
+| Gravação | uma linha inteira por `write` em modo append + `FlushFileBuffers` |
+| Leitura | o ingestor faz tail de **todos** os `*.jsonl` da pasta do dia (inclusive os `-r<N>`); a ordem entre arquivos da mesma sessão é pelo `spool_ts` e, no empate, pelo `event_id` (UUIDv7) |
 
 ## Evento normalizado (`NormalizedEventSchema`)
 Objeto **estrito** (campos desconhecidos rejeitados); só `payload` é tolerante. União discriminada por `kind`: os observados

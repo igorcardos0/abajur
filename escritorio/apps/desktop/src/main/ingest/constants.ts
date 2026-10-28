@@ -1,0 +1,63 @@
+// Tunables of the ingestor (O2-BE-03c.2). Every limit here is a requirement of the plan or of the threat model; the
+// source is named next to each one. Tests override the timing ones through `EngineTuning`.
+
+/** Batch closes at this many events (docs/dados/ingestao.md §7, SR-047). */
+export const BATCH_MAX_EVENTS = 500;
+/** ...or this long after its first line arrived (briefing: ~50-100 ms; RNF-02 leaves ~1 s end to end). */
+export const BATCH_WINDOW_MS = 50;
+/** ...or when the raw text buffered reaches this size (bounds the memory of a backlog of big lines). */
+export const BATCH_MAX_BYTES = 16 * 1024 * 1024;
+/** Longest spool line read in full (SR-041). Longer lines become a metadata-only event. */
+export const MAX_LINE_BYTES = 8 * 1024 * 1024;
+/** Bytes kept from the start and from the end of an oversized line to salvage the envelope and the ids. */
+export const OVERSIZE_SCAN_BYTES = 64 * 1024;
+/** Bytes read from one spool file per pump step (keeps the worker responsive to queries and heartbeats). */
+export const READ_CHUNK_BYTES = 1024 * 1024;
+/** Periodic scan of the spool, the fallback of `fs.watch` (well under RNF-02). */
+export const SCAN_INTERVAL_MS = 250;
+/** Spool files consumed and idle for this long are deleted (SR-048). */
+export const CLEANUP_IDLE_MS = 10 * 60 * 1000;
+/** How often the idle loop looks for spool files to delete. */
+export const CLEANUP_EVERY_MS = 30 * 1000;
+/** Idle time before the aggregate refresh / reprocessing run, and their minimum spacing. */
+export const IDLE_JOB_DELAY_MS = 300;
+export const AGGREGATE_REFRESH_EVERY_MS = 1000;
+/** Backoff of a failed write (disk full, I/O, busy): from the first to the last value, doubling. */
+export const RETRY_FIRST_MS = 500;
+export const RETRY_MAX_MS = 30_000;
+/** Events accepted through `submit` while they wait for a batch (back-pressure: the overflow is dropped and counted). */
+export const SUBMIT_QUEUE_MAX = 10_000;
+/** Lines of the quarantine log kept (metadata only: file, offsets, code). */
+export const QUARANTINE_LOG_MAX_BYTES = 1024 * 1024;
+
+/** Worker heartbeat and watchdog (REC-02, SR-047). */
+export const HEARTBEAT_EVERY_MS = 500;
+/** No message at all from the worker for this long, outside a declared job: it is hung. */
+export const HANG_TIMEOUT_MS = 10_000;
+/**
+ * Longest time a declared job may run before the worker is restarted. `batch` is above the SQLite `busy_timeout`
+ * (5 s) so a legitimate wait for the write lock is not mistaken for a hang (deviation from the 2 s of SR-047, see the
+ * report).
+ */
+export const JOB_LIMIT_MS = {
+  batch: 8_000,
+  refresh: 120_000,
+  reprocess: 120_000,
+  cleanup: 30_000,
+  query: 30_000,
+  delete: 600_000,
+} as const;
+export type JobKind = keyof typeof JOB_LIMIT_MS;
+/** Restarts of the worker allowed per minute before the service gives up (`stopped`, `worker_crashed`). */
+export const MAX_RESTARTS_PER_MINUTE = 3;
+/** How long `stop()` waits for the worker to flush and close the database. */
+export const STOP_TIMEOUT_MS = 15_000;
+/** A query that gets no reply from the worker in this time resolves to `HOST_UNAVAILABLE`. */
+export const QUERY_TIMEOUT_MS = 60_000;
+/** Heap of the worker (a backlog of 8 MiB lines plus the batch buffer fit comfortably). */
+export const WORKER_MAX_OLD_GENERATION_MB = 768;
+
+/** Folder and files of the ingestor below `dataDir`. */
+export const INGEST_DIR_NAME = 'ingest';
+export const CHECKPOINTS_FILE_NAME = 'checkpoints.json';
+export const QUARANTINE_FILE_NAME = 'quarantine.jsonl';

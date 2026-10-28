@@ -1,0 +1,86 @@
+// Errors of @escritorio/hooks as RFC 9457 problems (SR-021, SR-102): the code of the installer goes in `errors[]`, the
+// text is fixed per group; the message, the path and the backup path of `HooksInstallError` never leave the main.
+import { isHooksInstallError, type HooksErrorCode } from '@escritorio/hooks';
+import { problem, type Problem, type ProblemCode } from '@escritorio/contracts';
+
+import { APP_DISPLAY_NAME } from '../ipc/texts.ts';
+
+interface Mapping {
+  readonly code: ProblemCode;
+  readonly detail: string;
+}
+
+const SETTINGS_FORMAT: Mapping = {
+  code: 'CONFLICT',
+  detail:
+    'O settings.json do Claude Code tem um formato que não pode ser alterado com segurança. Corrija o arquivo e tente de novo.',
+};
+const IO: Mapping = {
+  code: 'INTERNAL_ERROR',
+  detail: 'Não foi possível ler ou gravar os arquivos dos hooks. Nada foi alterado.',
+};
+const INTEGRITY: Mapping = {
+  code: 'CONFLICT',
+  detail: `Os executáveis dos hooks não conferem com o manifesto de integridade. Reinstale o ${APP_DISPLAY_NAME}.`,
+};
+const GENERIC: Mapping = {
+  code: 'INTERNAL_ERROR',
+  detail: 'Não foi possível concluir a operação com os hooks.',
+};
+
+const BY_CODE: Readonly<Record<HooksErrorCode, Mapping>> = {
+  INVALID_ARGUMENT: GENERIC,
+  HOME_NOT_RESOLVED: {
+    code: 'INTERNAL_ERROR',
+    detail:
+      'Não foi possível localizar a pasta do usuário para achar o settings.json do Claude Code.',
+  },
+  SETTINGS_TOO_LARGE: SETTINGS_FORMAT,
+  SETTINGS_NOT_UTF8: SETTINGS_FORMAT,
+  SETTINGS_INVALID_JSON: SETTINGS_FORMAT,
+  SETTINGS_COMMENTS_NOT_ALLOWED: SETTINGS_FORMAT,
+  SETTINGS_TRAILING_COMMA: SETTINGS_FORMAT,
+  SETTINGS_ROOT_NOT_OBJECT: SETTINGS_FORMAT,
+  SETTINGS_DUPLICATE_KEY: SETTINGS_FORMAT,
+  SETTINGS_HOOKS_SHAPE_INVALID: SETTINGS_FORMAT,
+  SETTINGS_READ_FAILED: IO,
+  WRITE_FAILED: IO,
+  BACKUP_FAILED: IO,
+  BACKUP_VERIFY_FAILED: IO,
+  BACKUP_NOT_FOUND: IO,
+  RESTORE_FAILED: IO,
+  CONCURRENT_MODIFICATION: {
+    code: 'CONFLICT',
+    detail: 'O settings.json mudou durante a operação. Nada foi alterado; tente de novo.',
+  },
+  POST_WRITE_VERIFICATION_FAILED: {
+    code: 'INTERNAL_ERROR',
+    detail: 'A conferência depois de gravar falhou e o arquivo anterior foi restaurado.',
+  },
+  ROLLBACK_FAILED: {
+    code: 'INTERNAL_ERROR',
+    detail: `A conferência depois de gravar falhou e o arquivo anterior não pôde ser restaurado. Há um backup na pasta de backups do ${APP_DISPLAY_NAME}.`,
+  },
+  MANIFEST_MISSING: INTEGRITY,
+  MANIFEST_INVALID: INTEGRITY,
+  MANIFEST_VERIFICATION_FAILED: INTEGRITY,
+  MANIFEST_CREATE_FAILED: INTEGRITY,
+  MANIFEST_UPDATE_FAILED: INTEGRITY,
+  DATA_DIRS_FAILED: IO,
+  HOOK_CONFIG_INVALID: GENERIC,
+  HOOK_CONFIG_WRITE_FAILED: IO,
+};
+
+/** Stable code of a thrown value (`HooksInstallError.code` or `UNKNOWN`), for logs and exit codes. */
+export function hooksErrorCode(error: unknown): string {
+  return isHooksInstallError(error) ? error.code : 'UNKNOWN';
+}
+
+export function hooksProblem(error: unknown): Problem {
+  if (!isHooksInstallError(error)) return problem(GENERIC.code, { detail: GENERIC.detail });
+  const mapping = BY_CODE[error.code];
+  return problem(mapping.code, {
+    detail: mapping.detail,
+    errors: [{ path: 'hooks', code: error.code, message: 'código do instalador de hooks' }],
+  });
+}

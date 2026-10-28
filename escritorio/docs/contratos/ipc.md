@@ -2,9 +2,32 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.1 | 2026-10-27 | lead-backend | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `EscritorioApi`) |
+| 1.2 | 2026-10-28 | lead-backend (backend-api, O2-BE-03c.1) | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `IPC_CONTRACT_VERSION`, `EscritorioApi`), `metrics-v1.ts` (`MetricsV1Schema`) |
 
 ## Changelog
+- **1.2 (2026-10-28, backend-api, O2-BE-03c.1)** — mudança **compatível** (só acréscimos; campo novo em saída existente é
+  opcional; nenhum input existente ficou mais restrito; `answerPermission`/`answerQuestion` intocados). Exporta
+  `IPC_CONTRACT_VERSION = '1.2'`.
+  - **Métodos novos** (o adaptador de fixtures de `apps/web` precisa implementá-los, ver O2-FE-02): `getSession` (pedido
+    O1-FE-01b), `getMetricsV1` (P-1/L-13), `getControlState` (L-06), `inspectProjectFolder` (L-19), `getHostedSessionInfo`
+    (L-08), `interruptSession` (L-10), `openExternal` (L-21).
+  - **Assinaturas novas**: `onControlNotice` (`ControlNoticeSchema`, pedido O2-BE-03b §2.1) e `onControlState` (L-06).
+  - **Campos opcionais novos**: `SessionSummary.activeAgentTypes` (≤ 33, L-01) e `eventCount` (L-17);
+    `ConnectionState.pendingEvents` (L-03) e `electronSupport` (L-14); `getSessionBoard.wave` (L-02);
+    `SoundSettings.buses` (L-04); `NotificationPayload.subkind` e `systemSound` (L-12); `backupFileName` em
+    `installHooks`/`uninstallHooks` (L-05).
+  - **Erro novo**: `QUEUE_FULL` (429), possível em `sendMessage` (pedido O2-BE-03b §2.3; o limite no domínio do controle é
+    pedido à parte). `SESSION_LIMIT_REACHED` (429): o host já roda o máximo de sessões hospedadas simultâneas (pedido
+    O2-BE-03a §2; o host hoje devolve `CONFLICT` e passa a usar este código quando adotar a v1.2).
+  - **`MessageStatus` ganha `sent` e `cancelled`** (pedido O2-BE-03a §2): `sent` = entregue ao streaming input da sessão
+    hospedada, ainda não lido pelo modelo; `cancelled` = retirada antes da entrega (interrupção com `cancel_queued`,
+    parada). O canal de controle das sessões externas segue `queued → delivered | failed`, e `failed` com
+    `reason: "cancelled"` continua válido. O renderer deve tratar os dois valores novos (enumeração aberta para frente).
+  - **`USER_ACTION_REDACT_VERSION = 'control-api-no-text-v1'`** exportado (pedido O2-BE-03b §2.2, ver "Trilha").
+  - **Métricas**: `getMetrics` continua devolvendo `MetricsV0`, agora **obsoleto** e derivado do v1 pelo main; use
+    `getMetricsV1`.
+  - **Só documentação**: L-11 (plano), L-20 (`stopSession` externa), L-07 (texto das mensagens), P-2 (`ReplaySnapshot.seq`),
+    roteamento de `sendMessage`, agrupamento dos limites de taxa e a trava de 700 ms do main (SR-077).
 - **1.1 (2026-10-27, lead-backend, revisão da O0-BE-01)** — mudança compatível (só acréscimos):
   - **`getSessionBoard`** (RF-11): o quadro na parede lê `<cwd>/docs/techlead/status.md` da sessão. Sem esse método o
     renderer não teria como mostrar onda e tarefas.
@@ -32,8 +55,11 @@
   `IPC_METHOD_NAMES` (o E2E compara chave a chave). Nada de `invoke`/`send`/`on` genéricos, `ipcRenderer`, `MessagePort`,
   `Buffer` ou módulos do Node. Callbacks de assinatura recebem **só o payload** (um argumento, sem `event`/`sender`).
 - Canal interno de cada método: `ipcChannel(nome)` = `escritorio:<nome>` (uso exclusivo preload ↔ main).
-- **SR-074**: o main rejeita chamada com `senderFrame` nulo, de origem diferente de `app://<host>` (a do `next dev` só em
-  desenvolvimento) ou de frame que não é o principal → `SENDER_REJECTED`.
+- **SR-074**: o main rejeita chamada com `senderFrame` nulo ou desligado (`detached`), de origem diferente de
+  `app://escritorio` (a do `ESCRITORIO_RENDERER_URL` só em desenvolvimento), de frame que não é o principal ou de um
+  `webContents` que não é o da janela principal → `SENDER_REJECTED`, sem executar nada. A origem é refeita como
+  `<esquema>://<host>` a partir de `senderFrame.url` (o WHATWG dá `"null"` como origem de `app://`); URL com usuário/senha
+  não tem origem.
 - **SR-075**: o main valida a entrada com o schema `input` (`.strict()`, campos desconhecidos rejeitados) e o preload valida a
   saída com o schema `output` antes de entregar ao renderer. Limites: strings ≤ 64 KB (`MAX_STRING_LENGTH = 65.536`), texto
   para agente 1–8.000 caracteres (pontos de código, `MAX_MESSAGE_CHARS`), arrays ≤ 1.000 (`MAX_ARRAY_LENGTH`), página ≤ 200
@@ -43,13 +69,26 @@
 - **SR-077**: `answerPermission`/`answerQuestion` exigem `requestId` pendente (UUID do `canUseTool`), `toolUseId` e o SHA-256
   da entrada exibida (`inputSha256` do `PendingInteraction`); uso único; o main rejeita pedido expirado/abortado
   (`REQUEST_EXPIRED`), já respondido (`REQUEST_ALREADY_ANSWERED`), hash divergente (`INPUT_HASH_MISMATCH`), janela sem foco
-  (`WINDOW_NOT_FOCUSED`) ou cartão visível há < 700 ms (`CARD_TOO_RECENT`).
+  (`WINDOW_NOT_FOCUSED`) ou cartão com menos de **700 ms** desde que o main o recebeu (`CARD_TOO_RECENT`; conforme SR-077 e o pedido O2-BE-03a §3,
+  o main exige ≥ 700 ms de cartão visível). Duas respostas ao mesmo pedido em paralelo: a
+  segunda recebe `REQUEST_ALREADY_ANSWERED`. Uma recusa (hash, foco, cartão recente, diálogo cancelado) não consome o
+  pedido.
 - **SR-078**: o contrato não tem tipos de porta; as mensagens main ↔ `utilityProcess` (host do SDK, servidor de controle) são
   outro contrato (O2), também validado por zod nos dois sentidos.
-- **SR-039**: limites de taxa no main, declarados por método (`rateLimit`). Acima do limite → `RATE_LIMITED`.
+- **SR-039**: limites de taxa no main, declarados por método (`rateLimit`), em janela deslizante em memória. Acima do
+  limite → `RATE_LIMITED`; `concurrency: 1` com outra chamada em andamento → `OPERATION_IN_PROGRESS`. Métodos que declaram
+  o **mesmo** objeto de limite dividem a janela ou a trava: `pauseAgent`/`resumeAgent`/`stopAgent`/`stopSession`/
+  `setSessionPermissionMode`/`interruptSession` (30/min no app), `answerQuestion`/`answerPermission` (5/10 s por sessão) e
+  todas as operações "1 por vez" (`pickProjectFolder`, `createHostedSession`, `installHooks`, `uninstallHooks`,
+  `setApiKey`, `removeApiKey`, `deleteProject`) se excluem entre si. A janela conta a chamada já validada, antes do
+  diálogo nativo. Além disso, **um diálogo nativo por vez**: com um aberto, outro pedido de confirmação ou o seletor de
+  pasta → `OPERATION_IN_PROGRESS`.
 - **SR-100**: nenhum método devolve a chave da API; só `{ configured: boolean }` (o teste do contrato varre o JSON Schema de
   todas as saídas procurando `apiKey`/`key`/`secret`).
 - **IP-08 / RF-04**: eventos e `PendingInteraction.input` saem do main **já mascarados**.
+- **Saída validada nos dois lados**: o main valida cada resposta com `resultSchema(spec.output)` antes de enviá-la (falha →
+  `INTERNAL_ERROR`, contado por método) e o preload valida de novo (falha → `INTERNAL_ERROR`). Cada push é validado com o
+  `payload` da spec e enviado **só** ao `webContents` da janela principal.
 
 ## Tabela de métodos
 Tipos abaixo em notação resumida; a fonte da verdade é `IPC_CONTRACT`. `Page<T>` = `{ items: T[] (≤ 200), nextCursor: string
@@ -62,19 +101,22 @@ principal). Métodos sem campos de entrada são chamados sem argumento (`api.get
 |---|---|---|---|---|---|
 | `listProjects` | página | `Page<ProjectSummary>` | `VALIDATION_FAILED` | não | — |
 | `listSessions` | página + `projectId?`, `status?` | `Page<SessionSummary>` | `VALIDATION_FAILED` | não | — |
+| `getSession` (v1.2) | `{ sessionId }` | `SessionSummary` | `SESSION_NOT_FOUND` | não | — |
 | `getSessionTimeline` | página + `sessionId`, `from?`, `to?`, `kinds?`, `agentId?` | `Page<NormalizedEvent>` (mascarado) | `SESSION_NOT_FOUND` | não | — |
 | `getReplaySnapshots` | página + `sessionId`, `from?`, `to?` | `Page<{ seq, ts, eventId, stateVersion, state }>` | `SESSION_NOT_FOUND` | não | — |
-| `getMetrics` | `{ scope: "project", projectId }` \| `{ scope: "session", sessionId }` \| `{ scope: "agent", sessionId, agentId }` | `MetricsV0` | `NOT_FOUND` | não | — |
-| `getSessionBoard` (v1.1) | `{ sessionId }` | `SessionDocument` (`docs/techlead/status.md`) \| `{ outcome: "unavailable", reason }` | `SESSION_NOT_FOUND` | não | — |
+| `getMetrics` (obsoleto) | `{ scope: "project", projectId }` \| `{ scope: "session", sessionId }` \| `{ scope: "agent", sessionId, agentId }` | `MetricsV0` (derivado do v1) | `NOT_FOUND` | não | — |
+| `getMetricsV1` (v1.2) | mesma entrada de `getMetrics` | `MetricsV1` (por `scope`, ver "Métricas v1") | `NOT_FOUND` | não | — |
+| `getSessionBoard` (v1.1) | `{ sessionId }` | `SessionDocument & { wave?: { current, total } \| null }` (`docs/techlead/status.md`; `wave` v1.2, de um cabeçalho estrito "Onda N de M") \| `{ outcome: "unavailable", reason }` | `SESSION_NOT_FOUND` | não | — |
 | `getAgentReport` (v1.1) | `{ sessionId, agentId: AgentRef }` | `SessionDocument & { source: "report_file" \| "last_assistant_message" }` \| `{ outcome: "unavailable", reason }` | `SESSION_NOT_FOUND`, `AGENT_NOT_FOUND` | não | — |
-| `getConnectionState` | — | `{ ingest, controlServer, hooks, lastEventAt }` | — | não | — |
+| `getConnectionState` | — | `{ ingest, controlServer, hooks, lastEventAt, pendingEvents?, electronSupport? }` | — | não | — |
 | `getMessageStatus` | `{ messageId }` | `{ messageId, status, reason?, updatedAt }` | `NOT_FOUND` | não | — |
 | `listPendingInteractions` | `{ sessionId? }` | `{ items: PendingInteraction[] }` | — | não | — |
+| `getControlState` (v1.2) | `{ sessionId }` | `{ maxPauseMs, targets: [{ agentId, state: running\|paused\|stopped, pausedUntil, queued }] }` | `HOST_UNAVAILABLE` | não | — |
 
 ### Controle (sessões externas e hospedadas)
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
 |---|---|---|---|---|---|
-| `sendMessage` | `{ sessionId, agentId: AgentRef, text (1–8.000) }` | `{ messageId, status: queued\|delivered\|unconfirmed\|failed, reason? }` | `SESSION_NOT_FOUND`, `AGENT_NOT_FOUND`, `AGENT_ENDED`, `RATE_LIMITED` | não | 10/min por agente |
+| `sendMessage` | `{ sessionId, agentId: AgentRef, text (1–8.000) }` | `{ messageId, status: queued\|delivered\|unconfirmed\|failed, reason? }` | `SESSION_NOT_FOUND`, `SESSION_NOT_ACTIVE`, `AGENT_NOT_FOUND`, `AGENT_ENDED`, `RATE_LIMITED`, `QUEUE_FULL` (v1.2) | não | 10/min por agente |
 | `pauseAgent` | `{ sessionId, agentId }` | `{ status: "paused", maxPauseMs, expiresAt }` | `AGENT_NOT_FOUND`, `RATE_LIMITED` | não | 30/min |
 | `resumeAgent` | `{ sessionId, agentId }` | `{ status: "running" }` | `AGENT_NOT_FOUND`, `RATE_LIMITED` | não | 30/min |
 | `stopAgent` | `{ sessionId, agentId }` | `{ outcome: stopping\|stopped\|cancelled }` | `AGENT_NOT_FOUND`, `RATE_LIMITED` | **sim** | 30/min |
@@ -91,8 +133,11 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
 |---|---|---|---|---|---|
 | `pickProjectFolder` | — | `{ outcome: "picked", folderToken, displayPath, warnings[] }` \| `{ outcome: "cancelled" }` | `FOLDER_NOT_ALLOWED` | não (é o próprio seletor nativo) | 1 por vez |
+| `inspectProjectFolder` (v1.2) | `{ folderToken }` | pré-voo mascarado (ver "Pré-voo da pasta") | `NOT_FOUND` (token) | não | — |
 | `createHostedSession` | `{ folderToken, access: claude-login\|api-key, permissionMode, description (1–8.000), loadProjectSettings }` | `{ outcome: "created", hostedSessionId, sessionId \| null }` \| cancelado | `NOT_FOUND` (token), `API_KEY_NOT_CONFIGURED`, `PERMISSION_MODE_NOT_ALLOWED`, `FOLDER_NOT_ALLOWED` | **condicional**: `acceptEdits`/`auto` ou `loadProjectSettings: true` (lista o pré-voo do SR-090) | 1 por vez |
-| `setSessionPermissionMode` | `{ sessionId, mode }` | `{ outcome: "applied", mode }` \| cancelado | `SESSION_NOT_ACTIVE` | **condicional**: toda elevação (SR-092) | 30/min |
+| `setSessionPermissionMode` | `{ sessionId, mode }` | `{ outcome: "applied", mode }` \| cancelado | `SESSION_NOT_FOUND`, `SESSION_NOT_ACTIVE` | **condicional**: toda elevação (SR-092), na ordem `plan` < `dontAsk` < `default` < `acceptEdits` < `auto` | 30/min |
+| `getHostedSessionInfo` (v1.2) | `{ sessionId }` | `{ hostedSessionId, access, permissionMode, projectSettingsLoaded, state: running\|stopping\|ended, startedAt }` | `SESSION_NOT_FOUND` | não | — |
+| `interruptSession` (v1.2) | `{ sessionId }` | `{ outcome: "interrupted" }` (interrompe o turno, não encerra) | `SESSION_NOT_FOUND`, `SESSION_NOT_ACTIVE` | não | 30/min |
 | `answerQuestion` | `{ sessionId, requestId, toolUseId, inputSha256, answers: { pergunta: rótulo } (1–4), annotations? }` | `{ outcome: "answered" }` | `REQUEST_NOT_FOUND`, `REQUEST_EXPIRED`, `REQUEST_ALREADY_ANSWERED`, `INPUT_HASH_MISMATCH`, `WINDOW_NOT_FOCUSED`, `CARD_TOO_RECENT` | não | 5/10 s por sessão |
 | `answerPermission` | `{ sessionId, requestId, toolUseId, inputSha256, decision: allow_once\|deny\|allow_session, message? }` | `{ outcome: applied\|cancelled }` | idem `answerQuestion` | **condicional**: `allow_session` (mostra a regra) | 5/10 s por sessão |
 
@@ -111,26 +156,129 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
 |---|---|---|---|---|---|
 | `getHooksStatus` | — | `{ state: installed\|not_installed\|outdated\|broken, version \| null, issues[] }` | — | não | — |
-| `installHooks` | — | `{ outcome: "installed", backupCreated }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** (diff das nossas entradas) | 1 por vez |
-| `uninstallHooks` | — | `{ outcome: "uninstalled", backupCreated }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** | 1 por vez |
+| `installHooks` | — | `{ outcome: "installed", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** (diff das nossas entradas) | 1 por vez |
+| `uninstallHooks` | — | `{ outcome: "uninstalled", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** | 1 por vez |
 | `getApiKeyStatus` | — | `{ configured: boolean }` | — | não | — |
 | `setApiKey` | `{ apiKey (20–512, sem espaços) }` | `{ outcome: "saved", configured: true }` \| cancelado | `ENCRYPTION_UNAVAILABLE` | **sim** | 1 por vez |
 | `removeApiKey` | — | `{ outcome: "removed", configured: false, sessionsUsingPreviousKey }` \| cancelado | — | **sim** | 1 por vez |
-| `getSoundSettings` | — | `{ muted, volume 0..1 }` | — | não | — |
-| `setSoundSettings` | `{ muted, volume 0..1 }` | idem | `VALIDATION_FAILED` | não | — |
-| `deleteProject` | `{ projectId }` | `{ outcome: "deleted" }` \| cancelado | `NOT_FOUND` | **sim** (nome e tamanho) | 1 por vez |
+| `getSoundSettings` | — | `{ muted, volume 0..1, buses? }` (padrão `{ muted: false, volume: 0.6 }`) | — | não | — |
+| `setSoundSettings` | `{ muted, volume 0..1, buses?: { ui, cena, ambiente: { enabled, volume 0..1 } } }` | idem | `VALIDATION_FAILED` | não | — |
+| `deleteProject` | `{ projectId }` | `{ outcome: "deleted" }` \| cancelado | `NOT_FOUND`, `CONFLICT` (sessão em andamento) | **sim** (nome e tamanho) | 1 por vez |
+| `openExternal` (v1.2) | `{ url }` (`https:`, sem usuário/senha, ≤ 2.048) | `{ outcome: "opened" }` \| cancelado | `VALIDATION_FAILED` | **sim** (URL normalizada) | 10/min |
 
 ### Assinaturas (cada uma devolve `unsubscribe()`)
 | Método | Payload |
 |---|---|
-| `onEvents` | `{ events: NormalizedEvent[] (≤ 1.000, mascarados) }` |
-| `onConnectionState` | `{ ingest, controlServer, hooks, lastEventAt }` |
-| `onSessionsChanged` | `{ sessionIds: string[] }` |
+| `onEvents` | `{ events: NormalizedEvent[] (≤ 1.000 por push, mascarados) }` |
+| `onConnectionState` | `{ ingest, controlServer, hooks, lastEventAt, pendingEvents?, electronSupport? }` — só quando muda |
+| `onSessionsChanged` | `{ sessionIds: string[] }` — agrupados a cada 250 ms |
 | `onMessageStatus` | `{ messageId, status, reason?, updatedAt }` |
 | `onInteractionRequest` | `PendingInteraction` |
 | `onInteractionResolved` | `{ requestId, sessionId, outcome: answered\|denied\|expired\|aborted\|session_closed }` |
-| `onNotification` | `{ notificationId, kind: needs_you\|wave_done\|error\|delivered, sessionId, title, body, createdAt }` |
+| `onNotification` | `{ notificationId, kind: needs_you\|wave_done\|error\|delivered, subkind?, sessionId, title, body, systemSound?, createdAt }` |
 | `onOpenSession` | `{ sessionId }` — clique numa notificação do Windows abre a sessão pelo **id interno** (SR-087) |
+| `onControlNotice` (v1.2) | `ControlNotice` (abaixo) |
+| `onControlState` (v1.2) | `{ sessionId, agentId, state: running\|paused\|stopped, pausedUntil }` — depois de pausar/retomar/parar e na liberação automática |
+
+## Comportamento do main (v1.2)
+
+### Roteamento de `sendMessage`
+- Sessão **hospedada** (o `sessionId` está na lista do host do SDK) **e** `agentId === null` → `streamInput` do SDK
+  (`sessionHost().api.send`): o TechLead recebe a mensagem como turno do usuário.
+- Qualquer outro caso (sessão externa, ou um subagente de sessão hospedada) → canal de controle
+  (`control().enqueueMessage`): a mensagem entra na fila do alvo e é entregue como `additionalContext` na próxima
+  ferramenta dele. Antes, o main confere no banco (melhor esforço): sessão desconhecida → `SESSION_NOT_FOUND`; sessão
+  `stopped`/`ended` → `SESSION_NOT_ACTIVE`; agente nunca visto na sessão → `AGENT_NOT_FOUND`. Banco indisponível não
+  bloqueia o controle.
+- `getMessageStatus` procura o último status conhecido (pushes do controle e do host, até 10.000 mensagens) e depois o
+  snapshot do controle (`getState().messages`); senão `NOT_FOUND`.
+
+### Parar
+- `stopAgent` → canal de controle (`stop` com `confirmation: "native_dialog"`): os próximos passos do agente são negados.
+- `stopSession` hospedada → `sessionHost().api.stop` (REC-11: `interrupt` + fila cancelada + `close()`; `stopped` só depois do
+  fim confirmado).
+- **L-20 — `stopSession` externa**: nega os próximos passos de **todos** os agentes da sessão: `stop` no agente principal e em
+  cada agente que o banco conhece na sessão (`listAgents`). A sessão continua aberta no Claude Code, mas sem conseguir usar
+  ferramentas. Se o principal parou mas algum agente não pôde ser parado (limite de taxa do controle, servidor fora),
+  a resposta é `{ outcome: "stopping" }` (parcial); `{ outcome: "stopped" }` quando todos pararam.
+
+### Sessões hospedadas
+- `pickProjectFolder`: seletor nativo → `realpath` (resolve junções) → `assessSessionFolder` (SR-091) → token UUIDv7 de
+  **uso único** válido por **10 min** (no máximo 16 vivos). `inspectProjectFolder` não consome o token;
+  `createHostedSession` consome só quando a sessão começa (cancelar o diálogo ou um erro mantém o token).
+- `createHostedSession` envia ao SDK `initialPrompt = "/techlead " + description` (o host não acrescenta o comando); com o
+  prefixo, o texto continua limitado a 8.000 caracteres (`VALIDATION_FAILED` em `description`). Confirmação nativa C2
+  (`acceptEdits`/`auto`), C4 (`loadProjectSettings: true`, com a lista do pré-voo) ou as duas num diálogo só. Com
+  `loadProjectSettings: true`, se algum arquivo de configuração não pôde ser lido por inteiro (`invalid_json`,
+  `too_large`, `unreadable`, link) → `FOLDER_NOT_ALLOWED`: o usuário só confirma o que viu. A confirmação é amarrada ao
+  `settingsSha256` do pré-voo.
+- **L-11 — aprovação de plano**: chega como `PendingInteraction` de `kind: "permission"` com `toolName: "ExitPlanMode"` e o
+  texto do plano em `input.plan`. Aprovar = `answerPermission` `allow_once`; **"pedir mudanças" = `deny` + `message`** (o
+  texto vai ao agente).
+- `answerPermission` com `allow_session`: o main mostra C1 com a regra **montada pelo main/host** (`sessionRule`); sem
+  regra → `CONFLICT`. Confirmado, repassa `sessionRuleConfirmedByMain: true`; se o pedido expirou com o diálogo aberto →
+  `REQUEST_EXPIRED`.
+- `setSessionPermissionMode` para um modo permissivo (`acceptEdits`/`auto`) repassa `permissiveConfirmedByMain: true`
+  quando houve confirmação agora ou quando é uma descida a partir de um modo ainda mais permissivo já confirmado
+  (`auto` → `acceptEdits`).
+
+### Pré-voo da pasta (`inspectProjectFolder`, L-19, SR-090)
+Lê `.claude/settings.json`, `.claude/settings.local.json` e `.mcp.json` (até 1 MiB cada; link ou não-arquivo →
+`not_allowed`, sem ler) e lista os nomes em `.claude/agents/*.md`, `.claude/commands/*.md` e `.claude/skills/*/`. Devolve só:
+hooks (evento, `matcher` e comando **mascarados** pelo `redact` do core), servidores MCP (nome + tipo), regras `allow`
+(mascaradas), **nomes** das variáveis de `env` (nunca os valores), `defaultMode`, os nomes das extensões, e por arquivo o
+`status`, o tamanho e o SHA-256 dos bytes lidos. Cada lista tem no máximo 100 itens (`truncated: true` quando cortou).
+`settingsSha256` = SHA-256 do texto `"<relativePath>\n<sha256>\n"` de cada arquivo lido, na ordem acima; `null` sem arquivos.
+
+### Configurações
+- `installHooks` sobre uma instalação `broken`/`outdated` **repara** (mesmo método; o diálogo diz "Reparar"/"Atualizar").
+  `backupFileName` é só o nome do arquivo de backup, nunca o caminho.
+- `getConnectionState`: `ingest`/`lastEventAt`/`pendingEvents` do ingestor; `controlServer: "up"` só com o servidor de
+  controle `up` (`starting`, `down` e `pipe_in_use` → `down`); `hooks` é o último status conhecido (lido na abertura, a
+  cada 5 min, em `getHooksStatus` e depois de instalar/desinstalar); `electronSupport` vem do main (SR-089).
+- `getSoundSettings`/`setSoundSettings`: um JSON na pasta de configurações do app, gravado de forma atômica; arquivo
+  ausente ou inválido = padrão `{ muted: false, volume: 0.6 }`.
+- `deleteProject` com uma sessão do projeto em andamento (`active`, `idle`, `waiting_user`, `stopping`) → `CONFLICT`, sem
+  diálogo.
+- `openExternal` (SR-081): só `https:`, sem usuário/senha, ≤ 2.048 caracteres, sem espaço, `\` ou caractere de controle
+  (o parser do WHATWG os descartaria em silêncio). O diálogo mostra a URL normalizada (`URL.href`, host em punycode).
+  Com uma allowlist de hosts configurada no main, host fora dela → `VALIDATION_FAILED` (`HOST_NOT_ALLOWED`: a UI oferece
+  "copiar link"). A allowlist padrão está vazia (qualquer host `https`, sempre com diálogo) até o lead-seguranca decidir.
+
+### Controle (L-06) e avisos
+- `getControlState`: alvos da sessão no snapshot do controle; `stopped` vence `paused`; pausa vencida = `running`.
+- `ControlNotice` (união por `kind`, estrita): `pause_auto_released` (`target: { sessionId, agentId }`), `pipe_in_use`,
+  `acl_not_applied`, `key_restored`, `state_quarantined`, `server_restarted` e `server_down` (`code`:
+  `^[A-Za-z0-9_.:-]{1,64}$` ou `null`); todos com `at` e `message` (texto PT-BR constante, ≤ 200, nunca com dados).
+
+### Trilha (`user_action`) e mensagens do usuário
+- **`USER_ACTION_REDACT_VERSION = 'control-api-no-text-v1'`**: `redact_version` dos eventos `user_action` do controle (eles
+  nunca carregam texto livre; só ids, códigos e o SHA-256 da mensagem). Nesses eventos `project_dir: null` é preenchido
+  pelo **ingestor** por junção com a sessão.
+- **L-07**: o texto das mensagens do usuário **não é persistido**; a trilha guarda só o SHA-256 (`content_sha256`). Depois
+  de recarregar, a UI mostra "Mensagem enviada" e o status (`getMessageStatus`), não o texto. Decisão final com o
+  lead-seguranca.
+
+### Replay (P-2)
+`ReplaySnapshot.seq` = `events.seq` do **último** evento aplicado ao `state` (ordem de ingestão, inteiro único e crescente
+por instalação). A ordem canônica da linha do tempo é `(ts, seq)`.
+
+### Métricas v1 (`getMetricsV1`, P-1)
+Forma de `docs/dados/metricas.md` §5 (`packages/db/src/metrics/types.ts`) com os **nomes de campo** em camelCase
+(`duration_ms` → `durationMs`, `tokens_subtree` → `tokensSubtree`…); chaves de registros são dados e ficam como vieram
+(ids de agente, nomes de ferramenta, `kind`s, modelos, ações, tipos de agente, áreas); chaves de `Ranked.detail` também
+viram camelCase. União por `scope`, todas com `version: 1`:
+- `session`: `sessionId`, `projectDir`, `from`, `to`, `durationMs`, `active`, `asOf`, `events`, `eventsByKind`,
+  `eventsBySource`, `agents` (por `agentKey`), `tasks[]`, `waves[]`, `corrections[]`, `reverifications[]`,
+  `internalAgents[]`, `unfinishedToolCalls`, `userActions`, `messagesDeliveredRatio`, `totals`, `byModel`, `bottlenecks`
+  (`slowestAgents`, `slowestTasks`, `mostCorrected`, `mostErrors`, `mostWaiting`, `largestGaps`, `slowestTools`), `freshness`;
+- `project`: `projectId`, `sessions`, `sessionsWithoutMetrics`, `staleSessions`, `firstTs`, `lastTs`, `workMs`, `totals`,
+  `waves`, `byAgentType`, `byArea`, `byModel`, `corrections`, `userActions`, `messagesDeliveredRatio`, `bottlenecks`,
+  `sessionsList[]`;
+- `agent`: os campos de `AgentMetrics` + `sessionId`.
+`Tokens` = `{ input, output, cacheCreation, cacheRead, total }`. "Indisponível" é `null`, nunca 0. Listas cortadas em 1.000
+(rankings em 100). `MetricsV0` derivado: sessão = totais + um item por agente; agente = ele mesmo; projeto = totais com
+`agents: []` (o v1 agrega por tipo, não por agente).
 
 ## Erros: RFC 9457
 Toda chamada `invoke` resolve para `Result<T>` = `{ ok: true, data: T } | { ok: false, error: Problem }` (o preload nunca
@@ -173,6 +321,7 @@ O schema rejeita `detail`/`title`/`errors[].message` com caminho absoluto (`C:\�
 | `FOLDER_NOT_ALLOWED` | 422 | Pasta não permitida para sessão hospedada |
 | `PERMISSION_MODE_NOT_ALLOWED` | 422 | Modo de permissão não permitido |
 | `RATE_LIMITED` | 429 | Muitas ações em pouco tempo |
+| `QUEUE_FULL` (v1.2) | 429 | A fila de mensagens deste agente está cheia. |
 | `INTERNAL_ERROR` | 500 | Erro interno |
 | `ENCRYPTION_UNAVAILABLE` | 503 | Criptografia do sistema indisponível |
 | `HOST_UNAVAILABLE` | 503 | Serviço interno indisponível |
@@ -188,7 +337,8 @@ O frontend implementa um adaptador de fixtures com esse tipo na O1; o preload re
 saídas com `IPC_CONTRACT[nome].output`. `IpcInput<'sendMessage'>` e `IpcOutput<'sendMessage'>` dão os tipos de um método.
 
 ## Testes
-`pnpm --filter @escritorio/contracts test` cobre, para **cada** método: entrada e saída válidas, campo extra rejeitado
+`pnpm --filter @escritorio/contracts test` cobre, para **cada** método (v1.2: também `ipc-v1-2.test.ts`, com as amostras
+v1.1 sem os campos novos continuando válidas, o corpus de URLs do SR-081 e as três formas do `MetricsV1`): entrada e saída válidas, campo extra rejeitado
 (entrada e saída), `__proto__` rejeitado, entrada não-objeto; limites (8.000/8.001 caracteres, 64 KB, 1.000 itens, página
 200/201, cursor); ausência de `bypassPermissions` e de qualquer saída com a chave; vínculo `requestId` + `toolUseId` +
 `inputSha256`; catálogo RFC 9457; e o tipo `EscritorioApi` com `expectTypeOf`.

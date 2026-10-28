@@ -1,0 +1,206 @@
+// Production adapter of the main runtime (O2-BE-03c.3): the only file of the composition that imports `electron`. It
+// resolves the paths of the real app and hands Electron's objects to `startRuntime` (runtime.ts), then owns the
+// shutdown:
+//   - closing the window waits for nothing: the shutdown runs on `will-quit`, after every window is gone;
+//   - one idempotent routine (`preventDefault`, then `runtime.dispose()`, then `app.quit()` again) with a ceiling of
+//     SHUTDOWN_LIMIT_MS, after which `app.exit(0)` (nothing is lost: the spool checkpoint only moves after a commit).
+// Called from main/index.ts after `app.whenReady()`, the window and `registerControl()`. Never throws.
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import {
+  app,
+  dialog,
+  ipcMain,
+  Notification,
+  safeStorage,
+  shell,
+  type BrowserWindow,
+} from 'electron';
+
+import { createUuidV7Generator } from '@escritorio/contracts';
+
+import { getControlApi, resolveControlDataDir } from '../control/index.ts';
+import { resolveHideWindow, type RendererTarget } from '../env.ts';
+import { resolveHooksLocation } from '../hooks-config/index.ts';
+import { resolveMigrationsDir } from '../migrations-dir.ts';
+import type { NotificationFactoryLike } from '../notifications/index.ts';
+import { initSessionHostBridge } from '../session-host-bridge.ts';
+import { startRuntime, type Runtime } from './runtime.ts';
+
+/** Ceiling of the whole shutdown (host 15 s and ingestor 15 s each have their own limit inside). */
+export const SHUTDOWN_LIMIT_MS = 20_000;
+/** Bundle of the ingestor worker, next to the main bundle (dist/main/index.mjs -> dist/main/ingest-worker.mjs). */
+export const INGEST_WORKER_FILE = 'ingest-worker.mjs';
+
+function warn(code: string): void {
+  console.warn(`[runtime] ${code}`);
+}
+
+function isAbsoluteLocal(value: string | undefined): value is string {
+  return value !== undefined && path.win32.isAbsolute(value) && !/^[\\/]{2}/.test(value);
+}
+
+/** dist/migrations (built by scripts/copy-migrations.ts); not packaged, the sources of @escritorio/db as fallback. */
+function migrationsDir(): string | undefined {
+  const built = resolveMigrationsDir(app.getAppPath());
+  if (existsSync(built)) return built;
+  if (!app.isPackaged) {
+    const sources = path.resolve(
+      app.getAppPath(),
+      '..',
+      '..',
+      'packages',
+      'db',
+      'src',
+      'migrations',
+    );
+    if (existsSync(sources)) return sources;
+  }
+  warn('migrations_dir_missing');
+  return undefined;
+}
+
+/** `CLAUDE_CONFIG_DIR` (absolute) or `%USERPROFILE%\.claude`: only read, never written. */
+function claudeConfigDir(): string {
+  const configured = process.env.CLAUDE_CONFIG_DIR?.trim();
+  if (isAbsoluteLocal(configured)) return path.win32.normalize(configured);
+  return path.join(app.getPath('home'), '.claude');
+}
+
+function knownFolders(): string[] {
+  const out: string[] = [];
+  for (const name of ['desktop', 'documents'] as const) {
+    try {
+      out.push(app.getPath(name));
+    } catch {
+      warn(`known_folder_unavailable:${name}`);
+    }
+  }
+  return out;
+}
+
+const notifications: NotificationFactoryLike = {
+  isSupported: () => Notification.isSupported(),
+  create: ({ title, body, silent }) => {
+    const toast = new Notification({ title, body, silent });
+    return {
+      show: () => {
+        toast.show();
+      },
+      on: (event, listener) => {
+        const run = (): void => {
+          listener();
+        };
+        if (event === 'click') toast.on('click', run);
+        else if (event === 'close') toast.on('close', run);
+        else toast.on('failed', run);
+        return undefined;
+      },
+    };
+  },
+};
+
+export function registerRuntime(input: {
+  readonly target: RendererTarget;
+  readonly window: BrowserWindow;
+}): void {
+  let dataDir: string;
+  try {
+    dataDir = resolveControlDataDir(process.env);
+  } catch {
+    warn('localappdata_invalid');
+    return;
+  }
+  const { window } = input;
+  const getMainWindow = (): BrowserWindow | null => (window.isDestroyed() ? null : window);
+  const hidden = (() => {
+    try {
+      return resolveHideWindow(process.env, app.isPackaged).hide;
+    } catch {
+      return false;
+    }
+  })();
+
+  let hooks: { settingsPath: string; binDir: string; appExePath: string } | null;
+  try {
+    const location = resolveHooksLocation({
+      env: process.env,
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    });
+    hooks = {
+      settingsPath: location.settingsPath,
+      binDir: location.binDir,
+      appExePath: process.execPath,
+    };
+  } catch {
+    warn('hooks_location_invalid');
+    hooks = null;
+  }
+
+  const workerPath = path.join(import.meta.dirname, INGEST_WORKER_FILE);
+  const workerExists = existsSync(workerPath);
+  if (!workerExists) warn('ingest_worker_missing');
+  const migrations = migrationsDir();
+
+  const started: Promise<Runtime | undefined> = startRuntime<BrowserWindow>({
+    dataDir,
+    ...(migrations === undefined ? {} : { migrationsDir: migrations }),
+    ingestMode: workerExists ? 'worker' : 'inline',
+    workerPath,
+    claudeConfigDir: claudeConfigDir(),
+    hooks,
+    electron: { ipcMain, dialog, shell, safeStorage, notifications },
+    getMainWindow,
+    isWindowFocused: () => {
+      const w = getMainWindow();
+      return w !== null && w.isVisible() && !w.isMinimized() && w.isFocused();
+    },
+    focusWindow: () => {
+      const w = getMainWindow();
+      // A test window (ESCRITORIO_TEST_HIDE_WINDOW) is never shown.
+      if (w === null || hidden) return;
+      if (w.isMinimized()) w.restore();
+      w.show();
+      w.focus();
+    },
+    allowedOrigins: [input.target.origin],
+    settingsDir: app.getPath('userData'),
+    // Electron 45 is inside the upstream support window today; the EOL table belongs to infra/security (SR-089).
+    electronSupport: 'supported',
+    knownFolders: knownFolders(),
+    getControlApi,
+    initSessionHost: (options) => initSessionHostBridge(options),
+    newId: createUuidV7Generator(),
+    warn,
+  }).catch(() => {
+    warn('start_failed');
+    return undefined;
+  });
+
+  let phase: 'running' | 'stopping' | 'done' = 'running';
+  app.on('will-quit', (event) => {
+    if (phase === 'done') return;
+    event.preventDefault();
+    if (phase === 'stopping') return;
+    phase = 'stopping';
+    const ceiling = setTimeout(() => {
+      warn('shutdown_timeout');
+      phase = 'done';
+      app.exit(0);
+    }, SHUTDOWN_LIMIT_MS);
+    void started
+      .then((runtime) => runtime?.dispose())
+      .catch(() => {
+        warn('shutdown_failed');
+      })
+      .finally(() => {
+        clearTimeout(ceiling);
+        if (phase === 'done') return;
+        phase = 'done';
+        app.quit();
+      });
+  });
+}
