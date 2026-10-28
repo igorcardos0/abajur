@@ -65,6 +65,8 @@ export const sessions = sqliteTable(
     event_count: integer('event_count').notNull().default(0),
     agg_state: text('agg_state', { enum: AGG_STATES }).notNull().default('dirty'),
     created_ms: integer('created_ms').notNull(),
+    /** `ts` of the last status set by a trusted source (sdk, app); NULL = never (0003). */
+    status_ms: integer('status_ms'),
   },
   (t) => [
     index('idx_sessions_project_last').on(t.project_ref, sql`${t.last_event_ms} DESC`),

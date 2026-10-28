@@ -1,4 +1,5 @@
 import type { JsonObject } from '@escritorio/contracts';
+import { removeBackups } from '../backup.ts';
 import type { EscritorioDb } from '../client.ts';
 import { recomputeFirstPrompt, truncateChars } from '../ingest/refs.ts';
 import { withSecureDelete } from '../ingest/secure-delete.ts';
@@ -378,6 +379,9 @@ export function reprocessRedaction(db: EscritorioDb, options: ReprocessOptions):
       }
     });
   }
+
+  // The copies made before migrations (SR-127) still hold the text this run just masked: drop them (SR-125, RX-22).
+  if (changed > 0 && db.path !== ':memory:' && db.path !== '') removeBackups(db.path);
 
   return {
     currentVersion,

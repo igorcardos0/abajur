@@ -19,6 +19,7 @@ import {
   encodePayload,
 } from './payload-codec.ts';
 import { deleteProject } from './repos/delete-project.ts';
+import { reprocessRedaction } from './reprocess/index.ts';
 
 let work: string;
 const opened: EscritorioDb[] = [];
@@ -188,6 +189,26 @@ describe('SR-049: only sdk and app events move the status of a hosted session', 
     expect([status(a), status(b)]).toEqual(['active', 'active']);
   });
 
+  it('an untrusted source with a ts in the future cannot freeze the status of a hosted session', () => {
+    const db = mem();
+    ingestTrusted(db, [makeEvent({ kind: 'session_start', source: 'sdk', atMs: 0 })]);
+    const tenYears = 10 * 365 * 24 * 3600 * 1000;
+    ingestTrusted(db, [makeEvent({ kind: 'tool_end', source: 'hook', atMs: tenYears })]);
+    ingestTrusted(db, [makeEvent({ kind: 'session_end', source: 'sdk', atMs: 200 })]);
+    expect(status(db)).toBe('ended');
+    // status_ms follows only trusted statuses.
+    expect(one<{ status_ms: number }>(db, 'SELECT status_ms FROM sessions').status_ms).toBeLessThan(
+      Date.parse('2026-12-31'),
+    );
+  });
+
+  it('a hosted status older than the last trusted one is still ignored', () => {
+    const db = mem();
+    ingestTrusted(db, [makeEvent({ kind: 'session_end', source: 'sdk', atMs: 500 })]);
+    ingestTrusted(db, [makeEvent({ kind: 'session_start', source: 'sdk', atMs: 100 })]);
+    expect(status(db)).toBe('ended');
+  });
+
   it('a session that is not hosted keeps taking the status from any source', () => {
     const db = mem();
     ingestTrusted(db, [
@@ -350,6 +371,23 @@ describe('SR-127: quick_check on open and backup before a migration', () => {
     expect(left).toHaveLength(BACKUP_KEEP);
     expect(statSync(left[0] ?? '').size).toBeGreaterThan(0);
     expect(removeBackups(path)).toBe(BACKUP_KEEP);
+    expect(listBackups(path)).toEqual([]);
+  });
+
+  it('reprocessRedaction removes the backups that keep the old text (RX-22)', () => {
+    const path = join(work, 'rep.db');
+    const db = openDatabase({ path });
+    opened.push(db);
+    ingestTrusted(db, [
+      makeEvent({ n: 9_450, atMs: 0, redact_version: 'v1', target: 'ANTIGO', payload: { a: 'ANTIGO' } }),
+    ]);
+    backupDatabase(db.sqlite, path, 1);
+    expect(listBackups(path)).toHaveLength(1);
+    const stats = reprocessRedaction(db, {
+      currentVersion: 'v2',
+      redact: (input) => ({ target: input.target, payload: { a: 'novo' } }),
+    });
+    expect(stats.changed).toBe(1);
     expect(listBackups(path)).toEqual([]);
   });
 

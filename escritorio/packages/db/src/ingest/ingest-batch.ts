@@ -103,6 +103,8 @@ interface SessionBatch {
   readonly noPrompt: boolean;
   /** The session was already hosted (`origin = 'hosted'`) before this batch. */
   readonly wasHosted: boolean;
+  /** `sessions.status_ms` before this batch (`null`: never set by a trusted source). */
+  readonly prevStatusMs: number | null;
   readonly agents: Map<string, AgentBatch>;
   inserted: number;
   minTs: number;
@@ -186,7 +188,7 @@ function openSession(
     }
   }
   if (ref !== undefined) {
-    const prev = stmts.selSessionState.get(ref.id) as { last_event_ms: number; no_prompt: number; was_hosted: number };
+    const prev = stmts.selSessionState.get(ref.id) as { last_event_ms: number; no_prompt: number; was_hosted: number; status_ms: number | null };
     return {
       sessionId: event.session_id,
       ref: ref.id,
@@ -196,6 +198,7 @@ function openSession(
       prevLast: prev.last_event_ms,
       noPrompt: prev.no_prompt === 1,
       wasHosted: prev.was_hosted === 1,
+      prevStatusMs: prev.status_ms,
       agents: new Map(),
       inserted: 0,
       minTs: Number.POSITIVE_INFINITY,
@@ -231,6 +234,7 @@ function openSession(
     prevLast: -1,
     noPrompt: true,
     wasHosted: false,
+    prevStatusMs: null,
     agents: new Map(),
     inserted: 0,
     minTs: Number.POSITIVE_INFINITY,
@@ -443,7 +447,15 @@ function runBatch(
       const hostedNow = sb.wasHosted || sb.hosted;
       const status = hostedNow ? sb.trustedStatus : sb.status;
       const statusTs = hostedNow ? sb.trustedStatusTs : sb.statusTs;
-      const applyStatus = status !== null && (sb.created || statusTs >= sb.prevLast);
+      // The reference is `status_ms` for a hosted session: `last_event_ms` can be pushed into the future by any
+      // source, which would freeze the status for sdk events (SEC-046 follow-up).
+      const applyStatus =
+        status !== null &&
+        (sb.created ||
+          (hostedNow ? statusTs >= (sb.prevStatusMs ?? Number.NEGATIVE_INFINITY) : statusTs >= sb.prevLast));
+      // Only a status that a trusted source set moves `status_ms`.
+      const trustedApplied =
+        applyStatus && (hostedNow || (sb.trustedStatus === status && sb.trustedStatusTs === statusTs));
       stmts.updSession.run({
         id: sb.ref,
         created: sb.created ? 1 : 0,
@@ -451,6 +463,7 @@ function runBatch(
         min_ts: sb.minTs,
         max_ts: sb.maxTs,
         status: applyStatus ? status : null,
+        status_ms: trustedApplied ? statusTs : null,
         hosted: sb.hosted ? 1 : 0,
         first_prompt: sb.prompt?.text ?? null,
       });

@@ -198,7 +198,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: a dos SR-126, SR-127 e SR-128.
 - Teste de regressão sugerido: os testes da coluna "Verificação" desses SR.
 - Status: ABERTO (ameaças MEDIA e BAIXA: não bloqueia)
-- Correção (O3-CORR-1, commit pendente): SR-126: teto de 1 MiB no payload gravado (marcador `_truncated` + `original_bytes`), `diskSpaceLevel` (`ok`/`low` < 2 GiB/`critical` < 500 MiB) e `ingestBatch({ metadataOnly })`. SR-127: `quick_check` na abertura (`INTEGRITY_CHECK_FAILED`, arquivo intacto) e backup verificado antes de migration (máx. 3; `BACKUP_FAILED`), removido por `deleteProject`. SR-128: migration `0002_audit_append_only` (triggers; `UPDATE` e `DELETE` direto de `user_actions` falham). Testes: blocos `SR-126`, `SR-127` e `SR-128` de `hardening.test.ts`. Falta o main chamar `diskSpaceLevel` e tratar os erros novos (pedido ao lead-backend).
+- Correção (O3-CORR-1, commit pendente): SR-126: teto de 1 MiB no payload gravado (marcador `_truncated` + `original_bytes`), `diskSpaceLevel` (`ok`/`low` < 2 GiB/`critical` < 500 MiB) e `ingestBatch({ metadataOnly })`. SR-127: `quick_check` na abertura (`INTEGRITY_CHECK_FAILED`, arquivo intacto) e backup verificado antes de migration (máx. 3; `BACKUP_FAILED`), removido por `deleteProject`. SR-128: migration `0002_audit_append_only` (triggers; `UPDATE` e `DELETE` direto de `user_actions` falham). Testes: blocos `SR-126`, `SR-127` e `SR-128` de `hardening.test.ts`. Falta o main chamar `diskSpaceLevel` e tratar os erros novos (pedido ao lead-backend). Revisão do a249877: `reprocessRedaction` passou a remover os `.bak-v*` depois de mudar algo (teste `reprocessRedaction removes the backups that keep the old text`); `backup.ts` documenta que todo caminho de expurgo deve tratar os backups.
 
 ### SEC-046 — Estado de sessão hospedada aceita evento de spool (COD-G09)
 - Severidade: BAIXA — CVSS 2,5 | CWE-345
@@ -209,7 +209,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: em sessão hospedada, só `source ∈ {sdk, app}` muda estado; o restante fica marcado `unconfirmed`.
 - Teste de regressão sugerido: o do SR-049.
 - Status: ABERTO (SR-049)
-- Correção (O3-CORR-1, commit pendente): `ingestBatch` só deixa `sdk`/`app` mudarem o `status` de uma sessão hospedada (já era ou virou no lote), em qualquer ordem; o evento de spool é gravado com sua `source`, que é a marca de não confirmado. Testes: bloco `SR-049` de `hardening.test.ts`.
+- Correção (O3-CORR-1, commit pendente): `ingestBatch` só deixa `sdk`/`app` mudarem o `status` de uma sessão hospedada (já era ou virou no lote), em qualquer ordem; o evento de spool é gravado com sua `source`, que é a marca de não confirmado. Testes: bloco `SR-049` de `hardening.test.ts`. Revisão do a249877: o status confiável era comparado com `last_event_ms`, que uma fonte não confiável empurra para o futuro. Agora a comparação usa `sessions.status_ms` (migration reversível `0003_session_status_ms`, só status de sdk/app a move); teste `an untrusted source with a ts in the future cannot freeze the status of a hosted session`.
 
 ### SEC-047 — `verifyDepsBeforeRun` não validado no gate de supply chain (INF-G04)
 - Severidade: BAIXA — CVSS 3,4 | CWE-1188

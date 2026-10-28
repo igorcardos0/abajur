@@ -89,7 +89,7 @@ function prepareAll(sqlite: Database.Database): IngestStatements {
     ),
     selSession: p('SELECT id, project_ref FROM sessions WHERE session_id = ?'),
     selSessionState: p(
-      "SELECT last_event_ms, first_prompt IS NULL AS no_prompt, origin = 'hosted' AS was_hosted FROM sessions WHERE id = ?",
+      "SELECT last_event_ms, first_prompt IS NULL AS no_prompt, origin = 'hosted' AS was_hosted, status_ms FROM sessions WHERE id = ?",
     ),
     insSession: p(
       `INSERT INTO sessions (session_id, project_ref, origin, status, started_ms, last_event_ms, created_ms)
@@ -118,6 +118,7 @@ function prepareAll(sqlite: Database.Database): IngestStatements {
          last_event_ms = CASE WHEN @created = 1 THEN @max_ts ELSE max(last_event_ms, @max_ts) END,
          status = COALESCE(@status, status),
          origin = CASE WHEN @hosted = 1 THEN 'hosted' ELSE origin END,
+         status_ms = CASE WHEN @status_ms IS NULL THEN status_ms ELSE max(coalesce(status_ms, @status_ms), @status_ms) END,
          first_prompt = CASE WHEN first_prompt IS NULL THEN @first_prompt ELSE first_prompt END,
          agg_state = 'dirty'
        WHERE id = @id`,

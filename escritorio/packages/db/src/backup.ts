@@ -7,7 +7,9 @@ import Database from 'better-sqlite3';
  * old text) next to the database file, verified with `quick_check`, at most {@link BACKUP_KEEP} kept. The path goes
  * in as a bound parameter, never into the SQL text (SR-124).
  *
- * The copy holds project content: `deleteProject` callers must also run {@link removeBackups} (SR-125, DB-08).
+ * The copy holds project content. EVERY purge path must also run {@link removeBackups}: `deleteProject` and
+ * `reprocessRedaction` do (SR-125, DB-08, RX-22). A new operation that deletes or masks stored text has to do the
+ * same, or the backups keep the old text.
  */
 
 export const BACKUP_KEEP = 3;
