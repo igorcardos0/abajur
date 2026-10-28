@@ -33,6 +33,13 @@
 //   (it keeps `delivered`). A confirmation that arrives after the deadline changes nothing (no way back in the
 //   contract).
 // - Clock and timers are injected (tests run on a fake clock); a timer that fires early re-arms for the remainder.
+// - Security review of a5e6555 (O3-CORR ciclo 2): one piece of evidence confirms AT MOST ONE delivery. The control
+//   server delivers one message per PreToolUse call (control-state.ts), so a (session, tool_use_id) pair that already
+//   confirmed a message is "used": replaying it confirms nothing, and a later `delivered` with a used id is refused
+//   (`unconfirmed` at once). The evidence must be the CALL itself (`tool_start`/`question`, hook phase `PreToolUse`),
+//   never a result (`tool_end`/`tool_error`) nor a permission event, and its `ts` must not be earlier than the `queued`
+//   of the message (the `user_action` message/queued of the control API; when it was not seen, e.g. the message was
+//   queued before this run, `delivered.ts - timeoutMs`).
 import type { Unsubscribe } from '@escritorio/contracts';
 
 import type { IngestService } from '../../ingest/ports.ts';
@@ -43,6 +50,10 @@ export const MAX_PENDING_CONFIRMATIONS = 1_000;
 export const RECENT_TOOL_USE_TTL_MS = 120_000;
 export const MAX_RECENT_PER_SESSION = 256;
 export const MAX_RECENT_SESSIONS = 128;
+/** Used (session, tool_use_id) pairs remembered to refuse a replay (LRU). */
+export const MAX_USED_KEYS = 4_096;
+/** Kinds that are the tool CALL (the phase in which the control hook delivered). */
+export const CONFIRMING_KINDS: ReadonlySet<string> = new Set(['tool_start', 'question']);
 /** Sources whose event proves that the tool call happened (see the header). */
 export const CONFIRMING_SOURCES: ReadonlySet<string> = new Set(['hook', 'transcript', 'sdk']);
 
@@ -67,6 +78,8 @@ export interface DeliveryConfirmerOptions {
 interface Pending {
   readonly key: string | null;
   readonly deadline: number;
+  /** Evidence older than this (`queued` of the message) does not count. */
+  readonly notBefore: number;
   timer: TimerHandle;
 }
 
@@ -94,15 +107,40 @@ function defaultClearTimer(handle: TimerHandle): void {
 }
 
 /** Reads what a `message`/`delivered` audit event says about the delivery, or `null` for any other event. */
-function deliveryOf(
-  e: ControlApiEvent,
-): { messageId: string; sessionId: string; toolUseId: string | undefined } | null {
+function deliveryOf(e: ControlApiEvent): {
+  outcome: 'queued' | 'delivered';
+  messageId: string;
+  sessionId: string;
+  toolUseId: string | undefined;
+  at: number;
+} | null {
   if (e.type !== 'user_action') return null;
   const ev = e.event;
-  if (ev.action !== 'message' || ev.outcome !== 'delivered') return null;
+  if (ev.action !== 'message') return null;
+  if (ev.outcome !== 'delivered' && ev.outcome !== 'queued') return null;
   const messageId = ev.payload.message_id;
   if (typeof messageId !== 'string' || messageId.length === 0) return null;
-  return { messageId, sessionId: ev.session_id, toolUseId: ev.tool_use_id };
+  const at = Date.parse(ev.ts);
+  if (!Number.isFinite(at)) return null;
+  return {
+    outcome: ev.outcome,
+    messageId,
+    sessionId: ev.session_id,
+    toolUseId: ev.tool_use_id,
+    at,
+  };
+}
+
+/** `ts` (ms) of an event that proves the tool CALL happened, or `null` (result, permission, no valid time). */
+function callEvidenceAt(event: {
+  readonly kind: string;
+  readonly hook_event_name?: string | undefined;
+  readonly ts: string;
+}): number | null {
+  if (!CONFIRMING_KINDS.has(event.kind)) return null;
+  if (event.hook_event_name !== undefined && event.hook_event_name !== 'PreToolUse') return null;
+  const at = Date.parse(event.ts);
+  return Number.isFinite(at) ? at : null;
 }
 
 export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsubscribe {
@@ -132,20 +170,24 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
   const pending = new Map<string, Pending>();
   /** (session, tool_use_id) -> pending messages waiting for it (normally one). */
   const byKey = new Map<string, Set<string>>();
-  /** session -> tool_use_id -> when it was last seen. Both maps in LRU order. */
-  const recent = new Map<string, Map<string, number>>();
+  /** session -> tool_use_id -> evidence kept until it confirms one delivery. Both maps in LRU order. */
+  const recent = new Map<string, Map<string, { seenAt: number; evidenceAt: number }>>();
+  /** messageId -> `ts` of its `queued` (bounded like the pending deliveries). */
+  const queuedAt = new Map<string, number>();
+  /** (session, tool_use_id) pairs that already confirmed a delivery (LRU). */
+  const used = new Map<string, string>(); // key -> the message it confirmed
   let disposed = false;
 
   // ------------------------------------------------------------------------------------ recent ids
 
-  function pruneExpired(ids: Map<string, number>, at: number): void {
-    for (const [id, seenAt] of ids) {
-      if (at - seenAt <= recentTtlMs) break; // LRU order: the rest is newer
+  function pruneExpired(ids: Map<string, { seenAt: number }>, at: number): void {
+    for (const [id, entry] of ids) {
+      if (at - entry.seenAt <= recentTtlMs) break; // LRU order: the rest is newer
       ids.delete(id);
     }
   }
 
-  function remember(sessionId: string, toolUseId: string): void {
+  function remember(sessionId: string, toolUseId: string, evidenceAt: number): void {
     const at = now();
     let ids = recent.get(sessionId);
     if (ids === undefined) ids = new Map();
@@ -153,14 +195,25 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     recent.set(sessionId, ids);
     trimOldest(recent, maxRecentSessions);
     ids.delete(toolUseId);
-    ids.set(toolUseId, at);
+    ids.set(toolUseId, { seenAt: at, evidenceAt });
     pruneExpired(ids, at);
     trimOldest(ids, maxRecentPerSession);
   }
 
-  function seenRecently(sessionId: string, toolUseId: string): boolean {
-    const seenAt = recent.get(sessionId)?.get(toolUseId);
-    return seenAt !== undefined && now() - seenAt <= recentTtlMs;
+  /** Takes (consumes) remembered evidence of the pair when it is recent and not older than `notBefore`. */
+  function takeRecent(sessionId: string, toolUseId: string, notBefore: number): boolean {
+    const ids = recent.get(sessionId);
+    const entry = ids?.get(toolUseId);
+    if (ids === undefined || entry === undefined) return false;
+    if (now() - entry.seenAt > recentTtlMs || entry.evidenceAt < notBefore) return false;
+    ids.delete(toolUseId);
+    return true;
+  }
+
+  function markUsed(key: string, messageId: string): void {
+    used.delete(key);
+    used.set(key, messageId);
+    trimOldest(used, MAX_USED_KEYS);
   }
 
   // --------------------------------------------------------------------------------------- pending
@@ -198,7 +251,7 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     }
   }
 
-  function arm(messageId: string, key: string | null, delayMs: number): void {
+  function arm(messageId: string, key: string | null, delayMs: number, notBefore: number): void {
     // Iterates the keys while `drop` deletes them (allowed for a Map); stops once there is room for one more.
     for (const oldest of pending.keys()) {
       if (pending.size < maxPending) break;
@@ -208,6 +261,7 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     const entry: Pending = {
       key,
       deadline: now() + delayMs,
+      notBefore,
       timer: undefined,
     };
     pending.set(messageId, entry);
@@ -221,27 +275,57 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     }, delayMs);
   }
 
+  function onQueued(messageId: string, at: number): void {
+    queuedAt.delete(messageId);
+    queuedAt.set(messageId, at);
+    trimOldest(queuedAt, maxPending * 2);
+  }
+
   function onDelivered(d: {
     messageId: string;
     sessionId: string;
     toolUseId: string | undefined;
+    at: number;
   }): void {
     if (pending.has(d.messageId)) return; // the same delivery twice: one deadline
+    const notBefore = queuedAt.get(d.messageId) ?? d.at - timeoutMs;
+    queuedAt.delete(d.messageId);
     if (d.toolUseId === undefined) {
       // Nothing can ever confirm it (SR-034 needs the id): unconfirmed right after this event.
       warn('delivery_without_tool_use_id');
-      arm(d.messageId, null, 0);
+      arm(d.messageId, null, 0, notBefore);
       return;
     }
-    if (seenRecently(d.sessionId, d.toolUseId)) return; // the spool was faster than the control channel
-    arm(d.messageId, keyOf(d.sessionId, d.toolUseId), timeoutMs);
+    const key = keyOf(d.sessionId, d.toolUseId);
+    const usedBy = used.get(key);
+    if (usedBy === d.messageId) return; // the same delivery reported again: already confirmed
+    if (usedBy !== undefined) {
+      // One PreToolUse call delivers one message: an id that already confirmed another one is a replay.
+      warn('delivery_tool_use_id_reused');
+      arm(d.messageId, null, 0, notBefore);
+      return;
+    }
+    if (takeRecent(d.sessionId, d.toolUseId, notBefore)) {
+      markUsed(key, d.messageId); // the spool was faster than the control channel
+      return;
+    }
+    arm(d.messageId, key, timeoutMs, notBefore);
   }
 
-  function onEvidence(sessionId: string, toolUseId: string): void {
-    remember(sessionId, toolUseId);
-    const ids = byKey.get(keyOf(sessionId, toolUseId));
-    if (ids === undefined) return;
-    for (const messageId of [...ids]) drop(messageId);
+  function onEvidence(sessionId: string, toolUseId: string, evidenceAt: number): void {
+    const key = keyOf(sessionId, toolUseId);
+    if (used.has(key)) return; // replayed evidence confirms nothing
+    const ids = byKey.get(key);
+    if (ids !== undefined) {
+      for (const messageId of ids) {
+        const entry = pending.get(messageId);
+        if (entry === undefined || evidenceAt < entry.notBefore) continue;
+        drop(messageId);
+        markUsed(key, messageId);
+        return; // at most one delivery per evidence
+      }
+    }
+    remember(sessionId, toolUseId, evidenceAt);
   }
 
   // ------------------------------------------------------------------------------------- listeners
@@ -250,7 +334,8 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     if (disposed) return;
     try {
       const d = deliveryOf(e);
-      if (d !== null) onDelivered(d);
+      if (d?.outcome === 'queued') onQueued(d.messageId, d.at);
+      else if (d !== null) onDelivered(d);
     } catch {
       warn('delivery_confirm_failed');
     }
@@ -263,7 +348,9 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
         if (!CONFIRMING_SOURCES.has(event.source) || event.kind === 'user_action') continue;
         const toolUseId = event.tool_use_id;
         if (toolUseId === undefined) continue;
-        onEvidence(event.session_id, toolUseId);
+        const at = callEvidenceAt(event);
+        if (at === null) continue;
+        onEvidence(event.session_id, toolUseId, at);
       }
     } catch {
       warn('delivery_confirm_failed');
@@ -287,5 +374,7 @@ export function attachDeliveryConfirmer(options: DeliveryConfirmerOptions): Unsu
     pending.clear();
     byKey.clear();
     recent.clear();
+    queuedAt.clear();
+    used.clear();
   };
 }

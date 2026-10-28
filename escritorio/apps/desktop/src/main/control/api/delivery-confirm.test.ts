@@ -81,7 +81,10 @@ function fakeControl(withMark = true) {
   };
 }
 
-function fakeIngest() {
+/** Evidence time when the test has no clock: after any `queued`, so only the tests about ordering depend on it. */
+const FAR_FUTURE = Date.parse('2100-01-01T00:00:00.000Z');
+
+function fakeIngest(now: () => number = () => FAR_FUTURE) {
   const listeners = new Set<(b: IngestedBatch) => void>();
   return {
     ingest: {
@@ -94,7 +97,14 @@ function fakeIngest() {
     },
     /** Ingests events `{ source, session_id, tool_use_id, kind }` (only what the confirmer reads matters). */
     ingested(
-      ...events: { source: string; session: string; toolUseId?: string; kind?: string }[]
+      ...events: {
+        source: string;
+        session: string;
+        toolUseId?: string;
+        kind?: string;
+        hook?: string;
+        at?: number;
+      }[]
     ): void {
       const batch: IngestedBatch = {
         events: events.map(
@@ -103,6 +113,8 @@ function fakeIngest() {
               event_id: uuidv7(),
               source: e.source,
               session_id: e.session,
+              ts: new Date(e.at ?? now()).toISOString(),
+              ...(e.hook === undefined ? {} : { hook_event_name: e.hook }),
               kind: e.kind ?? 'tool_start',
               ...(e.toolUseId === undefined ? {} : { tool_use_id: e.toolUseId }),
             }) as unknown as RedactedEvent,
@@ -115,7 +127,13 @@ function fakeIngest() {
   };
 }
 
-function delivered(messageId: string, session = S, toolUseId?: string): ControlApiEvent {
+function delivered(
+  messageId: string,
+  session = S,
+  toolUseId?: string,
+  atMs = T0,
+  outcome: 'delivered' | 'queued' = 'delivered',
+): ControlApiEvent {
   const event: UserActionEvent = UserActionEventSchema.parse({
     event_id: uuidv7(),
     schema_version: EVENT_SCHEMA_VERSION,
@@ -124,12 +142,12 @@ function delivered(messageId: string, session = S, toolUseId?: string): ControlA
     project_dir: null,
     agent_id: 'agent-a',
     ...(toolUseId === undefined ? {} : { tool_use_id: toolUseId }),
-    ts: new Date(T0).toISOString(),
+    ts: new Date(atMs).toISOString(),
     redact_version: USER_ACTION_REDACT_VERSION,
     payload: { message_id: messageId },
     kind: 'user_action',
     action: 'message',
-    outcome: 'delivered',
+    outcome,
     confirmation: 'none',
     content_sha256: 'a'.repeat(64),
   });
@@ -139,7 +157,7 @@ function delivered(messageId: string, session = S, toolUseId?: string): ControlA
 function setup(over: Partial<DeliveryConfirmerOptions> = {}, withMark = true) {
   const clock = fakeClock();
   const ctl = fakeControl(withMark);
-  const ing = fakeIngest();
+  const ing = fakeIngest(clock.now);
   const warn = vi.fn<(code: string) => void>();
   const off = attachDeliveryConfirmer({
     control: ctl.control,
@@ -217,7 +235,7 @@ describe('attachDeliveryConfirmer', () => {
     ctl.emit(delivered(a, S, 'toolu_tr'));
     ctl.emit(delivered(b, S, 'toolu_sdk'));
     ing.ingested({ source: 'transcript', session: S, toolUseId: 'toolu_tr' });
-    ing.ingested({ source: 'sdk', session: S, toolUseId: 'toolu_sdk', kind: 'permission_request' });
+    ing.ingested({ source: 'sdk', session: S, toolUseId: 'toolu_sdk', kind: 'tool_start' });
     clock.advance(120_000);
     expect(ctl.markUnconfirmed).not.toHaveBeenCalled();
   });
@@ -241,6 +259,89 @@ describe('attachDeliveryConfirmer', () => {
     ctl.emit(delivered(m, S, 'toolu_old'));
     clock.advance(60_000);
     expect(ctl.markUnconfirmed).toHaveBeenCalledWith(m);
+  });
+
+  // Security review of a5e6555: the same spool evidence used to confirm any number of deliveries.
+  it('one evidence confirms at most ONE delivery: replayed evidence and a reused id do not confirm', () => {
+    const { clock, ctl, ing, warn } = setup();
+    const first = uuidv7();
+    const second = uuidv7();
+    const third = uuidv7();
+    ctl.emit(delivered(first, S, 'toolu_once'));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_once' });
+    // A forged call that reuses the id after it was used: refused at once.
+    ctl.emit(delivered(second, S, 'toolu_once'));
+    expect(warn).toHaveBeenCalledWith('delivery_tool_use_id_reused');
+    // Reverse order (evidence first) is consumed too: the second delivery with that id gets nothing.
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_rev' });
+    ctl.emit(delivered(third, S, 'toolu_rev'));
+    const fourth = uuidv7();
+    ctl.emit(delivered(fourth, S, 'toolu_rev'));
+    // Replaying the evidence confirms nothing.
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_rev' });
+    clock.advance(60_000);
+    expect(ctl.markUnconfirmed.mock.calls.map((c) => c[0]).sort()).toEqual([second, fourth].sort());
+  });
+
+  it('two pending deliveries waiting for the same id: one evidence confirms only one', () => {
+    const { clock, ctl, ing } = setup();
+    const a = uuidv7();
+    const b = uuidv7();
+    ctl.emit(delivered(a, S, 'toolu_dup'));
+    ctl.emit(delivered(b, S, 'toolu_dup'));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_dup' });
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_dup' });
+    clock.advance(60_000);
+    expect(ctl.markUnconfirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it('evidence older than the queued of the message does not confirm it (also in reverse order)', () => {
+    const { clock, ctl, ing } = setup();
+    // The call happened at T0; the message was queued 5 s later and "delivered" on that old id.
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_before', at: T0 });
+    const m = uuidv7();
+    ctl.emit(delivered(m, S, undefined, T0 + 5_000, 'queued'));
+    clock.advance(6_000);
+    ctl.emit(delivered(m, S, 'toolu_before', T0 + 6_000));
+    expect(clock.timers()).toBe(1);
+    // Evidence ingested now but dated before the queued: still not enough.
+    const n = uuidv7();
+    ctl.emit(delivered(n, S, undefined, T0 + 6_000, 'queued'));
+    ctl.emit(delivered(n, S, 'toolu_old_call', T0 + 7_000));
+    ing.ingested({ source: 'hook', session: S, toolUseId: 'toolu_old_call', at: T0 + 1_000 });
+    clock.advance(60_000);
+    expect(ctl.markUnconfirmed.mock.calls.map((c) => c[0]).sort()).toEqual([m, n].sort());
+  });
+
+  it('only the CALL confirms: a result, an error or a permission event with the id does not', () => {
+    const { clock, ctl, ing } = setup();
+    const m = uuidv7();
+    ctl.emit(delivered(m, S, 'toolu_phase'));
+    ing.ingested(
+      {
+        source: 'hook',
+        session: S,
+        toolUseId: 'toolu_phase',
+        kind: 'tool_end',
+        hook: 'PostToolUse',
+      },
+      { source: 'hook', session: S, toolUseId: 'toolu_phase', kind: 'tool_error' },
+      { source: 'hook', session: S, toolUseId: 'toolu_phase', kind: 'permission_request' },
+      {
+        source: 'hook',
+        session: S,
+        toolUseId: 'toolu_phase',
+        kind: 'tool_start',
+        hook: 'PostToolUse',
+      },
+    );
+    clock.advance(60_000);
+    expect(ctl.markUnconfirmed).toHaveBeenCalledWith(m);
+    const q = uuidv7();
+    ctl.emit(delivered(q, S, 'toolu_question', clock.now()));
+    ing.ingested({ source: 'sdk', session: S, toolUseId: 'toolu_question', kind: 'question' });
+    clock.advance(60_000);
+    expect(ctl.markUnconfirmed).not.toHaveBeenCalledWith(q);
   });
 
   it('a delivered without tool_use_id becomes unconfirmed right after the event, never inside it', () => {
