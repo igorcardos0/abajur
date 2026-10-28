@@ -15,3 +15,10 @@ Relatorio completo do lead: `docs/techlead/relatorios/O3-QA-01-lead-qa.md`. Deta
 | RNF-01/02/04/05/06/07 | NAO_VERIFICADO_AGUARDA_JANELA | comandos prontos em `tests/perf` |
 
 Bloqueios (ALTA): QA-101, QA-102, QA-103 (backend); QA-213, QA-221 (frontend). Lista completa por area dona no relatorio do lead.
+
+## Correcoes do ciclo 2: infra (veredito e do lead-qa)
+
+| ID | Severidade | Correcao (lead-infra, O3-CORR-2) | Teste que reproduz |
+|---|---|---|---|
+| QA-302 | media | `scripts/build-stamp.mjs`: `pnpm build` grava `.build-stamp.json`; `pnpm verify:build` compara o hash do conteudo das fontes (inclui edicao sem commit) e o SHA-256 das saidas-chave, sem rebuildar. Estados OK, STALE, DIFFERENT_BUILD, MISSING_OUTPUT, NO_STAMP. `check --json` entrega HEAD, hash e mtime para o relatorio de medicao. Runbook 13.1 | `scripts/build-stamp.test.mjs` (7 testes). Hoje, sem carimbo, a checagem ja acusa STALE (fonte de 15:45 mais nova que a saida de 15:35) |
+| QA-306 | media | `scripts/electron-lock.mjs` (`pnpm electron:lock run -- <comando>`): trava por usuario em `%LOCALAPPDATA%\Temp\escritorio-electron.lock`, pid morto e tomado, espera com limite (saida 75); `status` mostra o dono e os `electron.exe` vivos. Runbook 13.2 | `scripts/electron-lock.test.mjs` (5 testes) |

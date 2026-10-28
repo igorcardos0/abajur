@@ -56,6 +56,11 @@ Regra original, de quando o usuário estava jogando:
   - Vitest com `--maxWorkers=4`;
   - Turbo com `--concurrency=2`.
 
+## 4.2 Build, Electron e medição (desde o O3-CORR-2)
+- **Antes de E2E ou medição:** rode `pnpm verify:build` (ou `check --json`) e registre o resultado. Não meça sobre um build STALE ou DIFFERENT_BUILD.
+- **Abrir o Electron:** só via `pnpm electron:lock run -- <cmd>`, para que dois apps não disputem o pipe do controle.
+- **Build de `out/` e `dist/`:** só pelo `pnpm build` da raiz, que grava o carimbo, e uma única vez, no fim da sua tarefa.
+
 ## 5. Proibições que continuam valendo
 - Nada de `~/.claude/**`.
 - Nada de commit, push ou exclusão de dados do usuário: o techlead faz os commits.

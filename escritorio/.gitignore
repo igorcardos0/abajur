@@ -36,3 +36,6 @@ apps/desktop/native/
 
 # Rust (Cargo) build output of the native hook in packages/hooks/native
 target/
+
+# Build stamp (scripts/build-stamp.mjs, QA-302)
+.build-stamp.json

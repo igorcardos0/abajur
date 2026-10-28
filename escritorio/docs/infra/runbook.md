@@ -755,3 +755,36 @@ Tudo em arquivos de infra da casca; o `src/main/index.ts` só os registra.
 4. **Fuses × Playwright** (§11.9): o smoke continua no app sem empacotar.
 5. **Licença do SDK** (proprietária, §12.2): revisar a redistribuição no instalador.
 6. **Ordem do pipeline de release:** `pnpm build` → `build:native` (produção) → `make-manifest` → `stage:hooks` → electron-builder. O `stage:hooks` é o que impede um exe de teste de chegar ao instalador.
+
+## 13. Build confiável e uma execução de Electron por vez (O3-CORR-2, QA-302 e QA-306)
+
+### 13.1 O `out/` e o `dist/` correspondem ao código? (`scripts/build-stamp.mjs`)
+
+O gate O3-QA-01 mediu e testou contra builds mais velhos que a fonte (e builds trocados por outro lead no meio da rodada). Agora o build deixa um carimbo e há uma checagem que **não rebuilda nada**.
+
+| Comando | O que faz |
+|---|---|
+| `pnpm build` | `build-stamp begin` → `turbo run build` → `build-stamp end`. Grava `.build-stamp.json` na raiz (fora do git) |
+| `pnpm verify:build` | Compara fonte e saídas com o carimbo. Saída 0 = bate; 1 = velho ou build diferente; 2 = sem carimbo |
+| `node scripts/build-stamp.mjs check --json` | Mesmo, em JSON: HEAD, hash das fontes, SHA-256 e mtime de cada saída. É o que o relatório de medição deve gravar |
+| `node scripts/build-stamp.mjs check --allow-unstamped` | Enquanto não há carimbo (primeiro build ainda não feito): vale "nenhuma fonte é mais nova que a saída mais velha" |
+
+Como decide: o hash é do **conteúdo** das entradas do build (`apps/web`, `apps/desktop`, `packages/**`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `turbo.json`, `.node-version`; arquivos do git rastreados e não rastreados e não ignorados; sem testes, `*.md`, `out`, `dist`, `.next`), então **edição sem commit conta** e commit sem edição não. O HEAD fica no carimbo só para o relatório. As saídas-chave são `dist/main/index.mjs`, `dist/preload/index.cjs`, `dist/renderer-csp.json` e `web/out/index.html`; se o SHA-256 de uma delas difere do carimbo, o veredito é `DIFFERENT_BUILD` (alguém rebuildou por cima).
+
+Estados: `OK`, `STALE` (a fonte mudou depois do build), `DIFFERENT_BUILD`, `MISSING_OUTPUT`, `NO_STAMP`, `UNSTAMPED_MTIME_OK`.
+
+Regra para medição e E2E: rode `pnpm verify:build` antes. Se não for `OK`, faça **um** `pnpm build` (com a CPU livre) e só então meça. Um `pnpm --filter ... build` solto não grava carimbo; use o `pnpm build` da raiz.
+
+### 13.2 Uma execução de Electron por vez (`scripts/electron-lock.mjs`)
+
+O pipe de controle e o `requestSingleInstanceLock` são por usuário. Dois Electron do mesmo usuário (E2E de um lead, smoke de outro, medição do QA) disputam o pipe e distorcem latência, CPU e fps.
+
+```powershell
+pnpm electron:lock run --owner qa-e2e -- pnpm --filter @escritorio/desktop smoke
+pnpm electron:lock run --wait 1800 --owner qa-perf -- pnpm --filter @escritorio/perf window
+pnpm electron:lock status      # quem segura a trava e quantos electron.exe estão vivos (saída 1 se ocupado)
+```
+
+- A trava é a pasta `%LOCALAPPDATA%\Temp\escritorio-electron.lock` (mkdir é atômico) com `owner.json` (pid, dono, comando, início). Trava de pid morto é tomada sozinha. Espera padrão: 900 s; se esgotar, a saída é 75.
+- Vale para qualquer comando que **abra o app**: smoke, Playwright E2E, `perf:*`, `start`. Não vale para Vitest sem Electron.
+- A trava só serializa quem a usa. Quem roda `electron` na mão fora dela ainda aparece no `status` (contagem de `electron.exe`), mas não é impedido. A regra continua: nas medições de RNF, nada mais rodando.
