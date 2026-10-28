@@ -169,8 +169,7 @@ test.describe('a11y: telas e estados (axe, WCAG 2.2 A/AA)', () => {
   test('métricas de uma sessão, tabelas (QA-213)', async ({ launch }, testInfo) => {
     test.fail(true, 'QA-213: link-in-text-block em Gargalos.');
     const page = await metrics(launch);
-    await page.getByRole('combobox', { name: 'Sessões' }).click();
-    await page.getByRole('option').nth(1).click();
+    await page.getByRole('combobox', { name: 'Sessões' }).selectOption({ index: 1 });
     await expect(page.getByRole('figure', { name: 'Linha do tempo das tarefas' })).toBeVisible();
     await page.getByRole('radio', { name: 'Tabela' }).check();
     await scan(page, testInfo, 'metricas-sessao-tabela');

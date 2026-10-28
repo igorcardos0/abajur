@@ -23,6 +23,8 @@ interface AgentMetrics {
   readonly agentKey: string;
   readonly open: boolean;
   readonly durationMs: number | null;
+  /** Open agent: `asOf − start` (equal to the partial `durationMs`); closed: `null`. */
+  readonly elapsedMs?: number | null;
   readonly toolCalls: number;
   readonly toolErrors: number;
   readonly tokens: {
@@ -221,9 +223,10 @@ test.describe('F6: métricas de uma fixture', () => {
     // 2. Tela: Ctrl+3, projeto cafe-aurora, uma sessão.
     await page.keyboard.press('Control+3');
     await expect(page.getByRole('heading', { level: 1, name: 'Métricas' })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Projeto' })).toHaveText('cafe-aurora');
-    await page.getByRole('combobox', { name: 'Sessões' }).click();
-    await page.getByRole('option').nth(1).click();
+    await expect(
+      page.getByRole('combobox', { name: 'Projeto' }).locator('option:checked'),
+    ).toHaveText('cafe-aurora');
+    await page.getByRole('combobox', { name: 'Sessões' }).selectOption({ index: 1 });
     await page.getByRole('radio', { name: 'Tabela' }).check();
 
     const summary = page.getByRole('region', { name: 'Métricas' });
@@ -350,8 +353,7 @@ test.describe('F6: métricas de uma fixture', () => {
     // Tela: "Mais correções" lista os dois leads e "Mais erros" os agentes com erro.
     await page.keyboard.press('Control+3');
     await expect(page.getByRole('heading', { level: 1, name: 'Métricas' })).toBeVisible();
-    await page.getByRole('combobox', { name: 'Sessões' }).click();
-    await page.getByRole('option').nth(1).click();
+    await page.getByRole('combobox', { name: 'Sessões' }).selectOption({ index: 1 });
     const bottlenecks = page.getByRole('region', { name: 'Gargalos' });
     const corrected = bottlenecks.getByRole('list', { name: 'Mais correções' });
     await expect(corrected).toContainText('Lead de Frontend');
@@ -441,9 +443,9 @@ test.describe('F6: métricas de uma fixture', () => {
     ).toContainText('1.160 entrada', { timeout: 30_000 });
   });
 
-  // Agente ainda aberto (P-8, build novo): duração parcial. No build de 06:41 o contrato é o do `null` = indisponível,
-  // nunca estimado (nada de inventar um número). O teste confere só isso e registra o que o build devolve.
-  test('F6 - agente aberto não ganha duração inventada', async ({ launch }) => {
+  // Agente ainda aberto (P-8, metrics_version 2, docs/dados/metricas.md §5): a duração é PARCIAL, `as_of − início`, marcada
+  // por `open: true`, e igual a `elapsedMs`; nunca um fim estimado. (No build de 06:41 era `null`; o contrato mudou.)
+  test('F6 - agente aberto tem duração parcial marcada, igual ao decorrido', async ({ launch }) => {
     const desktop = await launch({
       beforeLaunch: async (sandbox) => {
         await createFeeder(sandbox, 'landing-pequena', { rebase: 'now' }).playTo(118);
@@ -474,6 +476,9 @@ test.describe('F6: métricas de uma fixture', () => {
       sessionId: session.sessionId,
       agentId: 'a8f39402e30950b90',
     });
-    expect(open.durationMs).toBeNull();
+    expect(open.open).toBe(true);
+    expect(Number.isInteger(open.durationMs)).toBe(true);
+    expect(open.durationMs).toBeGreaterThan(0);
+    expect(open.durationMs).toBe(open.elapsedMs);
   });
 });

@@ -143,8 +143,7 @@ test.describe('visual: telas do app real', () => {
       )
       .toMatchObject({ stale: false, throughSeq: 1128 });
     await page.keyboard.press('Control+3');
-    await page.getByRole('combobox', { name: 'Sessões' }).click();
-    await page.getByRole('option').nth(1).click();
+    await page.getByRole('combobox', { name: 'Sessões' }).selectOption({ index: 1 });
     await page.getByRole('radio', { name: 'Tabela' }).check();
     await expect(
       page.getByRole('region', { name: 'Métricas' }).getByRole('group', { name: 'Tokens' }),

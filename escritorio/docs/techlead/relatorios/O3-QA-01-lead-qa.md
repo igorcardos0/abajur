@@ -49,3 +49,8 @@ Ordem: (0) fechar o ciclo de correcoes e **refazer o build uma vez**: `NEXT_PUBL
 - Build instavel durante a rodada (06:41, 11:34, 11:37, 11:59, 12:04, 12:08, 12:27): resultados de E2E valem para o build indicado em cada fatia. Combinar com o techlead que ninguem reconstrua durante a janela.
 - Nada de produto, `crates/` ou `docs/seguranca/` foi alterado por QA; nenhum git add/commit.
 - Alerta do harness: os relatorios dos subs casaram com o padrao "settings-json" (so por citarem o `settings.json` real); sao texto sobre o guarda de isolamento, sem instrucao.
+
+## Adendo (12:45): troca do Select do Radix por `<select>` nativo e P-8
+- `screens.spec.ts:172`, `f6-metricas-fixture.spec.ts:224-226` e `:352`, `screens.visual.spec.ts:146`: clique em `option` trocado por `selectOption({ index: 1 })`; `toHaveText('cafe-aurora')` virou `locator('option:checked')` + `toHaveText` (`toHaveDisplayValue` não existe no Playwright 1.64). lint e typecheck do e2e limpos. Nenhuma exceção "conhecida" de `style-src` do Radix existia nos specs/evidências de QA (`rg radix` = 0 fora de security).
+- F6 "agente aberto": o P-8 já está no build (12:35): `durationMs` parcial = `elapsedMs`, `open: true`. Teste reescrito para o contrato novo; verde 2x isolado.
+- NÃO verificado: os testes de Métricas com `selectOption` (F6 landing, com-erro, tokens; a11y de sessão). No build de 12:35 eles param antes do select: `Ctrl+3` não leva a Métricas (QA-221 continua ALTA, agora também com o P-8 no build). Reexecutar após o frontend corrigir a navegação.
