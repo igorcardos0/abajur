@@ -104,3 +104,17 @@ O limite de taxa do contrato é por método, em janela deslizante: tentativas re
 
 **Textos que não estão no microcopy (Métricas)** — rótulos das categorias de ação (`CATEGORY_LABELS` em `src/components/metrics/model.ts`, copiados de `categories` em `docs/design/ux/baloes.json`), e o resumo em texto de cada
 gráfico (hoje "TechLead 2 h 10 min · UI 58 min", montado só com peças existentes). Pedido ao design em `docs/techlead/pedidos/O1-FE-01b.md`.
+
+### frontend-cro-analytics (frente C, O1-FE-01b.3)
+
+O que a frente C **entrega** nas suas costuras e o que **assume** das outras. Detalhe e lacunas: `docs/techlead/pedidos/O1-FE-01b.md` (seção "frontend-cro-analytics").
+
+**`AgentPanel`** — props e exports intactos. Escolhe o agente por `controller.selectedKey`; renderiza `null` sem seleção. O foco vai para o título (um `setTimeout(0)` depois de abrir, para vencer o foco automático da gaveta do Radix). `Esc` no campo de mensagem é do composer (`preventDefault`), então o `onRootKeyDown` de A só fecha o painel quando o composer não usou o `Esc`. Em `mode="replay"` o painel não mostra controles (`replay.panel.readonly`). Usa de A: `useOverview` e `useSessionSummary` (origem e estado da sessão), `useBand`, `routes`, `StatusChip`/`AreaChip`/`AgentPortrait`, `UntrustedContent`/`MarkdownView`/`CommandBlock`, `Banner`, `InlineError`, `useToast`; de B: `useIpcQuery`, `useIpcSubscription`, `useConnectionState`, `CATEGORY_LABELS` e `MetricTile`.
+
+**`SessionConsole`** — props intactas. O cabeçalho da sessão (A) pode mostrar o modo da sessão hospedada com `useHostedSessionInfo(sessionId)` de `src/components/console/hosted-info.ts` (`permissionMode`, `access`, `loadProjectSettings`, `null` quando a janela não sabe: lacuna L-08 enquanto o adaptador não implementa `getHostedSessionInfo`) e `modeLabel` de `console/mode-meta.ts`.
+
+**`FixtureNativeConfirmHost`** — corpo real. Registra o handler de `native-confirm.ts`, mostra um diálogo por vez (fila), lê o contexto pela própria API (nome do projeto, sessão, agente, estado dos hooks e da chave, regra da sessão) e responde `false` para qualquer método que o app não confirma. Para `createHostedSession` o diálogo precisa da pasta, que o contrato não carrega (só o `folderToken`): o formulário de Novo projeto a entrega em memória por `rememberPickedFolder` (`confirm/folder-hint.ts`); no app real quem sabe é o main.
+
+**Pedidos a A (frontend-ui)**: `UntrustedContent` não tem origem para a descrição da tarefa ("Descrição do {pai}"), para o plano do TechLead nem para o conteúdo dos arquivos do projeto (pré-voo). A frente C usa `agent-text` com o rótulo do pai; um `kind` próprio para cada um deixaria a etiqueta exata. O `source-rules.test.ts` de A não cobre as pastas de C; a frente C tem o seu em `components/confirm/source-rules.test.ts`.
+
+**Pedidos a B**: o adaptador ainda não implementa os métodos novos do contrato v1.2 (`getSession`, `getMetricsV1`, `getControlState`, `inspectProjectFolder`, `getHostedSessionInfo`, `interruptSession`, `openExternal`; hoje `tsc` falha em `lib/fixtures/create-api.ts` e a chamada responde `INTERNAL_ERROR`). O formulário de Novo projeto já chama `inspectProjectFolder` quando existir (`new-project/model.ts`, `inspectorOf`) e cai no texto genérico quando a resposta é erro; o resto continua com tipos locais até o adaptador responder.

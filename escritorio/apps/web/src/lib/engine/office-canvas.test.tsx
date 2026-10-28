@@ -291,7 +291,7 @@ describe('the engine', () => {
 
   it('is loaded on demand, gets the scene (instantly the first time), and is destroyed on unmount', async () => {
     const fake = fakeOffice();
-    loadOfficeMock.mockResolvedValue(fake.office);
+    loadOfficeMock.mockResolvedValue({ office: fake.office, release: vi.fn() });
     const ready = vi.fn();
     const { rerender, unmount, container } = render(
       <OfficeCanvas
@@ -346,7 +346,7 @@ describe('the engine', () => {
 
   it('a seek in the replay jumps instead of animating', async () => {
     const fake = fakeOffice();
-    loadOfficeMock.mockResolvedValue(fake.office);
+    loadOfficeMock.mockResolvedValue({ office: fake.office, release: vi.fn() });
     const clock = (positionMs: number, playing: boolean): SceneController['clock'] => ({
       ...controller().clock,
       mode: 'replay',
@@ -412,7 +412,7 @@ describe('the engine', () => {
 
   it('selection goes both ways: the engine tells the screen, the screen tells the engine', async () => {
     const fake = fakeOffice();
-    loadOfficeMock.mockResolvedValue(fake.office);
+    loadOfficeMock.mockResolvedValue({ office: fake.office, release: vi.fn() });
     const onSelect = vi.fn();
     const { rerender } = render(
       <OfficeCanvas
@@ -444,7 +444,7 @@ describe('the engine', () => {
 
   it('the container turns keys into engine calls (API.md section 5)', async () => {
     const fake = fakeOffice();
-    loadOfficeMock.mockResolvedValue(fake.office);
+    loadOfficeMock.mockResolvedValue({ office: fake.office, release: vi.fn() });
     const onSelect = vi.fn();
     render(
       <OfficeCanvas
@@ -485,7 +485,7 @@ describe('the engine', () => {
 
   it('a reduced-motion setting reaches the engine', async () => {
     const fake = fakeOffice();
-    loadOfficeMock.mockResolvedValue(fake.office);
+    loadOfficeMock.mockResolvedValue({ office: fake.office, release: vi.fn() });
     render(
       <OfficeCanvas
         controller={controller({ engineState: scene })}

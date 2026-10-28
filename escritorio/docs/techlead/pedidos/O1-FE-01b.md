@@ -68,3 +68,136 @@ Detalhes de como a camada de dados trata cada item: `apps/web/docs/dados.md`. Me
 
 - Build do instalador: `NEXT_PUBLIC_ESCRITORIO_ADAPTER=preload` e **sem** `public/fixtures/` (10,2 MB). `scripts/sync-fixtures.mjs` roda hoje em todo `predev`/`prebuild`.
 - Conferir no `out/` que o chunk do adaptador de fixtures (`src/lib/fixtures`) não existe no build `preload`.
+
+## frontend-cro-analytics (frente C, O1-FE-01b.3)
+
+Painel do agente, console da sessão hospedada, Novo projeto, Configurações e diálogo nativo simulado. Detalhe de uso: `apps/web/README.md` ("Painel, console, novo projeto e configurações") e `apps/web/SEAMS.md` (seção da frente C).
+
+### Contrato (o que a tela faz hoje e o que falta)
+
+O contrato v1.2 já tem `getHostedSessionInfo` (L-08), `inspectProjectFolder` (L-19), `interruptSession` (L-10), `getControlState` e `onControlState` (L-06), `openExternal` (L-21) e `getSession`, mas o adaptador de fixtures ainda não os implementa (`tsc` falha em `src/lib/fixtures/create-api.ts` com 7 métodos faltando; a chamada responde `INTERNAL_ERROR`). A frente C seguiu o briefing e usa tipos locais; o único ponto que já chama o método novo é o pré-voo.
+
+| Lacuna | O que a tela faz hoje | O que trocar quando o adaptador responder |
+|---|---|---|
+| **L-08 (modo, acesso e settings da sessão hospedada)** | `console/hosted-info.ts` guarda em memória o que a janela mandou em `createHostedSession` e `setSessionPermissionMode`. Depois de recarregar, o indicador diz "Modo de permissão não informado pelo serviço" (nunca um palpite) | `useHostedSessionInfo` passa a ler `getHostedSessionInfo` (`TODO(contrato): L-08` em `hosted-info.ts`) |
+| **L-10 (interromper)** | O botão **Interromper** do console não é desenhado; **Parar sessão** (`stopSession`, diálogo nativo C8) existe | Botão que chama `interruptSession` e mostra `console.interrupted` |
+| **L-19 (pré-voo)** | `new-project/model.ts` (`inspectorOf`) chama `inspectProjectFolder` se a API tiver o método e mostra hooks (com `CommandBlock`), MCP, regras, nomes de `env`, modo padrão, agentes, comandos e skills; se a resposta for erro, cai em `novo.preflight.generic`. O teste usa um método de mentira | Nada: já usa o método quando ele responder |
+| **L-06 (pausa ativa)** | O contador vem de `pauseAgent` e fica em memória (`agent-panel/control-store.ts`); ao reabrir o app não há pausa | `getControlState` ao abrir o painel e `onControlState` para liberar sozinho |
+| **L-07 (texto das mensagens)** | Texto só em memória; mensagens antigas aparecem como `painel.message.text-unavailable` (só o tamanho, da trilha) | Nada (a decisão do design é não guardar o texto) |
+| **L-09 (falas do TechLead)** | O chat mostra o pedido inicial (evento `prompt`), as suas mensagens e os pedidos (perguntas, plano, permissões). As falas do TechLead não chegam | `kind: "assistant_text"` mascarado, ou `getChat` |
+| **L-04 (barramentos de som)** | Configurações > Sons só tem mudo e volume geral (`get/setSoundSettings`). Os três barramentos e "Ouvir" não foram desenhados para não haver controle que não faz nada | `buses` no contrato; "Ouvir" precisa do `Office` (motor), que vive na tela da cena |
+| **L-05 (reparar hooks, caminho do backup)** | Reparar = `installHooks` sobre o estado quebrado; só `backupCreated` | `repairHooks` e o caminho do backup (toast com "Mostrar na pasta") |
+| **L-17 (eventos e tamanho do projeto, C9)** | O diálogo simulado de apagar histórico diz quantas sessões vão embora (`sessionCount`) e não inventa eventos nem tamanho | Contagens reais no `ProjectSummary` |
+| **Decisão anterior sobre as settings do projeto** | `novo.preflight.previous` e `novo.preflight.changed` não aparecem: o main guardaria a decisão por pasta e hash, e o contrato não a expõe | Campo no `inspectProjectFolder` |
+| **Chave trocada com sessão em andamento** | `console/api-key-change.ts` lembra quando a janela trocou ou removeu a chave e o console mostra `console.key-previous` para sessões que usam a chave e começaram antes | `sessionsUsingPreviousKey` por sessão |
+| **Dados que só o main tem (diálogo simulado)** | O caminho do `settings.json` e as entradas dos hooks (C5, C6) são de mentira (11 eventos, um executável); a pasta de `createHostedSession` vem de `confirm/folder-hint.ts` | Nada: no app real o main monta o diálogo |
+
+### Integração
+
+- **Fonte do painel**: `controller.events` (a sessão até a posição do relógio), não `getSessionTimeline` direto, para o replay mostrar só o que já aconteceu e o ao vivo andar com os eventos que já chegam. Métricas e Relatório vêm de `getMetrics` e `getAgentReport`, lidos só com a seção aberta.
+- **Origens do `UntrustedContent` que faltam** (frente A): descrição da tarefa ("Descrição do {pai}"), plano do TechLead e conteúdo de arquivo do projeto (pré-voo). Hoje: `agent-text` com o rótulo do pai e o título em texto do app ao lado.
+- **Preview das opções de uma pergunta**: aparece abaixo da pergunta em qualquer largura (a spec pede ao lado na padrão e na ampla).
+- **Aviso de sessão parando e encerrada** no console usa o estado de `listSessions`; o "(N)" no título da janela é da casca (A).
+
+### Microcopy pedida ao design
+
+Textos que não existem em `microcopy.md` e que a frente C usa. Ficam em `apps/web/src/components/confirm/pending-texts.ts` (`tpc()`); quando a chave entrar no microcopy, a chamada volta para `t()` e a entrada sai (o teste `source-rules.test.ts` reprova entrada sem uso ou já presente no microcopy).
+
+**Diálogo nativo simulado (`confirmacoes.md`)**
+
+| Chave | Texto |
+|---|---|
+| `confirm.sim.badge` | Simulação do diálogo do Windows |
+| `confirm.sim.note` | Este diálogo é uma simulação. No {app} instalado, é o Windows que o abre. |
+| `confirm.sim.queue` | Mais {n, plural, one {# confirmação espera} other {# confirmações esperam}} depois desta. |
+| `confirm.generic.agent` | agente |
+| `confirm.generic.project` | o projeto |
+| `confirm.generic.session` | a sessão |
+| `confirm.generic.folder` | a pasta escolhida |
+| `confirm.generic.tool` | ferramenta |
+| `confirm.generic.rule` | regra da sessão |
+| `confirm.c4.item.settings` | configurações do projeto (settings, hooks e regras) |
+| `confirm.c4.item.mcp` | servidores MCP |
+| `confirm.c9.detail.no-count` | {sessoes, plural, one {# sessão será apagada} other {# sessões serão apagadas}} deste computador. Não dá para desfazer. Os transcripts do próprio Claude Code, na pasta de configuração dele, não são apagados e continuam com o conteúdo bruto. |
+| `confirm.hooks.entry` | {sinal} {evento} → {executavel} ({papel}) |
+| `confirm.hooks.role.observe` | observar |
+| `confirm.hooks.role.control` | controlar |
+
+**Painel do agente**
+
+| Chave | Texto |
+|---|---|
+| `painel.action.message.label` | Mandar mensagem para {rotulo} |
+| `painel.action.pause.label` | Pausar {rotulo} |
+| `painel.action.resume.label` | Retomar {rotulo} |
+| `painel.action.stop.label` | Parar {rotulo} |
+| `painel.control.unavailable.session-ended` | A sessão terminou: não dá para agir sobre os agentes. |
+| `painel.section.timeline.category` | Categoria |
+| `painel.section.timeline.all` | Todas |
+| `painel.timeline.no-detail` | Esta ferramenta não guardou entrada nem saída. |
+
+**Console**
+
+| Chave | Texto |
+|---|---|
+| `console.region` | Console da sessão |
+| `console.chat.label` | Conversa com o TechLead |
+| `console.pending.region` | Pendências e sessão |
+| `console.pending.kind.permission` | {ferramenta} · {agente} |
+| `console.mode.menu-label` | Escolha o modo de permissão |
+| `console.mode.unknown` | Modo de permissão não informado pelo serviço. |
+| `console.mode.unchanged` | O modo não mudou. |
+| `console.mode.current` | em uso |
+| `console.stop.stopped` | Sessão parada. |
+| `console.session.agents` | {n, plural, one {# agente ativo} other {# agentes ativos}} |
+| `console.question.other.label` | Outro: sua resposta |
+| `console.question.too-long` | A resposta passou do tamanho aceito. Encurte para enviar. |
+| `console.plan.changes.required` | Escreva o que mudar para pedir mudanças. |
+| `console.permission.path` | Arquivo |
+| `console.permission.domain` | Domínio |
+| `console.permission.diff-heading` | Mudança |
+| `console.permission.content` | Conteúdo |
+| `console.announce.question` | Nova pergunta do TechLead. |
+| `console.announce.plan` | O TechLead propôs um plano. |
+| `console.announce.permission` | Nova permissão: {titulo} |
+| `console.step.unknown` | sem informação |
+
+**Novo projeto**
+
+| Chave | Texto |
+|---|---|
+| `novo.region` | Formulário de novo projeto |
+| `novo.folder.picked.warnings` | {n, plural, one {# aviso} other {# avisos}} |
+| `novo.folder.announce` | Pasta escolhida: {caminho}. {avisos} |
+| `novo.folder.cancelled` | Nenhuma pasta foi escolhida. |
+| `novo.access.key.sheet.body` | Salve a chave para usar o acesso por chave da API neste projeto. |
+| `novo.mode.table.title` | O que cada modo faz |
+| `novo.mode.table.mode` | Modo |
+| `novo.mode.table.effect` | O que faz |
+| `novo.preflight.choice` | O que fazer com elas |
+| `novo.preflight.list-unavailable` | A lista detalhada do que há na pasta ainda não está disponível. |
+| `novo.start.starting` | Começando… |
+| `novo.footer.region` | Ações do formulário |
+
+**Configurações**
+
+| Chave | Texto |
+|---|---|
+| `config.nav.label` | Seções das configurações |
+| `config.hooks.status.label` | Status dos hooks |
+| `config.hooks.issues.title` | Problemas encontrados |
+| `config.hooks.dry-run.body` | A confirmação no Windows mostra as entradas que serão acrescentadas ou trocadas antes de qualquer mudança. |
+| `config.access.field.hide` | Esconder o que estou digitando |
+| `config.access.new-key.hint` | Cole a chave. Ela não aparece de novo depois de salva. |
+| `config.access.cancel-edit` | Cancelar |
+| `config.sound.volume.value` | {n} % |
+| `config.appearance.zoom.help` | O zoom em que a cena abre. |
+| `config.appearance.size.help` | Muda o tamanho do texto e dos controles. A cena não muda. |
+
+## lead-frontend #2 (integração final da O1-FE-01b)
+
+- **Contrato v1.2 no adaptador de fixtures.** O contrato ganhou 7 métodos e 2 canais depois da frente B. Implementados em `src/lib/fixtures/handlers-v12.ts` (testes em `v12.test.ts`): `getSession`, `getControlState` (+ push `onControlState` em pausar, retomar e parar), `inspectProjectFolder` (pasta "blog" com hooks e MCP; as outras vazias), `getHostedSessionInfo`, `interruptSession`, `openExternal` (só a confirmação), e `getMetricsV1`, que **responde `HOST_UNAVAILABLE`**: os agregados v1 saem de `packages/db` no main e o core puro não tem o mesmo formato. A tela de Métricas continua lendo `getMetrics` (v0). Trocar para `getMetricsV1` é trabalho da O2-FE-02. `onControlNotice` existe como canal, sem emissor nas fixtures.
+- **`openExternal` (L-21, SR-081).** Os links do Markdown seguem por `window.open` com `noopener,noreferrer` (`src/components/untrusted/open-external.ts`). Para usar o método do contrato, o host de confirmação precisa de um texto "Abrir link no navegador" que não existe no `microcopy.md` (hoje o host cancela o que não conhece). Pedido ao design: texto C13; depois, trocar na O2-FE-02.
+- **Gancho de fps (`exposePerfHook`).** `src/lib/engine/engine-loader.ts` o instala só com `NEXT_PUBLIC_ESCRITORIO_PERF=1` (valor embutido no build). O `ESCRITORIO_PERF=1` do main não chega ao renderer sozinho: o lead-qa precisa gerar o build de medição com essa variável (`NEXT_PUBLIC_ESCRITORIO_PERF=1 pnpm --filter @escritorio/web build`) ou o O2 passar o flag pelo preload. A função existe no chunk do motor em qualquer build, mas nunca é chamada sem a variável (teste em `engine-loader.test.ts`).
+- **Tipos do PixiJS.** `src/types/pixi-unsafe-eval.d.ts` declara `pixi.js/unsafe-eval` no programa do `apps/web`: o tsc seguia o `import()` do motor e parava no `office.ts`.
+- **`SessionSummary` v1.2.** `eventCount` e `activeAgentTypes` (L-17, L-01) ainda não saem do adaptador, e as telas de A seguem mostrando "indisponível" e o retrato do TechLead.

@@ -61,6 +61,21 @@ export function createControlHandlers(rt: Runtime): HandlerGroup<ControlMethods>
     store.pauses.delete(key(sessionId, agentId));
   }
 
+  /** `onControlState` (v1.2, L-06): a target changed state. */
+  function announce(
+    sessionId: string,
+    agentId: string | null,
+    state: 'running' | 'paused' | 'stopped',
+    pausedUntilMs: number | null,
+  ): void {
+    rt.bus.emit('onControlState', {
+      sessionId,
+      agentId,
+      state,
+      pausedUntil: pausedUntilMs === null ? null : new Date(pausedUntilMs).toISOString(),
+    });
+  }
+
   return {
     async sendMessage(input) {
       const found = await target(input.sessionId, input.agentId);
@@ -113,6 +128,7 @@ export function createControlHandlers(rt: Runtime): HandlerGroup<ControlMethods>
         // The pause frees itself at the limit (docs/design/ux/painel-agente.md §5.2).
         if (store.pauses.get(key(input.sessionId, input.agentId))?.timer !== timer) return;
         store.pauses.delete(key(input.sessionId, input.agentId));
+        announce(input.sessionId, input.agentId, 'running', null);
         record(session, {
           action: 'resume',
           outcome: 'applied',
@@ -122,6 +138,7 @@ export function createControlHandlers(rt: Runtime): HandlerGroup<ControlMethods>
         });
       }, MAX_PAUSE_MS);
       store.pauses.set(key(input.sessionId, input.agentId), { expiresAtMs, timer });
+      announce(input.sessionId, input.agentId, 'paused', expiresAtMs);
       record(session, {
         action: 'pause',
         outcome: 'applied',
@@ -140,6 +157,7 @@ export function createControlHandlers(rt: Runtime): HandlerGroup<ControlMethods>
       if ('failure' in found) return found.failure;
       if (store.pauses.has(key(input.sessionId, input.agentId))) {
         release(input.sessionId, input.agentId);
+        announce(input.sessionId, input.agentId, 'running', null);
         record(found.session, {
           action: 'resume',
           outcome: 'applied',
@@ -164,6 +182,8 @@ export function createControlHandlers(rt: Runtime): HandlerGroup<ControlMethods>
         return ok({ outcome: 'cancelled' as const });
       }
       release(input.sessionId, input.agentId);
+      store.stoppedAgents.add(key(input.sessionId, input.agentId));
+      announce(input.sessionId, input.agentId, 'stopped', null);
       const spec = {
         action: 'stop_agent',
         confirmation: 'native_dialog',

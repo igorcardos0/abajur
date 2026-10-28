@@ -29,6 +29,8 @@ export interface FixtureStore {
   sound: { muted: boolean; volume: number };
   readonly messages: Map<string, MessagePayload>;
   readonly pauses: Map<string, PauseEntry>;
+  /** Keys (`sessionId|agentId`) of the agents the user stopped, for `getControlState`. */
+  readonly stoppedAgents: Set<string>;
   readonly folders: Map<string, { readonly displayPath: string }>;
   folderPickIndex: number;
   readonly scripts: Map<string, ScriptHandle>;

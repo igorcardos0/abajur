@@ -90,6 +90,7 @@ export function OfficeCanvas(props: OfficeCanvasProps): ReactNode {
     if (phase !== 'engine' || canvas === null) return;
     let cancelled = false;
     let running: Office | null = null;
+    let releaseHook: (() => void) | null = null;
     const options: OfficeOptions = {
       ...(latest.current.insets === undefined ? {} : { insets: latest.current.insets }),
       ...(latest.current.lighting === undefined ? {} : { lighting: latest.current.lighting }),
@@ -98,12 +99,14 @@ export function OfficeCanvas(props: OfficeCanvasProps): ReactNode {
         : { reducedMotion: latest.current.reducedMotion }),
     };
     loadOffice(canvas, options).then(
-      (created) => {
+      ({ office: created, release }) => {
         if (cancelled) {
+          release();
           created.destroy();
           return;
         }
         running = created;
+        releaseHook = release;
         setOffice(created);
         latest.current.onOfficeReady?.(created);
       },
@@ -114,6 +117,8 @@ export function OfficeCanvas(props: OfficeCanvasProps): ReactNode {
     );
     return () => {
       cancelled = true;
+      releaseHook?.();
+      releaseHook = null;
       running?.destroy();
       running = null;
       setOffice(null);

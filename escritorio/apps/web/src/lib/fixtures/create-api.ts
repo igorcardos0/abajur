@@ -24,6 +24,7 @@ import { createControlHandlers } from './handlers-control';
 import { createHostedHandlers, startHostedSession } from './handlers-hosted';
 import { createQueryHandlers } from './handlers-queries';
 import { createSettingsHandlers, initialHooks } from './handlers-settings';
+import { createV12Handlers } from './handlers-v12';
 import { createInteractionRegistry } from './interactions';
 import { createNotifier, type Notifier } from './notifier';
 import { fail, validationProblem } from './problems';
@@ -174,6 +175,7 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
       sound: { muted: false, volume: 0.7 },
       messages: new Map(),
       pauses: new Map(),
+      stoppedAgents: new Set(),
       folders: new Map(),
       folderPickIndex: 0,
       scripts: new Map(),
@@ -196,6 +198,7 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
     ...createControlHandlers(rt),
     ...createHostedHandlers(rt),
     ...createSettingsHandlers(rt),
+    ...createV12Handlers(rt),
   };
 
   const calls = new Map<string, number>();

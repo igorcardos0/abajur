@@ -12,6 +12,8 @@ export const SUBSCRIBE_METHODS: readonly SubscribeMethodName[] = [
   'onInteractionResolved',
   'onNotification',
   'onOpenSession',
+  'onControlNotice',
+  'onControlState',
 ];
 
 export const NO_INPUT_METHODS: ReadonlySet<InvokeMethodName> = new Set<InvokeMethodName>([
