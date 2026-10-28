@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Escritório: replay das fixtures</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="hud" class="bar">
+        <h1>Escritório <span class="muted">replay</span></h1>
+
+        <label class="field">
+          <span>Fixture</span>
+          <select id="fixture"></select>
+        </label>
+
+        <div class="group" role="group" aria-label="Reprodução">
+          <button id="play" type="button" disabled>Tocar</button>
+          <button id="restart" type="button" disabled>Reiniciar</button>
+        </div>
+
+        <label class="field">
+          <span>Velocidade</span>
+          <select id="speed">
+            <option value="0.5">0,5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+            <option value="16">16×</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Luz</span>
+          <select id="lighting">
+            <option value="auto" selected>Automática</option>
+            <option value="day">Dia</option>
+            <option value="night">Noite</option>
+          </select>
+        </label>
+
+        <div class="group" role="group" aria-label="Som">
+          <button id="mute" type="button" aria-pressed="false">Silenciar</button>
+          <label class="field">
+            <span>Volume</span>
+            <input id="volume" type="range" min="0" max="100" step="1" value="70" />
+          </label>
+          <label class="check"
+            ><input id="scene-sounds" type="checkbox" checked /> Sons da cena</label
+          >
+          <label class="check"><input id="ambient" type="checkbox" /> Ambiente</label>
+        </div>
+
+        <div class="group" role="group" aria-label="Acessibilidade">
+          <label class="check"><input id="reduced" type="checkbox" /> Movimento reduzido</label>
+          <label class="check"><input id="freeze" type="checkbox" /> Pausar animações</label>
+        </div>
+      </header>
+
+      <p id="alert" role="alert" hidden></p>
+
+      <main
+        id="stage"
+        tabindex="0"
+        role="group"
+        aria-label="Cena do escritório. Tab e setas escolhem um agente, M silencia, F segue, Esc solta."
+      >
+        <canvas id="office" aria-hidden="true"></canvas>
+      </main>
+
+      <footer id="status" class="bar">
+        <input
+          id="progress"
+          type="range"
+          min="0"
+          max="1000"
+          step="1"
+          value="0"
+          disabled
+          aria-label="Posição do replay"
+        />
+        <span id="time" class="mono">0:00 / 0:00</span>
+        <span id="stats" class="mono" aria-live="off">fps: · agentes: ·</span>
+        <span id="selected" aria-live="polite">Nenhum agente selecionado</span>
+        <span id="board" class="muted"></span>
+      </footer>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

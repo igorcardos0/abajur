@@ -1,4 +1,10 @@
 {
   "extends": "@escritorio/config/tsconfig/dom.json",
-  "include": ["src"]
+  "compilerOptions": {
+    // @escritorio/brand-assets and @escritorio/design-tokens are consumed as source with .ts relative imports.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src", "demo", "test", "*.config.ts"]
 }

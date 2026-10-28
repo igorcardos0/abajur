@@ -9,12 +9,27 @@
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "vite build --config demo/vite.config.ts",
+    "dev": "vite --config demo/vite.config.ts",
+    "test:visual": "vite build --config demo/vite.config.ts && node test/visual/run.ts",
+    "perf:fps": "vite build --config demo/vite.config.ts && node test/perf/run-fps.ts"
+  },
+  "dependencies": {
+    "@escritorio/brand-assets": "workspace:*",
+    "@escritorio/design-tokens": "workspace:*",
+    "pixi.js": "8.22.0"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/pngjs": "6.0.5",
+    "electron": "catalog:",
     "eslint": "catalog:",
+    "playwright-core": "catalog:",
+    "pngjs": "7.0.0",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

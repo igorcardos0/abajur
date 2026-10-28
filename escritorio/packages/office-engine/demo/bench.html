@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Escritório: banco de desempenho (RNF-04)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #18120e;
+        color: #ede4df;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+      }
+      canvas {
+        display: block;
+      }
+      #status {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+        background: rgb(0 0 0 / 60%);
+        padding: 4px 8px;
+        font-family: ui-monospace, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="office"></canvas></div>
+    <p id="status" aria-live="off">Aquecendo…</p>
+    <script type="module" src="./bench.ts"></script>
+  </body>
+</html>

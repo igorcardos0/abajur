@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Escritório: teste visual determinístico</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #18120e;
+        color: #ede4df;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      #status {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        z-index: 1;
+        background: rgb(0 0 0 / 60%);
+        padding: 4px 8px;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="status" aria-live="polite">Renderizando…</p>
+    <div id="stage"></div>
+    <script type="module" src="./visual.ts"></script>
+  </body>
+</html>
