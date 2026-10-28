@@ -106,6 +106,43 @@ describe('createAppProtocolHandler', () => {
     expect(await response.text()).not.toContain('secret-package');
   });
 
+  it.each([
+    'app://escritorio/index.exe',
+    'app://escritorio/.env',
+    'app://escritorio/dados.db',
+    'app://escritorio/_next/static/app.js.map',
+    'app://escritorio/%252e%252e/package.json',
+  ])('SEC-026: serves nothing outside the MIME allowlist: %s', async (url) => {
+    await writeFile(path.join(workspace, 'out', 'index.exe'), 'MZ-secret-package');
+    await writeFile(path.join(workspace, 'out', '.env'), 'TOKEN=secret-package');
+    await writeFile(path.join(workspace, 'out', 'dados.db'), 'secret-package');
+    await writeFile(path.join(workspace, 'out', '_next', 'static', 'app.js.map'), 'secret-package');
+    const response = await request(url);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(await response.text()).not.toContain('secret-package');
+  });
+
+  it('SR-083: refuses a foreign initiator, answers the page itself and top-level loads', async () => {
+    const withHeaders = (headers: Record<string, string>) =>
+      handle(new Request('app://escritorio/', { headers }));
+    for (const headers of [
+      { 'Sec-Fetch-Site': 'cross-site' },
+      { 'Sec-Fetch-Site': 'same-site' },
+      { Origin: 'https://example.com' },
+      { Origin: 'null' },
+    ]) {
+      expect((await withHeaders(headers)).status).toBe(403);
+    }
+    for (const headers of [
+      {},
+      { 'Sec-Fetch-Site': 'same-origin' },
+      { 'Sec-Fetch-Site': 'none' },
+      { Origin: 'app://escritorio' },
+    ]) {
+      expect((await withHeaders(headers)).status).toBe(200);
+    }
+  });
+
   it('rejects other hosts and other schemes', async () => {
     expect((await request('app://other/index.html')).status).toBe(404);
     expect((await request('https://escritorio/index.html')).status).toBe(404);

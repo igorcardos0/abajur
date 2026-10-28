@@ -5,6 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { APP_ENTRY_URL, APP_ORIGIN } from './app-protocol.ts';
+import { DEV_BUILD } from './build-mode.ts';
 
 /**
  * The only origin accepted for the dev renderer (SEC-010 / SR-080): `next dev` of apps/web, which binds
@@ -76,6 +77,13 @@ export function resolveRendererTarget(
   };
   const devUrl = parsed.ESCRITORIO_RENDERER_URL;
   if (devUrl === undefined) return { target: production };
+  // SEC-030: a release build has no dev renderer at all (the origin, the dev CSP and this branch are compiled out).
+  if (!DEV_BUILD) {
+    return {
+      target: production,
+      warning: 'ESCRITORIO_RENDERER_URL is ignored: this build has no development renderer.',
+    };
+  }
   if (isPackaged) {
     return {
       target: production,

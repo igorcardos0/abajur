@@ -2,18 +2,28 @@
 // that the installer (task O4) copies to `<resources>\hooks`, where the packaged app looks for them
 // (`PACKAGED_HOOKS_DIR_NAME` in src/main/hooks-config/paths.ts).
 //
-// This module never compiles anything. It checks that what `pnpm --filter @escritorio/hooks build:native` and
+// This module never compiles anything. The only program it runs is `escritorio-hook.exe version` (it prints one JSON
+// line and touches nothing). It checks that what `pnpm --filter @escritorio/hooks build:native` and
 // `node packages/hooks/scripts/make-manifest.mjs <binDir> <version>` left in `<binDir>` is what ships, then copies it:
 //   1. both executables and `manifest.json` exist;
 //   2. both executables are the PRODUCTION build, not the `test-args` build (see {@link classifyHookExecutable});
 //   3. the manifest matches the executables byte for byte (`verifyManifest` of @escritorio/hooks) and does not list
 //      `escritorio-hook.json`, which is per machine and written by the installation of the hooks;
-//   4. the copy in the staging folder passes the same checks again.
+//   4. the hook was built with the redaction catalog of the main process (SEC-038, G-RX-13): `escritorio-hook.exe
+//      version` reports the same REDACT_VERSION as `@escritorio/core/redact` and `rules_source: core`. A hook from an
+//      older catalog would mask the events of the packaged app with rules that let fixed secrets through, and the
+//      manifest cannot see it (its hashes match the old executables too);
+//   5. the copy in the staging folder passes the same checks again.
 // `escritorio-hook.json` is never copied.
+import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
+import { REDACT_VERSION } from './core-runtime.mjs';
 import { MANIFEST_FILE, verifyManifest } from '@escritorio/hooks';
+
+const execFileAsync = promisify(execFile);
 
 export const OBSERVE_EXE = 'escritorio-hook.exe';
 export const CTL_EXE = 'escritorio-hook-ctl.exe';
@@ -72,6 +82,8 @@ export type StageHooksErrorCode =
   | 'FILES_MISSING'
   | 'NOT_PRODUCTION_BUILD'
   | 'MANIFEST_MISMATCH'
+  | 'HOOK_VERSION_UNREADABLE'
+  | 'REDACT_VERSION_MISMATCH'
   | 'PER_MACHINE_CONFIG_LISTED'
   | 'DEST_NOT_EMPTY'
   | 'STAGED_COPY_DIFFERS';
@@ -93,11 +105,38 @@ const REBUILD_HINT: readonly string[] = [
   ...BUILD_COMMANDS.map((command) => `  ${command}`),
 ];
 
+/** What `escritorio-hook.exe version` prints (the fields this module reads). */
+export interface HookVersionInfo {
+  readonly redactVersion: string;
+  readonly rulesSource: string;
+}
+
+/** Runs `<exe> version` (hidden window, 10 s) and parses its JSON line. Throws when it does not run or parse. */
+export async function runHookVersion(exeFile: string): Promise<HookVersionInfo> {
+  const exe = path.resolve(exeFile);
+  const { stdout } = await execFileAsync(exe, ['version'], {
+    windowsHide: true,
+    timeout: 10_000,
+    cwd: path.dirname(exe),
+    encoding: 'utf8',
+  });
+  const parsed: unknown = JSON.parse(stdout.trim().split(/\r?\n/).at(-1) ?? '');
+  const record = parsed as { redact_version?: unknown; rules_source?: unknown } | null;
+  if (typeof record?.redact_version !== 'string' || typeof record.rules_source !== 'string') {
+    throw new Error('the output has no redact_version/rules_source');
+  }
+  return { redactVersion: record.redact_version, rulesSource: record.rules_source };
+}
+
 export interface StageHooksOptions {
   /** Folder with `escritorio-hook.exe`, `escritorio-hook-ctl.exe` and `manifest.json` (cargo `target/release`). */
   readonly binDir: string;
   /** Staging folder (`apps/desktop/release/resources/hooks`). It holds only the files this module writes. */
   readonly destDir: string;
+  /** REDACT_VERSION the hook must report. Default: the one of `@escritorio/core/redact` (the main process). */
+  readonly expectedRedactVersion?: string;
+  /** Reads the version of an executable. Default: {@link runHookVersion}. Replaced in tests (fake executables). */
+  readonly readHookVersion?: (exe: string) => Promise<HookVersionInfo>;
 }
 
 export interface StagedFile {
@@ -110,6 +149,8 @@ export interface StageHooksResult {
   /** `version` recorded in the manifest. */
   readonly version: string;
   readonly files: readonly StagedFile[];
+  /** REDACT_VERSION of the staged hook (equal to the one of the main process). */
+  readonly redactVersion: string;
   readonly kinds: Readonly<Record<string, HookExecutableKind>>;
 }
 
@@ -142,6 +183,43 @@ async function assertProduction(dir: string): Promise<Record<string, HookExecuta
     );
   }
   return kinds;
+}
+
+/**
+ * SEC-038: throws unless the observe hook in `dir` was built with the catalog the main process uses. The catalog is
+ * compiled into the executable (`build.rs` reads packages/core/redact/rules.json), so the only fix is to rebuild it.
+ */
+async function assertRedactVersion(
+  dir: string,
+  expected: string,
+  read: (exe: string) => Promise<HookVersionInfo>,
+  hint: readonly string[],
+): Promise<void> {
+  let info: HookVersionInfo;
+  try {
+    info = await read(path.join(dir, OBSERVE_EXE));
+  } catch (error) {
+    throw new StageHooksError(
+      'HOOK_VERSION_UNREADABLE',
+      `${OBSERVE_EXE} in ${dir} did not answer "version": ${error instanceof Error ? error.message : String(error)}.`,
+      hint,
+    );
+  }
+  if (info.redactVersion !== expected) {
+    throw new StageHooksError(
+      'REDACT_VERSION_MISMATCH',
+      `${OBSERVE_EXE} in ${dir} masks with REDACT_VERSION ${info.redactVersion}, but the main process uses ${expected}: ` +
+        'the hook was built from another version of packages/core/redact/rules.json.',
+      hint,
+    );
+  }
+  if (info.rulesSource !== 'core') {
+    throw new StageHooksError(
+      'REDACT_VERSION_MISMATCH',
+      `${OBSERVE_EXE} in ${dir} reports rules_source "${info.rulesSource}" (expected "core": the catalog of packages/core/redact).`,
+      hint,
+    );
+  }
 }
 
 /** Throws unless the manifest in `dir` matches the files in it and lists no per-machine file. */
@@ -202,6 +280,9 @@ export async function stageHooks(options: StageHooksOptions): Promise<StageHooks
 
   const kinds = await assertProduction(binDir);
   const version = await assertManifest(binDir, REBUILD_HINT);
+  const expectedRedact = options.expectedRedactVersion ?? REDACT_VERSION;
+  const readHookVersion = options.readHookVersion ?? runHookVersion;
+  await assertRedactVersion(binDir, expectedRedact, readHookVersion, REBUILD_HINT);
 
   // The staging folder is owned by this module: it may hold the files below (from an earlier run) and nothing else.
   let present: string[] = [];
@@ -229,6 +310,7 @@ export async function stageHooks(options: StageHooksOptions): Promise<StageHooks
   try {
     await assertProduction(destDir);
     await assertManifest(destDir, REBUILD_HINT);
+    await assertRedactVersion(destDir, expectedRedact, readHookVersion, REBUILD_HINT);
     if (await exists(path.join(destDir, PER_MACHINE_CONFIG))) {
       throw new Error(`${PER_MACHINE_CONFIG} must not be staged`);
     }
@@ -245,5 +327,5 @@ export async function stageHooks(options: StageHooksOptions): Promise<StageHooks
   for (const name of STAGED_FILES) {
     files.push({ name, bytes: (await readFile(path.join(destDir, name))).length });
   }
-  return { destDir, version, files, kinds };
+  return { destDir, version, redactVersion: expectedRedact, files, kinds };
 }

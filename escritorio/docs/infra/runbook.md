@@ -42,8 +42,9 @@ pnpm dev
 
 | Comando | O que faz |
 |---|---|
-| `pnpm verify` | `node scripts/verify-supply-chain.mjs --effective` → `lint` → `typecheck` → `test` → `build`, **em sequência**, parando no primeiro erro (§8.6: a política efetiva do pnpm entra desde a O2-IN-05.1). É o gate de toda tarefa. |
+| `pnpm verify` | `node scripts/verify-supply-chain.mjs --effective` → **`pnpm install --frozen-lockfile`** (SR-144: `package.json` mudado sem o lockfile falha; rode sob a trava de `_regras-paralelo.md` §1 quando houver outros agentes) → `lint` → `typecheck` → `test` → `build`, **em sequência**, parando no primeiro erro (§8.6: a política efetiva do pnpm entra desde a O2-IN-05.1). É o gate de toda tarefa. |
 | `pnpm verify:supply-chain` / `pnpm verify:supply-chain:effective` | Só a verificação de supply chain (§8.6), sem e com a política efetiva lida do pnpm. O `verify` roda a segunda. |
+| `pnpm verify:security` | SR-148/SEC-031: `pnpm audit --json` da árvore **completa** (o Electron e as ferramentas de build são devDependencies; o `--prod` não os vê) e `--prod`, mais `osv-scanner scan source -r .` com `docs/seguranca/scanners/osv-scanner.toml`. ALTA/CRITICA sem exceção válida reprova (exceção: id, `ignoreUntil` ≤ 90 dias, `NAO_ALCANCAVEL`/`SO_DEV`/`SEM_CORRECAO` + SEC-NNN; `SO_DEV` é recusado se o advisory alcança produção). Precisa de rede. Sem OSV-Scanner instalado o gate falha; `--skip-osv` registra `NAO_VERIFICADO` (o SR-148 não fica cumprido). **Fora do `pnpm verify`** (rede e ferramenta externa): rode antes de cada release e na O4. |
 | `pnpm lint` | `prettier --check .` (respeita `.prettierignore`) e depois `turbo run lint` (ESLint `--max-warnings 0` em cada pacote) |
 | `pnpm typecheck` | `turbo run typecheck` (`tsc --noEmit`; no web, `next typegen && tsc --noEmit`) |
 | `pnpm test` | `turbo run test` (Vitest por pacote, cache por pacote) |
@@ -189,8 +190,8 @@ repetem o mesmo valor ou não têm o campo. `devEngines` nunca usa `onFail: down
 
 **Arquivos de configuração fora da raiz:** o pnpm usa como raiz o `pnpm-workspace.yaml` mais próximo acima do diretório atual. Um
 `pnpm-workspace.yaml` dentro de um pacote vira uma raiz nova **sem nenhuma** desta política (e com `verifyDepsBeforeRun` de volta a
-`install`). Por isso `pnpm-workspace.y(a)ml`, `.npmrc` e `pnpmfile` são proibidos em qualquer pasta fora da raiz (só `node_modules`
-e `.git` ficam fora da varredura). A única exceção é um spike isolado em `tests/fixtures/` (fora do workspace), com linha `WS-NN`
+`install`). Por isso `pnpm-workspace.y(a)ml`, `.npmrc` e `pnpmfile` são proibidos em qualquer pasta fora da raiz (só as pastas de nome literal
+`node_modules` e `.git` ficam fora da varredura; `Node_Modules` ou a grafia em largura total são pastas comuns, SEC-048). A única exceção é um spike isolado em `tests/fixtures/` (fora do workspace), com linha `WS-NN`
 abaixo e um arquivo que passa nas mesmas checagens da raiz (`packages: []`):
 
 | ID | Arquivo | Justificativa | Revisar quando |
@@ -254,6 +255,8 @@ qualquer checagem falha ou um arquivo não pode ser lido.
 | `pnpm-workspace.yaml` legível | SR-145 | O YAML usa construção fora do subconjunto lido pelo script: âncora, alias, tag, merge `<<`, bloco `\|`/`>`, escalar multilinha, chave duplicada, tab na indentação, quebra de linha isolada (CR, U+0085, U+2028/9), caractere invisível ou espaço não ASCII em qualquer lugar (U+FEFF fora do início, U+00A0, U+200B, U+3000, controles bidi...), chave fora de ASCII imprimível (homóglifo, escape). Na dúvida, o script falha, não passa. |
 | Grafia das chaves | SR-145 | Uma chave da política aparece com outra grafia (`dangerously-allow-all-builds`, `trust_lockfile`, largura total...; comparação com NFKC). |
 | Chaves de topo (allowlist) | SR-145 | Uma chave de topo fora da lista revisada (`TOP_LEVEL_KEYS` no script). Uma opção nova do pnpm nunca entra em silêncio: para incluir, acrescente a chave na lista **com revisão do lead-seguranca** (e, se ela mexer na instalação, em `MECHANISM_KEYS`, com PM-NN). |
+| `verifyDepsBeforeRun` | SR-145, SEC-047 | Ausente ou diferente de `warn`, `error` ou `false` (o padrão do pnpm e `install` disparam um `pnpm install` implícito num `pnpm run`, fora da trava de `_regras-paralelo.md` §1); vale também no `--effective` (raiz e pacotes), nas variáveis `pnpm_config_verify_deps_before_run` e no campo `pnpm` do `package.json`. |
+| `verify` com lockfile congelado | SR-144, SC-01 | O script `verify` da raiz não roda `pnpm install --frozen-lockfile`, ou o desfaz (`--no-frozen-lockfile`, `--fix-lockfile`, `--force`). |
 | `registry` / `registries` | SR-145, SC-06 | `registry` diferente de `https://registry.npmjs.org/`; `registries` presente. |
 | `permissions` | SR-145, SC-02, SC-17 | Seletor `"*"` ou padrão; `skills` diferente de `false`; chave que não seja `build`/`skills`; `build` sem linha na §8.3, com decisão diferente, ou contradizendo o `allowBuilds`. Exige também PM-NN (mecanismos). |
 | `overrides` | SR-145, SR-147 | Valor que não é versão exata `x.y.z` (alias `npm:`, faixa, `-`, `$`). Exige também PM-NN. |
@@ -308,7 +311,7 @@ Fonte da verdade: catálogo do `pnpm-workspace.yaml`. Desvios da "estável mais 
 | `@types/node` | 24.19.2 | 26.x | Tipos acompanham o runtime: Node 24. |
 | shadcn (CLI) | 4.22.1 | 4.23.0 | `minimumReleaseAge` (4.23.0 tinha menos de 24 h). |
 | lucide-react | 1.61.0 | 1.62.0 | idem. |
-| electron | 45.0.0 | 45.0.0 | Estável atual (publicada em 2026-10-21). Embute Node 24.22.0 (`NODE_MODULE_VERSION` 150), Chromium 156, V8 15.6. |
+| electron | 45.0.0 | 45.1.0 | A 45.0.0 foi publicada em 2026-10-21 e embute Node 24.22.0 (`NODE_MODULE_VERSION` 150), Chromium 156, V8 15.6. **SEC-031:** a 45.1.0 saiu em 2026-10-27T19:56Z e só passa da janela de 72 h do `minimumReleaseAge` em **2026-10-30**: **não force** (nada de `minimumReleaseAgeExclude`). Em 2026-10-30, ou depois: subir o catálogo para a 45.1.0 (ou o último patch da 45.x com 72 h), `pnpm install` sob a trava, `pnpm rebuild:native`/`check:native` (a ABI 150 deve seguir igual), `pnpm verify` e `pnpm smoke`. O gate de versão do `dist` é o SR-151 (O4). |
 | tsdown | 0.23.2 | 0.23.2 | Build do main/preload do desktop (§11.2). Usa o mesmo `rolldown@1.2.15` do Vite 8 (sem binário novo). |
 | @electron/rebuild | 4.2.1 | 4.2.1 | Só para o caminho de exceção de módulos nativos (§11.6). Traz `node-gyp@12.4.0`. |
 | playwright-core | 1.64.1 | 1.64.1 (1.65.0 só em alpha) | Smoke do desktop via `_electron`, sem baixar navegadores. |
@@ -365,7 +368,9 @@ globais do Node, hidratação, nenhuma violação **aplicada** de CSP e a CSP de
 
 > Atualizado na O2-IN-04.1 e na O2-IN-05.1: o build agora também gera `control-server.mjs`, o host do SDK, o worker do ingestor (entrada fixa), `dist/migrations/` e **confere os bundles** (`scripts/check-bundles.ts`: o preload só faz `require("electron")`, o worker só importa `node:*`, `better-sqlite3` e `./chunks/*`). Entradas, saídas e decisões completas no **§12**; a tabela abaixo é a do desenho original (main e preload).
 
-`apps/desktop/tsdown.config.ts` gera dois bundles com sourcemap:
+`apps/desktop/tsdown.config.ts` gera os bundles abaixo. **Build de release × build de dev (SEC-030/SR-136):** `pnpm build` é de release (o que o empacotador usa): sem source map, sem `sourceMappingURL`, e o suporte a dev (a origem `http://127.0.0.1:3417` e a CSP de desenvolvimento) é **removido** do código (`define __ESCRITORIO_DEV_BUILD__=false` + `minify: 'dce-only'`, lido em `src/main/build-mode.ts`). O `check-bundles` falha o build se achar `.map`, `sourceMappingURL=`, `'unsafe-eval'` ou `127.0.0.1:3417` no `dist/`. O build de dev (`pnpm dev` em watch, `pnpm --filter @escritorio/desktop build:dev`, e o `smoke:dev`, que o roda antes) liga `ESCRITORIO_DEV_BUILD=1`: tem source map e carrega o `next dev`; **não empacote** um `dist/` de dev (`check-bundles --dev` só pula a higiene). Em um build de release, `ESCRITORIO_RENDERER_URL` é ignorada com aviso. Seguem abertos para a O4: renderer dentro do ASAR com integridade (SR-135).
+
+Bundles:
 
 | Bundle | Saída | Formato | Externos | Embutidos |
 |---|---|---|---|---|
@@ -388,8 +393,8 @@ globais do Node, hidratação, nenhuma violação **aplicada** de CSP e a CSP de
 | `contextIsolation`, `sandbox`, `nodeIntegration*: false`, `webSecurity`, `allowRunningInsecureContent: false`, `webviewTag: false`, `experimentalFeatures: false`, `navigateOnDragDrop: false`, `devTools` só em dev | `src/main/window.ts` (`webPreferences` explícitas) |
 | `app.enableSandbox()` e `registerSchemesAsPrivileged` antes do `ready`; instância única; sair quando a última janela fecha; sem menu em produção | `src/main/index.ts` |
 | Navegação/redirect (`will-navigate`, `will-frame-navigate`, `will-redirect`) só na origem do renderer; `setWindowOpenHandler` → `deny`; `will-attach-webview` bloqueado — tudo via `web-contents-created` | `src/main/security.ts` + `src/main/navigation.ts` |
-| Permissões: `setPermissionRequestHandler`, `setPermissionCheckHandler`, `setDevicePermissionHandler` e `setDisplayMediaRequestHandler` negam tudo | `src/main/security.ts` |
-| `webRequest.onBeforeRequest` cancela http/https/ws/wss/file fora do renderer (produção: tudo; dev: só o `next dev`) | `src/main/security.ts` + `src/main/request-policy.ts` |
+| Permissões: `setPermissionRequestHandler`, `setPermissionCheckHandler`, `setDevicePermissionHandler` e `setDisplayMediaRequestHandler` negam tudo; `setBluetoothPairingHandler` cancela; os seletores `select-hid-device`, `select-serial-port`, `select-usb-device` (sessão) e `select-bluetooth-device` (WebContents) cancelam; `setSpellCheckerEnabled(false)`. **Toda sessão** (`app.on('session-created')` em `index.ts`, idempotente por sessão), não só a padrão (SEC-025, SR-082/SR-085) | `src/main/security.ts` |
+| `webRequest.onBeforeRequest` com filtro `<all_urls>` (qualquer esquema) e a decisão em `isAllowedRequest`: libera `app://escritorio`, `data:`, `blob:` da própria origem e, em dev, `devtools:` e o `next dev`; cancela o resto, inclusive `ftp:` e `chrome-extension:` (SEC-025). Um `net.fetch` do main para outro host também é cancelado (`ERR_BLOCKED_BY_CLIENT`) | `src/main/security.ts` + `src/main/request-policy.ts` |
 | Nunca carrega `file://`; `shell.openExternal` não é usado (lead-backend implementa com allowlist) | — |
 | Preload sem canal IPC; expõe só `window.escritorioShell = { preload: 'escritorio', version: 1 }` congelado (prova de que o preload rodou isolado) | `src/preload/index.ts` |
 
@@ -441,6 +446,7 @@ Montada num único módulo puro, `src/main/csp.ts` (testes em `csp.test.ts`).
   `/rota/` e `/rota` → `rota/index.html`; cada segmento é decodificado uma vez e recusado se tiver `/`, `\`, `:`, NUL/controle, for
   `.`/`..`, nome de dispositivo do Windows (`CON`, `NUL.txt`...) ou terminar em ponto/espaço. O handler ainda confere com `realpath`
   que o arquivo real está dentro da raiz (junction/symlink para fora → 404).
+- **SEC-026 / SR-083:** só se serve extensão da tabela de `mime.ts` (a própria allowlist: `.html .js .mjs .css .json .txt .svg` e imagens, fontes, áudio/vídeo, `.wasm`, `.webmanifest`). `.exe`, `.db`, `.map`, `.bat` e arquivo sem extensão → 400 antes de tocar o disco; nome começando por ponto (`.env`, `.git`) → 400; `%` restante depois da decodificação única (`%252e`) → 400. O handler só responde à própria página: `Sec-Fetch-Site` diferente de `same-origin`/`none` ou `Origin` diferente de `app://escritorio` → 403 (o `initiatorOrigin` do SR-083; o `protocol.handle` do Electron entrega um `Request` padrão, então o iniciador vem desses cabeçalhos).
 - Headers: `Content-Type` por extensão (`src/main/mime.ts`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `Cross-Origin-Opener-Policy`/`Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-cache`, CSP.
 - Raiz do export (`src/main/paths.ts`): sem empacotar → `apps/web/out` (resolvido de `app.getAppPath()` = `apps/desktop`);
@@ -512,6 +518,7 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
 | "Downloading Electron binary..." no primeiro `dev`/`start`/`smoke` | O Electron 45 **não tem mais postinstall**: o binário é baixado no primeiro `require('electron')` (checksums conferidos pelo `checksums.json` do pacote; cache em `%LOCALAPPDATA%\electron\Cache`) | Normal. Para baixar antes: `pnpm --filter @escritorio/desktop exec install-electron` |
+| `servidor de dev não reconhecido na porta 3417: ...` e a janela não abre | SEC-037/SR-080: o `dev.ts` confere pelo PID que quem escuta na 3417 é o `next dev` **desta** árvore do `pnpm dev` (Windows: `Get-NetTCPConnection` + `Win32_Process`, ancestral comum `turbo`/`pnpm`/`node`). Outro processo, outra conta, WSL ou um `next dev` de outro terminal falha de propósito | Encerre o dono da porta (§10) e rode `pnpm dev` na raiz; não suba o Next e o desktop em terminais separados |
 | `[dev] waiting for the renderer...` sem fim | `next dev` não subiu (porta presa, erro de build) | Veja o log do `@escritorio/web:dev`; porta presa → §10 |
 | App abre e fecha na hora, sem janela | Outra instância rodando (lock de instância única por userData) | Feche a outra janela (o dev usa `Escritorio-dev`, então não disputa com o app instalado) |
 | `Invalid environment ... ESCRITORIO_RENDERER_URL ... not allowed` | Variável com host/porta/caminho fora da regra | `docs/infra/env.md`; para produção, apague a variável |
@@ -536,6 +543,24 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
   e estável para o nome do userData).
 - ADR-009 (REC-20): aviso de fim de suporte do Electron embutido no build e rotina mensal de atualização/rebuild.
 - **O2-IN-05.1:** o que vai para o asar, para `asarUnpack` e para `extraResources` está na tabela do §12.9; o **AppUserModelID** `app.escritorio.desktop` (§12.10) tem de ser o `appId` do instalador; e o `install` dos hooks grava na pasta `<resources>\hooks`, que é só leitura em `Program Files`/MSIX: decisão pedida no §12.11.
+
+### 11.10 Dados do usuário: desinstalação e "apagar projeto" (pedido O3-CORR-1-dados §3)
+
+Tudo o que o app grava de pessoal fica em `%LOCALAPPDATA%\Escritorio\` (banco, spool, chave e estado do controle, transcripts,
+logs) e em `%APPDATA%\Escritorio` (perfil do Chromium). Os dois são **dados pessoais**: o instalador (O4) nunca os apaga
+sozinho numa atualização, e a desinstalação pergunta antes de apagá-los.
+
+| Item | Caminho | Quando é removido |
+|---|---|---|
+| Banco SQLite | `%LOCALAPPDATA%\Escritorio\escritorio.db`, mais `-wal` e `-shm` | Desinstalação com "remover meus dados"; "apagar projeto" apaga só as linhas do projeto (com `secure_delete`, `incremental_vacuum` e `wal_checkpoint(TRUNCATE)`) |
+| **Backups de migration** | `%LOCALAPPDATA%\Escritorio\escritorio.db.bak-v<versão>-<data>` (no máximo 3, ao lado do banco) | **Junto com o banco**, na desinstalação com remoção de dados, e **também** em "apagar projeto" (`packages/db/src/repos/delete-project.ts` remove `<db>.bak-v*`; senão o texto antigo sobrevive no backup) |
+| Spool dos hooks, chave, estado do controle, transcripts, logs | subpastas de `%LOCALAPPDATA%\Escritorio\` | Desinstalação com "remover meus dados" |
+| Perfil do Chromium | `%APPDATA%\Escritorio` | Desinstalação com "remover meus dados" |
+
+Regra para o script de desinstalação (NSIS, O4): apagar `escritorio.db*` com o glob `escritorio.db.bak-v*` incluído, nunca só
+`escritorio.db`, e conferir depois que `%LOCALAPPDATA%\Escritorio\` não tem mais `*.db`, `*.db-wal`, `*.db-shm` nem `*.bak-v*`. Os
+hooks instalados no `settings.json` do Claude Code são removidos pelo desinstalador dos hooks (`@escritorio/hooks`), não por esta
+limpeza. Os smokes e testes não tocam nessas pastas (rodam isolados, §12.6).
 
 ## 12. Build do desktop com os workers da onda 2 (O2-IN-04.1 e O2-IN-05.1)
 
@@ -666,6 +691,7 @@ Regras que seguem valendo (O2-IN-04.1): `page.screenshot` do Playwright espera u
 | `ESCRITORIO_USER_DATA_DIR is not allowed: ...` | Valor relativo, UNC, com `..`, raiz de disco ou caractere inválido (o app encerra de propósito em vez de cair no perfil real) | Use um caminho absoluto local (`C:\...`); só vale fora do app empacotado (§12.10) |
 | `dist/preload/index.cjs` com `require("@escritorio/...")`, tela sem API (`window.escritorio` ausente) | O preload voltou a deixar um pacote interno de fora do bundle | `alwaysBundle` da config `preload`; o `check-bundles` já falha o build (§12.1) |
 | Build: `missing bundle dist/main/ingest-worker.mjs` ou erro de entrada não resolvida | Sumiu `src/main/ingest/worker/entry.ts` (ou foi renomeado) | Restaure o arquivo ou mude a entrada `'ingest-worker'` do `tsdown.config.ts` (§12.4) |
+| `stage:hooks failed (REDACT_VERSION_MISMATCH)` | O hook foi compilado com outra versão do `rules.json` (o catálogo muda a cada correção do redact) | Rode os 3 comandos do §12.8, em ordem, com o `rules.json` final |
 | `stage:hooks failed (NOT_PRODUCTION_BUILD)` | Os exes em `target/release` são o build de teste (`build:native:test`, `test:native`, `bench:native` refazem os exes com `test-args`) | Rode os 3 comandos do §12.8, em ordem |
 | Smoke: "real ... untouched" falha | Outro processo (o app instalado, o Claude Code) gravou nas pastas observadas durante a execução, ou o app sob teste escapou do isolamento | Rode de novo sem o app aberto; se persistir, o log lista até 5 entradas diferentes: o caminho mostra quem escapou |
 
@@ -675,7 +701,9 @@ O app empacotado procura os executáveis em `<process.resourcesPath>\hooks` (`PA
 
 `escritorio-hook.exe`, `escritorio-hook-ctl.exe` e `manifest.json`. **Nunca** `escritorio-hook.json`: ele é por máquina e o `install` dos hooks o grava no app instalado.
 
-Ordem (cada passo é um comando; o `stage:hooks` **não compila nada**, só confere e copia):
+**REDACT_VERSION (SEC-038, G-RX-13):** o `stage:hooks` roda `escritorio-hook.exe version` (a única coisa que ele executa) e exige o mesmo `REDACT_VERSION` do `@escritorio/core/redact` e `rules_source: core`, no `target/release` e na cópia preparada. O catálogo é compilado no exe (`build.rs`), então **mudou o `packages/core/redact/rules.json` → refaça os 3 passos**. Um hook de catálogo antigo falha com `REDACT_VERSION_MISMATCH` e o comando de rebuild; o manifesto sozinho não percebe (os hashes do exe antigo batem).
+
+Ordem (cada passo é um comando; o `stage:hooks` só confere e copia, e roda `version` no hook):
 
 ```powershell
 pnpm --filter @escritorio/hooks build:native                      # cargo release, SEM test-args (lento; -j 4)

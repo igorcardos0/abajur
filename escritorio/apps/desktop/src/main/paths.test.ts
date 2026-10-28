@@ -35,13 +35,13 @@ describe('contentTypeFor', () => {
     ['a.js', 'text/javascript; charset=utf-8'],
     ['a.css', 'text/css; charset=utf-8'],
     ['a.json', 'application/json; charset=utf-8'],
-    ['a.js.map', 'application/json; charset=utf-8'],
     ['index.txt', 'text/plain; charset=utf-8'],
     ['logo.svg', 'image/svg+xml'],
     ['sprite.PNG', 'image/png'],
     ['favicon.ico', 'image/x-icon'],
     ['font.woff2', 'font/woff2'],
     ['file.unknown', DEFAULT_CONTENT_TYPE],
+    ['a.js.map', DEFAULT_CONTENT_TYPE],
     ['no-extension', DEFAULT_CONTENT_TYPE],
   ])('%s -> %s', (file, type) => {
     expect(contentTypeFor(file)).toBe(type);

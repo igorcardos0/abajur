@@ -4,6 +4,13 @@ import { app, BrowserWindow } from 'electron';
 
 import { perfAdditionalArguments } from '../preload/shell-info.ts';
 import { resolveHideWindow } from './env.ts';
+import { createTrustedRegistry, webPreferencesViolations } from './webcontents-guard.ts';
+
+/**
+ * Windows made by this factory (SEC-028 / SR-079): the `web-contents-created` guard of index.ts destroys any
+ * WebContents whose window is not here.
+ */
+export const factoryWindows = createTrustedRegistry<BrowserWindow>();
 
 export interface MainWindowOptions {
   readonly entryUrl: string;
@@ -31,6 +38,30 @@ function resolveHidden(options: MainWindowOptions): boolean {
 
 export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   const hidden = resolveHidden(options);
+  const webPreferences = {
+    preload: options.preloadPath,
+    // `--escritorio-perf=1` only with ESCRITORIO_PERF=1: the preload turns it into `escritorioShell.perfHook` (O2-BE-03d 2.1).
+    additionalArguments: perfAdditionalArguments(process.env),
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,
+    nodeIntegrationInWorker: false,
+    nodeIntegrationInSubFrames: false,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    webviewTag: false,
+    experimentalFeatures: false,
+    navigateOnDragDrop: false,
+    safeDialogs: true,
+    spellcheck: false,
+    devTools: options.devTools,
+    // A hidden window is not "visible" to Chromium: without this its timers and animation frames are throttled,
+    // which would stall the automated run that asked for it. Visible windows keep the default.
+    ...(hidden ? { backgroundThrottling: false } : {}),
+  };
+  // SR-079: the factory never builds a window outside the table (a future edit that weakens it fails here).
+  const violations = webPreferencesViolations(webPreferences);
+  if (violations.length > 0) throw new Error(`unsafe webPreferences: ${violations.join(', ')}`);
   const window = new BrowserWindow({
     title: 'Escritório',
     width: 1440,
@@ -39,28 +70,9 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     minHeight: 640,
     show: false,
     backgroundColor: BACKGROUND_COLOR,
-    webPreferences: {
-      preload: options.preloadPath,
-      // `--escritorio-perf=1` only with ESCRITORIO_PERF=1: the preload turns it into `escritorioShell.perfHook` (O2-BE-03d 2.1).
-      additionalArguments: perfAdditionalArguments(process.env),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      nodeIntegrationInSubFrames: false,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-      experimentalFeatures: false,
-      navigateOnDragDrop: false,
-      safeDialogs: true,
-      spellcheck: false,
-      devTools: options.devTools,
-      // A hidden window is not "visible" to Chromium: without this its timers and animation frames are throttled,
-      // which would stall the automated run that asked for it. Visible windows keep the default.
-      ...(hidden ? { backgroundThrottling: false } : {}),
-    },
+    webPreferences,
   });
+  factoryWindows.add(window);
 
   // Shown once the first frame is ready (no blank flash); also when loading fails, so the app never
   // keeps running without a visible window. A hidden window (test-only) is never shown.

@@ -12,7 +12,7 @@ import { applyAppUserModelId } from './app-identity.ts';
 import { APP_SCHEME, APP_SCHEME_PRIVILEGES } from './app-protocol.ts';
 import { getControlApi, registerControl, resolveControlDataDir } from './control/index.ts';
 import { watchControlUp } from './control-up-log.ts';
-import { refusedSwitches } from './debug-switches.ts';
+import { guardDevTools, refusedSwitches } from './debug-switches.ts';
 import { parseCspManifest, type CspManifest } from './csp-manifest.ts';
 import { resolveRendererTarget, resolveUserDataOverride, type RendererTarget } from './env.ts';
 import { isUninstallHooksMode, runUninstallHooksMode } from './hooks-config/index.ts';
@@ -26,7 +26,8 @@ import {
 import { createAppProtocolHandler } from './protocol-handler.ts';
 import { hardenSession, hardenWebContents } from './security.ts';
 import { handleSecondInstance } from './second-instance.ts';
-import { createMainWindow } from './window.ts';
+import { guardWebContents } from './webcontents-guard.ts';
+import { createMainWindow, factoryWindows } from './window.ts';
 
 function exitWithError(message: string, error?: unknown): void {
   console.error(`[main] ${message}`, error ?? '');
@@ -106,7 +107,10 @@ function start(target: RendererTarget): BrowserWindow | undefined {
 function main(target: RendererTarget): void {
   // SEC-011 / SR-086: a packaged app never starts with a debugging channel or a weakened sandbox. Checked on
   // process.argv before anything else (Chromium switches are all there; the value is never logged).
-  const refused = refusedSwitches(process.argv, app.isPackaged);
+  // SEC-036: prefixes `--`, `-` and `/`, plus what Chromium itself parsed (`app.commandLine.hasSwitch`).
+  const refused = refusedSwitches(process.argv, app.isPackaged, (name) =>
+    app.commandLine.hasSwitch(name),
+  );
   if (refused.length > 0) {
     exitWithError(
       `Start refused: debugging/unsafe switches are not allowed (${refused.join(', ')}).`,
@@ -152,6 +156,28 @@ function main(target: RendererTarget): void {
 
   app.on('web-contents-created', (_event, contents) => {
     hardenWebContents(contents, target);
+    // SR-086 / SEC-036: DevTools never stay open in the packaged app.
+    guardDevTools(contents, app.isPackaged);
+    // SR-079 / SEC-028: a WebContents that did not come from the window factory is destroyed (DevTools only in dev).
+    guardWebContents(contents, {
+      allowDevTools: !app.isPackaged && target.mode === 'development',
+      isTrusted: (c) => factoryWindows.has(BrowserWindow.fromWebContents(c)),
+      defer: (fn) => {
+        setImmediate(fn);
+      },
+      destroy: (c) => {
+        const owner = BrowserWindow.fromWebContents(c);
+        if (owner !== null) owner.destroy();
+        else c.close({ waitForBeforeUnload: false });
+      },
+      warn: (message) => {
+        console.warn(message);
+      },
+    });
+  });
+  // SEC-025: any session created later (a partition, an `fromPartition`) is hardened like the default one.
+  app.on('session-created', (created) => {
+    hardenSession(created, target);
   });
 
   // A hidden test window is never brought to the front (src/main/second-instance.ts).

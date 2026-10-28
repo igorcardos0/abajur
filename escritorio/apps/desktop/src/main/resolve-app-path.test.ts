@@ -58,13 +58,31 @@ describe('resolveAppPath: path traversal and Windows tricks are rejected', () =>
     expect(resolveAppPath(ROOT, pathname).kind).toBe('invalid');
   });
 
-  it('double encoding is decoded only once (stays a literal file name inside the root)', () => {
-    const result = resolveAppPath(ROOT, '/..%252f..%252fpackage.json');
-    expect(result).toEqual(file('..%2f..%2fpackage.json'));
+  it('double encoding is refused: after the single decoding a `%` is left (SR-083)', () => {
+    for (const pathname of [
+      '/..%252f..%252fpackage.json',
+      '/%252e%252e/package.json',
+      '/a%2541.js',
+    ]) {
+      expect(resolveAppPath(ROOT, pathname).kind).toBe('invalid');
+    }
+  });
+
+  it.each([
+    ['dotfile without extension', '/.env'],
+    ['dotfile with an allowed extension', '/.env.json'],
+    ['dot-prefixed folder', '/.git/config.json'],
+    ['executable', '/index.exe'],
+    ['database', '/escritorio.db'],
+    ['source map', '/_next/static/app.js.map'],
+    ['script host file', '/run.bat'],
+    ['shortcut', '/a.lnk'],
+  ])('SEC-026, only the MIME allowlist is served: %s', (_label, pathname) => {
+    expect(resolveAppPath(ROOT, pathname).kind).toBe('invalid');
   });
 
   it('every accepted path stays inside the root', () => {
-    for (const pathname of ['/', '/a/b/c.js', '/..foo/bar.js', '/a..b/']) {
+    for (const pathname of ['/', '/a/b/c.js', '/a..b/']) {
       const result = resolveAppPath(ROOT, pathname);
       expect(result.kind).toBe('file');
       if (result.kind === 'file') expect(result.filePath.startsWith(ROOT + path.sep)).toBe(true);

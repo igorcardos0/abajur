@@ -256,6 +256,10 @@ function bundleChecks(): void {
     path.join('dist', 'session-host', 'index.mjs'),
     path.join('dist', MIGRATIONS_DIST_DIRNAME, '0001_init', 'up.sql'),
     path.join('dist', MIGRATIONS_DIST_DIRNAME, '0001_init', 'down.sql'),
+    path.join('dist', MIGRATIONS_DIST_DIRNAME, '0002_audit_append_only', 'up.sql'),
+    path.join('dist', MIGRATIONS_DIST_DIRNAME, '0002_audit_append_only', 'down.sql'),
+    path.join('dist', MIGRATIONS_DIST_DIRNAME, '0003_session_status_ms', 'up.sql'),
+    path.join('dist', MIGRATIONS_DIST_DIRNAME, '0003_session_status_ms', 'down.sql'),
   ];
   const missing = expected.filter((file) => !existsSync(path.join(DESKTOP_DIR, file)));
   check(
@@ -1020,8 +1024,13 @@ async function traversalChecks(app: ElectronApplication, page: Page): Promise<vo
   const fromMain = await app.evaluate(async ({ net }, list) => {
     const out: { url: string; status: number; body: string }[] = [];
     for (const url of list) {
-      const response = await net.fetch(url);
-      out.push({ url, status: response.status, body: (await response.text()).slice(0, 400) });
+      try {
+        const response = await net.fetch(url);
+        out.push({ url, status: response.status, body: (await response.text()).slice(0, 400) });
+      } catch {
+        // The request policy of the session (SEC-025) cancels a foreign host before the handler: status 0, no body.
+        out.push({ url, status: 0, body: '' });
+      }
     }
     return out;
   }, urls);

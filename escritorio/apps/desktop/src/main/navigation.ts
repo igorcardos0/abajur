@@ -10,7 +10,7 @@ function parse(url: string): URL | undefined {
 
 /**
  * True when `target` has exactly the scheme, host and port of `allowedOrigin` (e.g. `app://escritorio` or
- * `http://127.0.0.1:3417`). Compares the parts instead of `URL.origin`, which is the opaque `"null"` for
+ * the dev origin in development). Compares the parts instead of `URL.origin`, which is the opaque `"null"` for
  * custom schemes such as `app:`. URLs with credentials are refused.
  */
 export function isAllowedNavigation(target: string, allowedOrigin: string): boolean {

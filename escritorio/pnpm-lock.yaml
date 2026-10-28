@@ -594,6 +594,9 @@ importers:
       '@escritorio/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@escritorio/core':
+        specifier: workspace:*
+        version: link:../core
       better-sqlite3:
         specifier: 'catalog:'
         version: 13.0.3

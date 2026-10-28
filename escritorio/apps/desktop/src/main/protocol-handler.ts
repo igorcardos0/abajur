@@ -68,6 +68,19 @@ function textResponse(status: number, body: string, extra: Record<string, string
   });
 }
 
+/**
+ * SR-083 (`initiatorOrigin`): the handler only answers the page itself. Electron's `protocol.handle` gives a standard
+ * Request, so the initiator is read from the fetch metadata Chromium adds: `Sec-Fetch-Site` other than same-origin/none
+ * (cross-site, same-site) or an `Origin` that is not `app://<host>` (including `null`, an opaque origin) is refused.
+ * Top-level loads by the main process carry `Sec-Fetch-Site: none` or nothing.
+ */
+function isForeignInitiator(request: Request, host: string): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin' && site !== 'none') return true;
+  const origin = request.headers.get('origin');
+  return origin !== null && origin !== `${APP_SCHEME}://${host}`;
+}
+
 function isInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return (
@@ -156,6 +169,8 @@ export function createAppProtocolHandler(options: AppProtocolHandlerOptions): Ap
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return textResponse(405, 'Method Not Allowed', { Allow: ALLOWED_METHODS });
     }
+
+    if (isForeignInitiator(request, host)) return textResponse(403, 'Forbidden');
 
     const resolved = resolveAppPath(rootDir, url.pathname);
     if (resolved.kind === 'invalid') return textResponse(400, 'Bad Request');

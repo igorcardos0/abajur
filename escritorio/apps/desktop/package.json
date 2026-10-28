@@ -9,13 +9,14 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "build": "tsdown && node scripts/check-bundles.ts && node scripts/csp-manifest.ts && node scripts/copy-migrations.ts",
+    "build:dev": "node scripts/build-dev.ts",
     "start": "node scripts/start.ts",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "test": "vitest run",
     "smoke": "node scripts/smoke.ts",
     "smoke:visible": "node scripts/smoke.ts --visible",
-    "smoke:dev": "node scripts/smoke.ts --dev",
+    "smoke:dev": "node scripts/build-dev.ts && node scripts/smoke.ts --dev",
     "rebuild:native": "node scripts/rebuild-native.ts",
     "check:native": "node scripts/rebuild-native.ts --check",
     "stage:hooks": "node scripts/stage-hooks.ts"

@@ -1,7 +1,8 @@
 // `dev` task of @escritorio/desktop (run by `pnpm dev` at the root, in parallel with `next dev`):
 // 1. builds main/preload with tsdown in watch mode;
 // 2. waits for the renderer (`next dev` on http://127.0.0.1:3417) to answer;
-// 3. opens Electron with ESCRITORIO_RENDERER_URL pointing at it, and restarts it when main/preload rebuild.
+// 3. checks that the process listening on the port is the Next.js server of this `pnpm dev` tree (SEC-037, port-owner.ts);
+// 4. opens Electron with ESCRITORIO_RENDERER_URL pointing at it, and restarts it when main/preload rebuild.
 // Closing the window ends Electron and this task (the Next server keeps running); Ctrl+C ends everything.
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import { build } from 'tsdown';
 
 import { electronEnv, electronExecutable } from './lib/electron.ts';
 import { log } from './lib/log.ts';
+import { assertPortOwner } from './lib/port-owner.ts';
 
 const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
 const DEFAULT_RENDERER_URL = 'http://127.0.0.1:3417';
@@ -57,7 +59,11 @@ async function waitForRenderer(url: string): Promise<void> {
   }
 }
 
+// The watch build is a development build (SEC-030): source maps and the dev renderer support. tsdown.config.ts reads this.
+process.env.ESCRITORIO_DEV_BUILD = '1';
+
 const url = rendererUrl();
+const rendererPort = Number(new URL(url).port);
 let electron: ChildProcess | undefined;
 let restarting = false;
 let shuttingDown = false;
@@ -95,12 +101,26 @@ function startElectron(): void {
     electron = undefined;
     if (restarting && !shuttingDown) {
       restarting = false;
-      startElectron();
+      void startVerifiedElectron();
       return;
     }
     log(`[dev] Electron exited (code ${String(code)})`);
     void shutdown(code ?? 0);
   });
+}
+
+/** SEC-037: the window never opens (or reopens) on a server that is not the Next.js server of this `pnpm dev` tree. */
+async function startVerifiedElectron(): Promise<void> {
+  try {
+    await assertPortOwner(rendererPort);
+  } catch (error) {
+    console.error(`[dev] ${error instanceof Error ? error.message : String(error)}`);
+    await shutdown(1);
+    return;
+  }
+  if (shuttingDown) return;
+  log(`[dev] the port ${String(rendererPort)} belongs to the Next.js server of this pnpm dev`);
+  startElectron();
 }
 
 function scheduleRestart(name: string): void {
@@ -131,7 +151,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 try {
   await initialBuild;
   await waitForRenderer(url);
-  startElectron();
+  await startVerifiedElectron();
 } catch (error) {
   console.error(`[dev] ${error instanceof Error ? error.message : String(error)}`);
   await shutdown(1);

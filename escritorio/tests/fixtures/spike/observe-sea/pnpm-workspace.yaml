@@ -7,5 +7,6 @@ trustPolicy: no-downgrade
 trustLockfile: false
 blockExoticSubdeps: true
 strictDepBuilds: true
+verifyDepsBeforeRun: warn
 skills:
   dirs: []

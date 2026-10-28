@@ -13,6 +13,7 @@ trustLockfile: false
 blockExoticSubdeps: true
 
 strictDepBuilds: true
+verifyDepsBeforeRun: warn
 
 skills:
   dirs: []

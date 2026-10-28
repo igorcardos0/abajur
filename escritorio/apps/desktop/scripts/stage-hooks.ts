@@ -33,7 +33,9 @@ const binDir = path.resolve(values['bin-dir'] ?? DEFAULT_BIN_DIR);
 
 try {
   const result = await stageHooks({ binDir, destDir: DEST_DIR });
-  log(`Hooks staged for the packager (manifest version ${result.version}):`);
+  log(
+    `Hooks staged for the packager (manifest version ${result.version}, REDACT_VERSION ${result.redactVersion}):`,
+  );
   log(`  from ${binDir}`);
   log(`  to   ${result.destDir}`);
   for (const file of result.files) {

@@ -47,7 +47,7 @@ SEC antigos ainda ABERTO: SEC-025, SEC-026, SEC-027, SEC-028, SEC-030, SEC-031 (
 | SEC-011 switches | CORRIGIDO_PARCIAL → SEC-036 | .3; **reproduzido pelo lead** (`lead-seguranca/inf-g01-repro.out.txt`) |
 | SEC-015, 016, 029 | VERIFICADO | .1 PoCs instalador, junction, `build.rs` |
 | SEC-022 `z.json()` | CORRIGIDO_PARCIAL → SEC-039 | .2 `poc-sec022` (`RangeError` em profundidade 20 000) |
-| SEC-025, 026, 027, 028, 030, 031 | ABERTO (BAIXA) | .3: sem correção enviada ou previstos para a O4 |
+| SEC-025, 026, 027, 028, 030, 031 | ABERTO (BAIXA) | .3: sem correção enviada ou previstos para a O4. **Correção ciclo 1 (lead-infra, commit pendente):** SEC-025 → `security.ts` (toda sessão via `session-created`, Bluetooth, seletores HID/serial/USB, corretor ortográfico, filtro `<all_urls>` com `isAllowedRequest`), teste `security.test.ts` e `request-policy.test.ts`; SEC-026 → allowlist de extensões, sem dotfile e sem `%` residual em `resolve-app-path.ts`/`mime.ts`, `Sec-Fetch-Site`/`Origin` no handler, testes `protocol-handler.test.ts` e `resolve-app-path.test.ts`; SEC-030 → build de release sem `.map`, sem `sourceMappingURL`, sem CSP de dev nem origem `127.0.0.1:3417` (`check-bundles` falha o build), teste `bundle-checks.test.ts` (o renderer dentro do ASAR segue para a O4); SEC-031 → `pnpm verify:security` (`scripts/verify-security.mjs`, 19 testes) com audit completo e OSV; o Electron 45.1.0 só passa das 72 h em 2026-10-30 e **não foi forçado** (runbook §9). SEC-027/028: de outros leads. |
 | SEC-032 telemetria | VERIFICADO | .3 |
 | SEC-033 `__proto__` como nome | ABERTO (BAIXA) | .1 `engine-proto-names` |
 | CORR04-a/b/c (3 MEDIAS do `f94f955`) | VERIFICADO | .1, com vetores próprios nos dois motores, leitura 3 = `c515aec` |
@@ -117,6 +117,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
   - ligar o runtime em dev só com uma flag explícita.
 - Teste de regressão sugerido: servidor falso na 3417 → saída ≠ 0 e o Electron não sobe.
 - Status: ABERTO (SR-080 PARCIAL, SC-13 CRITICA: **bloqueia**)
+- Correção (ciclo 1, lead-infra, commit pendente): o `dev.ts` confere pelo PID, antes de abrir e de reabrir o Electron, que todo processo que escuta na 3417 é um `node` rodando o servidor do Next e descendente da mesma árvore `pnpm dev` (ancestral comum `turbo`/`pnpm`/`node`, nunca o terminal); senão aborta com `servidor de dev não reconhecido` (saída 1, Electron não sobe). Código `apps/desktop/scripts/lib/port-owner.ts`; teste `apps/desktop/src/main/port-owner.test.ts` (16 casos: tabelas de processo, servidor falso, e 3 com o sistema real). Validado com um `next dev` real: aceito. **Falta o lead-backend:** flag explícita para o runtime real em dev (`index.ts:171,181`).
 
 ### SEC-038 — `stage:hooks` não confere o `REDACT_VERSION`; o hook preparado é 1.1.0 (INF-G03)
 - Severidade: MEDIA — CVSS:3.1/AV:L/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N (4,7) | CWE-1329
@@ -127,6 +128,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: o `stage:hooks` e o `dist` da O4 rodam `escritorio-hook.exe version`, comparam com o `REDACT_VERSION` do `rules.json` e exigem `rules_source: core`. Antes da O4, refazer o stage com o hook 1.1.4.
 - Teste de regressão sugerido: um exe falso com 1.1.0 diante do catálogo 1.1.4 → `StageHooksError`.
 - Status: ABERTO (SR-138 NAO_ATENDIDO, G-RX-13)
+- Correção (ciclo 1, lead-infra, commit pendente): `stage:hooks` roda `escritorio-hook.exe version` e exige o `REDACT_VERSION` do `@escritorio/core/redact` e `rules_source: core`, no `target/release` e na cópia preparada (`REDACT_VERSION_MISMATCH` / `HOOK_VERSION_UNREADABLE`, com o comando de rebuild). Teste `apps/desktop/src/main/stage-hooks.test.ts` (exe 1.1.0 diante de 1.1.4 → erro, nada preparado). Contra os artefatos reais: o hook de `release/resources/hooks` é 1.1.0 e seria recusado. **Pendente:** refazer build:native, make-manifest e stage:hooks quando o catálogo 1.1.5 do lead-backend fechar (o `rules.json` está em mudança).
 
 ### SEC-039 — `JsonObjectSchema` sem limite de profundidade e tamanho; `ReplaySnapshot.state` sem schema (AUT-G01, resto do SEC-022)
 - Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:L (2,5) | CWE-674, CWE-770
@@ -220,6 +222,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: aceitar só os valores `warn`, `error` e `false`, no modo estático, no `--effective` e no `checkEnv`.
 - Teste de regressão sugerido: `install` → FAIL.
 - Status: ABERTO
+- Correção (ciclo 1, lead-infra, commit pendente): `verifyDepsBeforeRun` ∈ {`warn`, `error`, `false`} no estático (ausente também falha), no `--effective`, em `pnpm_config_verify_deps_before_run` e no campo `pnpm` do `package.json`. Testes em `scripts/verify-supply-chain.test.mjs` (`SEC-047: …`, 4 casos); o gate antigo aceitava `install`. Os dois `pnpm-workspace.yaml` de `tests/fixtures/spike` ganharam `verifyDepsBeforeRun: warn`.
 
 ### SEC-048 — A varredura de configuração aninhada pula pastas com nome normalizado `node_modules` (INF-G05)
 - Severidade: BAIXA — CVSS 3,6 | CWE-436
@@ -230,6 +233,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: pular só o nome literal.
 - Teste de regressão sugerido: o modo estático reprova `packages/Node_Modules`.
 - Status: ABERTO
+- Correção (ciclo 1, lead-infra, commit pendente): a varredura pula só as pastas de nome literal `node_modules` e `.git`. Teste `SEC-048: Node_Modules (grafia diferente) e largura total…` (4 pastas) em `scripts/verify-supply-chain.test.mjs`; verificado que o gate antigo passava.
 
 ### SEC-049 — Segredo em número JSON sob chave sensível nunca é mascarado (lead-seguranca, decisão 2 do CORR-04)
 - Severidade: BAIXA — CVSS:3.1/AV:L/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N (2,5) | CWE-312

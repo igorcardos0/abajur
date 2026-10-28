@@ -325,6 +325,72 @@ describe('aceite: política enfraquecida (SR-145)', () => {
     assert.deepEqual([...ok.failed].sort(), [...baselineFails()].sort(), ok.stdout);
   });
 
+  test('SEC-047: verifyDepsBeforeRun só aceita warn, error ou false (install e ausente falham)', () => {
+    const install = makeCopy();
+    mutate(
+      install,
+      'pnpm-workspace.yaml',
+      /^verifyDepsBeforeRun: warn$/m,
+      'verifyDepsBeforeRun: install',
+    );
+    assertFails(run(['--root', install]), ['SR-145 verifyDepsBeforeRun']);
+    const absent = makeCopy();
+    mutate(absent, 'pnpm-workspace.yaml', /^verifyDepsBeforeRun: warn\n/m, '');
+    assertFails(run(['--root', absent]), ['SR-145 verifyDepsBeforeRun']);
+    for (const value of ['error', 'false']) {
+      const dir = makeCopy();
+      mutate(
+        dir,
+        'pnpm-workspace.yaml',
+        /^verifyDepsBeforeRun: warn$/m,
+        `verifyDepsBeforeRun: ${value}`,
+      );
+      const r = run(['--root', dir]);
+      assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), `${value}: ${r.stdout}`);
+    }
+  });
+
+  test('SEC-047: pnpm_config_verify_deps_before_run=install no ambiente falha', () => {
+    const r = run(
+      ['--root', makeCopy()],
+      cleanEnv({ pnpm_config_verify_deps_before_run: 'install' }),
+    );
+    assertFails(r, ['SR-145 variáveis de ambiente']);
+    const ok = run(
+      ['--root', makeCopy()],
+      cleanEnv({ pnpm_config_verify_deps_before_run: 'error' }),
+    );
+    assert.deepEqual([...ok.failed].sort(), [...baselineFails()].sort(), ok.stdout);
+  });
+
+  test('SEC-047: verifyDepsBeforeRun no campo pnpm do package.json falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'apps/web/package.json', (j) => {
+      j.pnpm = { verifyDepsBeforeRun: 'install' };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+
+  test('SR-144: o script verify precisa rodar pnpm install --frozen-lockfile', () => {
+    for (const verify of [
+      'node scripts/verify-supply-chain.mjs --effective && pnpm run lint',
+      'pnpm install && pnpm run lint',
+      'pnpm install --frozen-lockfile --no-frozen-lockfile && pnpm run lint',
+      'pnpm install --frozen-lockfile --fix-lockfile && pnpm run lint',
+    ]) {
+      const dir = makeCopy();
+      editJson(dir, 'package.json', (j) => {
+        j.scripts.verify = verify;
+      });
+      assertFails(run(['--root', dir]), ['SR-144 verify com lockfile congelado']);
+    }
+    const ok = makeCopy();
+    editJson(ok, 'package.json', (j) => {
+      j.scripts.verify = 'pnpm install --frozen-lockfile && pnpm run lint';
+    });
+    assert.deepEqual([...run(['--root', ok]).failed], [...baselineFails()]);
+  });
+
   test('.npmrc na raiz falha', () => {
     const dir = makeCopy();
     writeFileSync(path.join(dir, '.npmrc'), 'registry=https://example.invalid/\n');
@@ -742,6 +808,22 @@ describe('SEC-002: arquivos de configuração do pnpm fora da raiz', () => {
     writeFileSync(path.join(dir, 'apps/web/node_modules/foo/pnpm-workspace.yaml'), nested);
     const r = run(['--root', dir]);
     assert.deepEqual([...r.failed].sort(), [...baselineFails()].sort(), r.stdout);
+  });
+
+  test('SEC-048: Node_Modules (grafia diferente) e largura total não são node_modules', () => {
+    for (const folder of [
+      'packages/Node_Modules',
+      'packages/NODE_MODULES',
+      'packages/ｎｏｄｅ_ｍｏｄｕｌｅｓ',
+      'packages/.GIT',
+    ]) {
+      const dir = makeCopy();
+      mkdirSync(path.join(dir, folder), { recursive: true });
+      writeFileSync(path.join(dir, folder, 'pnpm-workspace.yaml'), nested);
+      const r = run(['--root', dir]);
+      assertFails(r, ['SR-145 configuração aninhada']);
+      assert.match(r.stdout, /pnpm-workspace aninhado/);
+    }
   });
 
   test('link para diretório fora de node_modules falha (não é seguido)', () => {
@@ -1192,6 +1274,15 @@ describe('--effective com um pnpm simulado (lógica da comparação, sem depende
     assertFails(run(['--root', makeCopy(), '--effective'], env), [
       'SR-145 política efetiva (pnpm config list)',
     ]);
+  });
+
+  test('SEC-047: verifyDepsBeforeRun=install na configuração efetiva falha', () => {
+    const r = run(
+      ['--root', makeCopy(), '--effective'],
+      fakePnpm({ verifyDepsBeforeRun: 'install' }),
+    );
+    assertFails(r, ['SR-145 política efetiva (pnpm config list)']);
+    assert.match(r.stdout, /verifyDepsBeforeRun="install"/);
   });
 
   test('permissions ativo sem estar no YAML (config global) falha', () => {

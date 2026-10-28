@@ -9,6 +9,7 @@ import {
   BUNDLE_POLICIES,
   checkBundle,
   checkBundles,
+  checkReleaseHygiene,
   findModuleReferences,
   type BundlePolicy,
 } from '../../scripts/lib/bundle-checks.ts';
@@ -174,6 +175,48 @@ describe('checkBundle (policies against a temporary dist)', () => {
     const reports = checkBundles(dist);
     expect(reports).toHaveLength(BUNDLE_POLICIES.length);
     expect(reports.every((report) => !report.ok)).toBe(true);
+  });
+});
+
+describe('checkReleaseHygiene (SEC-030 / SR-136)', () => {
+  let dist: string;
+  beforeEach(async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'esc-hygiene-'));
+    await mkdir(path.join(dist, 'main'), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(dist, { recursive: true, force: true });
+  });
+
+  it('accepts a bundle with no map and no development support', async () => {
+    await writeFile(path.join(dist, 'main', 'index.mjs'), 'export const csp = "script-src self";');
+    expect(checkReleaseHygiene(dist)).toEqual({ ok: true, problems: [] });
+  });
+
+  it.each([
+    ['a source map file', 'index.mjs.map', '{}', '.map'],
+    [
+      'a sourceMappingURL reference',
+      'index.mjs',
+      '//# sourceMappingURL=index.mjs.map',
+      'sourceMappingURL=',
+    ],
+    ['the development CSP', 'index.mjs', `const csp = "script-src 'unsafe-eval'";`, 'unsafe-eval'],
+    [
+      'the dev renderer origin',
+      'index.mjs',
+      'const o = "http://127.0.0.1:3417";',
+      '127.0.0.1:3417',
+    ],
+  ])('refuses %s', async (_label, file, content, expected) => {
+    await writeFile(path.join(dist, 'main', file), content);
+    const report = checkReleaseHygiene(dist);
+    expect(report.ok).toBe(false);
+    expect(report.problems.join(' ')).toContain(expected);
+  });
+
+  it('refuses a folder that does not exist', () => {
+    expect(checkReleaseHygiene(path.join(dist, 'nope')).ok).toBe(false);
   });
 });
 

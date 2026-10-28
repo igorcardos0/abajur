@@ -67,7 +67,12 @@ const POLICY_KEYS = [
   'managePackageManagerVersions',
   'packageManagerStrict',
   'packageManagerStrictVersion',
+  'verifyDepsBeforeRun',
 ];
+
+// SEC-047: the only values of verifyDepsBeforeRun that keep an implicit `pnpm install` out of `pnpm run`/`exec`
+// (the pnpm default and `install` start one, outside the install lock of _regras-paralelo.md §1).
+const VERIFY_DEPS_VALUES = ['warn', 'error', false];
 
 // Settings that run code or change dependency resolution/auditing outside the reviewed YAML values. Each
 // one present in pnpm-workspace.yaml needs a PM-NN row in runbook §8.2 (table "ID | Mecanismo |
@@ -95,7 +100,6 @@ const TOP_LEVEL_KEYS = new Set([
   'catalogs',
   'catalogMode',
   'saveExact',
-  'verifyDepsBeforeRun',
   // policy (values validated below)
   'strictDepBuilds',
   'dangerouslyAllowAllBuilds',
@@ -107,6 +111,7 @@ const TOP_LEVEL_KEYS = new Set([
   'trustPolicyExclude',
   'trustLockfile',
   'blockExoticSubdeps',
+  'verifyDepsBeforeRun',
   'allowBuilds',
   'skills',
   'registry',
@@ -130,7 +135,8 @@ const PNPMFILE_NAMES = [
 // Windows file names are case-insensitive.
 const WORKSPACE_FILE_NAMES = ['pnpm-workspace.yaml', 'pnpm-workspace.yml'];
 const CONFIG_FILE_NAMES = new Set([...WORKSPACE_FILE_NAMES, '.npmrc', ...PNPMFILE_NAMES]);
-// Directories never walked when looking for nested configuration files.
+// Directories never walked when looking for nested configuration files. Matched against the LITERAL folder name
+// (SEC-048): `Node_Modules` or a full-width spelling is an ordinary package folder for pnpm and Turborepo.
 const CONFIG_WALK_SKIP = new Set(['node_modules', '.git']);
 
 // Format/invisible characters and non-ASCII spaces: removed by normalizeKey so a key such as
@@ -203,6 +209,7 @@ function runStaticChecks({ root, env }) {
   checkPnpmfile(root, pass, fail);
   checkNestedConfig(root, runbook, pass, fail);
   checkManifestPnpmFields(root, ws, pass, fail);
+  checkVerifyScript(root, pass, fail);
 
   // ---- Lockfile (SC-06) ---------------------------------------------------------------------
   /** @type {Record<string, any>[] | null} */
@@ -293,6 +300,8 @@ function checkPolicy(ws, wsRaw, runbook, pass, fail) {
   expect('trustPolicyIgnoreAfter', () => false, 'ausente (ignora a trust policy por idade)', true);
   expect('trustLockfile', (v) => v === false, 'false');
   expect('blockExoticSubdeps', (v) => v === true, 'true');
+  // SEC-047: absent would mean the pnpm default (install), so it must be explicit.
+  expect('verifyDepsBeforeRun', (v) => VERIFY_DEPS_VALUES.includes(v), "'warn', 'error' ou false");
   // SEC-013: only the official registry, and no registry map (per-scope override) at all.
   expect('registry', (v) => isOfficialRegistry(v), `ausente ou ${OFFICIAL_REGISTRY}`, true);
   expect('registries', () => false, 'ausente (sem registro por escopo)', true);
@@ -622,6 +631,7 @@ function checkEnv(env, pass, fail) {
     trustpolicy: (v) => v === 'no-downgrade',
     trustlockfile: (v) => v === 'false',
     blockexoticsubdeps: (v) => v === 'true',
+    verifydepsbeforerun: (v) => VERIFY_DEPS_VALUES.map(String).includes(v),
     registry: (v) => isOfficialRegistry(v),
   };
   const policy = new Set(POLICY_KEYS.map(normalizeKey));
@@ -721,7 +731,7 @@ function checkNestedConfig(root, runbook, pass, fail) {
       const child = rel ? `${rel}/${d.name}` : d.name;
       const lower = d.name.normalize('NFKC').replace(INVISIBLE, '').toLowerCase();
       if (CONFIG_FILE_NAMES.has(lower)) found.push(child);
-      if (CONFIG_WALK_SKIP.has(lower)) continue;
+      if (CONFIG_WALK_SKIP.has(d.name)) continue;
       if (d.isSymbolicLink()) {
         if (isDir(path.join(root, child)))
           links.push(`${child}: link para diretório (não seguido)`);
@@ -849,6 +859,34 @@ function checkManifestPnpmFields(root, ws, pass, fail) {
   }
   if (problems.length) return fail(id, problems.join('; '));
   return pass(id, `${rels.length} package.json sem chave de política no campo pnpm`);
+}
+
+/**
+ * SR-144 (SC-01): `pnpm verify` installs with a frozen lockfile, so a package.json changed without the lockfile fails
+ * instead of resolving new versions. Flags that undo the freeze are refused.
+ * @param {string} root
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkVerifyScript(root, pass, fail) {
+  const id = 'SR-144 verify com lockfile congelado';
+  try {
+    const json = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const script =
+      isPlainObject(json) && isPlainObject(json.scripts) ? json.scripts.verify : undefined;
+    if (typeof script !== 'string')
+      return fail(id, 'o package.json da raiz não tem o script "verify"');
+    if (!/(^|&&\s*)pnpm install --frozen-lockfile(\s|$)/.test(script)) {
+      return fail(id, 'o script "verify" não roda "pnpm install --frozen-lockfile"');
+    }
+    const undo = /--no-frozen-lockfile|--frozen-lockfile=false|--fix-lockfile|--force\b/.exec(
+      script,
+    );
+    if (undo) return fail(id, `o script "verify" desfaz o lockfile congelado (${undo[0]})`);
+    return pass(id, '"verify" roda "pnpm install --frozen-lockfile"');
+  } catch (e) {
+    return fail(id, `package.json da raiz ilegível: ${errMsg(e)}`);
+  }
 }
 
 /**
@@ -1382,7 +1420,7 @@ const DEFAULT_REGISTRIES = new Set([
 ]);
 // Effective keys compared between the root and every workspace package directory (a nested
 // pnpm-workspace.yaml, a link or anything else that changes them per directory shows up here).
-const EFFECTIVE_KEYS = [...POLICY_KEYS, 'audit', 'verifyDepsBeforeRun', '@jsr:registry'];
+const EFFECTIVE_KEYS = [...POLICY_KEYS, 'audit', '@jsr:registry'];
 
 /**
  * @param {string} root
@@ -1479,6 +1517,7 @@ function effectiveProblems(cfg, ws) {
   want('trustPolicyIgnoreAfter', (v) => v === undefined, 'ausente');
   want('trustLockfile', (v) => v === false, 'false');
   want('blockExoticSubdeps', (v) => v === true, 'true');
+  want('verifyDepsBeforeRun', (v) => VERIFY_DEPS_VALUES.includes(v), "'warn', 'error' ou false");
   want('skills', (v) => stableJson(v) === stableJson({ dirs: [] }), '{dirs: []}');
   want('registry', (v) => isOfficialRegistry(v), OFFICIAL_REGISTRY);
   const regs = isPlainObject(cfg.registries) ? cfg.registries : {};

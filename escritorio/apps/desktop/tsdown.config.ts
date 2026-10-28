@@ -38,15 +38,25 @@ const BUNDLED_PACKAGES = [/^@escritorio\//, 'zod', 'drizzle-orm'];
 /** Runtime of the Electron version in the catalog (Electron 45 embeds Node 24 and Chromium 156). */
 const NODE_TARGET = 'node24';
 
+/**
+ * Development build: `pnpm dev` (watch) and `pnpm --filter @escritorio/desktop build:dev` set ESCRITORIO_DEV_BUILD=1.
+ * Anything else is a release build (SEC-030 / SR-136): no source maps, no `sourceMappingURL`, and the dev renderer
+ * support (origin, development CSP) is compiled out through `__ESCRITORIO_DEV_BUILD__` (src/main/build-mode.ts).
+ * scripts/check-bundles.ts proves it on every `pnpm build`.
+ */
+const DEV_BUILD = process.env.ESCRITORIO_DEV_BUILD === '1';
+
 const shared = {
   platform: 'node',
   target: NODE_TARGET,
-  sourcemap: true,
+  sourcemap: DEV_BUILD,
+  define: { __ESCRITORIO_DEV_BUILD__: JSON.stringify(DEV_BUILD) },
   clean: true,
   hash: false,
   dts: false,
-  // Keep the output readable for stack traces and reviews; size is irrelevant for a local main process.
-  minify: false,
+  // Never mangled or compressed (size is irrelevant for a local main process). A release build still removes the
+  // branches the `define` above made dead, which is what compiles the dev support out (SEC-030).
+  minify: DEV_BUILD ? false : 'dce-only',
   logLevel: 'warn',
   failOnWarn: true,
 } satisfies UserConfig;

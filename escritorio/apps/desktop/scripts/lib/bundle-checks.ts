@@ -10,7 +10,7 @@
 //   - main, control server, session host: their own short allowlists below.
 // Anything else (a bare package that should have been bundled, a path outside `dist/`) is a build failure, which is
 // also the supply-chain guard: a new package never reaches a bundle without someone adding it to a list.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export type ReferenceKind = 'static' | 'dynamic' | 'require';
@@ -228,4 +228,53 @@ export function checkBundles(
   policies: readonly BundlePolicy[] = BUNDLE_POLICIES,
 ): BundleReport[] {
   return policies.map((policy) => checkBundle(distDir, policy));
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Release hygiene (SEC-030 / SR-136): a release `dist/` carries no development support.
+// ------------------------------------------------------------------------------------------------------------------
+
+/** Text that exists in a bundle only when dev support or debug aids were compiled in. */
+export const RELEASE_FORBIDDEN_TEXT: readonly { readonly text: string; readonly why: string }[] = [
+  { text: "'unsafe-eval'", why: 'the development CSP (next dev needs eval)' },
+  { text: '127.0.0.1:3417', why: 'the origin of the development renderer' },
+  { text: 'sourceMappingURL=', why: 'a source map reference' },
+];
+
+export interface ReleaseHygieneReport {
+  readonly ok: boolean;
+  readonly problems: readonly string[];
+}
+
+function walkFiles(dir: string, relative = ''): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(path.join(dir, relative), { withFileTypes: true })) {
+    const child = relative === '' ? entry.name : `${relative}/${entry.name}`;
+    if (entry.isDirectory()) files.push(...walkFiles(dir, child));
+    else files.push(child);
+  }
+  return files;
+}
+
+/**
+ * Fails when `distDir` has a source map, a `sourceMappingURL` reference, the development CSP or the dev renderer origin.
+ * Run on release builds only (`pnpm build`); a development build (`pnpm dev`, `build:dev`) is expected to fail it.
+ * Source text in comments is not a problem for the strings above: tsdown does not keep non-legal comments, and the
+ * check reads the bundles as they are written.
+ */
+export function checkReleaseHygiene(distDir: string): ReleaseHygieneReport {
+  if (!existsSync(distDir)) return { ok: false, problems: [`${distDir} does not exist`] };
+  const problems: string[] = [];
+  for (const file of walkFiles(distDir)) {
+    if (file.endsWith('.map')) {
+      problems.push(`${file}: source map in a release build`);
+      continue;
+    }
+    if (!/\.(mjs|cjs|js)$/.test(file)) continue;
+    const text = readFileSync(path.join(distDir, file), 'utf8');
+    for (const { text: forbidden, why } of RELEASE_FORBIDDEN_TEXT) {
+      if (text.includes(forbidden)) problems.push(`${file}: contains ${forbidden} (${why})`);
+    }
+  }
+  return { ok: problems.length === 0, problems };
 }
