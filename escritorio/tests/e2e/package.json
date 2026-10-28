@@ -1,0 +1,23 @@
+{
+  "name": "@escritorio/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end, visual-regression and accessibility tests of the Escritório desktop app (Playwright for Electron).",
+  "scripts": {
+    "test": "playwright test",
+    "test:update-snapshots": "playwright test specs/visual --update-snapshots",
+    "test:list": "playwright test --list",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@escritorio/config": "workspace:*",
+    "@playwright/test": "1.64.1",
+    "@types/node": "catalog:",
+    "electron": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

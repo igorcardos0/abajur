@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Escritorio perf - canvas benchmark</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      Test page of @escritorio/perf (RNF-04). It animates N agent-like sprites on a 2D canvas at the display
+      refresh rate and exposes the same hook the real app is asked to expose (window.__escritorioPerf), so
+      the frame meter can be validated before the real PixiJS scene exists.
+
+      Query parameters (all optional):
+        mode   light (default) | heavy. `heavy` is the negative control: it MUST violate RNF-04.
+        n      number of animated sprites. Default 33 (RNF-04). `heavy` defaults to 1500.
+        burn   milliseconds of synchronous CPU work per frame (busy loop). Default 0. `heavy` defaults to 24,
+               which caps the frame rate below 42 fps on any machine (hardware independent on purpose).
+        fx     number of full-screen gradient + blurred-shadow passes per frame. Default 0. `heavy`: 3.
+
+      No network, no storage, no external script: the CSP below enforces it.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0f1220;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <script>
+      'use strict';
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var mode = params.get('mode') === 'heavy' ? 'heavy' : 'light';
+        function intParam(name, fallback) {
+          var raw = params.get(name);
+          if (raw === null) return fallback;
+          var value = Number.parseInt(raw, 10);
+          return Number.isFinite(value) && value >= 0 ? value : fallback;
+        }
+        var agentCount = intParam('n', mode === 'heavy' ? 1500 : 33);
+        var burnMs = intParam('burn', mode === 'heavy' ? 24 : 0);
+        var fxPasses = intParam('fx', mode === 'heavy' ? 3 : 0);
+
+        var canvas = document.getElementById('scene');
+        var width = window.innerWidth;
+        var height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+        var ctx = canvas.getContext('2d', { alpha: false });
+
+        // Deterministic agent layout: a grid of desks (33 agents -> 8 x 5 cells), same positions every run.
+        var columns = Math.max(1, Math.ceil(Math.sqrt((agentCount * width) / height)));
+        var rows = Math.max(1, Math.ceil(agentCount / columns));
+        var cellW = width / columns;
+        var cellH = height / rows;
+        var agents = [];
+        for (var i = 0; i < agentCount; i += 1) {
+          agents.push({
+            x: (i % columns) * cellW + cellW / 2,
+            y: Math.floor(i / columns) * cellH + cellH / 2,
+            phase: (i * 0.7) % (Math.PI * 2),
+            hue: (i * 47) % 360,
+          });
+        }
+
+        var scale = Math.max(0.35, Math.min(1, Math.min(cellW, cellH) / 90));
+
+        function drawAgent(agent, t) {
+          var bob = Math.sin(t / 380 + agent.phase) * 3 * scale;
+          var arm = Math.sin(t / 90 + agent.phase) * 6 * scale; // typing motion
+          var x = agent.x;
+          var y = agent.y + bob;
+          // desk
+          ctx.fillStyle = '#242b45';
+          ctx.fillRect(x - 28 * scale, y + 14 * scale, 56 * scale, 12 * scale);
+          // body
+          ctx.fillStyle = 'hsl(' + agent.hue + ' 60% 55%)';
+          ctx.fillRect(x - 10 * scale, y - 8 * scale, 20 * scale, 24 * scale);
+          // head
+          ctx.beginPath();
+          ctx.arc(x, y - 16 * scale, 9 * scale, 0, Math.PI * 2);
+          ctx.fillStyle = '#f2d2b6';
+          ctx.fill();
+          // arms
+          ctx.fillStyle = 'hsl(' + agent.hue + ' 60% 40%)';
+          ctx.fillRect(x - 18 * scale, y + 2 * scale + arm, 8 * scale, 4 * scale);
+          ctx.fillRect(x + 10 * scale, y + 2 * scale - arm, 8 * scale, 4 * scale);
+          // screen
+          ctx.fillStyle = (Math.floor(t / 160 + agent.phase * 3) & 1) === 0 ? '#58e6a9' : '#3aa8ff';
+          ctx.fillRect(x - 12 * scale, y + 6 * scale, 24 * scale, 7 * scale);
+        }
+
+        function burn(ms) {
+          var end = performance.now() + ms;
+          var sink = 0;
+          while (performance.now() < end) sink += Math.sqrt(sink + 1);
+          return sink;
+        }
+
+        function drawEffects(t) {
+          for (var pass = 0; pass < fxPasses; pass += 1) {
+            var gradient = ctx.createLinearGradient(0, 0, width, height);
+            gradient.addColorStop(0, 'hsla(' + ((t / 20 + pass * 90) % 360) + ' 70% 50% / 0.08)');
+            gradient.addColorStop(
+              1,
+              'hsla(' + ((t / 20 + pass * 90 + 120) % 360) + ' 70% 50% / 0.08)',
+            );
+            ctx.fillStyle = gradient;
+            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowBlur = 24;
+            ctx.fillRect(
+              40 + pass * 30,
+              40 + pass * 30,
+              width - 80 - pass * 60,
+              height - 80 - pass * 60,
+            );
+            ctx.shadowBlur = 0;
+          }
+        }
+
+        var hook = {
+          ready: false,
+          agentCount: agentCount,
+          // The "clock" of the scene: free-running from requestAnimationFrame time, no external events needed.
+          clock: { mode: 'free-running', source: 'requestAnimationFrame' },
+          page: { mode: mode, burnMs: burnMs, fxPasses: fxPasses, width: width, height: height },
+        };
+        window.__escritorioPerf = hook;
+
+        function frame(t) {
+          ctx.fillStyle = '#0f1220';
+          ctx.fillRect(0, 0, width, height);
+          for (var i = 0; i < agents.length; i += 1) drawAgent(agents[i], t);
+          drawEffects(t);
+          if (burnMs > 0) burn(burnMs);
+          if (!hook.ready) hook.ready = true;
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>

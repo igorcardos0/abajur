@@ -1,0 +1,22 @@
+{
+  "name": "@escritorio/perf",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Performance measurements of Escritório (RNF-04 frame rate today; hooks, ingestion and replay reserved).",
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "measure:fps": "node src/measure-fps.ts"
+  },
+  "devDependencies": {
+    "@escritorio/config": "workspace:*",
+    "@types/node": "catalog:",
+    "electron": "catalog:",
+    "eslint": "catalog:",
+    "playwright-core": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

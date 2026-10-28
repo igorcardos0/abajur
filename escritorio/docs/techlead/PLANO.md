@@ -31,6 +31,9 @@
     - **RNF-01** passa a ser medido como acréscimo sobre o piso de criação de processo do Windows: total − piso ≤ 10 ms no p95;
     - timeout do hook de controle de 600 s, com pausa máxima de 570 s;
     - o app ou o instalador cria `%LOCALAPPDATA%\Escritorio\spool` antes dos hooks, por causa da virtualização MSIX.
+- 1.2.1 (2026-10-28):
+  - **RNF-04:** o limite do frame no p95 passa a ser `max(16 ms, 1,05 × período de refresh do monitor)`. A 60 Hz, um limite estrito de 16 ms não é possível. O medidor grava também o `strictPass`. (Pedido P-10 da O1-QA-00.)
+  - **Nome do produto:** Abajur.
 
 ---
 

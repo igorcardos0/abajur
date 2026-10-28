@@ -1,0 +1,12 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Playwright transpiles the specs itself and resolves relative imports with the .ts extension, like the
+    // desktop scripts. DOM types are needed for the functions that Playwright evaluates inside the renderer.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "include": ["."],
+  "exclude": ["node_modules", "test-results", "playwright-report"]
+}

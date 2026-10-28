@@ -1,0 +1,12 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Scripts run directly with Node's type stripping (`node src/measure-fps.ts`), so relative imports keep the
+    // .ts extension and only erasable TypeScript is used. DOM types are needed for the functions that
+    // Playwright evaluates inside the renderer.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src", "*.config.ts"]
+}

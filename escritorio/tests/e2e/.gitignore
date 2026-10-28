@@ -1,0 +1,5 @@
+# Playwright artifacts. By default they are written to node_modules/.cache/e2e (see playwright.config.ts);
+# these entries cover a run with E2E_ARTIFACTS_DIR pointing inside this folder.
+test-results/
+playwright-report/
+blob-report/
