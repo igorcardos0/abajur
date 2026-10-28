@@ -16,7 +16,9 @@
     "real:metrics": "node real/metrics.ts",
     "real:post-uninstall": "node real/post-uninstall.ts",
     "real:restore": "node real/restore.ts",
-    "test:real": "node --test real/lib.test.ts"
+    "test:real": "node --test real/lib.test.ts real/scanners.test.ts helpers/hostile-data.test.ts helpers/packaged.test.ts",
+    "test:packaged": "playwright test -c playwright.packaged.config.ts",
+    "scanners": "node real/scanners.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

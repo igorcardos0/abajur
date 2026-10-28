@@ -94,6 +94,35 @@ void test('window plan: gates, lock around Electron, tripwire env', () => {
   );
 });
 
+void test('window plan (security): the security specs run, the packaged step skips when there is no exe, scanners only on request', () => {
+  const plain = buildSteps({ withVerify: false, skipBench: true });
+  const ids = plain.map((step) => step.id);
+  assert.ok(ids.includes('security') && ids.includes('sec-packaged'));
+  assert.ok(!ids.includes('scanners'), 'scanners must be opt-in (--with-scanners)');
+  assert.match(
+    plain.find((s) => s.id === 'security')?.command ?? '',
+    /playwright test specs\/security$/u,
+  );
+  const packaged = plain.find((s) => s.id === 'sec-packaged');
+  assert.ok(packaged);
+  assert.equal(packaged.electron, true);
+  assert.match(packaged.command, /playwright\.packaged\.config\.ts/u);
+  assert.equal(typeof packaged.requires, 'function');
+
+  const withScanners = buildSteps({ withVerify: false, skipBench: true, withScanners: true });
+  const scanners = withScanners.find((s) => s.id === 'scanners');
+  assert.ok(scanners);
+  assert.equal(scanners.electron, false);
+  assert.ok(!scanners.command.includes('--allow-network'), 'never networked by default');
+  const networked = buildSteps({
+    withVerify: false,
+    skipBench: true,
+    withScanners: true,
+    scannersNetwork: true,
+  });
+  assert.ok(networked.find((s) => s.id === 'scanners')?.command.endsWith('--allow-network'));
+});
+
 void test('parses the Playwright summary', () => {
   assert.deepEqual(
     parsePlaywrightCounts('  1 failed\n  2 flaky\n  40 passed (3.0m)\n  3 skipped'),

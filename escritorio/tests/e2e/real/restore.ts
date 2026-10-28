@@ -93,7 +93,7 @@ function main(): number {
   }
   const bytes = readFileSync(chosen);
   try {
-    JSON.parse(bytes.toString('utf8').replace(/^﻿/u, ''));
+    JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/u, ''));
   } catch {
     report.add('R1', 'the backup is valid JSON', 'FAIL', chosen);
     return report.finish();

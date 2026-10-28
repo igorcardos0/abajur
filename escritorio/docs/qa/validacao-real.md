@@ -131,3 +131,17 @@ Cada meta vira uma linha no relatório `docs/qa/relatorio-validacao-real-<data>.
 | `window:all`                    | PC liberado   | não toca (E2E usa sandbox)                        | janela de testes visuais completa    |
 
 Opções comuns: `--dry-run`, `--claude-dir`, `--data-dir`, `--app-dir`, `--state-dir`, `--evidence-dir` (para ensaiar contra pastas temporárias).
+
+## Anexo B — Cobertura de segurança da janela de testes (gate de segurança, §10.3)
+
+A janela (`window:all`) ganhou os passos `security`, `sec-packaged` e, com `--with-scanners`, `scanners`. O resumo da janela (`resumo-<data>.md`) repete esta tabela com o resultado de cada passo. Um SR só passa de NAO_VERIFICADO a ATENDIDO com o passo verde **e** a evidência lida pelo lead-seguranca.
+
+| SR | Onde é provado | Passo da janela | Observação |
+| --- | --- | --- | --- |
+| SR-079 | `specs/security/electron-hardening.spec.ts`: `typeof process/require/module` indefinidos, janela fora da fábrica (`sandbox:false`, `nodeIntegration:true`, `sandbox:true` sem fábrica) destruída, `<webview>` sem WebContents | `security` | janelas de teste com `show:false` |
+| SR-086, SR-134 | `packaged/inspect.spec.ts`: `--inspect-brk=9229`, `--inspect-brk-node=9229`, `--inspect`, `--inspect-wait`, `--remote-debugging-port/pipe`, `--js-flags`, `--no-sandbox`, `--disable-web-security` saem com código 1 em até 3 s e a 9229 não abre; 9 fuses; `ELECTRON_RUN_AS_NODE` | `sec-packaged` | precisa do instalador da O4-IN-02 (`apps/desktop/release/release/win-unpacked/Abajur.exe` ou `E2E_PACKAGED_EXE`); sem ele o passo é registrado como NAO_DISPONIVEL |
+| SR-105, SR-108, SR-154 | `specs/security/xss.spec.ts` (36 vetores em prompt, briefing, comando, arquivo `.svg`, relatório, erro) e `hosted-cards.spec.ts` (pergunta, plano, fala do TechLead) | `security` | sentinela `window.__xss`, auditoria do DOM e monitor de requisições |
+| SR-107 | `specs/security/hosted-cards.spec.ts`: Trojan Source, ANSI, largura zero, comando de 5 000+ caracteres com "+N caracteres" | `security` | usa o SDK de roteiro (QA-211) |
+| SR-116, SR-162, SR-163 | `specs/security/canary.spec.ts`: tripwire compilado; corpus de 67 positivos em banco, logs, IPC e DOM; 10 linhas `redact_failed` | `security` | o binário do hook é coberto pelo `cargo test` (`observe.rs`); a flag de teste do redact (SR-163) não existe: `test.fixme` |
+| SR-119 | `specs/security/csp-screens.spec.ts`: 3 fixtures x todas as telas, 0 violações de CSP | `security` | |
+| gitleaks, OSV, Syft, Trivy, `cargo audit` | `real/scanners.ts` | `scanners` (`--with-scanners`) | só os que estão no PATH; offline por padrão; `--scanners-network` só com autorização do usuário |

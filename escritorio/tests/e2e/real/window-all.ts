@@ -9,7 +9,7 @@
 //   pnpm --filter @escritorio/e2e window:all -- --with-verify --stop-on-fail --allow-busy
 //
 // Steps (ids): build-before, [verify], build, build-check, e2e-1, e2e-2, flows-x3, baselines, suite-1, suite-2,
-// perf-dry, perf-window, recheck. The build (steps 0) is a gate: if the tripwire build does not match its stamp, nothing
+// perf-dry, perf-window, recheck, security, sec-packaged, [scanners with --with-scanners]. The build (steps 0) is a gate: if the tripwire build does not match its stamp, nothing
 // else runs, because no number is valid on a stale or swapped build (QA-302). Every other step runs even if an earlier one
 // fails, so one window yields all the evidence (use --stop-on-fail to change that).
 // Every command that opens Electron goes through `pnpm electron:lock run`, one app at a time (QA-306).
@@ -29,6 +29,8 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+
+import { findPackagedExe } from '../helpers/packaged.ts';
 
 import {
   appProcesses,
@@ -53,6 +55,8 @@ export interface Step {
   readonly informative?: boolean;
   /** A failure stops the whole window (the build gate). */
   readonly gate?: boolean;
+  /** Returns the reason the step cannot run (the step is then recorded as skipped, NAO_DISPONIVEL), or null. */
+  readonly requires?: () => string | null;
   readonly timeoutMinutes: number;
 }
 
@@ -61,7 +65,12 @@ const FLOWS_RECHECK = ['f6-metricas-fixture', 'f7-hooks-settings', 'f3-pausar-re
   .map((name) => `specs/flows/${name}.spec.ts`)
   .join(' ');
 
-export function buildSteps(options: { withVerify: boolean; skipBench: boolean }): Step[] {
+export function buildSteps(options: {
+  withVerify: boolean;
+  skipBench: boolean;
+  withScanners?: boolean;
+  scannersNetwork?: boolean;
+}): Step[] {
   const steps: Step[] = [
     {
       id: 'build-before',
@@ -163,7 +172,34 @@ export function buildSteps(options: { withVerify: boolean; skipBench: boolean })
       electron: true,
       timeoutMinutes: 20,
     },
+    {
+      id: 'security',
+      title:
+        '6. Security specs (SR-079, 086, 105, 107, 108, 119, 154, 162, 163): specs/security, one run',
+      command: `${E2E} exec playwright test specs/security`,
+      electron: true,
+      timeoutMinutes: 45,
+    },
+    {
+      id: 'sec-packaged',
+      title:
+        '7. Packaged app: --inspect-brk* and the other refused switches, the 9 fuses (SR-086, SR-134), ELECTRON_RUN_AS_NODE',
+      command: `${E2E} exec playwright test -c playwright.packaged.config.ts`,
+      electron: true,
+      requires: () => findPackagedExe(REPO_ROOT).reason,
+      timeoutMinutes: 15,
+    },
   );
+  if (options.withScanners === true) {
+    steps.push({
+      id: 'scanners',
+      title:
+        '8. Scanners (gitleaks, OSV-Scanner, Syft, Trivy, cargo audit): only those on the PATH; NAO_DISPONIVEL otherwise, nothing is downloaded',
+      command: `node tests/e2e/real/scanners.ts${options.scannersNetwork === true ? ' --allow-network' : ''}`,
+      electron: false,
+      timeoutMinutes: 90,
+    });
+  }
   return steps;
 }
 
@@ -297,6 +333,53 @@ function hardFailure(o: Outcome): boolean {
   return (o.status === 'failed' || o.status === 'timeout') && !INFORMATIVE.has(o.id);
 }
 
+/** SR -> where the window proves it (the security gate, section 10.3 of docs/seguranca/relatorio-2026-10-28.md). */
+export const SECURITY_COVERAGE: readonly {
+  readonly sr: string;
+  readonly proof: string;
+  readonly step: string;
+}[] = [
+  {
+    sr: 'SR-079',
+    proof:
+      'specs/security/electron-hardening.spec.ts (typeof process/require, janela fora da fábrica destruída, <webview>)',
+    step: 'security',
+  },
+  {
+    sr: 'SR-086, SR-134',
+    proof:
+      'packaged/inspect.spec.ts (--inspect-brk, --inspect-brk-node, switches recusados, 9 fuses, RUN_AS_NODE)',
+    step: 'sec-packaged',
+  },
+  {
+    sr: 'SR-105, SR-108, SR-154',
+    proof:
+      'specs/security/xss.spec.ts (36 vetores em 7 superfícies, relatório Markdown, .svg) e hosted-cards.spec.ts',
+    step: 'security',
+  },
+  {
+    sr: 'SR-107',
+    proof: 'specs/security/hosted-cards.spec.ts (bidi, ANSI, largura zero, +N caracteres)',
+    step: 'security',
+  },
+  {
+    sr: 'SR-116, SR-162, SR-163',
+    proof:
+      'specs/security/canary.spec.ts (tripwire compilado, corpus em banco/logs/IPC/DOM, redact_failed)',
+    step: 'security',
+  },
+  {
+    sr: 'SR-119',
+    proof: 'specs/security/csp-screens.spec.ts (3 fixtures x todas as telas, 0 violações)',
+    step: 'security',
+  },
+  {
+    sr: 'gitleaks, OSV, Syft, Trivy, cargo audit',
+    proof: 'real/scanners.ts (só os que estão no PATH; NAO_DISPONIVEL registrado)',
+    step: 'scanners',
+  },
+];
+
 function summaryMarkdown(
   outcomes: readonly Outcome[],
   baselines: ReturnType<typeof listBaselines>,
@@ -324,6 +407,25 @@ function summaryMarkdown(
       ? '**ATENÇÃO:** as duas execuções da suíte E2E deram contagens diferentes (instabilidade). Investigar antes de qualquer veredito.'
       : 'As duas execuções da suíte E2E tiveram a mesma contagem (ou não rodaram).',
     '',
+    ...(outcomes.some((o) => o.status === 'skipped')
+      ? [
+          '## NAO_DISPONIVEL (passos pulados, sem baixar nada)',
+          '',
+          ...outcomes
+            .filter((o) => o.status === 'skipped')
+            .map((o) => `- ${o.id}: ${o.tail[0] ?? ''}`),
+          '',
+        ]
+      : []),
+    '## Cobertura de segurança (gate de segurança, 10.3)',
+    '',
+    '| SR | Onde é provado | Passo | Resultado do passo |',
+    '| --- | --- | --- | --- |',
+    ...SECURITY_COVERAGE.map(
+      (row) =>
+        `| ${row.sr} | ${row.proof} | ${row.step} | ${outcomes.find((o) => o.id === row.step)?.status ?? 'não selecionado'} |`,
+    ),
+    '',
     failed.length === 0
       ? 'Nenhum passo falhou.'
       : `Passos com falha: ${failed.map((o) => o.id).join(', ')}. Os logs completos estão em \`${path.relative(REPO_ROOT, path.dirname(failed[0]?.log ?? '')).replaceAll('\\', '/')}\`.`,
@@ -349,13 +451,15 @@ async function main(): Promise<number> {
       skip: { type: 'string' },
       'skip-bench': { type: 'boolean' },
       'with-verify': { type: 'boolean' },
+      'with-scanners': { type: 'boolean' },
+      'scanners-network': { type: 'boolean' },
       'stop-on-fail': { type: 'boolean' },
       'allow-busy': { type: 'boolean' },
     },
   });
   if (values.help === true) {
     console.log(
-      'Usage: window:all [--dry-run] [--only a,b] [--skip a,b] [--skip-bench] [--with-verify] [--stop-on-fail] [--allow-busy]',
+      'Usage: window:all [--dry-run] [--only a,b] [--skip a,b] [--skip-bench] [--with-verify] [--with-scanners [--scanners-network]] [--stop-on-fail] [--allow-busy]',
     );
     return 0;
   }
@@ -365,6 +469,8 @@ async function main(): Promise<number> {
   const all = buildSteps({
     withVerify: values['with-verify'] === true,
     skipBench: values['skip-bench'] === true,
+    withScanners: values['with-scanners'] === true,
+    scannersNetwork: values['scanners-network'] === true,
   });
   const known = new Set(all.map((step) => step.id));
   const only = split(values.only);
@@ -426,6 +532,23 @@ async function main(): Promise<number> {
       continue;
     }
     console.log(`\n=== ${step.id}: ${step.title} ===`);
+    const unmet = step.requires?.() ?? null;
+    if (unmet !== null) {
+      console.log(`=== ${step.id}: skipped, NAO_DISPONIVEL: ${unmet} ===`);
+      outcomes.push({
+        id: step.id,
+        title: step.title,
+        command: wrap(step),
+        exitCode: null,
+        status: 'skipped',
+        seconds: 0,
+        startedAt: '',
+        counts: null,
+        log: '',
+        tail: [`NAO_DISPONIVEL: ${unmet}`],
+      });
+      continue;
+    }
     const outcome = await runStep(step, path.join(dir, `${stamp}-${step.id}.log`));
     outcomes.push(outcome);
     console.log(
