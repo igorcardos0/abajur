@@ -115,6 +115,11 @@ const edge: [string, string][] = [
   ['sec004b_aninhado_xml', '<password>redis://:[REDACTED:x]@EXEMPLOFALSO-n5</password>'],
   ['sec004b_aninhado_header', 'api_key: "Bearer EXEMPLOFALSOn6[REDACTED:x]/EXEMPLOFALSOn7"'],
   ['sec004b_aninhado_token', 'password=ghp_[REDACTED:x]~EXEMPLOFALSO-n8'],
+  // 1.1.3 (review of 443923f): no `keep`; only blanks, closing punctuation, quotes and `@` stay.
+  ['sec004b_sem_keep_percent', '{"secret":"postgres://u:[REDACTED:x]%40EXEMPLOFALSO-k1"}'],
+  ['sec004b_sem_keep_nfkc', '{"secret":"postgres://u:[REDACTED:x]\uff20EXEMPLOFALSO-k2"}'],
+  ['sec004b_sem_keep_zero_width', 'api_key: "https://u:[REDACTED:x]\u200b@EXEMPLOFALSO-k3"'],
+  ['sec004b_arroba_sozinho', 'password=[REDACTED:x]@[REDACTED:y]'],
 ];
 
 function cases(): { id: string; input: string }[] {

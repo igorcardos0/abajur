@@ -146,6 +146,22 @@ que a segurança vem antes da preservação.
   dá `…:[REDACTED:senha]@[REDACTED:segredo]`. No corpus, só o P-010 perde a preservação (99,2 %, limite ≥ 95 %). A
   idempotência continua 100 %, porque a passada é pura. Uma URL sem palavra-chave no usuário mantém o host.
 
+## 1.1.3: SEC-004b sem `keep` (O1-BE-02a-CORR-03, lead-backend)
+
+A revisão do commit 443923f (MÉDIA) apontou que o `keep` da 1.1.2 vinha do casamento inteiro mapeado da visão. Numa
+visão que tira caracteres (`clean`, `percent_decode`), o intervalo preservado podia cobrir texto que não é
+fechamento: `%40`, um `＠` de largura total, caracteres invisíveis. Decisão do techlead: a opção mais simples e
+fechada.
+
+- **O `keep` saiu**, junto com o estado "reivindicado". Um casamento cujo valor é só marcadores não mascara nada e
+  ancora uma linha de continuação; qualquer outro casamento sobre marcadores é recortado.
+- **Depois do recorte, só fica sem máscara** um pedaço feito só de espaço, tab, CR, LF, `,;.:)]}>`, aspas (`'"`) e
+  `@`. Isso vale em qualquer visão e para qualquer regra.
+- **Custo:** `git clone https://x-access-token:<token>@host/caminho` dá `…:[REDACTED:senha][REDACTED:segredo]`.
+  Agora o `@` também some, porque `@host/caminho` é um pedaço só. No corpus, o P-010 continua sendo o único caso
+  abaixo do ideal, e a preservação fica em 99,24 % (limite ≥ 95 %), então a opção do `keep` restrito não foi
+  necessária.
+
 ## Paridade com o Rust
 
 A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o

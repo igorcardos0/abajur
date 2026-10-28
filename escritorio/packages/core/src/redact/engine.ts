@@ -4,14 +4,14 @@
  *
  * One pass over a string:
  *  1. markers already in the text (`[REDACTED:<type>]`) are protected: nothing may overlap them (SR-056). A match
- *     over markers masks every free piece of its value (SEC-004b); a match whose value is only markers claims them
- *     (1.1.2: a claim never suppresses a later match; only the claimer's trailing context may stay in clear);
+ *     over markers masks every free piece of its value except blanks, closing punctuation, quotes and `@` (SEC-004b,
+ *     1.1.3); a match whose value is only markers masks nothing and anchors a continuation line;
  *  2. views are built (raw → json_unescape ×depth → clean → percent_decode), each mapped back to the original;
  *  3. known secrets (SR-060) are searched in every view (highest precedence);
  *  4. rules run by priority (desc, ties in file order); for each rule, every view in order; for each view the
  *     literal pre-filter, then non-overlapping leftmost-first matches; post-filters on the mask group; a match whose
  *     original range overlaps an accepted one is dropped; a rejected match is dropped with no new search inside it;
- *  5. continuation lines (entropy.continuation_line, SR-059 b) after claimed markers, then after accepted spans;
+ *  5. continuation lines (entropy.continuation_line, SR-059 b) after marker-only matches, then after accepted spans;
  *  6. base64 sequences of the raw text not yet covered are decoded and rescanned (rules + known secrets, one level);
  *     a hit masks the whole sequence;
  *  7. every accepted value with ≥ 12 units is also masked wherever else it appears in the string (any view);
@@ -81,7 +81,7 @@ export interface RedactStats {
   base64Unexamined: number;
   /** SEC-004/SEC-004b: masks clipped around a `[REDACTED:` marker found inside the value (and tail pieces after one). */
   markerClipped: number;
-  /** SEC-004b: markers a rule took as its whole value (they then block lower-priority overlapping matches). */
+  /** SEC-004b: markers in rule matches whose value is only markers (they anchor a continuation line; 1.1.3: nothing else). */
   markerClaimed: number;
   /** SEC-018: masks extended over the rest of the token after the rule's upper bound. */
   tokenTail: number;
@@ -132,12 +132,6 @@ interface Span {
   /** Rule that produced the span ('' for protected markers and value searches). */
   rule: string;
   view: string;
-  /**
-   * Claimed marker only (SEC-004b, 1.1.2): the trailing context of the match that claimed it, in the original — from
-   * the end of that match's mask group to the end of the whole match (`@` for url_userinfo, the closing quote of a
-   * quoted rule). The only part of a later clip that may stay in clear besides blanks and closing punctuation.
-   */
-  keep?: readonly [number, number];
 }
 
 /**
@@ -197,14 +191,6 @@ class SpanSet {
   startingAt(pos: number): Span | undefined {
     return this.owner[pos] === pos + 1 ? this.byStart.get(pos) : undefined;
   }
-  /** SEC-004b: marks protected markers as claimed (same extent, same text: only the view id and `keep` change). */
-  claim(markers: readonly Span[], keep: readonly [number, number] | undefined): void {
-    for (const m of markers)
-      this.byStart.set(
-        m.start,
-        keep ? { ...m, view: CLAIMED_VIEW, keep } : { ...m, view: CLAIMED_VIEW },
-      );
-  }
   /** Replaces `old` spans by `span` (the caller checked that `span` covers all of them). */
   replace(old: readonly Span[], span: Span): void {
     for (const o of old) {
@@ -232,39 +218,19 @@ interface Detection {
 const TOKEN_CHAR = /^[A-Za-z0-9+/=_-]$/;
 const isTokenChar = (c: string): boolean => TOKEN_CHAR.test(c);
 
-/** Blank or closing punctuation (SEC-004 pieces that are not worth a mask): space, tab, CR, LF and `,;.:)]}>'"`. */
-const CLOSERS = new Set([32, 9, 13, 10, 44, 59, 46, 58, 41, 93, 125, 62, 39, 34]);
-function onlyClosers(text: string, from: number, to: number): boolean {
-  for (let i = from; i < to; i++) if (!CLOSERS.has(text.charCodeAt(i))) return false;
+/**
+ * The only pieces of a clipped value that stay in clear (SEC-004b, 1.1.3): pieces made only of blanks, closing
+ * punctuation, quotes and `@` — space, tab, CR, LF and `,;.:)]}>'"@`. Nothing else, whatever view or rule is involved.
+ */
+const KEPT_PIECE = new Set([32, 9, 13, 10, 44, 59, 46, 58, 41, 93, 125, 62, 39, 34, 64]);
+function onlyKept(text: string, from: number, to: number): boolean {
+  for (let i = from; i < to; i++) if (!KEPT_PIECE.has(text.charCodeAt(i))) return false;
   return true;
 }
 
-/** View id of a protected marker found in the text, and of one a rule claimed as its whole value (SEC-004b). */
+/** View id of a protected marker found in the text (SEC-004b). */
 const MARKER_VIEW = 'marker';
-const CLAIMED_VIEW = 'claimed';
-/** A protected marker, claimed or not: the only spans a later match may overlap and still be clipped (SEC-004b). */
-const isMarkerSpan = (s: Span): boolean => s.view === MARKER_VIEW || s.view === CLAIMED_VIEW;
-
-/** `pieces` minus the intervals `cut` (both sorted or not; the result is in order, empty pieces dropped). */
-function subtractRanges(
-  pieces: readonly [number, number][],
-  cut: readonly (readonly [number, number])[],
-): [number, number][] {
-  let out = pieces.map(([a, b]): [number, number] => [a, b]);
-  for (const [c0, c1] of cut) {
-    const next: [number, number][] = [];
-    for (const [a, b] of out) {
-      if (c1 <= a || c0 >= b) {
-        next.push([a, b]);
-        continue;
-      }
-      if (a < c0) next.push([a, c0]);
-      if (c1 < b) next.push([c1, b]);
-    }
-    out = next;
-  }
-  return out;
-}
+const isMarkerSpan = (s: Span): boolean => s.view === MARKER_VIEW;
 
 /**
  * Token tail (SEC-018): characters of a JWT or of a header credential — `[A-Za-z0-9+/=_.~-]`, the value class of the
@@ -662,10 +628,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
   const ruleMatches = (
     rule: CompiledRule,
     view: View,
-    visit?: {
-      free(s: number, e: number, ms: number, me: number): boolean;
-      take(s: number, e: number): void;
-    },
+    visit?: { free(s: number, e: number): boolean; take(s: number, e: number): void },
   ): [number, number][] => {
     const text = view.text;
     if (activeRules(view)?.[rule.index] !== 1) return [];
@@ -677,7 +640,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       const value = m.groups?.[rule.maskGroup];
       const at = m.indices?.groups?.[rule.maskGroup];
       if (value === undefined || value === '' || at === undefined) continue;
-      if (visit && !visit.free(at[0], at[1], m.index, m.index + m[0].length)) continue;
+      if (visit && !visit.free(at[0], at[1])) continue;
       if (!passesFilters(rule, value)) continue;
       if (visit) visit.take(at[0], at[1]);
       else out.push(at);
@@ -724,7 +687,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
 
     /**
      * Pieces of [start, end) left free by `markers` (sorted by start, all overlapping the range), in order. A piece
-     * made only of blanks and closing punctuation is not a value and is left out.
+     * made only of kept characters (`KEPT_PIECE`) is not a value and is left out.
      */
     const freePieces = (
       start: number,
@@ -734,7 +697,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       const out: [number, number][] = [];
       let at = start;
       const piece = (from: number, to: number): void => {
-        if (to > from && !onlyClosers(text, from, to)) out.push([from, to]);
+        if (to > from && !onlyKept(text, from, to)) out.push([from, to]);
       };
       for (const m of markers) {
         piece(at, Math.min(m.start, end));
@@ -745,18 +708,15 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     };
 
     /**
-     * SEC-004/SEC-004b: the mask of a match overlaps only protected `[REDACTED:` markers, claimed or not (forged, or
-     * left by an earlier pass or call: the engine cannot tell them apart, and must not, or `redact(redact(x))` would
-     * differ). The markers stay (SR-056) and every free piece of the value is masked, wherever it sits: before,
-     * between or after the markers. What may stay: pieces made only of blanks and closing punctuation, and (1.1.2) the
-     * trailing context (`keep`) of the match that claimed one of the overlapped markers — nothing else, so a claim
-     * never shields the rest of a lower-priority value.
+     * SEC-004/SEC-004b: the mask of a match overlaps only protected `[REDACTED:` markers (forged, or left by an
+     * earlier pass or call: the engine cannot tell them apart, and must not, or `redact(redact(x))` would differ).
+     * The markers stay (SR-056) and every free piece of the value is masked, wherever it sits: before, between or
+     * after the markers. Only pieces made of blanks, closing punctuation, quotes and `@` stay (1.1.3: no other
+     * context is ever kept, so no view and no other rule can widen what stays in clear).
      */
     const clipAroundMarkers = (span: Span, markers: readonly Span[]): boolean => {
       let added = false;
-      const keep = markers.flatMap((m) => (m.keep ? [m.keep] : []));
-      for (const [from, to] of subtractRanges(freePieces(span.start, span.end, markers), keep)) {
-        if (onlyClosers(text, from, to)) continue;
+      for (const [from, to] of freePieces(span.start, span.end, markers)) {
         if (!accepted.add({ ...span, start: from, end: to })) continue;
         added = true;
         stats.markerClipped++;
@@ -766,9 +726,9 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     };
 
     /**
-     * SEC-004b: a marker does not stop the token tail (SEC-018). After the tail, while an unclaimed marker starts
+     * SEC-004b: a marker does not stop the token tail (SEC-018). After the tail, while a marker starts
      * right there, the tail characters that follow it are masked as one more piece (the marker stays) and the tail
-     * goes on; markers glued to each other are crossed one by one. A piece made only of closing punctuation (a
+     * goes on; markers glued to each other are crossed one by one. A piece made only of kept characters (a
      * final `.`) stays unmasked, and ends the tail unless another marker starts right after it.
      */
     const tailPastMarkers = (span: Span): boolean => {
@@ -783,7 +743,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
           end = m.end;
           continue;
         }
-        if (onlyClosers(text, m.end, to)) {
+        if (onlyKept(text, m.end, to)) {
           // Not a value (a final `.`): it stays, and the tail goes on only if another marker follows it.
           const next = accepted.startingAt(to);
           if (next === undefined || !isMarkerSpan(next)) return grew;
@@ -876,26 +836,17 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       if ((i & 7) === 0) checkDeadline(deadline);
       if (hooks.throwOnRule === rule.id) throw new Error('falha injetada (teste)');
       for (const view of views) {
-        const free = (s: number, e: number, ms: number, me: number): boolean => {
+        const free = (s: number, e: number): boolean => {
           const r = mapRange(view, s, e, text.length);
           if (r === null || !accepted.overlaps(r[0], r[1])) return true;
           const old = accepted.overlapping(r[0], r[1]);
           if (old.every(isMarkerSpan)) {
-            // SEC-004b, claim: the value is only markers (plus blanks and closing punctuation), i.e. the rule takes
-            // the markers as its whole value. Nothing is masked; the markers not yet claimed record the trailing
-            // context of this match (`keep`: end of the mask group → end of the whole match, in the original) and
-            // the end of the match anchors a continuation line (step 5). Checked before the post-filters: a marker
-            // is never a value, whatever the exclusions say. 1.1.2: a claim never suppresses a later match — any
-            // match over markers, claimed or not, with free pieces goes to `accept` and is clipped.
+            // SEC-004b, marker-only value: the rule takes the markers as its whole value (only markers plus kept
+            // pieces). Nothing is masked and the match is dropped, but it never shields anything: a later match over
+            // the same markers is clipped like any other. The end of the match anchors a continuation line (step 5).
+            // Checked before the post-filters: a marker is never a value, whatever the exclusions say.
             if (freePieces(r[0], r[1], old).length === 0) {
-              const fresh = old.filter((o) => o.view === MARKER_VIEW);
-              if (fresh.length > 0) {
-                const whole = mapRange(view, ms, me, text.length);
-                const keep: [number, number] | undefined =
-                  whole !== null && whole[1] > r[1] ? [r[1], whole[1]] : undefined;
-                accepted.claim(fresh, keep);
-                stats.markerClaimed += fresh.length;
-              }
+              stats.markerClaimed += old.length;
               claimAnchors.push({
                 view,
                 viewStart: s,

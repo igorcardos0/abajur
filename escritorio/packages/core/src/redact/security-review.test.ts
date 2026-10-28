@@ -66,13 +66,13 @@ describe('SEC-004: a forged [REDACTED:] marker glued to the value', () => {
     const out = redactEvent({ secret: `${V}[REDACTED:x]` });
     expect(JSON.stringify(out).includes(V)).toBe(false);
   });
-  it('1.1.2 fail closed: a wider rule over a claimed userinfo masks the host; a bare URL keeps it', () => {
-    // Cost accepted by the techlead (SEC-004b, 1.1.2): `token:` makes assignment_keyword cover `@host/path` too.
+  it('fail closed (1.1.2/1.1.3): a wider rule over a masked userinfo masks the host; a bare URL keeps it', () => {
+    // Cost accepted by the techlead (SEC-004b): `token:` makes assignment_keyword cover `@host/path` too.
     expect(
       redactText(
         `git clone https://x-access-token:ghs_${'A1b2C3d4'.repeat(5)}@github.example.test/o/r.git`,
       ),
-    ).toBe('git clone https://x-access-token:[REDACTED:senha]@[REDACTED:segredo]');
+    ).toBe('git clone https://x-access-token:[REDACTED:senha][REDACTED:segredo]');
     expect(
       redactText(`git clone https://ci:ghs_${'A1b2C3d4'.repeat(5)}@github.example.test/o/r.git`),
     ).toBe('git clone https://ci:[REDACTED:senha]@github.example.test/o/r.git');
@@ -189,29 +189,41 @@ describe('SEC-004b: no free piece of a matched value stays in clear around a for
     );
   });
 
-  it('claim (1.1.2): never suppresses a later match; only the claimer trailing context may stay', () => {
+  it('marker-only match (1.1.2/1.1.3): never suppresses a later match; no context is kept', () => {
     // Reproduction of the review of 80f3b6d: a url_userinfo-looking prefix and a forged marker inside an assignment
     // value. With 1.1.1 the claim dropped assignment_keyword and the secret after `@` stayed in clear.
     expect(redactText(`password=https://u:[REDACTED:x]@${B}`)).toBe(
-      'password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo][REDACTED:segredo]',
+      'password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]',
     );
     expect(redactText(`{"secret":"postgres://app:[REDACTED:x]@${B} fim"}`)).toBe(
-      '{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo][REDACTED:segredo]"}',
+      '{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo]"}',
     );
     expect(redactText(`<password>https://${A}:[REDACTED:x]@${B}</password>`)).toBe(
-      '<password>[REDACTED:senha][REDACTED:x][REDACTED:senha][REDACTED:senha]</password>',
+      '<password>[REDACTED:senha][REDACTED:x][REDACTED:senha]</password>',
     );
-    // Without a wider rule, the claim keeps the URL context (same shape as a real password there).
+    // 1.1.3 (review of 443923f): no context is kept from a match found in a stripping view either — `%40` (percent
+    // view) and a fullwidth `@` (NFKC, clean view) after a marker go with the rest of the value.
+    expect(redactText(`{"secret":"postgres://u:[REDACTED:x]%40${B}"}`)).toBe(
+      '{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo]"}',
+    );
+    expect(
+      redactText(`{"secret":"postgres://u:[REDACTED:x]${String.fromCharCode(0xff20)}${B}"}`),
+    ).toBe('{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo]"}');
+    // A lone `@` (or quote, or closing punctuation) between markers is the only thing that stays.
+    expect(redactText('password=[REDACTED:x]@[REDACTED:y]')).toBe(
+      'password=[REDACTED:x]@[REDACTED:y]',
+    );
+    // Without a wider rule nothing clips the URL context (same shape as a real password there).
     expect(redactText('curl -u admin:[REDACTED:x]@host.example.test')).toBe(
       'curl -u admin:[REDACTED:x]@host.example.test',
     );
     expect(redactText(`curl -u admin:${A}@host.example.test`)).toBe(
       'curl -u admin:[REDACTED:senha]@host.example.test',
     );
-    // The claimer's trailing `@` is the only character kept inside the wider value; the host goes.
+    // 1.1.3: no `keep` any more — the wider value masks `@host/path` whole.
     const own = 'git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git';
     expect(redactText(own)).toBe(
-      'git clone https://x-access-token:[REDACTED:senha]@[REDACTED:segredo]',
+      'git clone https://x-access-token:[REDACTED:senha][REDACTED:segredo]',
     );
     resetRedactStats();
     redactText(own);
@@ -292,6 +304,101 @@ describe('SEC-004b: no free piece of a matched value stays in clear around a for
           },
         ),
         { numRuns: 2000, seed: 20261028 },
+      );
+    });
+  }
+
+  // Property (1.1.3, review of 443923f): the same nesting, with characters that only the stripping views remove
+  // (clean: zero-width, soft hyphen, ANSI CSI; percent_decode: %XX) inside the keyword, the prefix, the separator and
+  // the secret itself, so that the match is found in a view other than raw / json_unescape and mapped back. No
+  // character of the secret survives. Escapes added by the encodings (`%XX`, `\uXXXX`) are removed before the check:
+  // they are the noise, not the secret (a secret digit glued after one is still seen).
+  const strippedContainers: {
+    id: string;
+    wrap: (kw: string, v: string) => string;
+    spaces: boolean;
+    percent: boolean;
+  }[] = [
+    { id: 'assignment', wrap: (kw, v) => `${kw}=${v}`, spaces: false, percent: false },
+    { id: 'assignment quoted', wrap: (kw, v) => `${kw}: "${v}"`, spaces: true, percent: true },
+    {
+      id: 'json',
+      wrap: (kw, v) => JSON.stringify({ [kw]: v }),
+      spaces: true,
+      percent: true,
+    },
+    { id: 'xml', wrap: (kw, v) => `<${kw}>${v}</${kw}>`, spaces: true, percent: true },
+  ];
+  // The noise is digit-free (digits mark the secret). Formatting parameters such as `ESC[38;5;196m` are left out on
+  // purpose: where they sit at the edge of a value (or after a `;`, which ends assignment_keyword) they stay outside
+  // the match with or without a marker, which is formatting, not SEC-004b.
+  const ESC = String.fromCharCode(27);
+  const ZW = String.fromCharCode(0x200b);
+  const invisible = [
+    ...[0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0xad].map((c) => String.fromCharCode(c)),
+    `${ESC}[m`,
+    `${ESC}[K`,
+    `${ESC}[J`,
+    `${ESC}]t${String.fromCharCode(7)}`,
+  ];
+  // NFKC (clean view) turns the fullwidth forms into `@`, `:`, `/`.
+  const fullwidth = [0xff20, 0xff1a, 0xff0f].map((c) => String.fromCharCode(c));
+  const percentOf: Record<string, string> = {
+    '@': '%40',
+    ':': '%3A',
+    '/': '%2F',
+    '.': '%2E',
+    '~': '%7E',
+  };
+  for (const box of strippedContainers) {
+    it(`property, stripping views in ${box.id}: no character of the secret in clear`, () => {
+      const usable = prefixes.filter((p) => box.spaces || !p.includes(' '));
+      const digits = fc.string({
+        unit: fc.constantFrom(...'0123456789'.split('')),
+        minLength: 1,
+        maxLength: 14,
+      });
+      const markers = fc
+        .array(fc.constantFrom(...markerTypes), { minLength: 1, maxLength: 2 })
+        .map((ts) => ts.map((t) => `[REDACTED:${t}]`).join(''));
+      fc.assert(
+        fc.property(
+          fc.constantFrom('password', 'secret', 'token', 'api_key'),
+          fc.constantFrom(...usable),
+          fc.option(digits, { nil: '' }),
+          markers,
+          fc.constantFrom('', '@', '/', ':', '.', '~', '@x.', ...fullwidth),
+          digits,
+          // insertion points (fractions of the length) and noise for each
+          fc.array(
+            fc.tuple(fc.double({ min: 0, max: 1, noNaN: true }), fc.constantFrom(...invisible)),
+            {
+              minLength: 1,
+              maxLength: 4,
+            },
+          ),
+          fc.boolean(),
+          fc.boolean(),
+          (kw, prefix, d1, m1, sep, d2, noise, noisyKw, percent) => {
+            let value = `${prefix}${d1}${m1}${sep}${d2}`;
+            for (const [at, n] of noise) {
+              const i = Math.floor(at * value.length);
+              value = value.slice(0, i) + n + value.slice(i);
+            }
+            // After the noise, so that no noise lands inside an escape; marker text is never encoded.
+            if (percent && box.percent)
+              value = value.replace(/[@:/.~](?![^[]*\])/g, (c) => percentOf[c] ?? c);
+            const key = noisyKw ? `${kw.slice(0, 3)}${ZW}${kw.slice(3)}` : kw;
+            const out = redactText(box.wrap(key, value));
+            const visible = out
+              .replace(/\[REDACTED:[a-z0-9_]{1,40}\]/g, '')
+              .replace(/%[0-9A-Fa-f]{2}/g, '')
+              .replace(/\\u[0-9A-Fa-f]{4}/g, '');
+            expect(/[0-9]/.test(visible)).toBe(false);
+            expect(redactText(out)).toBe(out);
+          },
+        ),
+        { numRuns: 1500, seed: 20261028 },
       );
     });
   }
