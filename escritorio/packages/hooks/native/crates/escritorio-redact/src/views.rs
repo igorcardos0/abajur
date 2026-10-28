@@ -9,7 +9,6 @@
 //! text and, if they ever differ, the view keeps no map (the engine then falls back to searching the value's encodings
 //! and, failing that, to `nao_localizado`).
 
-use crate::codec;
 use unicode_normalization::char::canonical_combining_class;
 use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkc_quick};
 
@@ -352,38 +351,164 @@ const fn force_unmapped() -> bool {
     false
 }
 
-/// Candidate base64 sequences of the text: maximal runs of `[A-Za-z0-9+/_-]` followed by up to two `=`, at least
-/// `min_length` long (padding included), in order, at most `max_sequences`.
-pub fn base64_runs(text: &str, min_length: usize, max_sequences: usize) -> Vec<(usize, usize)> {
+// ------------------------------------------------------------------------------------------------- base64
+
+/// Bytes decoded to tell whether a sequence beyond `max_sequences` is printable text (`PROBE_BYTES` of the TS).
+pub const PROBE_BYTES: usize = 768;
+
+/// Settings of the `base64` view. `levels` is not used: the TS engine rescans one level (`findBase64Sequences`).
+#[derive(Debug, Clone, Copy)]
+pub struct Base64Cfg {
+    pub min_length: usize,
+    pub min_printable_permille: usize,
+    pub max_sequences: usize,
+    pub max_decoded_bytes: usize,
+}
+
+/// A base64 sequence of the pass text (`Base64Sequence` of the TS).
+#[derive(Debug, Clone)]
+pub struct Base64Seq {
+    pub start: usize,
+    pub end: usize,
+    /// Lossy UTF-8 of the decoded bytes (empty when not examined).
+    pub decoded: String,
+    /// False beyond `max_sequences`: printable, but not rescanned (SEC-005: masked whole as `base64_nao_examinado`).
+    pub examined: bool,
+    /// Decodes to more than `max_decoded_bytes`: only the first window was rescanned (a miss masks it whole).
+    pub truncated: bool,
+}
+
+/// Value of a base64 or base64url symbol (both alphabets at once, as `B64_VALUE` of the TS).
+fn b64_value(b: u8) -> Option<u32> {
+    let v = match b {
+        b'A'..=b'Z' => b - b'A',
+        b'a'..=b'z' => b - b'a' + 26,
+        b'0'..=b'9' => b - b'0' + 52,
+        b'+' | b'-' => 62,
+        b'/' | b'_' => 63,
+        _ => return None,
+    };
+    Some(u32::from(v))
+}
+
+/// Decodes base64/base64url symbols (no padding; the alphabets may mix), at most `max_bytes` bytes. A trailing lone
+/// symbol (`len % 4 == 1`) is ignored and leftover bits are dropped (`decodeBase64Chars` of the TS).
+pub fn decode_base64_chars(chars: &[u8], max_bytes: usize) -> Vec<u8> {
+    let usable = chars.len() - usize::from(chars.len() % 4 == 1);
+    let total = (usable * 6 / 8).min(max_bytes);
+    let mut out = Vec::with_capacity(total);
+    let mut acc = 0u32;
+    let mut bits = 0u32;
+    for &c in chars.iter().take(usable) {
+        if out.len() >= total {
+            break;
+        }
+        acc = ((acc << 6) | b64_value(c).unwrap_or(0)) & 0x00FF_FFFF;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((acc >> bits) & 0xFF).unwrap_or(0));
+        }
+    }
+    out
+}
+
+/// One UTF-8 character at `bytes[k..]`: (code point, length), or `None` when invalid (`decodeUtf8At` of the TS:
+/// overlong forms, surrogates and code points above U+10FFFF are invalid).
+fn decode_utf8_at(bytes: &[u8], k: usize) -> Option<(u32, usize)> {
+    let b0 = *bytes.get(k)?;
+    if b0 < 0x80 {
+        return Some((u32::from(b0), 1));
+    }
+    let (need, mut cp, min) = match b0 {
+        0xC2..=0xDF => (1, u32::from(b0 & 0x1F), 0x80),
+        0xE0..=0xEF => (2, u32::from(b0 & 0x0F), 0x800),
+        0xF0..=0xF4 => (3, u32::from(b0 & 0x07), 0x10000),
+        _ => return None,
+    };
+    for j in 1..=need {
+        let bj = *bytes.get(k + j)?;
+        if !(0x80..=0xBF).contains(&bj) {
+            return None;
+        }
+        cp = (cp << 6) | u32::from(bj & 0x3F);
+    }
+    if cp < min || cp > 0x10FFFF || (0xD800..=0xDFFF).contains(&cp) {
+        return None;
+    }
+    Some((cp, need + 1))
+}
+
+/// Tab, LF, CR, U+0020–U+007E and everything from U+00A0 except U+FFFD (`isPrintable` of the TS).
+fn is_printable(cp: u32) -> bool {
+    matches!(cp, 0x09 | 0x0A | 0x0D | 0x20..=0x7E) || (cp >= 0xA0 && cp != 0xFFFD)
+}
+
+/// Lossy UTF-8 — each byte that does not start a valid character becomes ONE U+FFFD — and the permille (floor) of
+/// printable code points (`decodeUtf8Lossy` of the TS). `None` as soon as `min_permille` is unreachable (the TS
+/// returns −1 there: the comparison with the threshold gives the same answer).
+pub fn decode_utf8_lossy(bytes: &[u8], min_permille: usize) -> Option<(String, usize)> {
+    let limit = 1000usize.saturating_sub(min_permille).saturating_mul(bytes.len());
+    let mut text = String::with_capacity(bytes.len());
+    let (mut printable, mut non_printable, mut total) = (0usize, 0usize, 0usize);
+    let mut k = 0usize;
+    while k < bytes.len() {
+        let (cp, len) = decode_utf8_at(bytes, k).unwrap_or((0xFFFD, 1));
+        k += len;
+        total += 1;
+        if is_printable(cp) {
+            printable += 1;
+        } else {
+            non_printable += 1;
+            if non_printable.saturating_mul(1000) > limit {
+                return None;
+            }
+        }
+        text.push(char::from_u32(cp).unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
+    Some((text, (printable * 1000).checked_div(total).unwrap_or(0)))
+}
+
+/// Base64 view (SR-054 e; `findBase64Sequences` of the TS): maximal runs of `[A-Za-z0-9+/_-]` followed by up to two
+/// `=`, total length ≥ `min_length`, left to right. A run that `skip` reports as covered (markers, known secrets,
+/// rule masks, continuation lines) is neither decoded nor counted. The first `max_sequences` counted runs are decoded
+/// (at most `max_decoded_bytes`) and returned when ≥ `min_printable_permille` printable; the later ones (SEC-005) are
+/// probed with at most [`PROBE_BYTES`] and returned with `examined: false` when printable. Linear in the text.
+pub fn find_base64_sequences(text: &str, cfg: &Base64Cfg, mut skip: impl FnMut(usize, usize) -> bool) -> Vec<Base64Seq> {
     let bytes = text.as_bytes();
-    let is_sym = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'_' | b'-');
-    let mut runs = Vec::new();
+    let is_sym = |i: usize| bytes.get(i).copied().and_then(b64_value).is_some();
+    let mut out = Vec::new();
+    let mut seen = 0usize;
     let mut i = 0usize;
-    while i < bytes.len() && runs.len() < max_sequences {
-        if !bytes.get(i).copied().is_some_and(is_sym) {
+    while i < bytes.len() {
+        if !is_sym(i) {
             i += 1;
             continue;
         }
-        let start = i;
-        while bytes.get(i).copied().is_some_and(is_sym) {
-            i += 1;
+        let mut j = i;
+        while is_sym(j) {
+            j += 1;
         }
+        let chars_end = j;
         let mut pad = 0;
-        while pad < 2 && bytes.get(i) == Some(&b'=') {
-            i += 1;
+        while pad < 2 && bytes.get(j) == Some(&b'=') {
+            j += 1;
             pad += 1;
         }
-        if i - start >= min_length {
-            runs.push((start, i));
+        if j - i >= cfg.min_length && !skip(i, j) {
+            seen += 1;
+            let examined = seen <= cfg.max_sequences;
+            let limit = if examined { cfg.max_decoded_bytes } else { cfg.max_decoded_bytes.min(PROBE_BYTES) };
+            let decoded = decode_base64_chars(bytes.get(i..chars_end).unwrap_or(&[]), limit);
+            if let Some((text, permille)) = decode_utf8_lossy(&decoded, cfg.min_printable_permille)
+                && permille >= cfg.min_printable_permille
+            {
+                let truncated = examined && (chars_end - i) * 6 / 8 > cfg.max_decoded_bytes;
+                let decoded = if examined { text } else { String::new() };
+                out.push(Base64Seq { start: i, end: j, decoded, examined, truncated });
+            }
         }
+        i = j;
     }
-    runs
-}
-
-/// Decodes a run for the `base64` view: valid base64 of at most `max_bytes`, valid UTF-8, at least
-/// `min_printable_permille` printable.
-pub fn base64_text(run: &str, max_bytes: usize, min_printable_permille: usize) -> Option<String> {
-    let bytes = codec::base64_decode(run, max_bytes)?;
-    let text = String::from_utf8(bytes).ok()?;
-    (codec::printable_permille(&text) >= min_printable_permille).then_some(text)
+    out
 }

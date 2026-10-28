@@ -240,10 +240,14 @@ fn exclusion_vectors() {
 
 #[test]
 fn rules_compile_on_demand_only() {
-    // Text without any literal: no rule is compiled by it (other tests in the process may have compiled some).
-    let before = crate::stats().compiled_rules;
-    let _ = crate::redact_text("nada aqui: 12345", Duration::from_secs(1));
-    assert_eq!(crate::stats().compiled_rules, before);
+    // Text without any literal: no rule is compiled by it. A rule compiles only through `Rule::regex`, which the engine
+    // and the warm-up call only after `Rule::may_match` passed, so it is enough that no pre-filter passes. (Counting
+    // `stats().compiled_rules` around the call raced with the other tests compiling rules in parallel threads.)
+    let text = "nada aqui: 12345";
+    let lower = text.to_lowercase();
+    assert!(cat().rules.iter().all(|r| !r.may_match(text, &lower)), "nenhum pré-filtro passa");
+    assert!(crate::warm_up_tasks(cat(), text).is_empty(), "nada a aquecer");
+    assert_eq!(crate::redact_text(text, Duration::from_secs(1)).ok().as_deref(), Some(text));
 }
 
 // ----------------------------------------------------------------------------------------- views and codecs
@@ -307,18 +311,46 @@ fn clean_strips_ansi_invisibles_and_maps_nfkc() {
     assert_eq!(views::clean("\u{212A}\u{17F}ＡＢ\u{FB01}e\u{301}", &cfg).0, "KsABfié");
 }
 
+fn b64_cfg() -> views::Base64Cfg {
+    cat()
+        .views
+        .iter()
+        .find_map(|v| match v {
+            crate::rules::View::Base64 { min_length, min_printable_permille, max_sequences, max_decoded_bytes, .. } => {
+                Some(views::Base64Cfg {
+                    min_length: *min_length,
+                    min_printable_permille: *min_printable_permille,
+                    max_sequences: *max_sequences,
+                    max_decoded_bytes: *max_decoded_bytes,
+                })
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("visão base64 ausente"))
+}
+
 #[test]
-fn base64_codec_and_runs() {
+fn base64_decoder_is_the_ts_port() {
+    // `decodeBase64Chars`: both alphabets, no padding, a lone trailing symbol ignored, truncation at max_bytes.
     for (data, url) in [(&b"any carnal pleas"[..], false), (b"any carnal pleasu", true), (b"\xff\xfe\x00", false)] {
         let enc = codec::base64_encode(data, url);
-        assert_eq!(codec::base64_decode(&enc, 1024).as_deref(), Some(data));
+        assert_eq!(views::decode_base64_chars(enc.trim_end_matches('=').as_bytes(), 1024), data);
     }
-    assert_eq!(codec::base64_decode("YW55+-", 1024), None, "alfabetos misturados");
-    assert_eq!(codec::base64_decode("YW5", 1024).map(|v| v.len()), Some(2));
-    assert_eq!(codec::base64_decode("Y", 1024), None);
-    let runs = views::base64_runs("x YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo= y", 24, 64);
-    assert_eq!(runs.len(), 1);
-    assert_eq!(views::base64_text("AAAAAAAAAAAAAAAAAAAAAAAAAAAA", 16384, 900), None, "binário não é reescaneado");
+    let mixed = views::decode_base64_chars(b"YW55+-", 1024);
+    assert_eq!((mixed.len(), mixed.get(..3)), (4, Some(&b"any"[..])), "alfabetos misturados decodificam (TS)");
+    assert_eq!(views::decode_base64_chars(b"YW5", 1024), b"an");
+    assert!(views::decode_base64_chars(b"Y", 1024).is_empty());
+    assert_eq!(views::decode_base64_chars(b"YW55IGNhcm5hbA", 3), b"any");
+    // `decodeUtf8Lossy`: one U+FFFD per byte that does not start a valid character (overlong, truncated, stray).
+    let (text, permille) = views::decode_utf8_lossy(b"a\xff\xc3\xa9\xe0\x80", 0).unwrap_or_default();
+    assert_eq!(text, "a\u{FFFD}é\u{FFFD}\u{FFFD}");
+    assert_eq!(permille, 400, "U+FFFD não é imprimível");
+    assert_eq!(views::decode_utf8_lossy(&[0u8; 100], 900), None, "limiar inalcançável");
+    // `findBase64Sequences`: one printable sequence; binary is not returned.
+    let seqs = views::find_base64_sequences("x YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo= y", &b64_cfg(), |_, _| false);
+    assert_eq!(seqs.len(), 1);
+    assert!(seqs.iter().all(|s| s.examined && !s.truncated && s.decoded == "abcdefghijklmnopqrstuvwxyz"));
+    assert!(views::find_base64_sequences(&"A".repeat(28), &b64_cfg(), |_, _| false).is_empty(), "binário");
 }
 
 #[test]
@@ -731,4 +763,215 @@ fn clipped_exclusions_equal_original() {
     );
     // Sanity floor (49 distinct with catalog 1.0.3): the recorder must have seen the engine's candidates.
     assert!(candidates.len() >= 40, "poucos candidatos coletados: {}", candidates.len());
+}
+
+// ------------------------------------------------------------- 1.1.x semantics (SEC-005, SEC-018, SEC-004b)
+
+fn masked(text: &str) -> String {
+    crate::redact_text(text, Duration::from_secs(10)).unwrap_or_else(|e| panic!("falha fechada {e:?}"))
+}
+
+/// Printable, secret-free base64 blob `i` (36 symbols, no padding).
+fn blob(i: usize) -> String {
+    codec::base64_encode(format!("inocuo-blob-{i:03}-texto-comum").as_bytes(), false)
+}
+
+fn blobs(n: usize) -> Vec<String> {
+    (0..n).map(blob).collect()
+}
+
+#[test]
+fn sec005_sequences_beyond_the_limit_are_masked_whole() {
+    let max = b64_cfg().max_sequences;
+    assert_eq!(max, 64, "o teste supõe max_sequences = 64");
+    // 64 printable sequences: all rescanned, none has a secret → untouched.
+    let up_to = blobs(max).join(" ");
+    assert_eq!(masked(&up_to), up_to);
+    // The 65th and 66th printable ones are not rescanned → masked whole.
+    let text = blobs(max + 2).join(" ");
+    let unexamined = cat().marker(engine::BASE64_UNEXAMINED_TYPE);
+    assert_eq!(masked(&text), format!("{up_to} {unexamined} {unexamined}"));
+    // A sequence already covered by a mask (here a rule) is neither decoded nor counted.
+    let token = format!("ghp_EXEMPLOFALSO{}", "0".repeat(24));
+    assert_eq!(masked(&format!("{token} {up_to}")), format!("[REDACTED:github_pat] {up_to}"));
+    // Binary base64 after the limit is not text: it stays.
+    let text = format!("{up_to} {}", "A".repeat(32));
+    assert_eq!(masked(&text), text);
+}
+
+#[test]
+fn sec005_blob_longer_than_the_window_is_masked_whole() {
+    let max = b64_cfg().max_decoded_bytes;
+    let plain = |n: usize| "linha comum ".repeat(n / 12 + 1).get(..n).unwrap_or("").to_owned();
+    // Exactly max_decoded_bytes decoded: rescanned whole, no secret → untouched.
+    let fits = format!("echo {}", codec::base64_encode(plain(max).as_bytes(), false));
+    assert_eq!(masked(&fits), fits);
+    // One byte more: only the first window was rescanned → masked whole.
+    let over = format!("echo {}", codec::base64_encode(plain(max + 1).as_bytes(), false));
+    assert_eq!(masked(&over), format!("echo {}", cat().marker(engine::BASE64_UNEXAMINED_TYPE)));
+}
+
+/// 1 030 characters: longer than the `{8,1024}` of the `header` rules.
+fn long_bearer() -> String {
+    "A1b2C3d4E5".repeat(103)
+}
+
+const SMALL_JWT: &str = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJFWEVNUExPIn0.c2lnbmF0dXJhLWZhbHNh";
+
+#[test]
+fn sec018_token_tail_and_where_it_stops() {
+    let x = long_bearer();
+    // The mask goes past the rule's upper bound to the end of the token.
+    assert_eq!(masked(&format!("Authorization: Bearer {x}")), "Authorization: Bearer [REDACTED:bearer]");
+    // It stops at a marker…
+    assert_eq!(
+        masked(&format!("Authorization: Bearer {x}[REDACTED:segredo]")),
+        "Authorization: Bearer [REDACTED:bearer][REDACTED:segredo]"
+    );
+    // …and at a span of a higher-priority rule (the JWT, accepted first), even through tail characters (`.`).
+    assert_eq!(
+        masked(&format!("Authorization: Bearer {x}.{SMALL_JWT}")),
+        "Authorization: Bearer [REDACTED:bearer][REDACTED:jwt]"
+    );
+    // jwt_long_payload + tail: a payload above the 8 192 of the `jwt` rule is still masked whole.
+    let big = format!("eyJhbGciOiJIUzI1NiJ9.eyJ{}.c2lnbmF0dXJhLWZhbHNh", "a".repeat(9000));
+    assert_eq!(masked(&format!("cookie_value {big} fim")), "cookie_value [REDACTED:jwt] fim");
+}
+
+#[test]
+fn sec018_no_tail_in_the_final_json_pass() {
+    let x = long_bearer();
+    let json = format!("{{\"h\":\"Authorization: Bearer {x}\"}}");
+    let ctx = |raw_only| engine::Ctx { cat: cat(), known: &[], deadline: None, raw_only, collect: None };
+    let full = engine::redact(&ctx(false), &json).unwrap_or_default();
+    assert_eq!(full, "{\"h\":\"Authorization: Bearer [REDACTED:bearer]\"}");
+    let last = x.get(1024..).unwrap_or("");
+    let fin = engine::redact(&ctx(true), &json).unwrap_or_default();
+    assert_eq!(fin, format!("{{\"h\":\"Authorization: Bearer [REDACTED:bearer]{last}\"}}"), "passada final sem cauda");
+    assert!(serde_json::from_str::<Value>(&fin).is_ok());
+}
+
+#[test]
+fn propagation_limit_is_4096_utf16_units() {
+    // Units, not bytes nor code points.
+    assert!(engine::propagatable(&"a".repeat(4096)));
+    assert!(!engine::propagatable(&"a".repeat(4097)));
+    assert!(engine::propagatable(&"é".repeat(4096)), "4 096 unidades, 8 192 bytes");
+    assert!(!engine::propagatable(&"é".repeat(4097)));
+    assert!(engine::propagatable(&"😀".repeat(2048)), "2 048 code points, 4 096 unidades");
+    assert!(!engine::propagatable(&format!("{}a", "😀".repeat(2048))));
+    assert!(!engine::propagatable(&format!("{}😀", "a".repeat(4095))), "4 097 unidades");
+    // Through the engine: a JWT of 4 096 characters is propagated (the glued copy, that the rule cannot see, goes)
+    // and collected; one of 4 097 is neither.
+    for (n, propagated) in [(4051usize, true), (4052, false)] {
+        let jwt = format!("eyJhbGciOiJIUzI1NiJ9.eyJ{}.c2lnbmF0dXJhLWZhbHNh", "a".repeat(n));
+        let collect = std::cell::RefCell::new(Vec::new());
+        let ctx = engine::Ctx { cat: cat(), known: &[], deadline: None, raw_only: false, collect: Some(&collect) };
+        let out = engine::redact(&ctx, &format!("token {jwt} e x{jwt}")).unwrap_or_default();
+        let collected = collect.into_inner();
+        if propagated {
+            assert_eq!(out, "token [REDACTED:jwt] e x[REDACTED:jwt]", "{} caracteres", jwt.len());
+            assert!(collected.contains(&jwt));
+        } else {
+            assert_eq!(out, format!("token [REDACTED:jwt] e x{jwt}"), "{} caracteres", jwt.len());
+            assert!(collected.is_empty());
+        }
+    }
+}
+
+#[test]
+fn sec004b_clip_marker_only_value_tail_and_continuation() {
+    // Clip without the old exemption: every free piece is masked, the forged marker stays.
+    assert_eq!(masked("password=A[REDACTED:x]!B"), "password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]");
+    // The tail crosses free markers.
+    assert_eq!(
+        masked("Authorization: Bearer EXEMPLOFALSO1[REDACTED:x].[REDACTED:y]B next"),
+        "Authorization: Bearer [REDACTED:bearer][REDACTED:x].[REDACTED:y][REDACTED:bearer] next"
+    );
+    // A value made only of markers (plus kept characters) masks nothing: with no wider rule over it, the context
+    // after it stays…
+    let only_markers = "curl -u admin:[REDACTED:x]@host.example.test";
+    assert_eq!(masked(only_markers), only_markers);
+    let lone_at = "password=[REDACTED:x]@[REDACTED:y]";
+    assert_eq!(masked(lone_at), lone_at, "o `@` sozinho fica (KEPT)");
+    // …but it never shields anything (1.1.3): a wider value is clipped around the marker, with no kept context.
+    assert_eq!(
+        masked("git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git"),
+        "git clone https://x-access-token:[REDACTED:senha][REDACTED:segredo]"
+    );
+    assert_eq!(masked("password=https://u:[REDACTED:x]@S"), "password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]");
+    assert_eq!(
+        masked("{\"secret\":\"postgres://u:[REDACTED:x]%40S\"}"),
+        "{\"secret\":\"[REDACTED:segredo][REDACTED:x][REDACTED:segredo]\"}"
+    );
+    // …and the end of such a match anchors a continuation line.
+    assert_eq!(
+        masked("password=[REDACTED:x]\n    Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe"),
+        "password=[REDACTED:x]\n    [REDACTED:segredo]"
+    );
+    // A pure function of the text: masking the output again changes nothing.
+    let url = format!("https://x-access-token:ghs_EXEMPLOFALSO{}@github.example.test/o/r.git", "0".repeat(24));
+    for t in ["password=A[REDACTED:x]!B", url.as_str()] {
+        let once = masked(t);
+        assert_eq!(masked(&once), once);
+    }
+}
+
+/// The `keep` bypass of 1.1.2 (CORR-03 of the TS, review of 443923f): a context character kept around a forged
+/// marker was mapped back from views that strip or fold characters (percent `%40`, NFKC `＠`, zero width), so the
+/// encoded `@` and everything glued to it could stay in clear. 1.1.3 has no `keep`: every free piece that is not
+/// made only of KEPT characters is masked, whatever view found the match.
+#[test]
+fn sec004b_keep_bypass_through_stripping_views_is_closed() {
+    let cases = [
+        // percent_decode view: `%40` decodes to `@`.
+        ("{\"secret\":\"postgres://u:[REDACTED:x]%40EXEMPLOFALSOkp1\"}", "EXEMPLOFALSOkp1", "%40"),
+        // clean view, NFKC: U+FF20 folds to `@`.
+        ("{\"secret\":\"postgres://u:[REDACTED:x]\u{FF20}EXEMPLOFALSOkp2\"}", "EXEMPLOFALSOkp2", "\u{FF20}"),
+        // clean view, zero width: U+200B before `@` is stripped.
+        ("api_key: \"https://u:[REDACTED:x]\u{200B}@EXEMPLOFALSOkp3\"", "EXEMPLOFALSOkp3", "\u{200B}@"),
+    ];
+    for (input, secret, glue) in cases {
+        let out = masked(input);
+        assert!(!out.contains(secret), "segredo em claro depois do marcador forjado ({glue:?})");
+        assert!(!out.contains(glue), "contexto codificado mantido em volta do marcador ({glue:?})");
+        assert!(out.contains("[REDACTED:x]"), "o marcador forjado continua protegido");
+        assert_eq!(masked(&out), out, "idempotente");
+    }
+    // Only a lone KEPT character stays between markers.
+    assert_eq!(masked("password=[REDACTED:x]@[REDACTED:y]"), "password=[REDACTED:x]@[REDACTED:y]");
+}
+
+#[test]
+fn min_match_len_is_a_lower_bound() {
+    use crate::rules::min_match_len;
+    // Hand cases: alternation (minimum), optional group, anchors, classes, escapes, bounded repetitions.
+    assert_eq!(min_match_len("(?<a>^|[^a-z])(?<s>ab{2,5}c)"), 4);
+    assert_eq!(min_match_len("(?:x|yyy)?z\\.\\d{3}"), 5);
+    assert_eq!(min_match_len("a(?i)b"), 0, "flag inline: desiste (0)");
+    assert_eq!(min_match_len("a{2"), 0, "mal formado: 0");
+    let jwt_long = cat().rules.iter().find(|r| r.id == "jwt_long_payload").map_or(0, |r| r.min_len);
+    assert!(jwt_long >= 8115, "jwt_long_payload: limite {jwt_long}");
+    // Every match of every positive vector of the catalog is at least that long (code points), and no positive
+    // vector is shorter than the bound (it would be skipped).
+    let f = file();
+    let mut checked = 0;
+    for (idx, r) in f["rules"].as_array().into_iter().flatten().enumerate() {
+        let rule = &cat().rules[idx];
+        let re = regex::RegexBuilder::new(&rule.pattern)
+            .case_insensitive(rule.case_insensitive)
+            .size_limit(64 << 20)
+            .build()
+            .unwrap_or_else(|e| panic!("{}: {e}", rule.id));
+        for v in r["tests"]["positive"].as_array().into_iter().flatten() {
+            let input = v["input"].as_str().unwrap_or("");
+            assert!(input.len() >= rule.min_len, "{}: o vetor positivo seria pulado", rule.id);
+            for m in re.find_iter(input) {
+                assert!(m.as_str().chars().count() >= rule.min_len, "{}: casamento menor que o limite", rule.id);
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0);
+    println!("limite de comprimento: {checked} casamentos dos vetores ≥ min_len; jwt_long_payload = {jwt_long}");
 }

@@ -529,14 +529,15 @@ pub fn redact_event(ctx: &Ctx<'_>, value: Value) -> Result<Value, Fail> {
     }
     let walked = to_value(walked);
     let text = serde_json::to_string(&walked).map_err(|_| Fail::Exception)?;
-    let mut known: Vec<Known> = ctx.known.iter().map(|k| Known { value: k.value.clone(), kind: k.kind.clone() }).collect();
-    let marker = ctx.cat.marker_types.iter().find(|t| *t == "conhecido").cloned().unwrap_or_else(|| "conhecido".to_owned());
+    // Registered secrets first (every pass), then the walker's values in collection order (`extraKnown` of the TS:
+    // first pass only, type `conhecido`).
+    let mut known: Vec<Known> =
+        ctx.known.iter().map(|k| Known { value: k.value.clone(), kind: k.kind.clone(), extra: false }).collect();
     for v in collect.into_inner() {
         if !known.iter().any(|k| k.value == v) {
-            known.push(Known { value: v, kind: marker.clone() });
+            known.push(Known { value: v, kind: "conhecido".to_owned(), extra: true });
         }
     }
-    known.sort_by_key(|k| std::cmp::Reverse(k.value.len()));
     let fctx = Ctx { cat: ctx.cat, known: &known, deadline: ctx.deadline, raw_only: true, collect: None };
     let verified = engine::redact(&fctx, &text)?;
     if verified == text {

@@ -35,7 +35,8 @@ pub enum View {
     JsonUnescape { depth: usize },
     Clean { ansi_csi: bool, ansi_osc: bool, zero_width: bool, soft_hyphen: bool, to_space: Vec<char>, nfkc: bool, crlf_to_lf: bool },
     PercentDecode { url: bool, form: bool },
-    Base64 { min_length: usize, min_printable_permille: usize, max_sequences: usize, max_decoded_bytes: usize, levels: usize },
+    /// `levels` of the file is validated but not used: the TS engine rescans one level (`findBase64Sequences`).
+    Base64 { min_length: usize, min_printable_permille: usize, max_sequences: usize, max_decoded_bytes: usize },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -191,6 +192,11 @@ pub struct Rule {
     pub entropy_filter: bool,
     pub identifier_exclusions: bool,
     pub reference_exclusions: bool,
+    /// Lower bound (code points) of the length of any match ([`min_match_len`]): a text with fewer BYTES cannot
+    /// match, so the rule is not even compiled for it (O1-BE-02d.1: `jwt_long_payload` needs ≥ 8 115).
+    pub min_len: usize,
+    /// SEC-018: the masks of this rule take the token tail (kinds `jwt` and `header`; `tailRules` of the TS).
+    pub tail: bool,
     compiled: OnceLock<Option<(Matcher, usize)>>,
     /// Accepted hits (diagnostics: id only, never the value).
     pub hits: AtomicU64,
@@ -216,6 +222,12 @@ impl Rule {
     pub fn triggered(&self, text: &str, lower: &str) -> bool {
         let hay = if self.case_insensitive { lower } else { text };
         self.literals.iter().any(|l| hay.contains(l.as_str()))
+    }
+
+    /// [`Rule::triggered`] plus the length bound: false when `text` has fewer bytes (≥ code points) than any match
+    /// needs. The walker's key pre-filter keeps [`Rule::triggered`] alone (`hasLiteral` of the TS).
+    pub fn may_match(&self, text: &str, lower: &str) -> bool {
+        text.len() >= self.min_len && self.triggered(text, lower)
     }
 
     pub fn count_hit(&self) {
@@ -524,6 +536,146 @@ pub fn clip_repetitions(pattern: &str, limit: usize) -> Option<String> {
     Some(out)
 }
 
+/// Conservative lower bound, in code points, of the length of any match of `pattern` (0 when unsure).
+///
+/// Sum over the sequence of `atom × lower bound of its quantifier`, minimum over the branches of an alternation;
+/// anchors and `\b`-like assertions count 0; a class, an escape or a literal count 1. Any construct this lexer does
+/// not model (inline flags, `\p{…}`, `\x{…}`, nested classes, unbalanced groups, a quantifier without atom) makes the
+/// whole bound 0, so the bound can only be too LOW (the rule then compiles where it could have been skipped), never
+/// too high. Unit test `min_match_len_is_a_lower_bound` checks it against every positive vector of the catalog.
+pub fn min_match_len(pattern: &str) -> usize {
+    fn alt(p: &[char], i: &mut usize, depth: usize) -> Option<usize> {
+        if depth > 64 {
+            return None;
+        }
+        let mut best: Option<usize> = None;
+        let mut cur = 0usize;
+        loop {
+            match p.get(*i) {
+                None | Some(')') => break,
+                Some('|') => {
+                    best = Some(best.map_or(cur, |b| b.min(cur)));
+                    cur = 0;
+                    *i += 1;
+                }
+                Some(_) => {
+                    let a = atom(p, i, depth)?;
+                    let lo = quantifier(p, i)?;
+                    cur = cur.saturating_add(a.saturating_mul(lo));
+                }
+            }
+        }
+        Some(best.map_or(cur, |b| b.min(cur)))
+    }
+    fn atom(p: &[char], i: &mut usize, depth: usize) -> Option<usize> {
+        let c = *p.get(*i)?;
+        *i += 1;
+        match c {
+            '(' => {
+                if p.get(*i) == Some(&'?') {
+                    match p.get(*i + 1)? {
+                        ':' => *i += 2,
+                        '<' | 'P' if !matches!(p.get(*i + 2), Some('=' | '!')) => {
+                            let close = (*i..p.len()).find(|&k| p.get(k) == Some(&'>'))?;
+                            *i = close + 1;
+                        }
+                        _ => return None,
+                    }
+                }
+                let n = alt(p, i, depth + 1)?;
+                if p.get(*i) != Some(&')') {
+                    return None;
+                }
+                *i += 1;
+                Some(n)
+            }
+            '[' => {
+                if p.get(*i) == Some(&'^') {
+                    *i += 1;
+                }
+                if p.get(*i) == Some(&']') {
+                    return None;
+                }
+                loop {
+                    match *p.get(*i)? {
+                        '\\' => *i += 2,
+                        '[' => return None,
+                        ']' => break,
+                        _ => *i += 1,
+                    }
+                }
+                *i += 1;
+                Some(1)
+            }
+            '\\' => {
+                let n = *p.get(*i)?;
+                *i += 1;
+                match n {
+                    'b' | 'B' | 'A' | 'z' | '<' | '>' => Some(0),
+                    'p' | 'P' => None,
+                    'x' if p.get(*i) == Some(&'{') => None,
+                    'x' => {
+                        *i += 2;
+                        Some(1)
+                    }
+                    'u' => {
+                        *i += 4;
+                        Some(1)
+                    }
+                    _ => Some(1),
+                }
+            }
+            '^' | '$' => Some(0),
+            '*' | '+' | '?' | '{' | '}' | ']' | ')' | '|' => None,
+            _ => Some(1),
+        }
+    }
+    fn quantifier(p: &[char], i: &mut usize) -> Option<usize> {
+        let lo = match p.get(*i) {
+            Some('?' | '*') => {
+                *i += 1;
+                0
+            }
+            Some('+') => {
+                *i += 1;
+                1
+            }
+            Some('{') => {
+                *i += 1;
+                let mut n = 0usize;
+                let mut digits = 0usize;
+                while let Some(d) = p.get(*i).and_then(|c| c.to_digit(10)) {
+                    n = n.checked_mul(10)?.checked_add(usize::try_from(d).ok()?)?;
+                    digits += 1;
+                    *i += 1;
+                }
+                if digits == 0 {
+                    return None;
+                }
+                while p.get(*i).is_some_and(|c| *c == ',' || c.is_ascii_digit()) {
+                    *i += 1;
+                }
+                if p.get(*i) != Some(&'}') {
+                    return None;
+                }
+                *i += 1;
+                n
+            }
+            _ => return Some(1),
+        };
+        if p.get(*i) == Some(&'?') {
+            *i += 1;
+        }
+        Some(lo)
+    }
+    let p: Vec<char> = pattern.chars().collect();
+    let mut i = 0usize;
+    match alt(&p, &mut i, 0) {
+        Some(n) if i == p.len() => n,
+        _ => 0,
+    }
+}
+
 // ----------------------------------------------------------------------------------------------------- parsing
 
 type R<T> = Result<T, String>;
@@ -599,23 +751,29 @@ fn view(v: &Value) -> R<View> {
             let has = |s: &str| ctx.iter().any(|x| x == s);
             View::PercentDecode { url: has("url") || has("userinfo"), form: has("form") }
         }
-        "base64" => View::Base64 {
-            min_length: usize_of(m, "min_length")?,
-            min_printable_permille: usize_of(m, "min_printable_permille")?,
-            max_sequences: usize_of(m, "max_sequences")?,
-            max_decoded_bytes: usize_of(m, "max_decoded_bytes")?,
-            levels: usize_of(m, "levels")?.clamp(1, 2),
-        },
+        "base64" => {
+            usize_of(m, "levels")?;
+            View::Base64 {
+                min_length: usize_of(m, "min_length")?,
+                min_printable_permille: usize_of(m, "min_printable_permille")?,
+                max_sequences: usize_of(m, "max_sequences")?,
+                max_decoded_bytes: usize_of(m, "max_decoded_bytes")?,
+            }
+        }
         other => return Err(format!("visão desconhecida: {other}")),
     })
 }
 
 fn rule(v: &Value) -> R<Rule> {
     let m = obj(v, "rules[]")?;
+    let kind = string(m, "kind")?;
+    let pattern = string(m, "pattern")?;
     Ok(Rule {
         id: string(m, "id")?,
-        kind: string(m, "kind")?,
-        pattern: string(m, "pattern")?,
+        tail: kind == "jwt" || kind == "header",
+        min_len: min_match_len(&pattern),
+        kind,
+        pattern,
         case_insensitive: boolean(m, "case_insensitive")?,
         mask_group: string(m, "mask_group")?,
         marker_type: string(m, "marker_type")?,

@@ -1,6 +1,8 @@
-//! Corpus test (SR-068): reads docs/seguranca/corpus-segredos.md as its §1 says (the block between the lines that are
-//! ONLY `<!-- corpus:begin -->` / `<!-- corpus:end -->`, one `jsonl` fence, one case per non-empty line) and measures
-//! the 5 metrics through the public API. Prints the metrics and the ids (never values) of the cases that failed.
+//! Corpus test (SR-068, SR-072): reads docs/seguranca/corpus-segredos.md as its §1 says (the block between the lines
+//! that are ONLY `<!-- corpus:begin -->` / `<!-- corpus:end -->`, one `jsonl` fence, one case per non-empty line) plus
+//! the regression cases of `packages/core/src/redact/__fixtures__/regressao.jsonl` (same fields: `entrada`,
+//! `mascarar`, `preservar`; the TS `corpus.test.ts` measures the same union) and measures the 5 metrics through the
+//! public API. Prints the metrics and the ids (never values) of the cases that failed.
 //! Run: `cargo test --release -p escritorio-redact --test corpus -- --nocapture`.
 
 use serde_json::Value;
@@ -31,6 +33,28 @@ fn strings(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_owned)).collect()
 }
 
+fn case(v: &Value) -> Case {
+    Case {
+        id: v["id"].as_str().unwrap_or("?").to_owned(),
+        positive: v["polaridade"] == "positivo",
+        category: v["categoria"].as_str().unwrap_or("").to_owned(),
+        context: v["contexto"].as_str().unwrap_or("").to_owned(),
+        input: v["entrada"].as_str().unwrap_or("").to_owned(),
+        mask: strings(&v["mascarar"]),
+        keep: strings(&v["preservar"]),
+    }
+}
+
+/// `regressao.jsonl`: one case per non-empty line.
+fn regression() -> Vec<Case> {
+    let path = root().join("packages/core/src/redact/__fixtures__/regressao.jsonl");
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("regressao.jsonl: {e}"));
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| case(&serde_json::from_str(l).unwrap_or_else(|e| panic!("linha da regressão inválida: {e}"))))
+        .collect()
+}
+
 fn corpus() -> Vec<Case> {
     let md = std::fs::read_to_string(root().join("docs/seguranca/corpus-segredos.md")).unwrap_or_else(|e| panic!("corpus: {e}"));
     let mut inside = false;
@@ -51,18 +75,7 @@ fn corpus() -> Vec<Case> {
     block[start..end]
         .lines()
         .filter(|l| !l.trim().is_empty())
-        .map(|l| {
-            let v: Value = serde_json::from_str(l).unwrap_or_else(|e| panic!("linha do corpus inválida: {e}"));
-            Case {
-                id: v["id"].as_str().unwrap_or("?").to_owned(),
-                positive: v["polaridade"] == "positivo",
-                category: v["categoria"].as_str().unwrap_or("").to_owned(),
-                context: v["contexto"].as_str().unwrap_or("").to_owned(),
-                input: v["entrada"].as_str().unwrap_or("").to_owned(),
-                mask: strings(&v["mascarar"]),
-                keep: strings(&v["preservar"]),
-            }
-        })
+        .map(|l| case(&serde_json::from_str(l).unwrap_or_else(|e| panic!("linha do corpus inválida: {e}"))))
         .collect()
 }
 
@@ -82,8 +95,12 @@ struct Metrics {
 }
 
 fn measure() -> Metrics {
-    let cases = corpus();
+    let mut cases = corpus();
     assert_eq!(cases.len(), 135, "o corpus tem 135 casos (98 positivos, 37 negativos)");
+    let reg = regression();
+    assert!(!reg.is_empty(), "regressao.jsonl vazio");
+    let reg_len = reg.len();
+    cases.extend(reg);
     let mut m = Metrics {
         pieces: 0,
         pieces_gone: 0,
@@ -159,7 +176,12 @@ fn measure() -> Metrics {
         }
     }
     let pct = |a: usize, b: usize| if b == 0 { 100.0 } else { 100.0 * a as f64 / b as f64 };
-    println!("catálogo: {} ({}) · REDACT_VERSION {}", escritorio_redact::CATALOG_VERSION, escritorio_redact::RULES_SOURCE, escritorio_redact::REDACT_VERSION);
+    println!(
+        "catálogo: {} ({}) · REDACT_VERSION {} · casos: corpus 135 + regressão {reg_len}",
+        escritorio_redact::CATALOG_VERSION,
+        escritorio_redact::RULES_SOURCE,
+        escritorio_redact::REDACT_VERSION
+    );
     println!("1. recall por trecho: {}/{} = {:.2} % (meta ≥ 99 %) · falharam: {:?}", m.pieces_gone, m.pieces, pct(m.pieces_gone, m.pieces), m.recall_fail);
     println!(
         "2. falso positivo: {}/{} = {:.2} % (meta ≤ 3 %) · em identificadores: {} (meta 0) · casos: {:?}",

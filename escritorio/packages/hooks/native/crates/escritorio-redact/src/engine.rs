@@ -1,40 +1,67 @@
-//! The masking engine for one text (contract §6, threat model §4.13, SR-054–SR-060).
+//! The masking engine for one text (contract §6, threat model §4.13, SR-054–SR-060): a port of `pass` of
+//! `packages/core/src/redact/engine.ts`, which is the reference in case of doubt (REC-06: same output byte for byte).
 //!
-//! `redact` = pre-steps (large `data:image/*` URIs, known secrets in every encoding) followed by PASSES until a fixed
-//! point (at most [`MAX_PASSES`]; a text that still changes fails closed). One pass walks the views in file order;
-//! for each view:
-//! 1. the view text is built from the pass input (every view sees the same text) with its offset map;
-//! 2. [`detect`] runs on it: markers already present are pre-accepted spans (so a marker is never matched again,
-//!    SR-056), then known secrets, then the rules by priority (descending, ties in file order) whose literal occurs in
-//!    the view, each with non-overlapping leftmost-first matches and the post-filters of its mask group (entropy,
-//!    identifier and reference exclusions); a match whose mask group overlaps an accepted span is dropped, with no new
-//!    search inside it; then the continuation lines (SR-059 b);
-//! 3. every accepted span is located in the pass input through the map (exact) — base64: the whole blob — or, when
-//!    the view has no exact map (NFKC that cannot be mapped), by searching the value's encodings; not found anywhere
-//!    → the whole text becomes `[REDACTED:nao_localizado]` (SR-054);
-//! 4. each accepted value (≥ [`PROPAGATE_MIN_CHARS`]) is also replaced wherever it occurs raw, JSON-escaped 1× and 2×
-//!    or percent-encoded ("em todas as codificações");
-//! 5. after ALL views: the spans of every view (all in pass-input coordinates) are resolved by priority — highest
-//!    first, ties in collection order (views in file order, then propagation); a span that overlaps one already kept
-//!    is dropped (contract §6 step 3, applied across views as the TS engine does) — and replaced by
-//!    `[REDACTED:<marker_type>]`. Resolving once (instead of after each view) keeps a low-priority rule of an early
-//!    view from masking half of a token that a higher-priority rule only sees whole in a later view (corpus P-093).
+//! `redact` = large `data:image/*` URIs omitted (SR-063), then PASSES until a fixed point (at most [`MAX_PASSES`]; a
+//! text that still changes fails closed). One pass keeps ONE set of accepted spans in coordinates of the pass text
+//! ([`Accepted`]; non-overlapping) and works rule-major, as the TS:
+//! 1. markers already in the text (`[REDACTED:<type>]`) are accepted first (protected markers, SR-056): never
+//!    rewritten, never grown, never replaced;
+//! 2. the views are built from the pass text (raw, `json_unescape` ×depth, `clean`, `percent_decode`), each with
+//!    its offset map back to it; views with the same text as an earlier one are dropped;
+//! 3. known secrets (SR-060) are searched in every view (raw: in all their encodings), then — first pass of the
+//!    final check of `redact_event` only — the values the walker masked;
+//! 4. the rules by priority (descending, ties in file order); for each rule every view in order; in each view the
+//!    literal (and length) pre-filter, then the non-overlapping leftmost-first matches; a match whose range in the
+//!    pass text overlaps an accepted span is dropped with no new search inside it — unless every span it overlaps is
+//!    a marker or of the same rule from another view; then the post-filters of the mask group (entropy, identifier
+//!    and reference exclusions) and `accept`:
+//!    - SEC-004b (1.1.3), value made only of markers: a match that overlaps only markers and has no free piece
+//!      ([`only_kept`] excluded) masks nothing and is dropped (before the post-filters), but its end anchors a
+//!      continuation line;
+//!    - SEC-004b clip: a span that overlaps only markers is accepted as its free pieces (same type and rule);
+//!    - growth: a span that covers spans of the same rule from other views replaces them (the token was split there);
+//!    - SEC-018 tail: a whole mask of a rule of kind `jwt` or `header` is extended at once over the following
+//!      `[A-Za-z0-9+/=_.~-]` of the pass text, up to the first position already covered, and then past markers
+//!      (SEC-004b: the tail characters after a marker that starts right there become one more span);
+//! 5. continuation lines (SR-059 b) after the anchors of step 4, then after every detection, in the text of its view;
+//! 6. SEC-005, the base64 sequences of the pass text that no accepted span overlaps (see
+//!    [`views::find_base64_sequences`]): the first `max_sequences` are decoded and rescanned (known secrets, then the
+//!    rules by priority), a hit masks the whole sequence with the type of the hit; a miss on a sequence longer than
+//!    `max_decoded_bytes`, and every printable sequence after the `max_sequences`-th, is masked whole as
+//!    `base64_nao_examinado`;
+//! 7. every detected value with ≥ [`PROPAGATE_MIN_CHARS`] code points and ≤ [`MAX_PROPAGATED_UNITS`] UTF-16 units is
+//!    searched again in every view (raw: in all its encodings) and masked wherever else it occurs; a value that took
+//!    the token tail re-applies it at each occurrence;
+//! 8. the accepted spans (markers excluded) are replaced by `[REDACTED:<type>]`.
+//!
+//! The final check of `redact_event` (`raw_only`, `jsonFinal` of the TS) uses the raw view only, never extends a
+//! token tail, and accepts only spans that lie inside ONE string literal of the serialized JSON without splitting an
+//! escape sequence ([`Layout`]), so its output is still valid JSON.
+//!
+//! The pass is a pure function of its text (a marker of ours and a forged one are the same thing), which is what
+//! makes `redact(redact(x)) == redact(x)` (SR-056). Rust-only: a view whose NFKC could not be mapped back locates a
+//! value by its encodings in the pass text, and failing that the whole text becomes `[REDACTED:nao_localizado]`
+//! (SR-054).
 
 use crate::codec;
 use crate::rules::{Catalog, Projection, View};
-use crate::views::{self, CleanCfg, MapChain};
+use crate::views::{self, Base64Cfg, CleanCfg, MapChain};
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::time::Instant;
 
 /// Passes until the fixed point; the second pass normally only confirms the first.
 pub const MAX_PASSES: usize = 6;
-/// Minimum length (characters) of a value searched in its other encodings across the text.
+/// Minimum length (code points) of a value searched again across the text (`MIN_KNOWN_SECRET_LENGTH` of the TS).
 pub const PROPAGATE_MIN_CHARS: usize = 12;
-/// Priority of the known-secret pseudo-rule (above every rule: the schema caps priorities at 1000).
-const KNOWN_PRIORITY: u32 = 1001;
-/// `data:image/*` URIs longer than this (bytes) inside text become [`IMAGE_OMITTED`] (SR-063).
-pub const MAX_INLINE_IMAGE_BYTES: usize = 16 * 1024;
+/// Longest value (UTF-16 units, as the TS `MAX_PROPAGATED_LENGTH`) that is propagated and collected: its encodings
+/// cost O(n) each, and a token that long is caught again by its own rule (PEM, JWT) wherever it appears.
+pub const MAX_PROPAGATED_UNITS: usize = 4096;
+/// Marker type of a base64 sequence masked whole without a (complete) rescan (SEC-005).
+pub const BASE64_UNEXAMINED_TYPE: &str = "base64_nao_examinado";
+/// `data:image/*;base64,` URIs whose base64 body is longer than this (characters) become [`IMAGE_OMITTED`] (SR-063).
+pub const MAX_INLINE_IMAGE_CHARS: usize = 16 * 1024;
 pub const IMAGE_OMITTED: &str = "[IMAGEM_OMITIDA]";
 
 /// Why the engine stopped (mapped to `FailReason` by the public API).
@@ -50,15 +77,18 @@ pub enum Fail {
 pub struct Known {
     pub value: String,
     pub kind: String,
+    /// A value masked by the walker (`extraKnown` of the TS): searched in the first pass of the final check only,
+    /// and not looked for inside decoded base64.
+    pub extra: bool,
 }
 
 pub struct Ctx<'a> {
     pub cat: &'a Catalog,
     pub known: &'a [Known],
     pub deadline: Option<Instant>,
-    /// Only the `raw` view (the final verification pass of `redact_event`, like the TS walker).
+    /// The final verification pass of `redact_event` (`jsonFinal` of the TS).
     pub raw_only: bool,
-    /// Receives every accepted value of ≥ [`PROPAGATE_MIN_CHARS`] (cross-field propagation of `redact_event`).
+    /// Receives every propagated value (cross-field propagation of `redact_event`).
     pub collect: Option<&'a RefCell<Vec<String>>>,
 }
 
@@ -71,30 +101,7 @@ impl Ctx<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Hit<'a> {
-    start: usize,
-    end: usize,
-    priority: u32,
-    kind: &'a str,
-    /// From a rule (continuation lines follow these only).
-    from_rule: bool,
-}
-
-/// Non-overlapping accepted spans, keyed by start.
-#[derive(Default)]
-struct Spans(BTreeMap<usize, usize>);
-
-impl Spans {
-    fn overlaps(&self, s: usize, e: usize) -> bool {
-        self.0.range(..e).next_back().is_some_and(|(_, &end)| end > s)
-    }
-    fn insert(&mut self, s: usize, e: usize) {
-        self.0.insert(s, e);
-    }
-}
-
-/// Every `[REDACTED:<type>]` already in the text (type `[a-z0-9_]{1,40}`).
+/// Every `[REDACTED:<type>]` already in the text (type `[a-z0-9_]{1,40}`), leftmost-first, non-overlapping.
 fn marker_spans(cat: &Catalog, text: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut from = 0usize;
@@ -114,139 +121,56 @@ fn marker_spans(cat: &Catalog, text: &str) -> Vec<(usize, usize)> {
     out
 }
 
+/// At most [`MAX_PROPAGATED_UNITS`] UTF-16 units (bytes ≥ units, so the count only runs on long values).
+pub(crate) fn propagatable(v: &str) -> bool {
+    v.len() <= MAX_PROPAGATED_UNITS || v.encode_utf16().count() <= MAX_PROPAGATED_UNITS
+}
+
 fn entropy_ok(cat: &Catalog, v: &str) -> bool {
     v.chars().count() >= cat.entropy.min_length && codec::shannon_millibits(v) >= cat.entropy.min_millibits_per_char
 }
 
-/// Continuation line after a masked value ending at `end` (SR-059 b): optional blanks, a line break, an indentation
-/// of 0–64 blanks, then a whole-line token of `[A-Za-z0-9+/_-]` with up to two `=` of padding, 20–512 characters
-/// (`entropy.min_length`–512), followed only by blanks up to the end of the line or text.
-fn continuation(cat: &Catalog, seg: &str, end: usize) -> Option<(usize, usize)> {
-    let b = seg.as_bytes();
-    let blank = |i: usize| matches!(b.get(i), Some(b' ' | b'\t'));
-    let mut i = end;
-    let mut n = 0;
-    while n < 16 && blank(i) {
-        i += 1;
-        n += 1;
-    }
-    if b.get(i) == Some(&b'\r') && b.get(i + 1) == Some(&b'\n') {
-        i += 2;
-    } else if b.get(i) == Some(&b'\n') {
-        i += 1;
-    } else {
-        return None;
-    }
-    n = 0;
-    while n < 64 && blank(i) {
-        i += 1;
-        n += 1;
-    }
-    let s = i;
-    while i - s <= 512 && b.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || b"+/_-".contains(c)) {
-        i += 1;
-    }
-    let mut pad = 0;
-    while pad < 2 && b.get(i) == Some(&b'=') {
-        i += 1;
-        pad += 1;
-    }
-    let e = i;
-    if e - s < cat.entropy.min_length || e - s > 512 {
-        return None;
-    }
-    let mut j = e;
-    n = 0;
-    while n < 16 && blank(j) {
-        j += 1;
-        n += 1;
-    }
-    match b.get(j) {
-        None | Some(b'\r' | b'\n') => Some((s, e)),
-        _ => None,
-    }
+/// `[A-Za-z0-9+/=_-]`: a character of a continuation-line token (`TOKEN_CHAR` of the TS).
+fn is_token_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'_' | b'-')
 }
 
-/// Detection over one view text (contract §6 steps 1–3). Returns the accepted spans (markers already present
-/// excluded), in view coordinates.
-fn detect<'a>(ctx: &Ctx<'a>, seg: &str) -> Result<Vec<Hit<'a>>, Fail> {
-    let cat = ctx.cat;
-    let mut accepted = Spans::default();
-    for (s, e) in marker_spans(cat, seg) {
-        accepted.insert(s, e);
-    }
-    let mut hits: Vec<Hit<'a>> = Vec::new();
-    for k in ctx.known {
-        for (pos, m) in seg.match_indices(k.value.as_str()) {
-            let end = pos + m.len();
-            if !accepted.overlaps(pos, end) {
-                accepted.insert(pos, end);
-                hits.push(Hit { start: pos, end, priority: KNOWN_PRIORITY, kind: &k.kind, from_rule: false });
-            }
-        }
-    }
-    let lower: OnceCell<String> = OnceCell::new();
-    let proj_cs: OnceCell<Projection> = OnceCell::new();
-    let proj_ci: OnceCell<Projection> = OnceCell::new();
-    for &ri in &cat.order {
-        ctx.check()?;
-        let Some(rule) = cat.rules.get(ri) else { continue };
-        let low: &str = if rule.case_insensitive { lower.get_or_init(|| seg.to_lowercase()) } else { seg };
-        if !rule.triggered(seg, low) {
-            continue;
-        }
-        let (re, group) = rule.regex().ok_or(Fail::Exception)?;
-        let proj = if rule.case_insensitive {
-            proj_ci.get_or_init(|| Projection::new(seg, true))
-        } else {
-            proj_cs.get_or_init(|| Projection::new(seg, false))
-        };
-        let mut n = 0usize;
-        re.for_each(seg, proj, *group, |span| {
-            n += 1;
-            if n.is_multiple_of(64) {
-                ctx.check()?;
-            }
-            let Some((s, e)) = span else { return Ok(()) };
-            if s >= e || accepted.overlaps(s, e) {
-                return Ok(());
-            }
-            let Some(v) = seg.get(s..e) else { return Err(Fail::Exception) };
-            if (rule.entropy_filter && !entropy_ok(cat, v))
-                || (rule.identifier_exclusions && cat.identifier_excluded(v).ok_or(Fail::Exception)?)
-                || (rule.reference_exclusions && cat.reference_excluded(v).ok_or(Fail::Exception)?)
-            {
-                return Ok(());
-            }
-            accepted.insert(s, e);
-            rule.count_hit();
-            hits.push(Hit { start: s, end: e, priority: rule.priority, kind: &rule.marker_type, from_rule: true });
-            Ok(())
-        })?;
-    }
-    if cat.entropy.continuation_line {
-        let mut queue: Vec<Hit<'a>> = hits.iter().copied().filter(|h| h.from_rule).collect();
-        while let Some(h) = queue.pop() {
-            let Some((s, e)) = continuation(cat, seg, h.end) else { continue };
-            let v = seg.get(s..e).unwrap_or("");
-            if accepted.overlaps(s, e) || !entropy_ok(cat, v) || cat.identifier_excluded(v).ok_or(Fail::Exception)? {
-                continue;
-            }
-            accepted.insert(s, e);
-            let c = Hit { start: s, end: e, ..h };
-            hits.push(c);
-            queue.push(c);
-        }
-    }
-    Ok(hits)
+/// SEC-018 token tail: `[A-Za-z0-9+/=_.~-]` (`isTailCode` of the TS, the value class of the `header` rules).
+fn is_tail_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'_' | b'.' | b'~' | b'-')
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Span<'a> {
-    start: usize,
-    end: usize,
-    priority: u32,
-    kind: &'a str,
+/// Continuation line after a detection ending at `end` of its view text (SR-059 b, step 5 of the TS): an optional
+/// CR and a LF right after it, an indentation of 1–64 blanks, then a token of `[A-Za-z0-9+/=_-]` of
+/// `entropy.min_length`–512 characters that ends the line (or the text).
+fn continuation(cat: &Catalog, t: &[u8], end: usize) -> Option<(usize, usize)> {
+    let mut p = end;
+    if t.get(p) == Some(&b'\r') {
+        p += 1;
+    }
+    if t.get(p) != Some(&b'\n') {
+        return None;
+    }
+    p += 1;
+    let indent = p;
+    while p - indent < 64 && matches!(t.get(p), Some(b' ' | b'\t')) {
+        p += 1;
+    }
+    if p == indent {
+        return None;
+    }
+    let tok = p;
+    while p < t.len() && p - tok <= 512 && t.get(p).copied().is_some_and(is_token_char) {
+        p += 1;
+    }
+    let len = p - tok;
+    if len < cat.entropy.min_length || len > 512 {
+        return None;
+    }
+    if p < t.len() && !matches!(t.get(p), Some(b'\n' | b'\r')) {
+        return None;
+    }
+    Some((tok, p))
 }
 
 fn floor_boundary(s: &str, mut i: usize) -> usize {
@@ -265,141 +189,238 @@ fn ceil_boundary(s: &str, mut i: usize) -> usize {
     i
 }
 
-/// Raw, JSON-escaped 1× and 2×, percent-encoded (and form-encoded) forms of a value, deduplicated.
-fn encodings(v: &str) -> Vec<String> {
+/// The encodings of a value searched in the raw text (`encodingsOf` of the TS), in this order, deduplicated: raw,
+/// JSON-escaped 1× and 2×, `encodeURIComponent` (upper- and lower-case hex) and, when ≥ 16 characters, the standard
+/// and url base64 of the first `floor(n/3)·3` bytes (the position-stable part of any base64 of the value).
+fn encodings_of(v: &str) -> Vec<String> {
     let j1 = codec::json_escape(v);
     let j2 = codec::json_escape(&j1);
-    let mut out: Vec<String> = Vec::with_capacity(5);
-    for e in [v.to_owned(), j1, j2, codec::percent_encode(v, false), codec::percent_encode(v, true)] {
+    let pct = codec::percent_encode(v, false);
+    let mut pct_lower = String::with_capacity(pct.len());
+    let mut hex_left = 0u8;
+    for c in pct.chars() {
+        if c == '%' {
+            hex_left = 2;
+            pct_lower.push(c);
+        } else if hex_left > 0 {
+            hex_left -= 1;
+            pct_lower.push(c.to_ascii_lowercase());
+        } else {
+            pct_lower.push(c);
+        }
+    }
+    let bytes = v.as_bytes();
+    let aligned = bytes.get(..bytes.len() - bytes.len() % 3).unwrap_or(&[]);
+    let mut out: Vec<String> = Vec::with_capacity(7);
+    let mut push = |e: String| {
         if !e.is_empty() && !out.contains(&e) {
             out.push(e);
+        }
+    };
+    push(v.to_owned());
+    push(j1);
+    push(j2);
+    push(pct);
+    push(pct_lower);
+    for url in [false, true] {
+        let b = codec::base64_encode(aligned, url);
+        if b.len() >= 16 {
+            push(b);
         }
     }
     out
 }
 
-fn occurrences<'a>(cur: &str, encs: &[String], priority: u32, kind: &'a str, out: &mut Vec<Span<'a>>) -> bool {
-    let mut found = false;
-    for e in encs {
-        for (pos, m) in cur.match_indices(e.as_str()) {
-            out.push(Span { start: pos, end: pos + m.len(), priority, kind });
-            found = true;
+// -------------------------------------------------------------------------------------------- accepted spans
+
+/// "View" of the protected markers that were already in the pass text (SEC-004b 1.1.3: one state only).
+const MARKER_VIEW: usize = usize::MAX;
+
+/// A protected marker (`isMarkerSpan` of the TS): the only spans a later match may overlap and still be clipped around.
+fn is_marker(r: &Rec<'_>) -> bool {
+    r.view == MARKER_VIEW
+}
+
+/// Only characters that are never a value (`onlyKept`/`KEPT_PIECE` of the TS 1.1.3): space, tab, CR, LF,
+/// `,;.:)]}>'"` and `@`.
+fn only_kept(t: &[u8], from: usize, to: usize) -> bool {
+    t.get(from..to).unwrap_or(&[]).iter().all(|b| b" \t\r\n,;.:)]}>'\"@".contains(b))
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rec<'a> {
+    end: usize,
+    kind: &'a str,
+    /// Index in `Catalog::rules` of the rule that produced it (`None`: marker, known secret, continuation, base64,
+    /// propagation).
+    rule: Option<usize>,
+    view: usize,
+}
+
+/// Non-overlapping accepted spans of the pass text, keyed by start (`SpanSet` of the TS; every operation is
+/// O(log n) plus the length it covers, so a pass stays linear).
+#[derive(Default)]
+struct Accepted<'a>(BTreeMap<usize, Rec<'a>>);
+
+impl<'a> Accepted<'a> {
+    fn overlaps(&self, s: usize, e: usize) -> bool {
+        self.0.range(..e).next_back().is_some_and(|(_, r)| r.end > s)
+    }
+
+    /// Spans overlapping `[s, e)`, in order.
+    fn overlapping(&self, s: usize, e: usize) -> Vec<(usize, Rec<'a>)> {
+        let mut out: Vec<(usize, Rec<'a>)> =
+            self.0.range(..e).rev().take_while(|(_, r)| r.end > s).map(|(k, r)| (*k, *r)).collect();
+        out.reverse();
+        out
+    }
+
+    fn add(&mut self, s: usize, rec: Rec<'a>) -> bool {
+        if s >= rec.end || self.overlaps(s, rec.end) {
+            return false;
+        }
+        self.0.insert(s, rec);
+        true
+    }
+
+    /// End of the run of tail characters of `text` from `from`, stopping before the first span that starts at or
+    /// after `from` (spans do not overlap, so that is the first covered position).
+    fn tail_end(&self, from: usize, text: &[u8]) -> usize {
+        let bound = self.0.range(from..).next().map_or(text.len(), |(k, _)| *k);
+        let mut to = from;
+        while to < bound && text.get(to).copied().is_some_and(is_tail_char) {
+            to += 1;
+        }
+        to
+    }
+
+    /// SEC-018: grows the span that starts at `s` over the tail characters of `text`, up to the first position
+    /// already covered (`SpanSet.extend` of the TS).
+    fn extend(&mut self, s: usize, text: &[u8]) {
+        let Some(end) = self.0.get(&s).map(|r| r.end) else { return };
+        let to = self.tail_end(end, text);
+        if let Some(r) = self.0.get_mut(&s) {
+            r.end = to;
         }
     }
-    found
-}
 
-/// Collects the spans of one view (in current-text coordinates) and the values to propagate.
-struct Collector<'a> {
-    spans: Vec<Span<'a>>,
-    values: Vec<(String, u32, &'a str)>,
-    not_located: bool,
-}
-
-impl<'a> Collector<'a> {
-    fn new() -> Self {
-        Collector { spans: Vec::new(), values: Vec::new(), not_located: false }
+    fn replace(&mut self, old: &[(usize, Rec<'a>)], s: usize, rec: Rec<'a>) {
+        for (k, _) in old {
+            self.0.remove(k);
+        }
+        self.0.insert(s, rec);
     }
+}
 
-    /// Hits of a view mapped back through `chain`; without an exact map, value search; else not located.
-    fn add(&mut self, cur: &str, view: &str, chain: &MapChain, hits: &[Hit<'a>]) {
-        for h in hits {
-            let v = view.get(h.start..h.end).unwrap_or("");
-            match chain.span(h.start, h.end) {
-                Some((s, e)) => {
-                    let (s, e) = (floor_boundary(cur, s), ceil_boundary(cur, e));
-                    if s < e {
-                        self.spans.push(Span { start: s, end: e, priority: h.priority, kind: h.kind });
-                    }
+/// Final check of `redact_event`: for each byte of the serialized JSON, the id of the string literal it belongs to
+/// (0 = outside any string, or a quote) and whether it continues an escape sequence (`jsonStringLayout` of the TS).
+struct Layout {
+    id: Vec<u32>,
+    cont: Vec<bool>,
+}
+
+impl Layout {
+    fn new(text: &str) -> Layout {
+        let b = text.as_bytes();
+        let n = b.len();
+        let mut id = vec![0u32; n + 1];
+        let mut cont = vec![false; n + 1];
+        let (mut current, mut next) = (0u32, 0u32);
+        let mut i = 0usize;
+        while let Some(&c) = b.get(i) {
+            if current == 0 {
+                if c == b'"' {
+                    next = next.saturating_add(1);
+                    current = next;
                 }
-                None => {
-                    if !occurrences(cur, &encodings(v), h.priority, h.kind, &mut self.spans) {
-                        self.not_located = true;
-                    }
-                }
+                i += 1;
+                continue;
             }
-            self.values.push((v.to_owned(), h.priority, h.kind));
+            if c == b'"' {
+                current = 0;
+                i += 1;
+                continue;
+            }
+            if let Some(x) = id.get_mut(i) {
+                *x = current;
+            }
+            if c == b'\\' {
+                let len = if b.get(i + 1) == Some(&b'u') { 5 } else { 1 };
+                for k in 1..=len {
+                    if i + k < n {
+                        if let Some(x) = id.get_mut(i + k) {
+                            *x = current;
+                        }
+                        if let Some(x) = cont.get_mut(i + k) {
+                            *x = true;
+                        }
+                    }
+                }
+                i += len;
+            }
+            i += 1;
         }
+        Layout { id, cont }
+    }
+
+    /// The span lies inside one string literal and neither starts nor ends inside an escape sequence.
+    fn allows(&self, s: usize, e: usize) -> bool {
+        let id = |i: usize| self.id.get(i).copied().unwrap_or(0);
+        let cont = |i: usize| self.cont.get(i).copied().unwrap_or(true);
+        let sid = id(s);
+        sid != 0 && e > s && id(e - 1) == sid && !cont(s) && !cont(e)
     }
 }
 
-/// Union of overlapping spans, then replacement by markers. `None` = nothing to replace.
-fn apply(cat: &Catalog, cur: &str, spans: Vec<Span<'_>>) -> Option<String> {
-    if spans.is_empty() {
-        return None;
-    }
-    // Contract §6 step 3 across views: by priority (descending; ties keep the collection order — views in file
-    // order, then propagation), a span overlapping one already accepted is dropped.
-    let mut order: Vec<usize> = (0..spans.len()).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(spans.get(i).map_or(0, |s| s.priority)));
-    let mut taken = Spans::default();
-    let mut kept: Vec<Span<'_>> = Vec::with_capacity(spans.len());
-    for i in order {
-        let Some(s) = spans.get(i) else { continue };
-        if s.start < s.end && !taken.overlaps(s.start, s.end) {
-            taken.insert(s.start, s.end);
-            kept.push(*s);
-        }
-    }
-    kept.sort_by_key(|s| s.start);
-    let mut out = String::with_capacity(cur.len());
-    let mut last = 0usize;
-    for s in &kept {
-        out.push_str(cur.get(last..s.start).unwrap_or(""));
-        out.push_str(&cat.marker(s.kind));
-        last = s.end;
-    }
-    out.push_str(cur.get(last..).unwrap_or(""));
-    Some(out)
+// ---------------------------------------------------------------------------------------------------- views
+
+/// One view of the pass text, with the lazily built lower-cased text and projections the rules need.
+struct ViewText<'t> {
+    text: Cow<'t, str>,
+    /// Map back to the pass text; `None` = the pass text itself.
+    chain: Option<MapChain>,
+    lower: OnceCell<String>,
+    proj_cs: OnceCell<Projection>,
+    proj_ci: OnceCell<Projection>,
 }
 
-/// Best hit (highest priority, first on ties) of a base64-decoded text, descending `levels_left` more levels.
-fn detect_base64<'a>(
-    ctx: &Ctx<'a>,
-    text: &str,
-    levels_left: usize,
-    cfg: (usize, usize, usize, usize),
-) -> Result<Option<(u32, &'a str)>, Fail> {
-    let hits = detect(ctx, text)?;
-    let mut best: Option<(u32, &'a str)> = None;
-    for h in &hits {
-        if best.is_none_or(|(p, _)| h.priority > p) {
-            best = Some((h.priority, h.kind));
-        }
+impl<'t> ViewText<'t> {
+    fn new(text: Cow<'t, str>, chain: Option<MapChain>) -> Self {
+        ViewText { text, chain, lower: OnceCell::new(), proj_cs: OnceCell::new(), proj_ci: OnceCell::new() }
     }
-    if best.is_some() || levels_left == 0 {
-        return Ok(best);
+
+    fn lower(&self) -> &str {
+        self.lower.get_or_init(|| self.text.to_lowercase())
     }
-    let (min_length, permille, max_sequences, max_bytes) = cfg;
-    for (s, e) in views::base64_runs(text, min_length, max_sequences) {
-        ctx.check()?;
-        let Some(decoded) = text.get(s..e).and_then(|r| views::base64_text(r, max_bytes, permille)) else { continue };
-        if let Some(found) = detect_base64(ctx, &decoded, levels_left - 1, cfg)? {
-            return Ok(Some(found));
-        }
+
+    fn proj(&self, case_insensitive: bool) -> &Projection {
+        let cell = if case_insensitive { &self.proj_ci } else { &self.proj_cs };
+        cell.get_or_init(|| Projection::new(&self.text, case_insensitive))
     }
-    Ok(None)
 }
 
-enum PassOut {
-    Text(String),
-    NotLocated,
-}
-
-fn one_pass(ctx: &Ctx<'_>, input: &str) -> Result<PassOut, Fail> {
-    let cat = ctx.cat;
-    let cur = input;
-    let mut col = Collector::new();
+/// The views of the pass text (raw first) and the base64 settings. Views whose text equals an earlier one are
+/// dropped (identical texts give identical detections, as `buildViews` of the TS).
+fn build_views<'t>(cat: &Catalog, cur: &'t str, raw_only: bool) -> (Vec<ViewText<'t>>, Option<Base64Cfg>) {
+    let mut out: Vec<ViewText<'t>> = vec![ViewText::new(Cow::Borrowed(cur), None)];
+    let mut b64 = None;
+    let push = |out: &mut Vec<ViewText<'t>>, text: String, chain: MapChain| {
+        if !out.iter().any(|v| *v.text == *text) {
+            out.push(ViewText::new(Cow::Owned(text), Some(chain)));
+        }
+    };
     for view in &cat.views {
-        ctx.check()?;
-        if ctx.raw_only && !matches!(view, View::Raw) {
-            continue;
-        }
         match view {
-            View::Raw => {
-                let hits = detect(ctx, cur)?;
-                col.add(cur, cur, &MapChain::default(), &hits);
+            View::Base64 { min_length, min_printable_permille, max_sequences, max_decoded_bytes } => {
+                b64 = Some(Base64Cfg {
+                    min_length: *min_length,
+                    min_printable_permille: *min_printable_permille,
+                    max_sequences: *max_sequences,
+                    max_decoded_bytes: *max_decoded_bytes,
+                });
             }
+            _ if raw_only => {}
+            View::Raw => {}
             View::JsonUnescape { depth } => {
                 let mut chain = MapChain::default();
                 let mut text = cur.to_owned();
@@ -412,8 +433,7 @@ fn one_pass(ctx: &Ctx<'_>, input: &str) -> Result<PassOut, Fail> {
                         break;
                     }
                     chain.0.push(Some(map));
-                    let hits = detect(ctx, &next)?;
-                    col.add(cur, &next, &chain, &hits);
+                    push(&mut out, next.clone(), chain.clone());
                     text = next;
                 }
             }
@@ -429,8 +449,7 @@ fn one_pass(ctx: &Ctx<'_>, input: &str) -> Result<PassOut, Fail> {
                 };
                 let (text, chain) = views::clean(cur, &cfg);
                 if text != cur {
-                    let hits = detect(ctx, &text)?;
-                    col.add(cur, &text, &chain, &hits);
+                    push(&mut out, text, chain);
                 }
             }
             View::PercentDecode { url, form } => {
@@ -441,63 +460,485 @@ fn one_pass(ctx: &Ctx<'_>, input: &str) -> Result<PassOut, Fail> {
                 if *form && (cur.contains('+') || cur.contains('%')) {
                     variants.push(true);
                 }
-                let mut seen: Vec<String> = Vec::new();
                 for form in variants {
                     let (text, map) = views::percent_decode(cur, form);
-                    if text == cur || seen.contains(&text) {
-                        continue;
-                    }
-                    let hits = detect(ctx, &text)?;
-                    col.add(cur, &text, &MapChain(vec![Some(map)]), &hits);
-                    seen.push(text);
-                }
-            }
-            View::Base64 { min_length, min_printable_permille, max_sequences, max_decoded_bytes, levels } => {
-                let cfg = (*min_length, *min_printable_permille, *max_sequences, *max_decoded_bytes);
-                for (s, e) in views::base64_runs(cur, *min_length, *max_sequences) {
-                    ctx.check()?;
-                    let Some(decoded) =
-                        cur.get(s..e).and_then(|r| views::base64_text(r, *max_decoded_bytes, *min_printable_permille))
-                    else {
-                        continue;
-                    };
-                    if let Some((priority, kind)) = detect_base64(ctx, &decoded, levels.saturating_sub(1), cfg)? {
-                        // The whole blob is the encoding of the secret: no propagation of the decoded value.
-                        col.spans.push(Span { start: s, end: e, priority, kind });
+                    if text != cur {
+                        push(&mut out, text, MapChain(vec![Some(map)]));
                     }
                 }
             }
         }
-        if col.not_located {
-            return Ok(PassOut::NotLocated);
-        }
     }
-    // Propagation: the accepted values in their other encodings anywhere in the text (never inside a marker).
-    // Each distinct value is searched once (a text with 65k copies of one value stays linear).
-    let mut markers = Spans::default();
-    for (s, e) in marker_spans(cat, cur) {
-        markers.insert(s, e);
-    }
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut extra: Vec<Span<'_>> = Vec::new();
-    for (v, priority, kind) in &col.values {
-        ctx.check()?;
-        if v.chars().count() >= PROPAGATE_MIN_CHARS && seen.insert(v.as_str()) {
-            if let Some(c) = ctx.collect {
-                let mut c = c.borrow_mut();
-                if !c.iter().any(|x| x == v) {
-                    c.push(v.clone());
-                }
-            }
-            occurrences(cur, &encodings(v), *priority, kind, &mut extra);
-        }
-    }
-    extra.retain(|s| !markers.overlaps(s.start, s.end));
-    col.spans.extend(extra);
-    Ok(PassOut::Text(apply(cat, cur, col.spans).unwrap_or_else(|| cur.to_owned())))
+    (out, b64)
 }
 
-/// `data:image/<subtype>;base64,<payload>` longer than [`MAX_INLINE_IMAGE_BYTES`] → [`IMAGE_OMITTED`] (SR-063).
+// ------------------------------------------------------------------------------------------------------ pass
+
+#[derive(Debug, Clone, Copy)]
+struct Det<'a> {
+    view: usize,
+    start: usize,
+    end: usize,
+    kind: &'a str,
+    /// The span took the token tail: its propagated occurrences take it too.
+    tail: bool,
+}
+
+/// What [`Pass::accept_range`] did with a span.
+enum Outcome {
+    Rejected,
+    /// Accepted as one span.
+    Whole,
+    /// Only its free pieces around markers were accepted (SEC-004b).
+    Clipped,
+}
+
+/// Early exit of a regex scan.
+enum Stop {
+    Found,
+    Fail(Fail),
+}
+
+struct Pass<'p, 'a> {
+    ctx: &'p Ctx<'a>,
+    cur: &'p str,
+    views: &'p [ViewText<'p>],
+    layout: Option<Layout>,
+    accepted: Accepted<'a>,
+    dets: Vec<Det<'a>>,
+    /// SEC-004b: ends of the rule matches whose value was only markers (continuation lines are looked for after them).
+    anchors: Vec<Det<'a>>,
+    unlocated: bool,
+}
+
+impl<'p, 'a> Pass<'p, 'a> {
+    /// Range in the pass text of `[s, e)` of view `vi`; `None` = the view has no exact map.
+    fn map(&self, vi: usize, s: usize, e: usize) -> Option<(usize, usize)> {
+        let view = self.views.get(vi)?;
+        match &view.chain {
+            None => Some((s, e)),
+            Some(chain) => chain.span(s, e).map(|(a, b)| (floor_boundary(self.cur, a), ceil_boundary(self.cur, b))),
+        }
+    }
+
+    /// `freePieces` of the TS: the pieces of `[a, b)` left by `markers` (overlapping it, in order), without the
+    /// pieces made only of kept characters ([`only_kept`]).
+    fn free_pieces(&self, a: usize, b: usize, markers: &[(usize, Rec<'a>)]) -> Vec<(usize, usize)> {
+        let t = self.cur.as_bytes();
+        let mut out = Vec::new();
+        let mut piece = |from: usize, to: usize| {
+            if to > from && !only_kept(t, from, to) {
+                out.push((from, to));
+            }
+        };
+        let mut at = a;
+        for (ms, m) in markers {
+            piece(at, (*ms).min(b));
+            at = at.max(m.end);
+        }
+        piece(at, b);
+        out
+    }
+
+    /// `free` of the TS, checked before the post-filters (a match dropped anyway skips the exclusion regexes): the
+    /// match goes on when its range overlaps nothing; or only markers, with part of it still a value (it will be
+    /// clipped); or only markers and spans of the same rule from other views (it may grow over them). SEC-004b,
+    /// marker-only value: when it overlaps only markers and nothing else of it is a value (`free_pieces` empty), the
+    /// rule takes the markers as its whole value. Nothing is masked and the match is dropped, but it never shields
+    /// anything (the markers do not change); its end anchors a continuation line (step 5).
+    fn free(&mut self, vi: usize, s: usize, e: usize, ri: usize, kind: &'a str) -> bool {
+        let Some((a, b)) = self.map(vi, s, e) else { return true };
+        if a >= b || !self.accepted.overlaps(a, b) {
+            return true;
+        }
+        let old = self.accepted.overlapping(a, b);
+        if old.iter().all(|(_, o)| is_marker(o)) {
+            if self.free_pieces(a, b, &old).is_empty() {
+                self.anchors.push(Det { view: vi, start: s, end: e, kind, tail: false });
+                return false;
+            }
+            return true;
+        }
+        old.iter().all(|(_, o)| is_marker(o) || (o.rule == Some(ri) && o.view != vi))
+    }
+
+    /// Adds `[a, b)` (pass-text coordinates). It overlaps only markers → its free pieces are accepted on their own
+    /// (`clipAroundMarkers`, SEC-004b); it overlaps only spans of the same rule from other views that it covers → it
+    /// replaces them (`grows`); anything else → rejected.
+    fn accept_range(&mut self, vi: usize, a: usize, b: usize, kind: &'a str, rule: Option<usize>) -> Outcome {
+        if self.layout.as_ref().is_some_and(|l| !l.allows(a, b)) {
+            return Outcome::Rejected;
+        }
+        let rec = Rec { end: b, kind, rule, view: vi };
+        if self.accepted.add(a, rec) {
+            return Outcome::Whole;
+        }
+        if a >= b {
+            return Outcome::Rejected;
+        }
+        let old = self.accepted.overlapping(a, b);
+        if !old.is_empty() && old.iter().all(|(_, o)| is_marker(o)) {
+            let mut added = false;
+            for (from, to) in self.free_pieces(a, b, &old) {
+                if self.accepted.add(from, Rec { end: to, ..rec }) {
+                    added = true;
+                    self.dets.push(Det { view: 0, start: from, end: to, kind, tail: false });
+                }
+            }
+            return if added { Outcome::Clipped } else { Outcome::Rejected };
+        }
+        // The same rule found, in another view, a larger occurrence of a token it had masked in part (a token split
+        // by an invisible character or an escape): the union is the real extent of the token.
+        let grows = rule.is_some()
+            && !old.is_empty()
+            && old.iter().all(|(os, o)| o.rule == rule && o.view != vi && *os >= a && o.end <= b);
+        if !grows {
+            return Outcome::Rejected;
+        }
+        self.accepted.replace(&old, a, rec);
+        Outcome::Whole
+    }
+
+    /// SEC-004b `tailPastMarkers`: a marker right at the end of the tail does not stop it. The tail characters after
+    /// the marker become one more span (same type and rule; the marker stays) and the tail goes on; markers glued to
+    /// each other are crossed one by one; a piece made only of kept characters (in practice a final `.`) stays
+    /// unmasked and ends the tail unless another marker starts right after it.
+    fn tail_past_markers(&mut self, s: usize) {
+        let Some(span) = self.accepted.0.get(&s).copied() else { return };
+        let text = self.cur.as_bytes();
+        let mut end = span.end;
+        loop {
+            let Some(m) = self.accepted.0.get(&end).copied() else { return };
+            if !is_marker(&m) {
+                return;
+            }
+            let to = self.accepted.tail_end(m.end, text);
+            if to == m.end {
+                end = m.end;
+                continue;
+            }
+            if only_kept(text, m.end, to) {
+                if !self.accepted.0.get(&to).is_some_and(is_marker) {
+                    return;
+                }
+                end = to;
+                continue;
+            }
+            if !self.accepted.add(m.end, Rec { end: to, ..span }) {
+                return;
+            }
+            self.dets.push(Det { view: 0, start: m.end, end: to, kind: span.kind, tail: false });
+            end = to;
+        }
+    }
+
+    /// `accept` of the TS: maps `[s, e)` of view `vi` to the pass text and accepts it; a whole span takes the token
+    /// tail when `tail` (SEC-018; then past free markers, SEC-004b) and is recorded as a detection (the matched
+    /// value, without the tail: propagation searches it and re-applies the tail).
+    fn accept(&mut self, vi: usize, s: usize, e: usize, kind: &'a str, rule: Option<usize>, tail: bool) -> bool {
+        let tail = tail && self.layout.is_none();
+        let ranges: Vec<(usize, usize)> = match self.map(vi, s, e) {
+            Some((a, b)) if a < b => vec![(a, b)],
+            Some(_) => return false,
+            None => {
+                // Rust-only: NFKC view without an exact map → the value in its encodings in the pass text.
+                let value = self.views.get(vi).and_then(|v| v.text.get(s..e)).unwrap_or("");
+                let mut found = Vec::new();
+                for enc in encodings_of(value) {
+                    found.extend(self.cur.match_indices(enc.as_str()).map(|(pos, m)| (pos, pos + m.len())));
+                }
+                if found.is_empty() {
+                    self.unlocated = true;
+                }
+                found
+            }
+        };
+        let mut ok = false;
+        let mut recorded = false;
+        for (a, b) in ranges {
+            match self.accept_range(vi, a, b, kind, rule) {
+                Outcome::Rejected => {}
+                Outcome::Clipped => ok = true,
+                Outcome::Whole => {
+                    ok = true;
+                    if tail {
+                        self.accepted.extend(a, self.cur.as_bytes());
+                    }
+                    if !recorded {
+                        self.dets.push(Det { view: vi, start: s, end: e, kind, tail });
+                        recorded = true;
+                    }
+                    if tail {
+                        self.tail_past_markers(a);
+                    }
+                }
+            }
+        }
+        ok
+    }
+
+    /// `searchValue` of the TS: every occurrence of `value` in every view (raw view: in all its encodings).
+    fn search_value(&mut self, value: &str, kind: &'a str, tail: bool) -> Result<(), Fail> {
+        self.ctx.check()?;
+        let forms = encodings_of(value);
+        let views = self.views;
+        for (vi, view) in views.iter().enumerate() {
+            let list: Vec<&str> = if vi == 0 { forms.iter().map(String::as_str).collect() } else { vec![value] };
+            for form in list {
+                for (at, m) in view.text.match_indices(form) {
+                    self.accept(vi, at, at + m.len(), kind, None, tail);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Step 4: the rules by priority, each over every view.
+    fn rules(&mut self) -> Result<(), Fail> {
+        let ctx = self.ctx;
+        let cat = ctx.cat;
+        let views = self.views;
+        for &ri in &cat.order {
+            ctx.check()?;
+            let Some(rule) = cat.rules.get(ri) else { continue };
+            for (vi, view) in views.iter().enumerate() {
+                let low: &str = if rule.case_insensitive { view.lower() } else { &view.text };
+                if !rule.may_match(&view.text, low) {
+                    continue;
+                }
+                let (re, group) = rule.regex().ok_or(Fail::Exception)?;
+                let proj = view.proj(rule.case_insensitive);
+                let mut n = 0usize;
+                re.for_each(&view.text, proj, *group, |span| {
+                    n += 1;
+                    if n.is_multiple_of(64) {
+                        ctx.check()?;
+                    }
+                    let Some((s, e)) = span else { return Ok(()) };
+                    if s >= e || !self.free(vi, s, e, ri, &rule.marker_type) {
+                        return Ok(());
+                    }
+                    let Some(v) = view.text.get(s..e) else { return Err(Fail::Exception) };
+                    if (rule.entropy_filter && !entropy_ok(cat, v))
+                        || (rule.identifier_exclusions && cat.identifier_excluded(v).ok_or(Fail::Exception)?)
+                        || (rule.reference_exclusions && cat.reference_excluded(v).ok_or(Fail::Exception)?)
+                    {
+                        return Ok(());
+                    }
+                    if self.accept(vi, s, e, &rule.marker_type, Some(ri), rule.tail) {
+                        rule.count_hit();
+                    }
+                    Ok(())
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Continuation line after one detection (`continueAfter` of the TS).
+    fn continue_after(&mut self, d: Det<'a>) -> Result<(), Fail> {
+        let cat = self.ctx.cat;
+        let Some(view) = self.views.get(d.view) else { return Ok(()) };
+        let Some((s, e)) = continuation(cat, view.text.as_bytes(), d.end) else { return Ok(()) };
+        let token = view.text.get(s..e).unwrap_or("");
+        if codec::shannon_millibits(token) < cat.entropy.min_millibits_per_char
+            || cat.identifier_excluded(token).ok_or(Fail::Exception)?
+            || cat.reference_excluded(token).ok_or(Fail::Exception)?
+        {
+            return Ok(());
+        }
+        self.accept(d.view, s, e, d.kind, None, false);
+        Ok(())
+    }
+
+    /// Step 5: continuation lines after the anchors (SEC-004b: a value made only of markers is followed like the value
+    /// it stands for), then after every detection (that list grows while it is walked).
+    fn continuations(&mut self) -> Result<(), Fail> {
+        let mut i = 0usize;
+        while let Some(d) = self.anchors.get(i).copied() {
+            i += 1;
+            self.continue_after(d)?;
+        }
+        let mut i = 0usize;
+        while let Some(d) = self.dets.get(i).copied() {
+            i += 1;
+            self.continue_after(d)?;
+        }
+        Ok(())
+    }
+
+    /// Type and rule of the best hit inside a decoded base64 text: a known secret, else the first rule by priority
+    /// with a match that passes its post-filters (`ruleMatches(rule, inner).length > 0` of the TS).
+    fn base64_hit(&self, decoded: &str) -> Result<Option<(&'a str, Option<usize>)>, Fail> {
+        let ctx = self.ctx;
+        let cat = ctx.cat;
+        for k in ctx.known.iter().filter(|k| !k.extra) {
+            if decoded.contains(k.value.as_str()) {
+                return Ok(Some((k.kind.as_str(), None)));
+            }
+        }
+        let view = ViewText::new(Cow::Borrowed(decoded), None);
+        for &ri in &cat.order {
+            ctx.check()?;
+            let Some(rule) = cat.rules.get(ri) else { continue };
+            let low: &str = if rule.case_insensitive { view.lower() } else { decoded };
+            if !rule.may_match(decoded, low) {
+                continue;
+            }
+            let (re, group) = rule.regex().ok_or(Fail::Exception)?;
+            let scan = re.for_each(decoded, view.proj(rule.case_insensitive), *group, |span| {
+                let Some((s, e)) = span else { return Ok(()) };
+                let Some(v) = decoded.get(s..e) else { return Err(Stop::Fail(Fail::Exception)) };
+                let excluded = |r: Option<bool>| r.ok_or(Stop::Fail(Fail::Exception));
+                if v.is_empty()
+                    || (rule.entropy_filter && !entropy_ok(cat, v))
+                    || (rule.identifier_exclusions && excluded(cat.identifier_excluded(v))?)
+                    || (rule.reference_exclusions && excluded(cat.reference_excluded(v))?)
+                {
+                    return Ok(());
+                }
+                Err(Stop::Found)
+            });
+            match scan {
+                Ok(()) => {}
+                Err(Stop::Found) => return Ok(Some((rule.marker_type.as_str(), Some(ri)))),
+                Err(Stop::Fail(f)) => return Err(f),
+            }
+        }
+        Ok(None)
+    }
+
+    /// Step 6 (SEC-005): the base64 sequences of the pass text not covered yet.
+    fn base64(&mut self, cfg: &Base64Cfg) -> Result<(), Fail> {
+        let cat = self.ctx.cat;
+        self.ctx.check()?;
+        let unexamined: &'a str = cat
+            .marker_types
+            .iter()
+            .find(|t| t.as_str() == BASE64_UNEXAMINED_TYPE)
+            .map_or(cat.fail_marker_type.as_str(), String::as_str);
+        let accepted = &self.accepted;
+        let seqs = views::find_base64_sequences(self.cur, cfg, |s, e| accepted.overlaps(s, e));
+        for seq in seqs {
+            self.ctx.check()?;
+            if !seq.examined {
+                self.accept(0, seq.start, seq.end, unexamined, None, false);
+                continue;
+            }
+            match self.base64_hit(&seq.decoded)? {
+                Some((kind, rule)) => {
+                    if self.accept(0, seq.start, seq.end, kind, None, false)
+                        && let Some(r) = rule.and_then(|ri| cat.rules.get(ri))
+                    {
+                        r.count_hit();
+                    }
+                }
+                None if seq.truncated => {
+                    self.accept(0, seq.start, seq.end, unexamined, None, false);
+                }
+                None => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Step 7: every detected value searched again across the views.
+    fn propagate(&mut self) -> Result<(), Fail> {
+        let views = self.views;
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut values: Vec<(&str, &'a str, bool)> = Vec::new();
+        for d in &self.dets {
+            let Some(v) = views.get(d.view).and_then(|view| view.text.get(d.start..d.end)) else { continue };
+            if !propagatable(v) {
+                continue;
+            }
+            if v.chars().count() >= PROPAGATE_MIN_CHARS && seen.insert(v) {
+                values.push((v, d.kind, d.tail));
+            }
+        }
+        for (v, kind, tail) in values {
+            if let Some(c) = self.ctx.collect {
+                let mut c = c.borrow_mut();
+                if !c.iter().any(|x| x == v) {
+                    c.push(v.to_owned());
+                }
+            }
+            self.search_value(v, kind, tail)?;
+        }
+        Ok(())
+    }
+
+    /// Step 8: the accepted spans (markers excluded) replaced by markers; `None` = nothing to replace.
+    fn output(&self) -> Option<String> {
+        let cat = self.ctx.cat;
+        let mut out = String::with_capacity(self.cur.len());
+        let mut last = 0usize;
+        let mut changed = false;
+        for (&s, r) in &self.accepted.0 {
+            if is_marker(r) {
+                continue;
+            }
+            out.push_str(self.cur.get(last..s).unwrap_or(""));
+            out.push_str(&cat.marker(r.kind));
+            last = r.end;
+            changed = true;
+        }
+        if !changed {
+            return None;
+        }
+        out.push_str(self.cur.get(last..).unwrap_or(""));
+        Some(out)
+    }
+}
+
+enum PassOut {
+    Text(String),
+    NotLocated,
+}
+
+fn one_pass(ctx: &Ctx<'_>, cur: &str, first: bool) -> Result<PassOut, Fail> {
+    let cat = ctx.cat;
+    let (views, b64) = build_views(cat, cur, ctx.raw_only);
+    let mut pass = Pass {
+        ctx,
+        cur,
+        views: &views,
+        layout: ctx.raw_only.then(|| Layout::new(cur)),
+        accepted: Accepted::default(),
+        dets: Vec::new(),
+        anchors: Vec::new(),
+        unlocated: false,
+    };
+    // 1. markers already present
+    for (s, e) in marker_spans(cat, cur) {
+        pass.accepted.add(s, Rec { end: e, kind: "", rule: None, view: MARKER_VIEW });
+    }
+    // 3. known secrets; the walker's values in the first pass of the final check
+    for k in ctx.known.iter().filter(|k| !k.extra) {
+        pass.search_value(&k.value, &k.kind, false)?;
+    }
+    if first {
+        for k in ctx.known.iter().filter(|k| k.extra) {
+            pass.search_value(&k.value, &k.kind, false)?;
+        }
+    }
+    // 4. rules × views, 5. continuation lines, 6. base64, 7. propagation
+    pass.rules()?;
+    if cat.entropy.continuation_line {
+        pass.continuations()?;
+    }
+    if let Some(cfg) = b64 {
+        pass.base64(&cfg)?;
+    }
+    pass.propagate()?;
+    if pass.unlocated {
+        return Ok(PassOut::NotLocated);
+    }
+    Ok(PassOut::Text(pass.output().unwrap_or_else(|| cur.to_owned())))
+}
+
+/// `data:image/<subtype>;base64,<body>` with a body longer than [`MAX_INLINE_IMAGE_CHARS`] → [`IMAGE_OMITTED`]
+/// (SR-063, `omitInlineImages` of the TS).
 fn omit_large_images(text: &str) -> Option<String> {
     const HEAD: &str = "data:image/";
     if !text.contains(HEAD) {
@@ -519,10 +960,11 @@ fn omit_large_images(text: &str) -> Option<String> {
             continue;
         }
         i += ";base64,".len();
+        let body = i;
         while b.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || b"+/=".contains(c)) {
             i += 1;
         }
-        if i - start > MAX_INLINE_IMAGE_BYTES {
+        if i - body > MAX_INLINE_IMAGE_CHARS {
             spans.push((start, i));
         }
         from = i;
@@ -541,34 +983,12 @@ fn omit_large_images(text: &str) -> Option<String> {
     Some(out)
 }
 
-/// Known secrets in every encoding (raw, JSON 1× and 2×, percent, base64 std and url), before the passes.
-fn replace_known(ctx: &Ctx<'_>, text: &str) -> Option<String> {
-    if ctx.known.is_empty() {
-        return None;
-    }
-    let mut spans: Vec<Span<'_>> = Vec::new();
-    for k in ctx.known {
-        let mut encs = encodings(&k.value);
-        for url in [false, true] {
-            let b = codec::base64_encode(k.value.as_bytes(), url);
-            if !encs.contains(&b) {
-                encs.push(b);
-            }
-        }
-        occurrences(text, &encs, KNOWN_PRIORITY, &k.kind, &mut spans);
-    }
-    apply(ctx.cat, text, spans)
-}
-
 /// Masks one text. Never returns the input on error: the caller fails closed.
 pub fn redact(ctx: &Ctx<'_>, input: &str) -> Result<String, Fail> {
     ctx.check()?;
     let mut cur = omit_large_images(input).unwrap_or_else(|| input.to_owned());
-    if let Some(t) = replace_known(ctx, &cur) {
-        cur = t;
-    }
-    for _ in 0..MAX_PASSES {
-        match one_pass(ctx, &cur)? {
+    for i in 0..MAX_PASSES {
+        match one_pass(ctx, &cur, i == 0)? {
             PassOut::NotLocated => return Ok(ctx.cat.marker(&ctx.cat.not_located_marker_type)),
             PassOut::Text(next) => {
                 if next == cur {
@@ -582,17 +1002,35 @@ pub fn redact(ctx: &Ctx<'_>, input: &str) -> Result<String, Fail> {
     Err(Fail::Budget)
 }
 
+// ---------------------------------------------------------------------------------------- single rule (vectors)
+
+/// Replaces non-overlapping `[s, e)` spans (in order of start) by the markers of their types.
+fn replace_spans(cat: &Catalog, text: &str, spans: &[(usize, usize, &str)]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    for &(s, e, kind) in spans {
+        if s < last {
+            continue;
+        }
+        out.push_str(text.get(last..s).unwrap_or(""));
+        out.push_str(&cat.marker(kind));
+        last = e;
+    }
+    out.push_str(text.get(last..).unwrap_or(""));
+    out
+}
+
 /// Applies ONE rule alone over a raw text, like `applyRule` of `redact-rules.test.ts` (rule vectors).
 /// Returns the output and the masked substrings, in order.
 pub fn apply_single_rule(cat: &Catalog, rule_index: usize, input: &str) -> Result<(String, Vec<String>), Fail> {
     let rule = cat.rules.get(rule_index).ok_or(Fail::Exception)?;
     let lower = input.to_lowercase();
-    if !rule.triggered(input, &lower) {
+    if !rule.may_match(input, &lower) {
         return Ok((input.to_owned(), Vec::new()));
     }
     let (re, group) = rule.regex().ok_or(Fail::Exception)?;
     let proj = Projection::new(input, rule.case_insensitive);
-    let mut spans = Vec::new();
+    let mut spans: Vec<(usize, usize, &str)> = Vec::new();
     re.for_each(input, &proj, *group, |span| {
         let Some((s, e)) = span else { return Ok(()) };
         let Some(v) = input.get(s..e) else { return Err(Fail::Exception) };
@@ -603,9 +1041,9 @@ pub fn apply_single_rule(cat: &Catalog, rule_index: usize, input: &str) -> Resul
         {
             return Ok(());
         }
-        spans.push(Span { start: s, end: e, priority: rule.priority, kind: &rule.marker_type });
+        spans.push((s, e, rule.marker_type.as_str()));
         Ok(())
     })?;
-    let masked = spans.iter().map(|s| input.get(s.start..s.end).unwrap_or("").to_owned()).collect();
-    Ok((apply(cat, input, spans).unwrap_or_else(|| input.to_owned()), masked))
+    let masked = spans.iter().map(|&(s, e, _)| input.get(s..e).unwrap_or("").to_owned()).collect();
+    Ok((replace_spans(cat, input, &spans), masked))
 }

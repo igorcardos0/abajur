@@ -1,5 +1,6 @@
-//! Encoders used to find a detected value in its other encodings (contract §6 step 4), base64 decoding for the
-//! `base64` view and Shannon entropy (SR-059). Written by hand (no new crate) and panic-free.
+//! Encoders used to find a detected value in its other encodings (contract §6 step 4) and Shannon entropy (SR-059).
+//! The base64 DECODING of the `base64` view lives in `views.rs` (port of
+//! `decodeBase64Chars`/`decodeUtf8Lossy`). Written by hand (no new crate) and panic-free.
 
 use std::collections::HashMap;
 
@@ -75,67 +76,6 @@ pub fn base64_encode(data: &[u8], url: bool) -> String {
         }
     }
     out
-}
-
-fn sym_value(b: u8, url: bool) -> Option<u32> {
-    let v = match b {
-        b'A'..=b'Z' => b - b'A',
-        b'a'..=b'z' => b - b'a' + 26,
-        b'0'..=b'9' => b - b'0' + 52,
-        b'+' if !url => 62,
-        b'/' if !url => 63,
-        b'-' if url => 62,
-        b'_' if url => 63,
-        _ => return None,
-    };
-    Some(u32::from(v))
-}
-
-/// Decoded length of a base64 text of `len` symbols without padding.
-pub fn base64_decoded_len(symbols: usize) -> usize {
-    symbols / 4 * 3 + (symbols % 4).saturating_sub(1)
-}
-
-/// Decodes one base64 sequence (standard or url alphabet, never mixed; padding `=` only at the end and consistent).
-/// `None` when it is not valid base64 or would decode to more than `max_bytes`.
-pub fn base64_decode(text: &str, max_bytes: usize) -> Option<Vec<u8>> {
-    let body = text.trim_end_matches('=');
-    let pad = text.len() - body.len();
-    let b = body.as_bytes();
-    let has_std = b.iter().any(|&c| c == b'+' || c == b'/');
-    let has_url = b.iter().any(|&c| c == b'-' || c == b'_');
-    if (has_std && has_url) || pad > 2 || b.len() % 4 == 1 || (pad > 0 && !(b.len() + pad).is_multiple_of(4)) {
-        return None;
-    }
-    if base64_decoded_len(b.len()) > max_bytes {
-        return None;
-    }
-    let url = has_url;
-    let mut out = Vec::with_capacity(base64_decoded_len(b.len()));
-    for chunk in b.chunks(4) {
-        let mut n = 0u32;
-        for (k, &c) in chunk.iter().enumerate() {
-            n |= sym_value(c, url)? << (18 - 6 * k as u32);
-        }
-        let bytes = n.to_be_bytes();
-        let take = chunk.len().saturating_sub(1);
-        out.extend_from_slice(bytes.get(1..1 + take).unwrap_or(&[]));
-    }
-    Some(out)
-}
-
-/// Printable characters per thousand: every character except `Cc` controls other than `\t`, `\n`, `\r`
-/// (integer division, floor).
-pub fn printable_permille(text: &str) -> usize {
-    let mut total = 0usize;
-    let mut printable = 0usize;
-    for c in text.chars() {
-        total += 1;
-        if !c.is_control() || matches!(c, '\t' | '\n' | '\r') {
-            printable += 1;
-        }
-    }
-    (printable * 1000).checked_div(total).unwrap_or(0)
 }
 
 /// Shannon entropy per character (Unicode code point) in millibits, floored — the same computation as

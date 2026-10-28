@@ -87,3 +87,20 @@ andamento (desktop), então a comparação é por conjunto de erros/falhas.
   de novo, o §6.5, o §8 e as contagens (310 casos, sha do arquivo) precisam ser reconferidos.
 - Gitleaks: allowlist por caminho do `rules.json` e dos `__fixtures__/*.jsonl` continua pedida ao lead-seguranca (não reverificada).
 - Um processo Python em segundo plano (heredoc que travou) pode ter ficado ocioso; não alterou arquivos. Nenhum `pnpm install` foi rodado.
+
+## Adendo (re-delegação: contrato atualizado para o catálogo 1.1.3, final)
+- `docs/contratos/redact-regras.md` agora descreve a **1.1.3**; as versões 1.1.1 e 1.1.2 aparecem só no histórico do changelog,
+  no §6.5 (como superadas) e no §8. A v1 do contrato continua a mesma versão.
+- Disco conferido: `catalog_version` 1.1.3, `REDACT_VERSION 1.1.3+3a6a25388daa`, forma canônica 73 641 bytes
+  (SHA-256 `3a6a2538…4581`, via `canonicalizeRedactRules`), sha256 do arquivo `1425669a…35df`, `conformidade.jsonl` com 320 casos.
+  Contagens do §3 reconferidas: 28 tipos, 42 regras, 10 + 17 exclusões.
+- §6.5 reescrita pela seção SEC-004b do pedido e pelo `engine.ts` (`onlyKept`/`KEPT_PIECE`, `freePieces`, `clipAroundMarkers`,
+  `tailPastMarkers`, `claimAnchors`): marcador com um estado só, `KEPT` = pontuação de fecho + `@`, valor só de marcadores
+  descarta o casamento e só ancora a continuação (nunca blinda), recorte sem isenção, cauda atravessa o marcador. Vetores
+  `borda:sec004b_*` (incluindo `_sem_keep_*`, `_arroba_sozinho`, `_aninhado_*`) e `P-R023`–`P-R034`, com saídas copiadas de
+  `conformidade.jsonl`. `N-R007` não existe mais; `x-access-token` agora sai `…:[REDACTED:senha][REDACTED:segredo]`.
+- §6.1 (passos 2 e 5.3/5.6), §8, §9 (320), §11 (paridade do Rust com os números informados pelo lead: comparador 495/495 e 26/26,
+  `conformance.rs` 319/319, fora `borda:surrogate_solto`; risco residual da SEC-004b) atualizados.
+- `tests/conformance.rs` agora existe no crate Rust. Não reexecutei o comparador nem os testes Rust.
+- Ressalva do `grep`: sobram `reivindic` só no id literal do vetor `borda:sec004b_url_reivindicado`; `1.1.1`/`1.1.2` só como
+  histórico superado. `prettier --check` limpo.

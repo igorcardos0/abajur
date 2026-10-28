@@ -3,7 +3,7 @@
 Motor de mascaramento (`redact`) do hook nativo (`escritorio-hook.exe observe`), dirigido pelo **arquivo de regras
 compartilhado** com o TypeScript (`docs/contratos/redact-regras.md`, REC-06 do ADR-009). É uma biblioteca pura: não
 faz I/O em runtime, e as regras entram no build. Ela dá a mesma saída que `packages/core/src/redact` (TS), byte a byte
-em `redactText`, como prova o comparador.
+em `redactText`, como provam o teste `tests/conformance.rs` e o comparador.
 
 ## Como as regras entram
 
@@ -62,55 +62,104 @@ Constantes públicas: `REDACT_VERSION`, `RULES_SOURCE`, `CATALOG_VERSION`, `RULE
 | §8 forma canônica, SR-067 | `build.rs`, `src/sha256.rs` |
 | modelo em runtime, compilação sob demanda, projeção ASCII | `src/rules.rs` |
 | §3 `views` com mapa de offsets (SR-054) | `src/views.rs` |
-| codificações, base64, entropia (SR-059) | `src/codec.rs` |
-| §6 semântica: prioridades, pós-filtros, substituição no original, `nao_localizado`, continuação, ponto fixo | `src/engine.rs` |
+| codificações, entropia (SR-059) | `src/codec.rs` |
+| visão base64 (SEC-005): sequências, decodificação, UTF-8 com perda | `src/views.rs` |
+| §6 semântica: prioridades, pós-filtros, substituição no original, `nao_localizado`, continuação, cauda (SEC-018), recorte e valor só de marcadores (SEC-004b), propagação, ponto fixo | `src/engine.rs` |
+| limite de comprimento do casamento (`min_match_len`) | `src/rules.rs` |
 | walker, imagens (SR-053, SR-063) | `src/walker.rs` |
 | exclusões por balde de comprimento (`clip_repetitions`) | `src/rules.rs` |
 | falha fechada, segredos conhecidos, aquecimento em threads destacadas | `src/lib.rs` |
 
-## Semântica (igual à do TS)
+## Semântica (igual à do TS 1.1.3)
+
+`src/engine.rs` é um porte da função `pass` de `packages/core/src/redact/engine.ts`. Em caso de dúvida, o TS manda.
+Desde a O1-BE-02d.1, a passada tem **um único conjunto de trechos aceitos**, em coordenadas do texto da passada
+(`Accepted`, sem sobreposição), e percorre as regras primeiro e as visões depois, como o TS. Antes ela detectava por
+visão e resolvia por prioridade no fim.
 
 ### Uma passada
 
-Todas as visões são construídas a partir do **mesmo** texto da passada, na ordem do arquivo:
+1. **Marcadores** `[REDACTED:<tipo>]` já presentes entram primeiro no conjunto como **marcadores protegidos** (SR-056):
+   nunca são reescritos, nunca crescem nem são substituídos. Desde a 1.1.3 eles têm um estado só.
+2. **Visões**, todas a partir do texto da passada, na ordem do arquivo, cada uma com o mapa de offsets de volta:
+   - `raw`;
+   - `json_unescape` (níveis 1..depth);
+   - `clean`: remove ANSI CSI/OSC e invisíveis; NBSP e U+202F viram espaço; CRLF vira LF; aplica NFKC;
+   - `percent_decode` (url e form).
 
-- `raw`;
-- `json_unescape` (níveis 1..depth);
-- `clean`: remove ANSI CSI/OSC e invisíveis; NBSP e U+202F viram espaço; CRLF vira LF; aplica NFKC;
-- `percent_decode` (url e form);
-- `base64`.
+   Uma visão com o mesmo texto de outra anterior é descartada.
+3. **Segredos conhecidos** (SR-060) procurados em todas as visões; na `raw`, em todas as codificações (ver
+   Propagação). Na passada final do `redact_event`, a 1.ª passada também procura os valores que o walker mascarou.
+4. **Regras**, por `priority` decrescente (empate: ordem do arquivo). Cada regra passa por todas as visões, na
+   ordem. Em cada visão:
+   - pré-filtro de literal e de comprimento (abaixo);
+   - casamentos *leftmost-first* sem sobreposição, levados ao texto da passada pelo mapa;
+   - antes dos pós-filtros, o teste `free`. O casamento segue se não se sobrepõe a nada, ou só a marcadores com
+     parte do valor fora deles, ou só a marcadores e trechos da mesma regra vindos de outra visão;
+   - **valor só de marcadores (SEC-004b, 1.1.3):** se ele se sobrepõe só a marcadores e o resto do valor é só
+     `KEPT` (espaço, tab, CR, LF, `,;.:)]}>'"` e `@`), a regra toma os marcadores como o valor inteiro. Nada é
+     mascarado e o casamento é descartado, mas o fim dele vira uma **âncora** de linha de continuação. Isso **não
+     protege nada**: os marcadores não mudam, e um casamento posterior sobre eles é recortado como qualquer outro;
+   - pós-filtros no `mask_group` (entropia, exclusões de identificador e de referência);
+   - um casamento rejeitado é descartado sem nova busca dentro dele.
+5. **Linhas de continuação** (SR-059 b): primeiro depois das âncoras, depois de cada detecção, numa lista que cresce
+   enquanto é percorrida. A linha precisa de CR opcional + LF logo após o valor, recuo de 1–64 brancos e um token
+   `[A-Za-z0-9+/=_-]` de `entropy.min_length`–512 caracteres que termina a linha.
+6. **base64 (SEC-005)**, sobre o texto da passada (`views::find_base64_sequences`):
+   - sequências de `[A-Za-z0-9+/_-]` mais até dois `=`, com ≥ `min_length`;
+   - uma sequência que algum trecho aceito cobre não é decodificada nem contada;
+   - as `max_sequences` (64) primeiras são decodificadas (até `max_decoded_bytes`, os dois alfabetos, UTF-8 com perda:
+     cada byte inválido vira um U+FFFD, que não é imprimível). Se ≥ `min_printable_permille` for imprimível, o texto
+     é reescaneado (segredos conhecidos, depois as regras por prioridade). Um acerto mascara a sequência inteira com
+     o tipo dele;
+   - sem acerto, e com `floor(caracteres·6/8) > max_decoded_bytes` (só a primeira janela foi vista): a sequência
+     inteira vira `[REDACTED:base64_nao_examinado]`;
+   - da 65.ª em diante: amostra de `min(max_decoded_bytes, 768)` bytes. Se for imprimível, vira
+     `base64_nao_examinado` sem reescanear;
+   - só um nível (o `levels` do arquivo é validado, mas o TS não o usa).
+7. **Propagação**: ver abaixo.
+8. **Saída**: os trechos aceitos (menos os marcadores) viram `[REDACTED:<tipo>]`.
 
-Em cada visão:
+### Aceitar um trecho (`accept`)
 
-- marcadores já presentes contam como trechos aceitos (SR-056);
-- depois vêm os segredos conhecidos;
-- depois as regras, por `priority` decrescente (empate: ordem do arquivo), só as cujo literal ocorre na visão;
-- em cada regra, casamentos *leftmost-first* sem sobreposição e pós-filtros no `mask_group`;
-- um casamento rejeitado é descartado sem nova busca dentro dele;
-- por fim, as linhas de continuação (SR-059 b).
+- **Inteiro**, se não se sobrepõe a nada.
+- **Recorte (SEC-004b)**, se ele se sobrepõe só a marcadores. Cada pedaço livre do valor vira um trecho próprio, do
+  mesmo tipo e regra: antes, entre ou depois dos marcadores. O marcador fica. Só fica sem máscara o pedaço feito só
+  de `KEPT`; não há outra isenção.
+- **Crescimento**, se ele se sobrepõe só a trechos da mesma regra vindos de outra visão e os cobre (um token partido
+  por um invisível ou escape naquela visão): a união fica.
+- **Cauda (SEC-018)**, para regras de kind `jwt` ou `header`. Ao aceitar o trecho inteiro, a máscara se estende
+  sobre os `[A-Za-z0-9+/=_.~-]` seguintes do texto da passada, até a primeira posição já coberta. Assim o fim de um
+  JWT com payload > 8 KiB (regra `jwt_long_payload`) ou de um `Bearer` > 1 024 nunca fica exposto. Depois, enquanto
+  um marcador começar exatamente no fim da cauda, os caracteres de cauda após ele viram mais um trecho (o marcador
+  fica) e a cauda segue. Um pedaço só de `KEPT` (na prática, um `.` final) fica sem máscara e encerra a cauda, a não
+  ser que outro marcador comece logo depois dele. A detecção guarda o valor **casado**, sem a cauda.
+- **Rejeitado** em qualquer outro caso.
 
-### Localização no original
-
-Cada trecho aceito é levado de volta ao original pelo **mapa de offsets** da visão:
+Mapa de offsets:
 
 - um escape, `%XX`, ANSI ou invisível dentro do trecho é substituído junto;
-- um invisível logo depois do fim do trecho fica de fora;
-- em `base64`, o blob inteiro.
+- um invisível logo depois do fim fica de fora.
 
-Uma visão NFKC que não pode ser mapada recorre à busca do valor nas suas codificações. Se ele não for achado,
-`[REDACTED:nao_localizado]` (SR-054).
+Uma visão NFKC que não pode ser mapeada (só Rust) procura o valor nas suas codificações no texto da passada. Se ele
+não for achado, sai `[REDACTED:nao_localizado]` (SR-054).
 
 ### Propagação
 
-Cada valor com ≥ 12 caracteres é substituído onde quer que apareça: cru, JSON-escapado 1× e 2× e percent-encoded.
+Cada valor detectado com ≥ 12 code points é procurado de novo em todas as visões e mascarado onde mais aparecer, desde
+que tenha **≤ 4 096 unidades UTF-16** (`MAX_PROPAGATED_UNITS`). Valor mais longo não é propagado nem coletado para a
+passada final.
 
-### Resolução final
-
-Os trechos de todas as visões são resolvidos por prioridade. Um trecho que sobrepõe outro já aceito é descartado.
+- Na `raw`, o valor é procurado nas codificações do `encodingsOf` do TS: cru, JSON-escapado 1× e 2×,
+  `encodeURIComponent` com hex maiúsculo e minúsculo e, com ≥ 16 caracteres, o base64 padrão e url dos primeiros
+  `floor(n/3)·3` bytes.
+- Nas outras visões, só cru.
+- Um valor que pegou cauda reaplica a cauda em cada ocorrência.
 
 ### Ponto fixo
 
-Repete as passadas até a saída não mudar (no máximo 6). Se não estabilizar, `budget_exceeded`.
+Repete as passadas até a saída não mudar (no máximo 6). Se não estabilizar, `budget_exceeded`. A passada é função pura
+do texto: um marcador nosso e um forjado são tratados igual, e por isso `redact(redact(x)) == redact(x)`.
 
 ### Walker
 
@@ -122,9 +171,24 @@ O walker segue o do TS:
 - colisão de chave vira `"<chave> (2)"`;
 - `__proto__`, `constructor` e `prototype` são descartados;
 - profundidade ≥ 64 dá `too_large`;
-- a passada final usa só a visão `raw` mais os valores coletados.
+- passada final (`raw_only`, `jsonFinal` do TS):
+  - só a visão `raw`, mais o base64;
+  - os valores coletados entram como segredos conhecidos de tipo `conhecido`, só na 1.ª passada;
+  - sem cauda;
+  - só aceita trecho dentro de **uma** string do JSON serializado, sem cortar escape (`Layout`).
 
 O evento de saída tem as chaves de topo ordenadas (`serde_json` sem `preserve_order`).
+
+### Pré-filtro de comprimento (O1-BE-02d.1)
+
+`rules::min_match_len` calcula, a partir do padrão, um limite inferior conservador do tamanho de qualquer casamento,
+em code points. Exemplo: `jwt_long_payload` precisa de ≥ 8 115. Uma visão com menos **bytes** que isso não compila a
+regra nem a roda.
+
+- O resultado não muda, porque bytes ≥ code points.
+- Construção que o lexer não modela dá limite 0, ou seja, sem filtro.
+- O walker continua usando só o literal (`hasLiteral` do TS) para decidir se mascara chave e valor juntos.
+- O teste `min_match_len_is_a_lower_bound` confere o limite contra todos os casamentos dos vetores do catálogo.
 
 ## Custo de partida
 
@@ -171,17 +235,34 @@ Nos 37 payloads reais, o padrão deu p50 1,3 / p95 4,1 ms. O histórico e a comp
 relatório O1-BE-02b.2. No 64 KiB, o piso é a própria varredura (walker e passada final, cada um até o ponto fixo):
 2,9 ms com tudo compilado no mesmo processo e 4–5 ms num processo novo.
 
+**O1-BE-02d.1 (motor 1.1.3).** A passada nova, com conjunto único e regras primeiro, foi medida contra o binário
+anterior, intercalada processo a processo na mesma sessão. O resultado ficou igual dentro do ruído. Em interno p50 /
+p95, depois × antes: `observe-rules` 5,8 / 9,3 × 5,7 / 11,9 ms e 64 KiB 8,5 / 14,0 × 8,6 / 13,4 ms. Os números estão
+no relatório O1-BE-02d.1.
+
+A regra `jwt_long_payload` (`{8100,8192}`) custa 4–11 ms para compilar num processo novo. Todo texto com `eyJ` aciona
+o literal dela, e o pré-filtro de comprimento evita essa compilação em todo texto com menos de 8 115 bytes. Num
+payload com um `Bearer` JWT comum, são 13 regras compiladas em vez de 14, e o interno vai de 10,2 / 18,3 para
+9,5 / 14,1 ms.
+
 ## Como rodar
 
 Na pasta `packages\hooks\native`:
 
 ```powershell
-cargo test -j 4 --release -p escritorio-redact -- --nocapture                       # vetores, corpus (5 métricas), recorte, API, canônica × TS
-cargo test -j 4 --release -p escritorio-redact --test corpus -- --nocapture         # só o corpus (SR-068)
+cargo test -j 4 --release -p escritorio-redact -- --nocapture                       # vetores, corpus (5 métricas), recorte, API, canônica × TS, conformidade
+cargo test -j 4 --release -p escritorio-redact --test conformance -- --nocapture    # conformidade byte a byte com o TS (conformidade.jsonl)
+cargo test -j 4 --release -p escritorio-redact --test corpus -- --nocapture         # corpus + regressao.jsonl (SR-068)
 cargo test -j 4 --release -p escritorio-redact -- --ignored --test-threads=1        # limites de tempo SR-071/SR-062 (máquina ociosa)
 cargo clippy -j 4 --release -p escritorio-redact --all-targets -- -D warnings
 cargo run -j 4 --release -p escritorio-redact --example startup-cost -- 40          # custo de partida e política do aquecimento
 ```
+
+O teste de conformidade lê `packages/core/src/redact/__fixtures__/conformidade.jsonl`, que o `packages/core` gera com
+`REDACT_WRITE_CONFORMANCE=1`. Primeiro ele confere se a linha `meta.redact_version` é igual ao `REDACT_VERSION` deste
+build: vetores de outra versão das regras falham com essa mensagem, sem listar centenas de diferenças. Depois exige
+`redact_text(input) == output` em todos os casos. Só `borda:surrogate_solto` fica de fora, porque não é representável
+em `String`. As mensagens trazem só ids.
 
 Na raiz do repositório, o comparador Rust × TS byte a byte (`--build` recompila o `redact-cli`):
 
@@ -206,3 +287,13 @@ node packages\hooks\scripts\redact-compare.mjs --build
   linear, e imprimem os tempos.
 - Entradas com milhares de casamentos reais de 1 KiB (`authorization=`×N) custam cerca de 80 µs por casamento, por
   causa da extração de grupos sobre `{8,1024}`. O custo é linear, não é ReDoS.
+- **Diferenças latentes com o TS**, que nenhum vetor, corpus ou evento do comparador exercita hoje (O1-BE-02d.1):
+  - as visões `clean` e `percent_decode` partem do texto da passada; no TS, cada visão parte da anterior
+    (`raw → json → clean → percent`);
+  - o Rust tem a variante `form` do `percent_decode` (`+` vira espaço), que o TS não tem;
+  - o NFKC do Rust compõe entre code points; o do TS é por code point;
+  - o TS falha fechado (`budget_exceeded`) acima de 16 384 detecções numa passada (`MAX_SPANS_PER_PASS`), e o Rust
+    não tem esse teto;
+  - segredos conhecidos: o Rust procura o mais longo primeiro, e o TS segue a ordem de registro.
+
+  Fechar essas diferenças é alinhar as visões ao TS, numa tarefa própria, com vetores novos.
