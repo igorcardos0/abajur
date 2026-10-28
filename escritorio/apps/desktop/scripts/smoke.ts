@@ -880,24 +880,41 @@ async function productionSmoke(): Promise<void> {
         violation:
           (window.__cspViolations ?? [])
             .slice(from)
-            .find((violation) => violation.blocked === 'eval') ?? null,
+            .find(
+              (violation) =>
+                violation.blocked === 'eval' ||
+                violation.directive.startsWith('require-trusted-types-for'),
+            ) ?? null,
       }),
       violationsBeforeEval,
     );
+    // With Trusted Types enforced (SR-120, csp.ts), eval of a string is refused by the Trusted Types check, which
+    // comes before script-src: the violation may be `script-src` (eval) or `require-trusted-types-for`. Both are the block.
     check(
-      'eval("1") blocked by CSP (EvalError + securitypolicyviolation)',
+      'eval("1") blocked (EvalError + CSP violation: script-src eval or Trusted Types)',
       evalOutcome.result.startsWith('EvalError') && evalOutcome.violation !== null,
       evalOutcome,
     );
 
+    // With Trusted Types enforced, assigning a string to script.textContent throws a TypeError before the script is
+    // inserted. That TypeError is the expected block; the probe must not crash the smoke.
     const injected = await page.evaluate(async () => {
       const script = document.createElement('script');
-      script.textContent = 'window.__inlineScriptRan = true;';
-      document.head.append(script);
+      let error: string | null = null;
+      try {
+        script.textContent = 'window.__inlineScriptRan = true;';
+        document.head.append(script);
+      } catch (caught) {
+        error = caught instanceof Error ? `${caught.name}: ${caught.message}` : String(caught);
+      }
       await new Promise((resolve) => setTimeout(resolve, 200));
-      return window.__inlineScriptRan === true;
+      return { ran: window.__inlineScriptRan === true, error };
     });
-    check('injected inline <script> does not run', !injected, injected ? 'ran' : 'blocked');
+    check(
+      'injected inline <script> blocked by Trusted Types (TypeError) and does not run',
+      !injected.ran && injected.error !== null && /TypeError.*trusted/i.test(injected.error),
+      injected,
+    );
 
     const opened = await page.evaluate(() => window.open('https://example.com') === null);
     await delay(1_500);
