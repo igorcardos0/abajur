@@ -13,7 +13,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O1-DA-01 | lead-dados | 1 | Sonnet · alto | em andamento | — |
 | O1-QA-00 | lead-qa | 1 | Sonnet · médio | APROVADO_COM_RESSALVAS. E2E com 43 passando e 11 em fixme; perf 45/45; conferido pelo techlead | relatorios/O1-QA-00-lead-qa.md |
 | O1-IN-03 | lead-infra | 1 | Haiku · médio | CONCLUIDO. `verify:supply-chain` 22/22 PASS e scripts 49/49, conferidos pelo techlead. `verifyDepsBeforeRun: warn`. Fichas a recoletar no fim da onda | relatorios/O1-IN-03.1-infra-cicd-observabilidade.md |
-| O1-FE-01a | lead-frontend #1 | 1 | Opus · alto | em andamento | — |
+| O1-FE-01a | lead-frontend #1 | 1 | Opus · alto | APROVADO_COM_RESSALVAS. Lint, typecheck e build ok, 251 testes, conferidos pelo techlead. Pendente: repetir perf:fps e test:visual na janela de testes visuais | relatorios/O1-FE-01a-lead-frontend.md |
 | O1-FE-01b | lead-frontend #2 | 1 | Sonnet · alto | em andamento | — |
 | O2-BE-03a | lead-backend #5 | 2 | Sonnet · alto | em andamento (host do SDK) | — |
 | O2-BE-03b | lead-backend #4 | 2 | Opus · alto | em andamento (servidor de controle) | — |

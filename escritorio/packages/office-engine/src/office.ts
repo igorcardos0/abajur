@@ -131,6 +131,9 @@ export async function createOfficeWith(
   let renderer: OfficeRenderer;
   try {
     const pixi = await import('pixi.js');
+    // The app runs under a strict CSP without 'unsafe-eval' (RNF-08). PixiJS 8 generates shader/uniform code with
+    // `new Function` unless this polyfill module is loaded; with it, nothing is evaluated at runtime.
+    await import('pixi.js/unsafe-eval');
     renderer = await OfficeRenderer.create(pixi, {
       canvas,
       width: camera.physicalWidth,

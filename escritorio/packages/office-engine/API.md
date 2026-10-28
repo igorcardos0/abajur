@@ -44,6 +44,9 @@ office.destroy();
 - **Só browser** (renderer do Electron). Importar o pacote no servidor não quebra (nada roda no import), mas
   `createOffice` exige `window`, WebGL e um `<canvas>` no DOM. No Next, chame dentro de `useEffect` em componente
   `"use client"`.
+- **CSP:** funciona sem `'unsafe-eval'` (o motor carrega o `pixi.js/unsafe-eval`). Verificado com
+  `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:`.
+  Nenhuma requisição de rede: as texturas são compostas em memória a partir do kit.
 - O motor **não** importa `packages/core`. Quem traduz o estado do reducer para `SceneState` é o `apps/web` (§2.4).
 - O canvas é `aria-hidden`; foco, `role="group"` e região viva são do contêiner HTML do `apps/web`
   (`docs/design/ux/escritorio.md` §13). O motor dá os ganchos (§5).

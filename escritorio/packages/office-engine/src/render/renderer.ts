@@ -337,7 +337,9 @@ export class OfficeRenderer {
         hello: false,
       });
     } catch (error) {
-      throw new WebGlUnavailableError('PixiJS could not start WebGL', { cause: error });
+      // WebGL itself is supported (checked above): a failure here (CSP, shader compile…) is an init failure, not
+      // "no WebGL", so createOffice reports init-failed instead of the misleading webgl-unavailable.
+      throw new Error('PixiJS could not initialize the WebGL renderer', { cause: error });
     }
     const webgl: number = pixi.RendererType.WEBGL;
     if (app.renderer.type !== webgl) {
