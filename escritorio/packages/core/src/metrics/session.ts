@@ -1,5 +1,5 @@
 /**
- * Session metrics: the single pass of docs/dados/metricas.md §6 (version 1.0) over the events of ONE session.
+ * Session metrics: the single pass of docs/dados/metricas.md §6 (version 1.1, METRICS_VERSION 2) over the events of ONE session.
  *
  * Every figure of the document is computed here and nowhere else (M-01..M-16 at session scope); the project scope
  * only sums session aggregates and lives in packages/db. The input is a set of already deduplicated entries in any
@@ -655,7 +655,9 @@ export function computeSession(
       start_inferred: fact.inferred,
       end: state.endTs,
       open,
-      duration_ms: state.endT === null ? null : span(fact.startT, state.endT),
+      // M-01 / convention 10: a closed agent has `end - start`; an open one has the PARTIAL `as_of - start`
+      // (a measured fact up to `as_of`, marked by `open: true`; the end is never estimated).
+      duration_ms: span(fact.startT, state.endT ?? asOfT),
       elapsed_ms: open ? span(fact.startT, asOfT) : null,
       tool_calls: state.toolCalls,
       tool_errors: state.toolErrors,
@@ -879,7 +881,8 @@ export function computeSession(
   const bottlenecks: SessionMetrics['bottlenecks'] = {
     slowest_agents: rank(
       agentList
-        .filter((agent) => agent.duration_ms !== null && agent.agent_key !== MAIN)
+        // M-15a: only CLOSED agents (the partial duration of an open one is not a finished run).
+        .filter((agent) => !agent.open && agent.duration_ms !== null && agent.agent_key !== MAIN)
         .filter((agent) => !(agent.role === 'visitor' && backgroundExecutors.has(agent.agent_key)))
         .map((agent) => agentItem(agent, agent.duration_ms ?? 0, { agent_type: agent.agent_type })),
       size,

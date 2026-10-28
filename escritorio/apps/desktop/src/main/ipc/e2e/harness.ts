@@ -38,6 +38,8 @@ export interface HarnessOptions {
   readonly onPush?: (push: Push) => void;
   /** Answer of the native confirmations (0 = confirm). Default 0. */
   readonly dialogResponse?: number;
+  /** What the native folder picker returns (`pickProjectFolder`). Default: the user cancels. */
+  readonly pickFolder?: string;
   /** Replaces options of `startRuntime` (control API, session host, hooks paths...). */
   readonly overrides?: Partial<RuntimeOptions>;
 }
@@ -145,7 +147,12 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
           dialogs.push(box);
           return Promise.resolve({ response: options.dialogResponse ?? 0 });
         },
-        showOpenDialog: () => Promise.resolve({ canceled: true, filePaths: [] }),
+        showOpenDialog: () =>
+          Promise.resolve(
+            options.pickFolder === undefined
+              ? { canceled: true, filePaths: [] }
+              : { canceled: false, filePaths: [options.pickFolder] },
+          ),
       },
       shell: { openExternal: () => Promise.resolve() },
       safeStorage: fakeSafeStorage(),

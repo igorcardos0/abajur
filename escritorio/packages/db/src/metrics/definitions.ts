@@ -6,9 +6,11 @@ import type { Ranked, ToolCategory, Tokens } from './types.ts';
 
 /**
  * Version of the metric definitions materialized in `session_aggregates.metrics_version` (metricas.md §9).
- * metricas.md "1.0" maps to 1 (modelo.md D-19). An aggregate with a different number is recomputed on read.
+ * metricas.md "1.0" maps to 1 (modelo.md D-19) and "1.1" to 2 (P-8: partial `duration_ms` of an open agent, computed on
+ * read; the stored columns did not change, but the figures and rankings of old rows must be rechecked). An aggregate
+ * with a different number is recomputed on read. Must equal `METRICS_VERSION` of `@escritorio/core`.
  */
-export const METRICS_VERSION = 1;
+export const METRICS_VERSION = 2;
 
 /** Default size of a ranking (convention 7). */
 export const DEFAULT_TOP = 10;

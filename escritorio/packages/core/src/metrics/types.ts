@@ -1,5 +1,5 @@
 /**
- * Result shapes of the session metrics (docs/dados/metricas.md §5, version 1.0). Names are snake_case, like the
+ * Result shapes of the session metrics (docs/dados/metricas.md §5, version 1.1). Names are snake_case, like the
  * `expected.json` of the fixtures and the aggregates of packages/db; the main process converts them to camelCase for
  * the IPC response. "Unavailable" is `null`, never zero and never an estimate (convention 5).
  */
@@ -53,8 +53,12 @@ export interface AgentMetrics {
   start_inferred: boolean;
   end: string | null;
   open: boolean;
+  /**
+   * M-01: `end - start` for a closed agent; for an open one (`open: true`) the PARTIAL `as_of - start` (P-8, version 1.1):
+   * a measured fact up to `as_of`, never an estimate of the end. Rankings and per-type figures use closed agents only.
+   */
   duration_ms: number | null;
-  /** `as_of - start` for an open agent, null otherwise. */
+  /** `as_of - start` for an open agent, null otherwise (equal to the partial `duration_ms`). */
   elapsed_ms: number | null;
   tool_calls: number;
   tool_errors: number;
@@ -184,7 +188,7 @@ export interface SessionMetrics {
 
 export interface MetricsOptions {
   /**
-   * Reference instant for "until now" (`elapsed_ms` of open agents). Default: `ts` of the last event of the session.
+   * Reference instant for "until now" (`elapsed_ms` and the partial `duration_ms` of open agents). Default: `ts` of the last event of the session.
    * The replay passes the playhead here.
    */
   asOf?: string;

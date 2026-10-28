@@ -2,7 +2,10 @@
 
 | Versão | Data | Dono | Consumidores |
 |---|---|---|---|
-| 1.0 | 2026-10-27 | lead-dados | lead-backend (#2: funções puras em `packages/core`), lead-frontend (tela de métricas), lead-qa (perf e E2E 6) |
+| 1.1 | 2026-10-28 | lead-dados | lead-backend (#2: funções puras em `packages/core`), lead-frontend (tela de métricas), lead-qa (perf e E2E 6) |
+| 1.0 | 2026-10-27 | lead-dados | (primeira versão) |
+
+A 1.1 (`metrics_version` 2) é a decisão P-8 do techlead: a duração de um agente **aberto** passa de `null` para o valor **parcial** `as_of − início`, marcado por `open: true` (convenção 10, M-01, §5, §8 casos 3 e 4, §9). Nenhuma outra fórmula mudou.
 
 Este documento é a **única definição** de cada métrica do Escritório. Há duas implementações, e as duas têm de dar o mesmo número:
 
@@ -29,8 +32,10 @@ da simulação, e não dos eventos). As duas implementações têm de reproduzi-
 7. **Ordenação de rankings**: valor decrescente, desempate pela chave em ordem de código de caractere (nunca por locale). Tamanho padrão do ranking: 10.
 8. **Percentil** (p50, p95): posto mais próximo, sem interpolação: `valor[ceil(p/100 · n) − 1]` na lista crescente. `n = 0` → `null`.
 9. **Caminho de arquivo** para comparação: `\` vira `/`, minúsculas, sem `/` final. (O valor guardado em `target` não é alterado.)
-10. **Agente aberto**: agente com início e sem fim. Durações dependentes do fim valem `null` e o agente tem `open: true`. O instante de referência
-    para "até agora" é `as_of` (padrão: `ts` do último evento da sessão); com ele se calcula `elapsed_ms = as_of − início`.
+10. **Agente aberto**: agente com início e sem fim; tem `open: true`. O instante de referência para "até agora" é `as_of` (padrão: `ts` do último
+    evento da sessão, de qualquer origem). Com ele, a duração do agente (M-01) é **parcial**: `duration_ms = elapsed_ms = as_of − início`
+    (inteiro ≥ 0; `as_of` anterior ao início vale 0). É um fato medido até `as_of`, **nunca** uma estimativa do fim; `open: true` é o que o marca.
+    Tudo que depende de uma duração **fechada** continua só com agentes fechados (ver M-01, "Não muda").
 
 ## 2. Entidades das métricas
 
@@ -76,8 +81,14 @@ cronológica e é a chave. Tarefa `lead` aberta (sem `end`) torna a onda aberta 
 
 ### M-01 Duração do agente
 - **Fórmula**: `duration_ms = end − start` (seção 2.1).
-- **Unidade**: ms. **Ausente**: agente aberto → `null`, `open: true`, `elapsed_ms = as_of − start`.
+- **Unidade**: ms. **Ausente**: agente aberto → `duration_ms` **parcial** = `as_of − start`, `open: true` (e `elapsed_ms` igual, mantido para quem já o lê). Fechado: `elapsed_ms = null`.
+  A tela mostra "em andamento" quando `open` é `true`. Vale também para a thread principal de uma sessão ativa (sem `session_end`).
 - **Roll-ups**: por `agent_type` no projeto (M-15d).
+- **Não muda com a versão 1.1** (usam só agentes **fechados**, isto é, `end` não nulo; o parcial de um agente que ainda trabalha não é uma execução terminada):
+  `slowest_agents` (M-15a), `by_agent_type` (M-15d: `runs`, `total_ms`, `avg_ms`, `p50`, `p95`, `share`), a duração somada de `by_area` (aberto conta 0),
+  `work_ms` e as durações de tarefa e de onda (`task.duration_ms`, `wave.duration_ms`, M-03/M-04 seguem `null` enquanto abertas; o caminho crítico M-15c idem).
+  No banco, a coluna `agent_metrics.duration_ms` guarda **só a duração fechada** (a `0001` proíbe valor em agente aberto) porque o parcial depende de `as_of`, que é
+  entrada de leitura; a consulta calcula o parcial ao montar o `AgentMetrics`, e o roll-up de projeto só lê a coluna.
 
 ### M-02 Duração da sessão
 - **Fórmula**: `from = ts do primeiro evento`, `to = ts do último evento` (qualquer origem, inclusive `app`); `duration_ms = to − from`.
@@ -86,7 +97,7 @@ cronológica e é a chave. Tarefa `lead` aberta (sem `end`) torna a onda aberta 
 
 ### M-03 Duração da tarefa
 - **Fórmula**: `duration_ms = end − start` (seção 2.2). **Unidade**: ms. **Ausente**: `null` quando a tarefa está aberta ou é assíncrona sem fim do executor.
-- **Complemento**: `executor_duration_ms` = M-01 do executor (`null` se não houver executor).
+- **Complemento**: `executor_duration_ms` = M-01 do executor (`null` se não houver executor); **parcial** enquanto o executor está aberto (o `status` `open`/`async` da tarefa o marca).
 
 ### M-04 Duração da onda
 - **Fórmula**: `start = min(start das tarefas)`, `end = max(end das tarefas)`, `duration_ms = end − start`.
@@ -206,7 +217,9 @@ interface AgentMetrics {
   role: 'techlead' | 'lead' | 'sub' | 'visitor'; area: string | null;
   parent: string | null;             // agent_key
   start: string; start_inferred: boolean; end: string | null;
-  open: boolean; duration_ms: number | null; elapsed_ms: number | null;
+  open: boolean;
+  duration_ms: number | null;       // fechado: end − start; aberto: PARCIAL as_of − start (v1.1, P-8), marcado por open: true
+  elapsed_ms: number | null;        // aberto: as_of − start (igual ao duration_ms parcial); fechado: null
   tool_calls: number; tool_errors: number; error_rate: number | null; interrupts: number;
   messages: number; tokens: Tokens | null; tokens_subtree: Tokens | null;
   tool_ms: number | null;
@@ -305,8 +318,8 @@ os testes registram o número exato. Esta tabela é completada pelos testes de `
 
 1. **Mesmo lote duas vezes** → mesmas métricas (idempotência).
 2. **Evento fora de ordem** (um `usage` do transcript chega depois dos eventos seguintes) → métricas iguais às da ordem cronológica (o agregado é recalculado, nunca acumulado fora de ordem).
-3. **Sessão sem `session_end`** (ainda ativa ou encerrada à força) → `active: true`, thread principal aberta, durações do agente principal `null`.
-4. **Agente sem `agent_end`** → `open: true`, `duration_ms: null`; a tarefa que o criou fica `open`.
+3. **Sessão sem `session_end`** (ainda ativa ou encerrada à força) → `active: true`, thread principal aberta, duração do agente principal **parcial** (`as_of − início`, `open: true`).
+4. **Agente sem `agent_end`** → `open: true`, `duration_ms` **parcial** (`as_of − início`); a tarefa que o criou fica `open` (`duration_ms` da tarefa `null`), fora de `slowest_agents` e de `by_agent_type`.
 5. **Sem eventos `usage`** → `tokens: null`, `messages: 0`, `tokens_coverage: 0`, nunca `0` token.
 6. **Chamada negada pela parada** (`tool_start` sem fim + `user_action stop_agent`) → entra em `unfinished_tool_calls`, não em erros.
 7. **Subagente interno** (`agent_type = ""` sem `agent_start`) → fora das métricas, em `internal_agents`.
@@ -316,8 +329,12 @@ os testes registram o número exato. Esta tabela é completada pelos testes de `
 11. **Visitante** (`general-purpose`, `Explore`) → conta em totais, `role: visitor`, fora de ondas e de correções.
 
 ## 9. Mudanças desta definição
-Mudar uma fórmula é mudança de contrato: aumente a versão deste documento, o `metrics_version` gravado nos agregados (coluna **inteira** em `session_aggregates`, `>= 1`; a versão 1.0 deste documento é `metrics_version = 1`, constante `METRICS_VERSION` em `packages/db`;
+Mudar uma fórmula é mudança de contrato: aumente a versão deste documento, o `metrics_version` gravado nos agregados (coluna **inteira** em `session_aggregates`, `>= 1`; a versão 1.0 deste documento é `metrics_version = 1` e a 1.1 é `metrics_version = 2`, constante `METRICS_VERSION` em `packages/db` e em `packages/core`, que têm de ser iguais;
 agregados de versão antiga são recalculados na abertura, ver `modelo.md` §Agregados) e avise o lead-backend para atualizar `packages/core`.
 
+- **1.1 (`metrics_version` 2, 2026-10-28, P-8):** duração parcial do agente aberto. Motivo: o frontend recebia `null` e mostrava "indisponível" para um agente que
+  estava trabalhando; o techlead decidiu que a duração de um agente ainda aberto vem parcial (`as_of − início`) e marcada por `open: true`. A forma dos dados não muda
+  (`duration_ms` continua `number | null`). Os agregados de versão 1 são recalculados na primeira abertura (os valores gravados nas tabelas não mudam: o parcial é calculado na leitura; a versão fecha a definição nas duas implementações).
+
 ## 10. Implementação no banco e leituras conservadoras
-`packages/db` implementa esta definição (`src/metrics/compute.ts`) e fixa as extensões que o `expected.json` não cobre (tarefas, ondas, esperas, pausas, lacunas, `tokens_subtree`, categorias, ações) em `packages/db/src/metrics/testing/reference-literals.ts`; `packages/core` deve testar contra os mesmos números. Os pontos em que este texto é omisso e a leitura adotada estão em `docs/dados/qualidade.md` §9 (D-1 a D-19); mudar qualquer um exige `metrics_version` 2 nas duas implementações.
+`packages/db` implementa esta definição (`src/metrics/compute.ts`) e fixa as extensões que o `expected.json` não cobre (tarefas, ondas, esperas, pausas, lacunas, `tokens_subtree`, categorias, ações) em `packages/db/src/metrics/testing/reference-literals.ts`; `packages/core` deve testar contra os mesmos números. Os pontos em que este texto é omisso e a leitura adotada estão em `docs/dados/qualidade.md` §9 (D-1 a D-19); mudar qualquer um exige subir o `metrics_version` (hoje 2, desde a 1.1) nas duas implementações.

@@ -7,7 +7,22 @@
 //
 // Nothing is shared between sessions except the map by `hostedSessionId`. The API key is never kept in a field,
 // never logged, never put in a Problem.
-import type { HostedPermissionMode, Problem, Result, Unsubscribe } from '@escritorio/contracts';
+//
+// End of session (O2-BE-03e.2, P-7): the host emits one `session_end` event before its terminal status. When the
+// process goes away WITHOUT having sent it (crash, `kill()`, `dispose()` killing it) and the Claude session id is
+// known, the manager publishes an equivalent `session_end` itself (`reason: "host_exited"`), once, before the terminal
+// `fatal` / `status`: built with `normalizeSdkSessionEnd` (`project_dir` = the session folder of the `start`), masked
+// by `redactNormalizedEvent` and checked against `NormalizedEventSchema`, like the host's own events.
+import {
+  NormalizedEventSchema,
+  normalizeSdkSessionEnd,
+  type HostedPermissionMode,
+  type NormalizedEvent,
+  type Problem,
+  type Result,
+  type Unsubscribe,
+} from '@escritorio/contracts';
+import { REDACT_VERSION, redactNormalizedEvent } from '@escritorio/core/redact';
 
 import type { z } from 'zod';
 
@@ -206,6 +221,8 @@ interface SessionRecord {
   readonly port: HostPort;
   readonly startedAt: number;
   readonly access: AccessMode;
+  /** Session folder accepted at `start` (`project_dir` of the fallback `session_end`). */
+  readonly cwd: string;
   state: RecState;
   sessionId: string | null;
   permissionMode: HostedPermissionMode;
@@ -220,6 +237,8 @@ interface SessionRecord {
   readonly exitedSignal: Deferred;
   terminalSeen: boolean;
   fatalSeen: boolean;
+  /** The host already sent a `session_end` event (or the manager sent the fallback). */
+  sessionEndSeen: boolean;
   exited: boolean;
   /** The session never became visible (failed start): no events at all. */
   silent: boolean;
@@ -335,6 +354,40 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
     }
   }
 
+  /** The `host_exited` `session_end` of a session whose host died without reporting the end, or `undefined`. */
+  function fallbackSessionEnd(rec: SessionRecord): NormalizedEvent | undefined {
+    const sessionId = rec.sessionId;
+    if (sessionId === null) return undefined;
+    try {
+      const result = normalizeSdkSessionEnd(
+        { session_id: sessionId, reason: 'host_exited' },
+        {
+          ts: new Date(deps.now()).toISOString(),
+          redact_version: REDACT_VERSION,
+          project_dir: rec.cwd,
+          newEventId: deps.uuid,
+        },
+      );
+      const event = result.ok ? result.events[0] : undefined;
+      if (event === undefined) {
+        log.warn('session_end_fallback_invalid', {
+          hostedSessionId: rec.id,
+          code: result.ok ? 'NO_EVENT' : result.code,
+        });
+        return undefined;
+      }
+      const checked = NormalizedEventSchema.safeParse(redactNormalizedEvent(event));
+      if (!checked.success) {
+        log.warn('session_end_fallback_invalid', { hostedSessionId: rec.id, code: 'SCHEMA' });
+        return undefined;
+      }
+      return checked.data;
+    } catch {
+      log.warn('session_end_fallback_invalid', { hostedSessionId: rec.id, code: 'EXCEPTION' });
+      return undefined;
+    }
+  }
+
   function handleExit(rec: SessionRecord, code: number): void {
     if (rec.exited) return;
     rec.exited = true;
@@ -361,6 +414,14 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
         });
       }
       rec.interactions.clear();
+      if (!rec.sessionEndSeen) {
+        rec.sessionEndSeen = true;
+        const event = fallbackSessionEnd(rec);
+        if (event !== undefined) {
+          publish(rec, { v: PROTOCOL_VERSION, type: 'event', event });
+          log.warn('session_end_fallback', { hostedSessionId: rec.id, code: String(code) });
+        }
+      }
       if (!rec.terminalSeen) {
         if (wasStopping) {
           publish(rec, { v: PROTOCOL_VERSION, type: 'status', state: 'stopped' });
@@ -424,6 +485,10 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
       case 'started':
         rec.sessionId = message.sessionId;
         bySessionId.set(message.sessionId, rec.id);
+        publish(rec, message);
+        return;
+      case 'event':
+        if (message.event.kind === 'session_end') rec.sessionEndSeen = true;
         publish(rec, message);
         return;
       case 'interaction':
@@ -541,6 +606,7 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
         port: channel.port1,
         startedAt: deps.now(),
         access: input.access,
+        cwd: folder.cwd,
         state: 'starting',
         sessionId: null,
         permissionMode: input.permissionMode,
@@ -553,6 +619,7 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
         exitedSignal: deferred(),
         terminalSeen: false,
         fatalSeen: false,
+        sessionEndSeen: false,
         exited: false,
         silent: false,
         lingerTimer: undefined,

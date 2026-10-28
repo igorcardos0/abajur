@@ -12,6 +12,12 @@
 // `interaction_resolved`, `message_status`, `log`, `fatal`, `exited`. Every outgoing message is checked against the
 // protocol schema first; nothing that fails it leaves the host.
 //
+// End of session (O2-BE-03e.2, P-7): the SDK sends no end-of-session message, so when a session whose id is known
+// ends, the host emits ONE `session_end` event (`payload.reason`: `stopped`, `forced`, `ended`) through the event
+// pipeline, BEFORE the terminal `status` and `exited`. All of them go out on the same port, in order, and `entry.ts`
+// delays `process.exit` after `exited`; if the process dies anyway, the main's manager sends the fallback
+// (`host_exited`). A host stopped before it ever started (`idle`) knows no session id and emits nothing.
+//
 // The API key (api-key mode) exists only in the `start` command until the SDK options are built: it is registered
 // as a known secret (masking any echo), deleted from the command, and from then on lives only in `options.env`
 // inside the SDK. No field, closure, log, event, Problem or ack of this module ever holds it (SR-100, SR-102).
@@ -182,6 +188,8 @@ interface Session {
   mode: HostedPermissionMode;
   sessionId: string | null;
   turnActive: boolean;
+  /** `session_end` already emitted (exactly once per session). */
+  endReported: boolean;
 }
 
 export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHostWorker {
@@ -347,6 +355,13 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     refreshStatus();
   };
 
+  /** Emits the session's `session_end` once, when its id is known. Never throws. */
+  const reportSessionEnd = (s: Session, reason: 'stopped' | 'forced' | 'ended'): void => {
+    if (s.endReported || s.sessionId === null) return;
+    s.endReported = true;
+    s.pipeline.processSessionEnd({ session_id: s.sessionId, reason });
+  };
+
   const endUnexpectedly = (s: Session, threw: boolean): void => {
     state = 'ended';
     s.broker.close('session_closed');
@@ -356,6 +371,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     const error = threw
       ? hostUnavailable('O Claude Code encerrou com erro.')
       : hostUnavailable('O Claude Code encerrou a sessão.');
+    reportSessionEnd(s, 'ended');
     if (threw) send({ v: PROTOCOL_VERSION, type: 'fatal', error });
     setStatus('ended', error);
     log.warn('session_ended_unexpectedly', { code: threw ? 'SDK_ERROR' : 'ITERATOR_END' });
@@ -498,6 +514,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       mode,
       sessionId: null,
       turnActive: true,
+      endReported: false,
     };
     parts.ref.current = s;
     session = s;
@@ -628,6 +645,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     s.sdk.close();
     if (ended) {
       state = 'stopped';
+      reportSessionEnd(s, 'stopped');
       setStatus('stopped');
       log.info('session_stopped', {
         state: 'stopped',
@@ -641,6 +659,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     await settledWithin(s.iteratorDone.promise, closeWaitMs);
     state = 'ended';
     log.warn('stop_forced', { durationMs: Math.max(0, deps.now() - startedAt) });
+    reportSessionEnd(s, 'forced');
     setStatus('ended', hostUnavailable('O Claude Code não encerrou a tempo e foi finalizado.'));
     finish(0);
   };
@@ -744,6 +763,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
         s.input.end();
         s.input.failPending();
         s.sdk.close();
+        reportSessionEnd(s, 'ended');
       }
       const error = problem('INTERNAL_ERROR');
       send({ v: PROTOCOL_VERSION, type: 'fatal', error });

@@ -1,4 +1,4 @@
-// Public API of src/metrics (O1-BE-02a.3): pure session metrics, defined by docs/dados/metricas.md (version 1.0).
+// Public API of src/metrics (O1-BE-02a.3): pure session metrics, defined by docs/dados/metricas.md (version 1.1).
 import { dedupKey } from '@escritorio/contracts';
 
 import type { RedactedEvent } from '../ports.ts';
@@ -10,6 +10,7 @@ import { compareCodeUnits, parseTimestamp } from './util.ts';
 
 export * from './types.ts';
 export { normalizePath, percentile } from './util.ts';
+export { METRICS_VERSION } from './version.ts';
 export {
   averageTokensPerMessage,
   rollupByAgentType,

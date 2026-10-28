@@ -585,6 +585,48 @@ export function normalizeSdkPermissionRequest(
   ]);
 }
 
+/**
+ * Why a hosted session ended (O2-BE-03e.2, P-7). The SDK stream has no end-of-session message, so the session host
+ * reports it: `stopped` (the user stopped it and the SDK finished), `forced` (the SDK did not finish within the stop
+ * grace and was killed), `ended` (the SDK iterator ended or failed on its own, or the host crashed) and `host_exited`
+ * (the host process went away without reporting it; sent by the main's manager as a fallback).
+ */
+export const SDK_SESSION_END_REASONS = ['stopped', 'forced', 'ended', 'host_exited'] as const;
+export type SdkSessionEndReason = (typeof SDK_SESSION_END_REASONS)[number];
+
+/**
+ * Builds the `session_end` of a hosted session (main thread: no `agent_id`). The payload is only `{ reason }`: nothing
+ * of the session content. Deduplication stays `event|<event_id>` (see docs/contratos/eventos.md): the producers send
+ * one per session.
+ */
+export function normalizeSdkSessionEnd(
+  input: { readonly session_id: string; readonly reason: SdkSessionEndReason },
+  meta: StreamMeta,
+): NormalizeResult {
+  if (!validMeta(meta)) return fail('INVALID_META');
+  const sessionId =
+    typeof input.session_id === 'string'
+      ? matching(input.session_id, SESSION_ID_PATTERN)
+      : undefined;
+  if (sessionId === undefined) return fail('MISSING_SESSION_ID', 'session_id');
+  const reason = input.reason;
+  if (!(SDK_SESSION_END_REASONS as readonly unknown[]).includes(reason)) {
+    return fail('INVALID_EVENT', 'reason');
+  }
+  return finalize([
+    {
+      event_id: (meta.newEventId ?? uuidv7)(),
+      source: 'sdk',
+      session_id: sessionId,
+      project_dir: meta.project_dir,
+      kind: 'session_end',
+      ts: meta.ts,
+      redact_version: meta.redact_version,
+      payload: { reason },
+    },
+  ]);
+}
+
 // ----------------------------------------------------------------------------------------- transcript
 
 /**

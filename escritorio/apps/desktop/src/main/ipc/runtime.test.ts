@@ -245,4 +245,30 @@ describe('startRuntime wiring', () => {
     // The database was closed (PRAGMA optimize inside close): it can be opened read-only by someone else.
     expect(dbCounts(h.databasePath).events).toBe(0);
   }, 30_000);
+
+  it('dispose: the host is stopped with its listener still attached, so the session_end it emits reaches the database (P-7)', async () => {
+    const host = fakeBridge();
+    host.dispose.mockImplementation(() => {
+      host.emit({
+        v: 1,
+        type: 'event',
+        event: sdkEvent({
+          kind: 'session_end',
+          tool: undefined,
+          tool_use_id: undefined,
+          payload: { reason: 'stopped' },
+        }),
+      });
+      return Promise.resolve();
+    });
+    const root = tempDir('runtime');
+    dirs.push(root);
+    const h = await startHarness({
+      root,
+      ingestMode: 'inline',
+      overrides: { initSessionHost: () => Promise.resolve(host.bridge) },
+    });
+    await h.runtime.dispose();
+    expect(dbCounts(h.databasePath).events).toBe(1);
+  }, 30_000);
 });

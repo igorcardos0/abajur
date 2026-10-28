@@ -345,8 +345,9 @@ export function oracleSession(input: readonly Ev[], asOfMs?: number): OracleSess
         start_inferred: startEv === undefined,
         end: end === null ? null : toIso(end),
         open: end === null,
-        duration_ms: end === null ? null : end - start,
-        elapsed_ms: end === null ? ref - start : null,
+        // M-01 (version 1.1): closed -> end - start; open -> the partial as_of - start (clamped at 0).
+        duration_ms: end === null ? Math.max(0, ref - start) : end - start,
+        elapsed_ms: end === null ? Math.max(0, ref - start) : null,
         tool_calls: starts.length,
         tool_errors: errors.length,
         error_rate: starts.length === 0 ? null : errors.length / starts.length,

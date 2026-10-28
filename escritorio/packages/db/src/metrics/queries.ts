@@ -231,8 +231,11 @@ function buildSession(bundle: SessionBundle, options: ReadOptions, stale: boolea
       start_inferred: a.start_inferred === 1,
       end: isoOrNull(a.end_ms),
       open,
-      duration_ms: a.duration_ms,
-      elapsed_ms: open ? asOf - a.start_ms : null,
+      // M-01 (version 1.1, P-8): the stored `agent_metrics.duration_ms` is the CLOSED duration only (null while the
+      // agent is open: the partial one depends on `as_of`, which is a read-time input). An open agent gets the
+      // partial `as_of - start` here, clamped at 0 like `span` in packages/core; `open` marks it.
+      duration_ms: open ? Math.max(0, asOf - a.start_ms) : a.duration_ms,
+      elapsed_ms: open ? Math.max(0, asOf - a.start_ms) : null,
       tool_calls: a.tool_calls,
       tool_errors: a.tool_errors,
       error_rate: ratio(a.tool_errors, a.tool_calls),
@@ -355,7 +358,11 @@ function buildSession(bundle: SessionBundle, options: ReadOptions, stale: boolea
       list
         .filter(
           ([ref, a]) =>
-            a.agent_key !== 'main' && a.duration_ms !== null && !asyncVisitorExecutors.has(ref),
+            // M-15a: closed agents only (an open agent's `duration_ms` is partial, see buildSession above).
+            a.agent_key !== 'main' &&
+            !a.open &&
+            a.duration_ms !== null &&
+            !asyncVisitorExecutors.has(ref),
         )
         .map(([, a]) => agentCandidate(a, a.duration_ms ?? 0)),
       top,
@@ -720,7 +727,9 @@ export function getProjectMetrics(
     userActionCounts[action] = row;
   }
 
-  // M-15d by agent type: team agents (not the main thread), closed executions.
+  // M-15d by agent type: team agents (not the main thread), closed executions. `agent_metrics.duration_ms` is stored
+  // for CLOSED agents only (null while open, version 1.1 / P-8), so `a.duration_ms === null` is "open" here and
+  // neither this roll-up nor `by_area` below ever sees the partial duration of an open agent.
   const closedByType = new Map<string, number[]>();
   const typeSeen = new Set<string>();
   for (const a of agentRows) {

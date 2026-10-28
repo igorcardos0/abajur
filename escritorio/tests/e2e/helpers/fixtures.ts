@@ -1,8 +1,12 @@
 // Playwright test with a `desktop` fixture: one freshly launched app per test, closed in the teardown.
 // Import `test` and `expect` from here in every spec.
+//
+// - `desktop`: the app, launched with default options in its own sandbox.
+// - `launch`: for tests that need options (`beforeLaunch`, extra env) or a second launch on the same data; every app
+//   launched through it gets the same failure artifacts and is closed (and its sandbox removed) in the teardown.
 import { expect, test as base, type TestInfo } from '@playwright/test';
 
-import { launchApp, type AppHandle } from './launch.ts';
+import { launchApp, type AppHandle, type LaunchOptions } from './launch.ts';
 
 export { expect };
 
@@ -13,9 +17,9 @@ function failed(testInfo: TestInfo): boolean {
 
 /**
  * Stops tracing, keeping the zip only for a failed test (Playwright's own `trace: retain-on-failure` covers
- * browser contexts it creates, not an `_electron` app launched by us). Returns the trace path when kept.
+ * browser contexts it creates, not an `_electron` app launched by us).
  */
-async function finishTrace(handle: AppHandle, testInfo: TestInfo): Promise<void> {
+async function finishTrace(handle: AppHandle, testInfo: TestInfo, label: string): Promise<void> {
   if (!failed(testInfo)) {
     await handle.app
       .context()
@@ -23,26 +27,30 @@ async function finishTrace(handle: AppHandle, testInfo: TestInfo): Promise<void>
       .catch(() => undefined);
     return;
   }
-  const tracePath = testInfo.outputPath('trace.zip');
+  const tracePath = testInfo.outputPath(`trace-${label}.zip`);
   await handle.app
     .context()
     .tracing.stop({ path: tracePath })
-    .then(() => testInfo.attach('trace', { path: tracePath, contentType: 'application/zip' }))
+    .then(() => testInfo.attach(`trace-${label}`, { path: tracePath, contentType: 'application/zip' }))
     .catch(() => undefined);
 }
 
 /** Attaches the artifacts that explain a failure: main log, console, last screenshot. */
-async function attachFailureArtifacts(handle: AppHandle, testInfo: TestInfo): Promise<void> {
-  await testInfo.attach('main-process.log', {
+async function attachFailureArtifacts(
+  handle: AppHandle,
+  testInfo: TestInfo,
+  label: string,
+): Promise<void> {
+  await testInfo.attach(`main-process-${label}.log`, {
     body: handle.mainLog.toString(),
     contentType: 'text/plain',
   });
-  await testInfo.attach('renderer-console.log', {
+  await testInfo.attach(`renderer-console-${label}.log`, {
     body: handle.consoleLines.join('\n'),
     contentType: 'text/plain',
   });
   try {
-    await testInfo.attach('window.png', {
+    await testInfo.attach(`window-${label}.png`, {
       body: await handle.page.screenshot(),
       contentType: 'image/png',
     });
@@ -51,18 +59,32 @@ async function attachFailureArtifacts(handle: AppHandle, testInfo: TestInfo): Pr
   }
 }
 
-export const test = base.extend<{ desktop: AppHandle }>({
+export type LaunchFunction = (options?: LaunchOptions) => Promise<AppHandle>;
+
+export const test = base.extend<{ desktop: AppHandle; launch: LaunchFunction }>({
   // Playwright requires the first argument of a fixture to be a destructuring pattern, even when empty.
   // eslint-disable-next-line no-empty-pattern
-  desktop: async ({}, use, testInfo) => {
-    const handle = await launchApp();
-    await handle.app.context().tracing.start({ screenshots: true, snapshots: true });
+  launch: async ({}, use, testInfo) => {
+    const handles: AppHandle[] = [];
+    const launch: LaunchFunction = async (options = {}) => {
+      const handle = await launchApp(options);
+      await handle.app.context().tracing.start({ screenshots: true, snapshots: true });
+      handles.push(handle);
+      return handle;
+    };
     try {
-      await use(handle);
+      await use(launch);
     } finally {
-      if (failed(testInfo)) await attachFailureArtifacts(handle, testInfo);
-      await finishTrace(handle, testInfo);
-      await handle.close();
+      // Last launched first: a reopened app releases the data before the app that owns the sandbox removes it.
+      for (const [index, handle] of [...handles.entries()].reverse()) {
+        const label = String(index + 1);
+        if (failed(testInfo)) await attachFailureArtifacts(handle, testInfo, label);
+        await finishTrace(handle, testInfo, label);
+        await handle.close();
+      }
     }
+  },
+  desktop: async ({ launch }, use) => {
+    await use(await launch());
   },
 });

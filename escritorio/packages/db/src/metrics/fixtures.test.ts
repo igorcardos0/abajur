@@ -7,7 +7,7 @@ import { getSessionMetrics } from './queries.ts';
 import { refreshSessionAggregates } from './refresh.ts';
 import { EXPECTED, type ExpectedFixture } from './testing/expected-literals.ts';
 import { REFERENCE } from './testing/reference-literals.ts';
-import { loadFixture, memoryDb } from './testing/load-events.ts';
+import { loadEvents, loadFixture, memoryDb } from './testing/load-events.ts';
 import type { SessionMetrics } from './types.ts';
 
 /*
@@ -219,3 +219,82 @@ function reference(m: Omit<SessionMetrics, 'freshness' | 'as_of'>) {
       : null,
   };
 }
+
+/**
+ * P-8, metricas.md 1.1: the partial duration of an open agent over the real fixtures. A session is cut after its first
+ * N events (the replay "until instant t", with the default as_of = the last event kept). These literals are the SAME
+ * ones asserted by packages/core (src/metrics/fixtures.test.ts): the two implementations must agree number by number.
+ */
+describe('P-8 partial duration of the open agents over truncated fixtures', () => {
+  const CUTS = [
+    {
+      name: 'com-erro-e-correcao',
+      keep: 300,
+      events: 282,
+      to: '2026-10-21T13:23:09.812Z',
+      open: {
+        main: 489_812,
+        a4b6aa0e4a4820c07: 187_930,
+        a4ecaa9bfbc6c4ca6: 187_862,
+        af3f6fe8daf3a0520: 151_846,
+        a8042d1862c7eae55: 132_274,
+        a2b68cb3ef4786bbb: 132_271,
+      },
+      slowest: [['a7bb79f9a2d7f5410', 109_930]],
+    },
+    {
+      name: 'landing-pequena',
+      keep: 600,
+      events: 576,
+      to: '2026-10-19T12:40:18.248Z',
+      open: { main: 2_418_248, a21331736bc784ee6: 437_837, a1c5e6a5b4464be05: 358_939 },
+      slowest: [
+        ['ac1b8d1b4de05b026', 1_215_576],
+        ['a8f39402e30950b90', 604_939],
+        ['abf2983c576bed936', 422_042],
+        ['aaee43fc6826a4421', 29_391],
+      ],
+    },
+  ] as const;
+
+  it.each(CUTS)(
+    '$name cut after $keep events: the open agents carry as_of - start, the rankings only closed ones',
+    ({ name, keep, events: kept, to, open, slowest }) => {
+      const events = readFixtureEvents(name).slice(0, keep);
+      const db = memoryDb();
+      loadEvents(db, events);
+      const metrics = getSessionMetrics(db, events[0]?.session_id ?? '');
+      if (metrics === null) throw new Error('no metrics');
+      expect(metrics.events).toBe(kept);
+      expect(metrics.to).toBe(to);
+      const openAgents = Object.values(metrics.agents).filter((a) => a.open);
+      expect(Object.fromEntries(openAgents.map((a) => [a.agent_key, a.duration_ms]))).toEqual(open);
+      for (const agent of openAgents) {
+        expect(agent.duration_ms).toBe(agent.elapsed_ms);
+        expect(agent.end).toBeNull();
+        expect(Date.parse(to) - Date.parse(agent.start)).toBe(agent.duration_ms);
+        expect(metrics.bottlenecks.slowest_agents.map((x) => x.key)).not.toContain(agent.agent_key);
+      }
+      expect(metrics.bottlenecks.slowest_agents.map((x) => [x.key, x.value])).toEqual(slowest);
+      // and the independent oracle gives the same partial durations
+      const oracle = oracleSession(events);
+      expect(
+        Object.fromEntries(
+          Object.values(oracle.agents)
+            .filter((a) => a.open)
+            .map((a) => [a.agent_key, a.duration_ms]),
+        ),
+      ).toEqual(open);
+      db.close();
+    },
+  );
+
+  it.each(FIXTURE_NAMES)('%s complete: no open agent, closed figures untouched', (name) => {
+    const { metrics } = load(name);
+    for (const agent of Object.values(metrics.agents)) {
+      expect(agent.open).toBe(false);
+      expect(agent.elapsed_ms).toBeNull();
+      expect(agent.duration_ms).not.toBeNull();
+    }
+  });
+});

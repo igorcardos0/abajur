@@ -77,8 +77,13 @@ export const AgentMetricsSchema = z.strictObject({
   startInferred: z.boolean(),
   end: Timestamp.nullable(),
   open: z.boolean(),
+  /**
+   * `end - start` for a closed agent. For an open one (`open: true`) it is the PARTIAL `asOf - start` (metricas.md v1.1, P-8):
+   * a measured value up to `asOf`, never an estimate of the end; the screen shows "em andamento". `null` only when
+   * the value is unavailable.
+   */
   durationMs: num.nullable(),
-  /** `asOf - start` for an open agent; `null` for a closed one. */
+  /** `asOf - start` for an open agent (equal to the partial `durationMs`); `null` for a closed one. */
   elapsedMs: num.nullable(),
   toolCalls: count,
   toolErrors: count,
@@ -186,7 +191,7 @@ export const SessionMetricsSchema = z.strictObject({
   to: Timestamp,
   durationMs: num,
   active: z.boolean(),
-  /** Reference instant of `elapsedMs`. */
+  /** Reference instant of `elapsedMs` and of the partial `durationMs` of open agents. */
   asOf: Timestamp,
   events: count,
   eventsByKind: z.partialRecord(z.enum(EVENT_KINDS), count),

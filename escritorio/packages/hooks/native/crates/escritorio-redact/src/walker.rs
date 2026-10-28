@@ -15,7 +15,11 @@
 //!   `{"type":"image","omitido":true,"mime":…,"bytes":…}` (SR-063);
 //! - final verification pass over the serialized event: `raw` view only, with every value of ≥ 12 characters masked
 //!   by the walker as an extra known secret (cross-field propagation). A change counts as `walker_miss` and the
-//!   re-parsed result wins; if it no longer parses, the event fails closed.
+//!   re-parsed result wins; if it no longer parses, the event fails closed. 1.1.4 (CORR-04): in that pass a span is
+//!   fitted to its string literal (whole escape sequences, token tail inside the literal) and a value found over a
+//!   JSON number or `true`/`false`/`null` fails the event closed (never a silent drop). The walker values are
+//!   searched in collection order: a value span is absorbed by whatever overlaps it, so the order no longer matters
+//!   for what is masked.
 //!
 //! The top-level event arrives as a `serde_json::Value` (keys already sorted) and leaves as one.
 

@@ -59,7 +59,7 @@ describe('refreshSessionAggregates', () => {
       )
       .get(ref);
     expect(agg).toEqual({ metrics_version: METRICS_VERSION, computed_ms: 42, through_seq: maxSeq });
-    expect(METRICS_VERSION).toBe(1);
+    expect(METRICS_VERSION).toBe(2);
     expect(aggState(db)).toEqual(['dirty', 'dirty', 'fresh']);
     const count = (table: string): number =>
       db.sqlite.prepare(`SELECT count(*) FROM ${table}`).pluck().get() as number;

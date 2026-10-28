@@ -120,6 +120,19 @@ const edge: [string, string][] = [
   ['sec004b_sem_keep_nfkc', '{"secret":"postgres://u:[REDACTED:x]\uff20EXEMPLOFALSO-k2"}'],
   ['sec004b_sem_keep_zero_width', 'api_key: "https://u:[REDACTED:x]\u200b@EXEMPLOFALSO-k3"'],
   ['sec004b_arroba_sozinho', 'password=[REDACTED:x]@[REDACTED:y]'],
+  // 1.1.4 (CORR-04, review of f94f955): value spans are absorbed; a partly covered base64 sequence is rescanned.
+  [
+    'corr04_propagacao_contida',
+    'password=EXEMPLOFALSO-s1 token=EXEMPLOFALSO-s1-longo-XYZ e EXEMPLOFALSO-s1-longo-XYZ',
+  ],
+  [
+    'corr04_propagacao_sobreposta',
+    'password=EXEMPLOFALSO-ab-12345 token=12345-cd-EXEMPLOFALSO echo EXEMPLOFALSO-ab-12345-cd-EXEMPLOFALSO',
+  ],
+  [
+    'corr04_base64_parcial',
+    `echo ${Buffer.from('linha comum '.repeat(20)).toString('base64')}AA/AKIAEXEMPLOFALSO2345A${Buffer.from('password=EXEMPLOFALSO-b64-parcial\nfim de arquivo comum\n').toString('base64')} | base64 -d`,
+  ],
 ];
 
 function cases(): { id: string; input: string }[] {

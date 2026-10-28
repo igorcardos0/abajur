@@ -1,17 +1,65 @@
 // Launches the real desktop app (production mode: the static export served by `app://`) with Playwright for
 // Electron. No browser download is involved: `_electron` drives the binary of the `electron` package.
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-
-import { _electron, type ElectronApplication, type Page } from '@playwright/test';
+//
+// Every launch gets its own sandbox (helpers/sandbox.ts): Electron profile, LOCALAPPDATA, APPDATA, USERPROFILE, Claude
+// config folder, settings.json and hook folder all live in one temporary folder, and the launcher refuses to start when
+// any of them would resolve outside it (the trava). `beforeLaunch` lets a test prepare the sandbox (spool written with
+// the app closed, a settings.json with user hooks...) before the first byte of the app runs.
+import type { ElectronApplication, Page } from '@playwright/test';
+import { _electron } from '@playwright/test';
 
 import { installCspRecorder, readCspViolations } from './csp.ts';
 import { MainLog } from './main-log.ts';
 import { APP_URL_PREFIX, assertBuilt, DESKTOP_DIR, electronExecutable } from './paths.ts';
+import {
+  assertSandboxEnv,
+  createSandbox,
+  removeSandbox,
+  sandboxEnv,
+  type Sandbox,
+} from './sandbox.ts';
 
-/** CommonJS preload that gives each app its own userData directory (see the file for why). */
-const ISOLATE_USER_DATA_HOOK = path.join(import.meta.dirname, 'isolate-user-data.cjs');
+declare global {
+  interface Window {
+    /** `ingest` values seen by the renderer since the document started (initial read plus every push), in order. */
+    __e2eIngestTrail?: string[];
+  }
+}
+
+/**
+ * Records the states of the ingestor the renderer sees, from the first byte of every document: the catch-up banner of an
+ * app opened over a backlog (G6) lasts about a second, shorter than a poll interval.
+ */
+async function installIngestTrail(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__e2eIngestTrail = [];
+    type Api = {
+      getConnectionState?: () => Promise<{ ok: boolean; data?: { ingest?: string } }>;
+      onConnectionState?: (listener: (state: { ingest?: string }) => void) => unknown;
+    };
+    const note = (value: string | undefined): void => {
+      const trail = window.__e2eIngestTrail;
+      if (value !== undefined && trail !== undefined && trail.at(-1) !== value) trail.push(value);
+    };
+    // The preload may expose `window.escritorio` a moment after this script: subscribe as soon as it is there.
+    let attempts = 0;
+    const attach = (): void => {
+      const api = (window as unknown as { escritorio?: Api }).escritorio;
+      if (api?.onConnectionState === undefined || api.getConnectionState === undefined) {
+        attempts += 1;
+        if (attempts < 500) setTimeout(attach, 4);
+        return;
+      }
+      api.onConnectionState((state) => {
+        note(state.ingest);
+      });
+      void api.getConnectionState().then((result) => {
+        if (result.ok) note(result.data?.ingest);
+      });
+    };
+    attach();
+  });
+}
 
 /** A running app plus everything collected from it. */
 export interface AppHandle {
@@ -21,53 +69,56 @@ export interface AppHandle {
   readonly mainLog: MainLog;
   /** `console.*` lines and page errors of the renderer, as `type: text`. */
   readonly consoleLines: readonly string[];
-  /**
-   * userData directory of this app (a fresh temp dir). The app does not read it by itself yet: the preload
-   * helpers/isolate-user-data.cjs redirects `app.setPath('userData')` to it (pedido P-1 asks for the real
-   * ESCRITORIO_USER_DATA_DIR in the main process).
-   */
+  /** Everything the app can write or read of the user's state lives under `sandbox.root`. */
+  readonly sandbox: Sandbox;
+  /** Electron profile (`userData`) of this app: `sandbox.userData`. */
   readonly userDataDir: string;
+  /** Closes the app (gracefully) and, when this launch created the sandbox, removes it. Idempotent. */
   close(): Promise<void>;
+  /** Closes the app but KEEPS the sandbox (to reopen on the same data: `reopenApp`). */
+  closeKeepingData(): Promise<void>;
 }
 
 export interface LaunchOptions {
-  /** Extra environment variables for the app (failure injection, deterministic mode...). */
+  /** Extra environment variables for the app (failure injection, deterministic mode...). They cannot leave the sandbox. */
   readonly env?: Readonly<Record<string, string>>;
   /** Extra command-line arguments after the app directory. */
   readonly args?: readonly string[];
-  /** Directory under which the per-test user data dir is created. Defaults to the OS temp dir. */
+  /** Directory under which the sandbox is created. Defaults to the OS temp dir. */
   readonly userDataRoot?: string;
+  /** Prepares the sandbox before the app starts (spool lines, settings.json, hook executables). */
+  readonly beforeLaunch?: (sandbox: Sandbox) => Promise<void> | void;
+  /** Reuse a sandbox (reopen the app on the same data). The caller owns its removal. */
+  readonly sandbox?: Sandbox;
 }
 
 /**
  * Environment of the Electron child: the current environment minus variables that change its behaviour
- * (ELECTRON_RUN_AS_NODE would turn it into plain Node; ESCRITORIO_RENDERER_URL would select the dev
- * renderer), so the app always starts in production mode unless a test asks otherwise.
+ * (ELECTRON_RUN_AS_NODE would turn it into plain Node; ESCRITORIO_RENDERER_URL would select the dev renderer), plus the
+ * sandbox variables, plus the test's own extras (which cannot override the isolation: `assertSandboxEnv` checks the result).
  */
-function buildEnv(
-  userDataDir: string,
-  extra: Readonly<Record<string, string>>,
-): Record<string, string> {
+function buildEnv(sandbox: Sandbox, extra: Readonly<Record<string, string>>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
   }
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ESCRITORIO_RENDERER_URL;
-  env.ESCRITORIO_USER_DATA_DIR = userDataDir;
-  return { ...env, ...extra };
+  delete env.ESCRITORIO_TEST_HIDE_WINDOW;
+  delete env.ESCRITORIO_PERF;
+  return { ...env, ...sandboxEnv(sandbox), ...extra };
 }
 
 async function launchElectron(
   options: LaunchOptions,
-  userDataDir: string,
+  env: Record<string, string>,
 ): Promise<ElectronApplication> {
   try {
     return await _electron.launch({
       executablePath: electronExecutable(),
-      args: ['-r', ISOLATE_USER_DATA_HOOK, DESKTOP_DIR, ...(options.args ?? [])],
+      args: [DESKTOP_DIR, ...(options.args ?? [])],
       cwd: DESKTOP_DIR,
-      env: buildEnv(userDataDir, options.env ?? {}),
+      env,
       // Playwright adds --no-sandbox unless told otherwise: keep the real Chromium sandbox on.
       chromiumSandbox: true,
       timeout: 60_000,
@@ -75,8 +126,8 @@ async function launchElectron(
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
-      'The desktop app did not start. If another Escritório is open (the single-instance lock is keyed by ' +
-        `its user data directory), close it and run again. Original error: ${reason}`,
+      'The desktop app did not start. If another Escritório is open (the single-instance lock and the control pipe ' +
+        `are per user), close it and run again. Original error: ${reason}`,
       { cause: error },
     );
   }
@@ -86,15 +137,24 @@ async function launchElectron(
  * Starts `apps/desktop` in production mode and waits for the first window to finish loading. The page is
  * reloaded once after the CSP recorder is installed, so the recorder sees a complete document load.
  *
- * Fails with a clear message when `apps/desktop/dist` or `apps/web/out` is missing.
+ * Fails with a clear message when `apps/desktop/dist` or `apps/web/out` is missing, and refuses to start (before any
+ * process is created) when an isolation variable resolves outside the sandbox.
  */
 export async function launchApp(options: LaunchOptions = {}): Promise<AppHandle> {
   assertBuilt();
-  const root = options.userDataRoot ?? tmpdir();
-  await mkdir(root, { recursive: true });
-  const userDataDir = await mkdtemp(path.join(root, 'escritorio-e2e-'));
+  const ownsSandbox = options.sandbox === undefined;
+  const sandbox = options.sandbox ?? createSandbox(options.userDataRoot);
+  let app: ElectronApplication | undefined;
+  try {
+    await options.beforeLaunch?.(sandbox);
+    const env = buildEnv(sandbox, options.env ?? {});
+    assertSandboxEnv(env, sandbox.root);
+    app = await launchElectron(options, env);
+  } catch (error) {
+    if (ownsSandbox) await removeSandbox(sandbox);
+    throw error;
+  }
 
-  const app = await launchElectron(options, userDataDir);
   const mainLog = new MainLog();
   mainLog.attach(app);
 
@@ -103,6 +163,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHandle>
   page.on('console', (message) => consoleLines.push(`${message.type()}: ${message.text()}`));
   page.on('pageerror', (error) => consoleLines.push(`pageerror: ${error.message}`));
   await installCspRecorder(page);
+  await installIngestTrail(page);
   // Reload only after the main process finished the initial loadURL: reloading earlier aborts it and the
   // main process logs "[window] failed to load ... ERR_ABORTED", a false error that made the log flaky.
   await app.evaluate(
@@ -118,15 +179,25 @@ export async function launchApp(options: LaunchOptions = {}): Promise<AppHandle>
   );
   await page.reload({ waitUntil: 'load' });
 
+  let closed = false;
+  const closeApp = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    await app.close().catch(() => undefined);
+  };
   const handle: AppHandle = {
     app,
     page,
     mainLog,
     consoleLines,
-    userDataDir,
+    sandbox,
+    userDataDir: sandbox.userData,
     async close() {
-      await app.close().catch(() => undefined);
-      await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
+      await closeApp();
+      if (ownsSandbox) await removeSandbox(sandbox);
+    },
+    async closeKeepingData() {
+      await closeApp();
     },
   };
 

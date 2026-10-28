@@ -31,10 +31,11 @@ Decisões fechadas: `docs/techlead/tarefas/O2-BE-03a.0-comum.md`. Evidências do
 ```
 start():  fork(env = allowlist) → attach(port2) → host manda ready → getApiKey() (agora) → start{apiKey?} → ack
           → running; o host manda started{sessionId} depois do system/init (sessionId é null até lá)
-stop():   stop → ack{stopping} → status{stopped} (só depois do fim confirmado do iterador) → o processo sai
+stop():   stop → ack{stopping} → event{session_end} → status{stopped} (só depois do fim confirmado do iterador) → o processo sai
           → se não sair em exitGraceMs (2 s): child.kill()
 dispose(): stop() de todas as sessões em paralelo, limite total (15 s); o que sobrar leva kill(). Chamar no before-quit.
-saída inesperada: fatal{HOST_UNAVAILABLE} + status{ended, error}; cartões pendentes viram interaction_resolved{session_closed}
+saída inesperada: [event{session_end, host_exited}] + fatal{HOST_UNAVAILABLE} + status{ended, error}; cartões pendentes viram
+          interaction_resolved{session_closed}. O session_end de reserva só sai se o host não mandou o dele e o sessionId é conhecido.
 ```
 
 Mensagens que chegam enquanto o `start` ainda não foi confirmado ficam em buffer: saem na ordem se o `start` der certo e são descartadas se falhar (nenhum evento de sessão que nunca existiu).
@@ -45,48 +46,48 @@ Todas as mensagens: objeto JSON com `v: 1` e `type`; `z.strictObject` dos dois l
 
 ### Main → host (comandos; todos com `cmdId` UUID)
 
-| `type` | Campos | `data` do ack |
-|---|---|---|
-| `start` | `hostedSessionId` (UUIDv7), `cwd`, `access` (`claude-login`\|`api-key`), `apiKey?` (só no modo chave), `permissionMode`, `permissiveConfirmedByMain?`, `projectSettings` (`{load:false}` ou `{load:true, confirmedByMain:true, settingsSha256}`), `initialPrompt` (1..8000 pontos de código), `claudeExecutablePath?`, `model?`, `maxTurns?`, `tools?`, `persistSession?`, `interactionTimeoutMs?`, `stopGraceMs?` | `{ claudeExecutablePath, claudeExecutableSource: 'bundled'\|'custom' }` |
-| `send` | `messageId` (UUIDv7, do manager), `text` (`AgentMessageTextSchema`) | `{ messageId, status }` |
-| `interrupt` | `cancelQueued?` | `{ interrupted, cancelledMessages }` |
-| `answer_question` | `requestId`, `toolUseId`, `inputSha256`, `answers`, `annotations?` (mesmos schemas de `answerQuestion` do `ipc.ts`) | `{ outcome: 'answered' }` |
-| `answer_permission` | `requestId`, `toolUseId`, `inputSha256`, `decision` (`allow_once`\|`deny`\|`allow_session`), `message?`, `sessionRuleConfirmedByMain?` (obrigatório em `allow_session`) | `{ outcome: 'applied' }` |
-| `set_permission_mode` | `mode`, `permissiveConfirmedByMain?` | `{ mode }` |
-| `stop` | (nenhum) | `{ outcome: 'stopping' }` |
+| `type`                | Campos                                                                                                                                                                                                                                                                                                                                                                                                             | `data` do ack                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `start`               | `hostedSessionId` (UUIDv7), `cwd`, `access` (`claude-login`\|`api-key`), `apiKey?` (só no modo chave), `permissionMode`, `permissiveConfirmedByMain?`, `projectSettings` (`{load:false}` ou `{load:true, confirmedByMain:true, settingsSha256}`), `initialPrompt` (1..8000 pontos de código), `claudeExecutablePath?`, `model?`, `maxTurns?`, `tools?`, `persistSession?`, `interactionTimeoutMs?`, `stopGraceMs?` | `{ claudeExecutablePath, claudeExecutableSource: 'bundled'\|'custom' }` |
+| `send`                | `messageId` (UUIDv7, do manager), `text` (`AgentMessageTextSchema`)                                                                                                                                                                                                                                                                                                                                                | `{ messageId, status }`                                                 |
+| `interrupt`           | `cancelQueued?`                                                                                                                                                                                                                                                                                                                                                                                                    | `{ interrupted, cancelledMessages }`                                    |
+| `answer_question`     | `requestId`, `toolUseId`, `inputSha256`, `answers`, `annotations?` (mesmos schemas de `answerQuestion` do `ipc.ts`)                                                                                                                                                                                                                                                                                                | `{ outcome: 'answered' }`                                               |
+| `answer_permission`   | `requestId`, `toolUseId`, `inputSha256`, `decision` (`allow_once`\|`deny`\|`allow_session`), `message?`, `sessionRuleConfirmedByMain?` (obrigatório em `allow_session`)                                                                                                                                                                                                                                            | `{ outcome: 'applied' }`                                                |
+| `set_permission_mode` | `mode`, `permissiveConfirmedByMain?`                                                                                                                                                                                                                                                                                                                                                                               | `{ mode }`                                                              |
+| `stop`                | (nenhum)                                                                                                                                                                                                                                                                                                                                                                                                           | `{ outcome: 'stopping' }`                                               |
 
 Há ainda a mensagem `attach` (`{ v:1, type:'attach' }`), enviada por `child.postMessage` (não pela porta) com a porta 2 na lista de transferência.
 
 ### Host → main
 
-| `type` | Campos | Observação |
-|---|---|---|
-| `ready` | — | depois do `attach`; o main só envia `start` depois dele |
-| `ack` | `cmdId`, `ok`, `data?` \| `error` (`Problem`) | `ok:true` não leva `error`; `ok:false` leva `error` e não leva `data` |
-| `started` | `sessionId`, `permissionMode`, `model?`, `apiKeySource?`, `cliVersion?`, `capabilities?` | depois do `system/init` |
-| `status` | `state` (`SessionStatusSchema`), `error?` | `stopped`/`ended` são terminais |
-| `event` | `event` (`NormalizedEvent`, `source:"sdk"`) | já mascarado pelo host |
-| `interaction` | `interaction` (`PendingInteraction`) | cartão de permissão ou pergunta |
-| `interaction_resolved` | `resolved` (`answered`\|`denied`\|`expired`\|`aborted`\|`session_closed`) | |
-| `message_status` | `status` (`MessageStatusPayload`) | `messageId` é o do `send` |
-| `log` | `level`, `event` (snake_case), `fields` (só `hostedSessionId`, `sessionId`, `requestId`, `toolUseId`, `kind`, `code`, `state`, `durationMs`, `count`) | o manager reaplica a allowlist e o `redactText` |
-| `fatal` | `error` (`Problem`) | o host está prestes a sair |
-| `exited` | `code` | última mensagem antes de um `process.exit` próprio |
+| `type`                 | Campos                                                                                                                                                | Observação                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `ready`                | —                                                                                                                                                     | depois do `attach`; o main só envia `start` depois dele               |
+| `ack`                  | `cmdId`, `ok`, `data?` \| `error` (`Problem`)                                                                                                         | `ok:true` não leva `error`; `ok:false` leva `error` e não leva `data` |
+| `started`              | `sessionId`, `permissionMode`, `model?`, `apiKeySource?`, `cliVersion?`, `capabilities?`                                                              | depois do `system/init`                                               |
+| `status`               | `state` (`SessionStatusSchema`), `error?`                                                                                                             | `stopped`/`ended` são terminais                                       |
+| `event`                | `event` (`NormalizedEvent`, `source:"sdk"`)                                                                                                           | já mascarado pelo host                                                |
+| `interaction`          | `interaction` (`PendingInteraction`)                                                                                                                  | cartão de permissão ou pergunta                                       |
+| `interaction_resolved` | `resolved` (`answered`\|`denied`\|`expired`\|`aborted`\|`session_closed`)                                                                             |                                                                       |
+| `message_status`       | `status` (`MessageStatusPayload`)                                                                                                                     | `messageId` é o do `send`                                             |
+| `log`                  | `level`, `event` (snake_case), `fields` (só `hostedSessionId`, `sessionId`, `requestId`, `toolUseId`, `kind`, `code`, `state`, `durationMs`, `count`) | o manager reaplica a allowlist e o `redactText`                       |
+| `fatal`                | `error` (`Problem`)                                                                                                                                   | o host está prestes a sair                                            |
+| `exited`               | `code`                                                                                                                                                | última mensagem antes de um `process.exit` próprio                    |
 
 ## Regras de segurança aplicadas aqui
 
-| Regra | Onde |
-|---|---|
+| Regra                                                                                                                                                            | Onde                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `bypassPermissions` recusado (`PERMISSION_MODE_NOT_ALLOWED`; modo desconhecido => `VALIDATION_FAILED`), `allowDangerouslySkipPermissions` nunca passado (SR-092) | `permission-mode.ts`, `protocol.ts` (`parseCommand`, `parseStartInput`), `options.ts` |
-| `acceptEdits`/`auto` e qualquer elevação por `set_permission_mode` só com `permissiveConfirmedByMain` | idem; o manager usa o modo atual (`isPermissionElevation`) |
-| `settingSources:["user"]` + `strictMcpConfig:true` por padrão; `load:true` só com `confirmedByMain:true` + hash (SR-090) | `protocol.ts` (`ProjectSettingsSchema`), `options.ts` |
-| `toolConfig.askUserQuestion.previewFormat = "markdown"` (SR-094) | `options.ts` |
-| Executável por caminho absoluto, `.exe`, existente, fora do `cwd` (SR-097) | `options.ts` (`resolveClaudeExecutable`) |
-| `env` do utility e do SDK por allowlist; `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` sempre; chave só no modo chave (SR-099) | `env.ts` |
-| Chave: buscada no instante do `start`, nunca guardada, nunca em log/`Problem`/ack/evento (SR-100, SR-102) | `manager.ts`; teste com canário |
-| Pasta: sem raiz de unidade, UNC, `%USERPROFILE%`, `%WINDIR%`, `Program Files*`, `~/.claude`, `CLAUDE_CONFIG_DIR` (SR-091) | `folder-policy.ts` |
-| Erros RFC 9457, sem stack, sem caminho, sem valor recebido (SR-102) | `errors.ts` |
-| `stop`/`dispose` com limite de tempo e `kill()` (SR-095/096) | `manager.ts` |
+| `acceptEdits`/`auto` e qualquer elevação por `set_permission_mode` só com `permissiveConfirmedByMain`                                                            | idem; o manager usa o modo atual (`isPermissionElevation`)                            |
+| `settingSources:["user"]` + `strictMcpConfig:true` por padrão; `load:true` só com `confirmedByMain:true` + hash (SR-090)                                         | `protocol.ts` (`ProjectSettingsSchema`), `options.ts`                                 |
+| `toolConfig.askUserQuestion.previewFormat = "markdown"` (SR-094)                                                                                                 | `options.ts`                                                                          |
+| Executável por caminho absoluto, `.exe`, existente, fora do `cwd` (SR-097)                                                                                       | `options.ts` (`resolveClaudeExecutable`)                                              |
+| `env` do utility e do SDK por allowlist; `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` sempre; chave só no modo chave (SR-099)                                            | `env.ts`                                                                              |
+| Chave: buscada no instante do `start`, nunca guardada, nunca em log/`Problem`/ack/evento (SR-100, SR-102)                                                        | `manager.ts`; teste com canário                                                       |
+| Pasta: sem raiz de unidade, UNC, `%USERPROFILE%`, `%WINDIR%`, `Program Files*`, `~/.claude`, `CLAUDE_CONFIG_DIR` (SR-091)                                        | `folder-policy.ts`                                                                    |
+| Erros RFC 9457, sem stack, sem caminho, sem valor recebido (SR-102)                                                                                              | `errors.ts`                                                                           |
+| `stop`/`dispose` com limite de tempo e `kill()` (SR-095/096)                                                                                                     | `manager.ts`                                                                          |
 
 ## Para a frente O2-BE-03a.2 (`worker/`)
 
@@ -112,6 +113,7 @@ test-fakes.ts     SDK falso, porta em memória e runtime em processo (só testes
 - **`interrupt`**: `cancelQueued:true` descarta a fila local e chama `interrupt({cancelQueued:true})` quando a capability existe; sem ela, `interrupt()` simples e `log interrupt_cancel_queued_unsupported` (só contagem). Pedido de controle limitado a 8 s (`HOST_UNAVAILABLE`).
 - **Interações**: `requestId` do SDK (UUID, senão `randomUUID`), `inputSha256` = SHA-256 do JSON canônico do input ORIGINAL; o cartão leva cópia mascarada (`redactEvent`), perguntas mascaradas (o texto exibido é mapeado de volta à pergunta original nas `answers`). Erros de resposta (códigos do catálogo): `REQUEST_NOT_FOUND`, `REQUEST_ALREADY_ANSWERED` (uso único), `REQUEST_EXPIRED` (expirado/abortado/encerrado), `INPUT_HASH_MISMATCH` (`toolUseId` ou hash diferentes; o pedido continua pendente), `CONFLICT` (tipo de resposta errado; `allow_session` sem regra), `VALIDATION_FAILED` (pergunta desconhecida). O `updatedInput` é sempre o original (pergunta: original + `answers` [+ `annotations`]). Regra de sessão montada pelo host: Bash/PowerShell = comando exato (recusa `*` e caracteres de controle), WebFetch = `domain:<host>`, demais ferramentas e `suppressAlwaysAllowRule` = sem regra. `allow_session` envia só `[{type:'addRules', rules:[regra], behavior:'allow', destination:'session'}]`. Prazo padrão 30 min; `deny` com textos fixos (`DENY_MESSAGES`).
 - **Parada**: ack `stopping` imediato -> `deny` em todos os pendentes (`session_closed`) -> fila local `failed/cancelled` -> `interrupt({cancelQueued:true})` (até 8 s) -> fim da entrada (o SDK fecha o stdin do CLI quando o turno acaba) -> espera o iterador até `stopGraceMs` (10 s) -> `close()` -> `status{stopped}` -> `exited{0}` -> `exit(0)`. Iterador que não termina: `abort()` + `close()` forçados, `status{ended, HOST_UNAVAILABLE}`, `exited{0}`.
+- **Fim de sessão (O2-BE-03e.2, P-7)**: o SDK não avisa o fim da sessão; o host emite **um** `session_end` (`payload.reason`: `stopped` na parada normal, `forced` na parada forçada, `ended` no fim/erro do iterador e no `crash()`) pelo pipeline de eventos, antes do `fatal`/`status` terminal e do `exited`, só se o `sessionId` já é conhecido (`stop` em `idle` não emite). O `post` é síncrono no mesmo port (ordem garantida) e o `entry.ts` adia o `process.exit` 100 ms depois do `exited`. Se o processo sumir sem ele (crash, `kill`, `dispose`), o manager publica o equivalente com `reason: "host_exited"` (veja `docs/contratos/eventos.md`).
 - **Eventos**: `source:"sdk"`, `event_id` UUIDv7, `project_dir` = pasta da sessão, `usage` com tokens; dedup por `dedupKey` (FIFO de 10 mil; chaves `event|<id>` não ocupam o conjunto); `agent_start` sem `parent_agent_id` recebe o agente dono do `tool_use` do `Agent`/`Task` (mapa FIFO de 5 mil). Inválido -> `log event_invalid {code}`.
 - **Logs**: `createSafeLogger` -> `{v:1,type:'log'}` com `hostedSessionId`; nunca input, prompt, conteúdo, env, chave; `stderr` do CLI só como contagem (`sdk_stderr {count}`).
 - **Sem Electron**: nenhum import de `electron` em `worker/` (teste). `entry.ts` lê `process.parentPort` por um tipo local; sem ele (Node/Vitest) o módulo não faz nada.

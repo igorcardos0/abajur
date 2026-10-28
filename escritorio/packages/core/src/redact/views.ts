@@ -470,7 +470,8 @@ export function decodeUtf8Lossy(
  * Base64 view (SR-054 e): maximal runs of `[A-Za-z0-9+/_-]` followed by up to two `=`, with total length ≥
  * `minLength`, left to right; each of the first `maxSequences` is decoded (first `maxDecodedBytes` bytes) and kept when
  * ≥ `minPrintablePermille` of its code points are printable. `skip(start, end)` lets the caller drop sequences
- * already covered by a mask (they are neither decoded nor counted). SEC-005: the sequences after the first
+ * already covered by a mask (they are neither decoded nor counted); the engine skips only sequences covered WHOLE
+ * (1.1.4, CORR-04: a partly covered one is still decoded and rescanned). SEC-005: the sequences after the first
  * `maxSequences` are still probed (first bytes) and returned with `examined: false` when printable, and a sequence
  * longer than `maxDecodedBytes` comes with `truncated: true`, so the engine can mask what it did not rescan.
  */

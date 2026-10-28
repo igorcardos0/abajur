@@ -671,7 +671,7 @@ Regras que seguem valendo (O2-IN-04.1): `page.screenshot` do Playwright espera u
 
 ### 12.8 Hooks para o empacotador (`stage:hooks`)
 
-O app empacotado procura os executáveis em `<process.resourcesPath>\hooks` (`PACKAGED_HOOKS_DIR_NAME` em `src/main/hooks-config/paths.ts`); sem empacotar, em `packages/hooks/native/target/release` (ou `ESCRITORIO_HOOKS_BIN_DIR`). A pasta que o empacotador copia para lá é **`apps/desktop/release/resources/hooks/`** (`release/` está no `.gitignore`), com exatamente:
+O app empacotado procura os executáveis em `<process.resourcesPath>\hooks` (`PACKAGED_HOOKS_DIR_NAME` em `src/main/hooks-config/paths.ts`); sem empacotar, em `ESCRITORIO_HOOKS_BIN_DIR` se definida; senão em `apps/desktop/release/resources/hooks/` (saída do `stage:hooks`) quando ela tem `manifest.json`; senão em `packages/hooks/native/target/release` (que precisa do `make-manifest`: sem ele o app responde `HOOKS_BINARIES_MISSING` ao instalar os hooks). A pasta que o empacotador copia para lá é **`apps/desktop/release/resources/hooks/`** (`release/` está no `.gitignore`), com exatamente:
 
 `escritorio-hook.exe`, `escritorio-hook-ctl.exe` e `manifest.json`. **Nunca** `escritorio-hook.json`: ele é por máquina e o `install` dos hooks o grava no app instalado.
 

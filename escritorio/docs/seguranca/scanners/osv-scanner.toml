@@ -1,0 +1,19 @@
+# Exceções do OSV-Scanner do Escritório (Abajur) — SR-148, threat-model §7.1 item 6.
+#
+# NÃO VALIDADO: o OSV-Scanner está ausente na O3 (sem instalação autorizada, sem download solto, Docker parado).
+# Este arquivo foi escrito na O3-SE-02.3 só com o formato; nenhuma execução real o leu ainda. Validar na primeira
+# execução (`osv-scanner scan source -r . --config docs/seguranca/scanners/osv-scanner.toml`, conferir `--help`).
+#
+# Regra: hoje não há nenhuma exceção. Cada exceção nova é um bloco [[IgnoredVulns]] com:
+#   id           = ID do advisory (GHSA-… ou CVE-…), exatamente como o OSV-Scanner reporta;
+#   ignoreUntil  = data de revisão (no máximo 90 dias à frente), formato RFC 3339;
+#   reason       = "<CLASSIFICACAO> — <justificativa> — <mitigação> — <ID do achado SEC-NNN> — <quem aprovou>",
+#                  com CLASSIFICACAO = NAO_ALCANCAVEL | SO_DEV | SEM_CORRECAO (EXPLORAVEL nunca é exceção).
+# A mesma GHSA/CVE ignorada no `auditConfig` do pnpm-workspace.yaml (PM-NN) precisa do bloco correspondente aqui.
+# Exceção sem esses três campos, vencida ou sem ID de achado reprova o gate.
+#
+# Exemplo (comentado; não é exceção ativa):
+# [[IgnoredVulns]]
+# id = "GHSA-gcqx-w48m-w2h4"
+# ignoreUntil = 2027-01-26T00:00:00Z
+# reason = "SO_DEV + SEM_CORRECAO — deepmerge 4.3.1 só no CLI do shadcn e no style-dictionary (build) — entrada do próprio repositório — SEC-NNN — lead-seguranca"

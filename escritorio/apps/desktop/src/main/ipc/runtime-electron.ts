@@ -122,18 +122,25 @@ export function registerRuntime(input: {
     }
   })();
 
-  let hooks: { settingsPath: string; binDir: string; appExePath: string } | null;
+  let hooks: {
+    settingsPath: string;
+    binDir: string;
+    appExePath: string;
+    packaged: boolean;
+  } | null;
   try {
     const location = resolveHooksLocation({
       env: process.env,
       isPackaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
       appPath: app.getAppPath(),
+      exists: existsSync,
     });
     hooks = {
       settingsPath: location.settingsPath,
       binDir: location.binDir,
       appExePath: process.execPath,
+      packaged: app.isPackaged,
     };
   } catch {
     warn('hooks_location_invalid');

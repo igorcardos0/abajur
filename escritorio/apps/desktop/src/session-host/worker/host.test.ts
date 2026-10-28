@@ -7,6 +7,7 @@ import {
   isUuidV7,
   NormalizedEventSchema,
   uuidv7,
+  type NormalizedEvent,
   type Problem,
 } from '@escritorio/contracts';
 import { registerKnownSecret, unregisterKnownSecret } from '@escritorio/core/redact';
@@ -675,6 +676,116 @@ describe('unexpected end of the SDK', () => {
     await expect(s.worker.finished).resolves.toBe(1);
     expect(s.port.of('fatal')[0]?.error.code).toBe('INTERNAL_ERROR');
     expect(s.q.closeCalls).toBe(1);
+  });
+});
+
+// ------------------------------------------------------------------- session_end (P-7)
+
+/** The `session_end` events the host sent. */
+function sessionEnds(port: MemoryPort): NormalizedEvent[] {
+  return port.of('event').flatMap((m) => (m.event.kind === 'session_end' ? [m.event] : []));
+}
+
+/** Index in `port.sent` of the first message matching `match`. */
+function indexOf(port: MemoryPort, match: (m: HostMessage) => boolean): number {
+  return port.sent.findIndex(match);
+}
+
+/** Exactly one `session_end` with `reason`, before the terminal `status` (`terminal`) and before `exited`. */
+function expectOneEndBeforeTerminal(
+  port: MemoryPort,
+  reason: string,
+  terminal: 'stopped' | 'ended',
+): void {
+  const ends = sessionEnds(port);
+  expect(ends).toHaveLength(1);
+  expect(ends[0]).toMatchObject({
+    source: 'sdk',
+    kind: 'session_end',
+    session_id: FAKE_SESSION_ID,
+    project_dir: FAKE_CWD,
+    payload: { reason },
+  });
+  expect(ends[0]?.agent_id).toBeUndefined();
+  expect(Object.keys(ends[0]?.payload ?? {})).toEqual(['reason']);
+  expect(NormalizedEventSchema.safeParse(ends[0]).success).toBe(true);
+  const end = indexOf(port, (m) => m.type === 'event' && m.event.kind === 'session_end');
+  const status = indexOf(port, (m) => m.type === 'status' && m.state === terminal);
+  const exited = indexOf(port, (m) => m.type === 'exited');
+  expect(end).toBeGreaterThanOrEqual(0);
+  expect(status).toBeGreaterThan(end);
+  expect(exited).toBeGreaterThan(status);
+  const fatal = indexOf(port, (m) => m.type === 'fatal');
+  if (fatal >= 0) expect(fatal).toBeGreaterThan(end);
+}
+
+describe('session_end (O2-BE-03e.2, P-7)', () => {
+  it('a normal stop emits exactly one session_end (stopped) before status stopped and exited', async () => {
+    const s = await started();
+    s.port.deliver(command('stop'));
+    await expect(s.worker.finished).resolves.toBe(0);
+    expectOneEndBeforeTerminal(s.port, 'stopped', 'stopped');
+    expectAllValid(s.port);
+  });
+
+  it('a forced stop emits exactly one session_end (forced) before status ended and exited', async () => {
+    const s = await started({ endOnInputEnd: false, endOnClose: false }, { stopGraceMs: 60 });
+    s.port.deliver(command('stop'));
+    await expect(s.worker.finished).resolves.toBe(0);
+    expectOneEndBeforeTerminal(s.port, 'forced', 'ended');
+  });
+
+  it('a clean end of the iterator emits exactly one session_end (ended)', async () => {
+    const s = await started();
+    s.q.end();
+    await expect(s.worker.finished).resolves.toBe(0);
+    expectOneEndBeforeTerminal(s.port, 'ended', 'ended');
+  });
+
+  it('an SDK error emits exactly one session_end (ended) before fatal, status ended and exited', async () => {
+    const s = await started();
+    s.q.fail(new Error(`boom ${KEY_CANARY}`));
+    await expect(s.worker.finished).resolves.toBe(1);
+    expectOneEndBeforeTerminal(s.port, 'ended', 'ended');
+    expect(JSON.stringify(sessionEnds(s.port))).not.toContain(KEY_CANARY);
+  });
+
+  it('crash() emits exactly one session_end (ended) before fatal and exited', async () => {
+    const s = await started();
+    s.worker.crash();
+    s.worker.crash();
+    await expect(s.worker.finished).resolves.toBe(1);
+    expectOneEndBeforeTerminal(s.port, 'ended', 'ended');
+  });
+
+  it('stop twice (and the iterator ending meanwhile) does not duplicate it', async () => {
+    const s = await started({ endOnInputEnd: false }, { stopGraceMs: 200 });
+    s.port.deliver(command('stop'));
+    s.port.deliver(command('stop'));
+    s.q.end();
+    await s.worker.finished;
+    s.port.deliver(command('stop'));
+    await flush();
+    expect(sessionEnds(s.port)).toHaveLength(1);
+    expect(sessionEnds(s.port)[0]?.payload).toEqual({ reason: 'stopped' });
+  });
+
+  it('stop in idle (never started) emits no session_end', async () => {
+    const s = setup();
+    s.port.deliver(command('stop'));
+    await s.worker.finished;
+    expect(s.port.of('event')).toHaveLength(0);
+  });
+
+  it('a session that ends before system/init (id unknown) emits no session_end', async () => {
+    const s = setup();
+    const start = validStartCommand({ cwd: FAKE_CWD });
+    s.port.deliver(start);
+    await waitAck(s.port, start.cmdId);
+    s.sdk.last().end();
+    await s.worker.finished;
+    expect(sessionEnds(s.port)).toHaveLength(0);
+    expect(s.port.of('status').at(-1)?.state).toBe('ended');
   });
 });
 

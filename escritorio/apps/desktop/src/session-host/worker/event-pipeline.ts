@@ -1,6 +1,10 @@
-// SDK stream -> normalized events (comum §11): `normalizeSdkMessage` / `normalizeSdkPermissionRequest` (source
-// "sdk", UUIDv7 `event_id`, `usage` with tokens) -> `redactNormalizedEvent` -> `NormalizedEventSchema.parse`.
-// Invalid input is dropped with a `log` that carries only a code, never content.
+// SDK stream -> normalized events (comum §11): `normalizeSdkMessage` / `normalizeSdkPermissionRequest` /
+// `normalizeSdkSessionEnd` (source "sdk", UUIDv7 `event_id`, `usage` with tokens) -> `redactNormalizedEvent` ->
+// `NormalizedEventSchema.parse`. Invalid input is dropped with a `log` that carries only a code, never content.
+//
+// End of session (O2-BE-03e.2, P-7): the SDK stream has no end-of-session message, so the host core calls
+// `processSessionEnd` once per session when it ends (stopped, forced, iterator end/error, crash). It goes through the
+// same normalize -> link -> dedup -> redact -> schema -> emit path as every other event; the payload is `{ reason }`.
 //
 // Deduplication by `dedupKey` in a bounded FIFO set (~10 000 keys): the SDK repeats `usage` once per content block
 // and `system/init` once per turn (spike g4/g7). Keys of the form `event|<event_id>` are unique by construction and
@@ -15,8 +19,10 @@ import {
   NormalizedEventSchema,
   normalizeSdkMessage,
   normalizeSdkPermissionRequest,
+  normalizeSdkSessionEnd,
   type NormalizedEvent,
   type NormalizeResult,
+  type SdkSessionEndReason,
 } from '@escritorio/contracts';
 import { REDACT_VERSION, redactNormalizedEvent } from '@escritorio/core/redact';
 
@@ -39,11 +45,19 @@ export interface EventPipelineDeps {
   readonly hierarchyLimit?: number;
 }
 
+/** What the host core knows when a hosted session ends. */
+export interface SessionEndInfo {
+  readonly session_id: string;
+  readonly reason: SdkSessionEndReason;
+}
+
 export interface EventPipeline {
   /** One SDK stream message. Returns how many events were emitted. Never throws. */
   process(message: unknown): number;
   /** A `canUseTool` request that became a card. Never throws. */
   processPermissionRequest(request: PermissionRequestInfo): number;
+  /** The end of the hosted session (`session_end`, main thread). Never throws. */
+  processSessionEnd(info: SessionEndInfo): number;
   /** Keys currently remembered (for tests). */
   readonly dedupSize: number;
 }
@@ -180,6 +194,18 @@ export function createEventPipeline(deps: EventPipelineDeps): EventPipeline {
         return handle(normalized, 'permission_request');
       } catch {
         deps.log.warn('event_invalid', { kind: 'permission_request', code: 'EXCEPTION' });
+        return 0;
+      }
+    },
+    processSessionEnd(info) {
+      try {
+        const normalized = normalizeSdkSessionEnd(
+          { session_id: info.session_id, reason: info.reason },
+          meta(),
+        );
+        return handle(normalized, 'session_end');
+      } catch {
+        deps.log.warn('event_invalid', { kind: 'session_end', code: 'EXCEPTION' });
         return 0;
       }
     },

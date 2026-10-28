@@ -9,6 +9,7 @@ export {
   HOOKS_BIN_DIR_VARIABLE,
   PACKAGED_HOOKS_DIR_NAME,
   SETTINGS_PATH_VARIABLE,
+  STAGED_HOOKS_SEGMENTS,
   resolveHooksLocation,
   type HooksLocation,
   type HooksLocationInput,

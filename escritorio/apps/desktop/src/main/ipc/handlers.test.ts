@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { IPC_CONTRACT, type InvokeMethodName } from '@escritorio/contracts';
+import { IPC_CONTRACT, problem, type InvokeMethodName } from '@escritorio/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { nodeFs } from './node-fs.ts';
@@ -929,5 +929,41 @@ describe('sendMessage target checks', () => {
     expect(errorCode(await h.call('stopSession', { sessionId: SESSION }))).toBe('RATE_LIMITED');
     expect(h.control.api.stop).not.toHaveBeenCalled();
     expect(h.pushed('onControlState')).toEqual([]);
+  });
+
+  it('installHooks (O2-BE-03e.1, P-6): HOOKS_BINARIES_MISSING from the preview reaches the renderer before any dialog', async () => {
+    h = setup();
+    const missing = problem('HOOKS_BINARIES_MISSING', {
+      detail: 'Os programas dos hooks não foram encontrados nesta instalação.',
+      errors: [{ path: 'hooks', code: 'MANIFEST_MISSING', message: 'manifesto ausente' }],
+    });
+    h.hooks.preview.mockResolvedValueOnce({ ok: false, error: missing });
+    const r = asResult(await h.call('installHooks'));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error.code).toBe('HOOKS_BINARIES_MISSING');
+    expect(r.error.status).toBe(412);
+    expect(r.error.detail).toBe(missing.detail);
+    expect(r.error.errors?.[0]?.code).toBe('MANIFEST_MISSING');
+    expect(h.dialog.messageBoxes).toHaveLength(0);
+    expect(h.hooks.install).not.toHaveBeenCalled();
+  });
+
+  it('installHooks (O2-BE-03e.1): a problem from install() is returned as it came, code and detail unchanged', async () => {
+    h = setup();
+    h.dialog.respond(0);
+    const missing = problem('HOOKS_BINARIES_MISSING', {
+      detail: 'Reinstale o Abajur.',
+      errors: [{ path: 'hooks', code: 'EXECUTABLE_MISSING', message: 'executável ausente' }],
+    });
+    h.hooks.install.mockResolvedValueOnce({ ok: false, error: missing });
+    const r = asResult(await h.call('installHooks'));
+    expect(h.dialog.messageBoxes).toHaveLength(1);
+    expect(h.hooks.install).toHaveBeenCalledTimes(1);
+    expect(!r.ok && r.error).toMatchObject({
+      code: 'HOOKS_BINARIES_MISSING',
+      status: 412,
+      detail: 'Reinstale o Abajur.',
+    });
   });
 });

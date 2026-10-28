@@ -92,6 +92,8 @@ struct Metrics {
     idem_fail: Vec<String>,
     json_cases: usize,
     json_fail: Vec<String>,
+    /// json cases whose event failed closed (checked as the fail-closed payload).
+    json_closed: Vec<String>,
 }
 
 fn measure() -> Metrics {
@@ -114,6 +116,7 @@ fn measure() -> Metrics {
         idem_fail: vec![],
         json_cases: 0,
         json_fail: vec![],
+        json_closed: vec![],
     };
     for c in &cases {
         let out = escritorio_redact::redact_text(&c.input, BUDGET).unwrap_or_else(|f| panic!("{}: falha fechada {f:?}", c.id));
@@ -152,10 +155,15 @@ fn measure() -> Metrics {
         if c.context == "json" || c.context == "json_escapado" {
             m.json_cases += 1;
             let input: Value = serde_json::from_str(&c.input).unwrap_or_else(|e| panic!("{}: entrada não é JSON: {e}", c.id));
-            let result = escritorio_redact::redact_event(input.clone(), BUDGET);
-            let Ok(ev) = result else {
-                m.json_fail.push(format!("{}: falha fechada", c.id));
-                continue;
+            // A fail closed event is what the hook writes (`fail_closed_payload`), the same object the TS
+            // `redactEvent` returns: it is checked like any other output (no snippet, valid JSON, structural fields),
+            // as the TS corpus test does (CORR-04: P-R037 fails closed on purpose).
+            let ev = match escritorio_redact::redact_event(input.clone(), BUDGET) {
+                Ok(ev) => ev,
+                Err(f) => {
+                    m.json_closed.push(c.id.clone());
+                    escritorio_redact::fail_closed_payload(&f)
+                }
             };
             let text = serde_json::to_string(&ev).unwrap_or_default();
             if c.mask.iter().any(|p| text.contains(p.as_str())) {
@@ -199,6 +207,7 @@ fn measure() -> Metrics {
         m.json_cases,
         m.json_fail
     );
+    println!("   falha fechada (payload de falha, sem trecho): {:?}", m.json_closed);
     m
 }
 

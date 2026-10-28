@@ -68,6 +68,8 @@ export interface RuntimeOptions<W extends BrowserWindowLike = BrowserWindowLike>
     readonly binDir: string;
     /** `process.execPath`: the image the control hook accepts as the pipe server. */
     readonly appExePath: string;
+    /** `app.isPackaged`: picks the text of the `HOOKS_BINARIES_MISSING` problem (reinstall vs. build commands). */
+    readonly packaged?: boolean;
   } | null;
   readonly electron: RuntimeElectron<W>;
   readonly getMainWindow: () => W | null;
@@ -376,6 +378,7 @@ export async function startRuntime<W extends BrowserWindowLike>(
           binDir: options.hooks.binDir,
           dataDir: options.dataDir,
           appExePath: options.hooks.appExePath,
+          ...(options.hooks.packaged === undefined ? {} : { packaged: options.hooks.packaged }),
           warn: sub('hooks'),
         });
   const registration = registerIpc<W>({
@@ -414,17 +417,19 @@ export async function startRuntime<W extends BrowserWindowLike>(
   async function doDispose(): Promise<void> {
     clearInterval(attachTimer);
     detachIpc();
+    // The host goes first, with its listener still attached: stopping the sessions emits their `session_end`, which must
+    // still reach the ingestor (P-7); the ingestor itself is stopped last.
+    if (bridge !== undefined) {
+      await withTimeout(bridge.dispose(), stepTimeoutMs, () => {
+        warn('host_dispose_timeout');
+      });
+    }
     for (const off of unsubscribes.splice(0)) {
       try {
         off();
       } catch {
         warn('unsubscribe_failed');
       }
-    }
-    if (bridge !== undefined) {
-      await withTimeout(bridge.dispose(), stepTimeoutMs, () => {
-        warn('host_dispose_timeout');
-      });
     }
     await withTimeout(transcripts.stop(), stepTimeoutMs, () => {
       warn('transcripts_stop_timeout');

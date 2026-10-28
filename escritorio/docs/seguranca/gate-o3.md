@@ -2,6 +2,7 @@
 
 | Versão | Data | Responsável |
 |---|---|---|
+| 1.1 | 2026-10-28 | seguranca-auth-dados (O3-SE-02) — matriz do pipe (ADR-009) |
 | 1.0 | 2026-10-27 | lead-seguranca (O0-SE-01) |
 
 Complementa a §7 de `docs/seguranca/threat-model.md`. Os critérios do que **bloqueia** a entrega estão lá (§7.1).
@@ -17,7 +18,24 @@ Convenções:
 - As evidências vão para `docs/seguranca/evidencias/<AAAA-MM-DD>/seguranca-infra-supplychain/`.
 - "(confirmar na O3)" = o nome ou as flags precisam ser conferidos com `--help` da versão instalada.
 
-### Servidor de controle
+### Servidor de controle por named pipe (ADR-009) — v1.1
+
+> **A matriz "Servidor de controle" logo abaixo (http: Bind, Host, Origin, Sec-Fetch, token, método/rota) está OBSOLETA pelo ADR-009.** O transporte é um named pipe local autenticado, sem porta TCP, URL, token em header nem CORS. Esta é a matriz do pipe, executada no gate O3-SE-02.2 (binário real `ctl` com `--features test-args` em `CARGO_TARGET_DIR` próprio, `--locked -j 4`; servidor de teste `ctl-test-server.mjs` e impostores em diretórios temporários; processos filhos com `windowsHide`/`CREATE_NO_WINDOW`). PoCs e saídas: `docs/seguranca/evidencias/2026-10-28/gate-o3-se-02/seguranca-auth-dados/`.
+
+| Tema | Teste | Comando / PoC | Critério de aprovação | Resultado O3 |
+|---|---|---|---|---|
+| Autenticação do servidor | cargo test (ctl + hook-common) | `cargo test --release --locked --offline -j 4 -p escritorio-hook-ctl -p hook-common --features escritorio-hook-ctl/test-args` | 56/56 verdes; negativos (chave errada, imagem fora da allowlist, integridade baixa, chave com ACL fraca) com stdout vazio | 56/56 ✓ (`cargo-test-ctl.txt`) |
+| Impostor sem a chave | PoC Node (`poc-sec007-impostor.mjs`) | servidor `--key-mode random` | stdout vazio, nada entregue | `server-hmac-mismatch` ✓ |
+| Impostor com imagem fora da allowlist | PoC | `--allow cmd.exe`, servidor node | stdout vazio | `server-image-not-allowed` ✓ |
+| Impostor que segura a conexão | PoC | servidor `--mode hold` | cliente desiste no prazo de handshake | `deadline` ~204 ms ✓ |
+| Servidor de integridade baixa / AppContainer | vitest + cargo | processo Low real (`runAtLowIntegrity`, `S-1-16-4096`); `neg_server_with_low_integrity_is_refused` | recusado; chave `NO_READ_UP` ilegível por Low | `server-integrity-low`/`server-appcontainer` ✓ |
+| Squatting do nome do pipe | integração | impostor toma `\\.\pipe\…` antes do app | app → `PipeInUseError` → aviso "possível sequestro"; cliente silencioso | `pipe_in_use` na UI; cliente `owner-mismatch` ✓ |
+| Forja de `agent_id`/`tool_use_id` (stdin > 1 MiB) | PoC + integração `3b` | `tool_input` 1,1 MiB com ids forjados dentro | só nível 1 lido; `truncated` → estado mais restritivo | id forjado não promovido; `emitted-deny` com principal parado ✓ |
+| Resposta proibida | cargo/property | `allow`/`updatedInput`/chave extra/duplicada/bidi/>16 KiB | stdout vazio ou uma das 3 formas | todas recusadas (`response-*`) ✓ |
+| App fechado | PoC | sem servidor | silêncio rápido, código 0 | `pipe-absent`, t=0 ms ✓ |
+| Binário de produção sem args de teste | PoC | `ctl-prod.exe --allow/--key-file/--pipe` | args ignorados, silêncio; 0 strings de args no binário | `config-absent`; grep=0 ✓ |
+
+### Servidor de controle (http — OBSOLETO pelo ADR-009, mantido como histórico)
 
 | Tema | Ferramenta / teste | Comando exato | Alvo | Critério de aprovação |
 |---|---|---|---|---|

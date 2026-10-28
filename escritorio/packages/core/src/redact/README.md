@@ -162,6 +162,25 @@ fechada.
   abaixo do ideal, e a preservação fica em 99,24 % (limite ≥ 95 %), então a opção do `keep` restrito não foi
   necessária.
 
+## 1.1.4: absorção, base64 coberto em parte e passada final sem descarte (O1-BE-02-CORR-04, lead-backend)
+
+A revisão de segurança automática do commit f94f955 achou três MÉDIOS no crate Rust; este motor, de onde o Rust é
+porte, tinha os três. Corrigidos igual nos dois (contrato §6.7; testes em `corr04.test.ts`):
+
+- **Absorção (`absorb`).** Todo trecho aceito tem uma origem (`rule`, `value`, `base64`, `continuation`). Um trecho de
+  busca de valor (segredo conhecido, valor do walker, propagação) é absorvido por quem se sobrepõe a ele, e um trecho
+  de valor ou de base64 inteiro absorve os trechos não marcadores que sobrepõe: a união substitui todos. Antes, um
+  valor curto aceito primeiro descartava o longo que o contém, e o resto do longo ficava em claro.
+- **Base64:** só a sequência coberta **inteira** é pulada (`SpanSet.covers`); a coberta em parte é decodificada.
+- **Passada final do JSON (`fitToLiteral`):** o trecho é cortado no fim do literal e alargado até escapes inteiros;
+  um valor exato (busca de valor) sobre número/`true`/`false`/`null` lança `RedactFailure('exception')` (o evento falha
+  fechado), e um casamento de regra ali é artefato da serialização e é descartado; a cauda de token vale
+  dentro do literal (`tailFrom`). Antes o trecho que não cabia era descartado em silêncio e a cauda ficava desligada.
+- **Ordem dos segredos registrados (`sortedKnown`):** mais longo primeiro em pontos de código, empate na ordem de
+  registro, igual ao registro do Rust. Só decide o rótulo de uma união.
+- Nenhum dos 495 casos que já existiam (corpus, regressão, conformidade) mudou de saída; só os vetores novos
+  (`borda:corr04_*`, `P-R035`–`P-R037`).
+
 ## Paridade com o Rust
 
 A seção "Paridade com o Rust" do relatório `docs/techlead/relatorios/O1-BE-02a.2-backend-dados-cache.md` lista tudo o
@@ -180,4 +199,5 @@ que o hook nativo precisa fazer igual. Os vetores byte a byte ficam em `__fixtur
 | `redos.test.ts`       | recheck 4.5.0 (backend `pure`, semente fixa) em todas as regex; 1 MiB adversarial por regra (≤ 50 ms de CPU da thread); entradas densas e cadeias de palavra-chave (≤ 200 ms); engine completo (≤ 200 ms) |
 | `version.test.ts`     | SHA-256 × `node:crypto`; `REDACT_VERSION` muda quando uma regra muda                                                                                                                                      |
 | `conformance.test.ts` | Vetores TS × Rust                                                                                                                                                                                         |
+| `corr04.test.ts`      | CORR-04 (1.1.4): absorção de trechos de valor, base64 coberto em parte, passada final do JSON (escape, número, cauda)                                                                                     |
 | `redact.bench.ts`     | `pnpm --filter @escritorio/core bench`: os 4 números de SR-062                                                                                                                                            |

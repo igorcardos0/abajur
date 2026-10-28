@@ -2,11 +2,24 @@
 
 | Versão                                                              | Data       | Status                                                                                                                                                                     | Dono                                                                                                                                            | Código                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **v1** (`format_version: 1`, `catalog_version: 1.1.3`)              | 2026-10-28 | **vigente.** Descreve o que os dois motores implementam (SEC-004b incluída, §6.5); a conformidade (§9) é a prova                              | lead-backend (redact em `packages/core` e no hook nativo); revisão obrigatória do lead-seguranca em toda mudança de regra                         | `packages/core/redact/rules.json` (catálogo), `packages/core/src/redact/` (TS), `packages/hooks/native/crates/escritorio-redact/` (Rust), `packages/contracts/src/redact-rules.ts` (schema)                                                                                                                  |
+| **v1.1** (`format_version: 1`, `catalog_version: 1.1.4`)            | 2026-10-28 | **vigente.** Descreve o que os dois motores implementam (SEC-004b, §6.5; CORR-04, §6.7); a conformidade (§9) é a prova                              | lead-backend (redact em `packages/core` e no hook nativo); revisão obrigatória do lead-seguranca em toda mudança de regra                         | `packages/core/redact/rules.json` (catálogo), `packages/core/src/redact/` (TS), `packages/hooks/native/crates/escritorio-redact/` (Rust), `packages/contracts/src/redact-rules.ts` (schema)                                                                                                                  |
 | v0 (`format_version: 1`, `catalog_version: 0.1.0`)                  | 2026-10-27 | substituída pela v1                                                                                                                                                        | lead-backend                                                                                                                                    | `packages/contracts/src/redact-rules.ts`, `packages/contracts/redact/rules.v0.example.json`, prova Rust em `tests/fixtures/spike/redact-compat/`                                                                                                                                                              |
 
 ## Changelog
 
+- **v1.1 (2026-10-28, O1-BE-02-CORR-04)** — catálogo **1.1.4**, só semântica de motor (nenhuma regra mudou). Corrige os
+  três achados MÉDIOS da revisão de segurança automática do commit `f94f955`, que apontavam o crate Rust; o motor TS
+  tinha os mesmos três, e os dois foram corrigidos de forma idêntica (§6.7):
+  - **Absorção de trechos de busca de valor:** um segredo conhecido, valor do walker ou valor propagado aceito primeiro
+    não impede mais um segredo maior que o contém ou se sobrepõe a ele; a união substitui os dois (§6.1, passo 5.5).
+  - **Base64 coberto em parte:** só a sequência coberta **inteira** é pulada; a coberta em parte é decodificada e
+    reexaminada, e um acerto mascara a sequência inteira (§6.3).
+  - **Passada final do JSON sem descarte silencioso:** o trecho é ajustado ao literal (escape inteiro), um valor exato
+    (busca de valor) sobre número JSON ou `true`/`false`/`null` faz o evento falhar fechado, e a cauda de token passa a
+    valer dentro do literal (§6.2, §6.4).
+  - Ordem de busca dos segredos registrados igual nos dois motores (mais longo primeiro, em pontos de código).
+  - Vetores: `borda:corr04_*` (conformidade, 323 casos) e `P-R035`–`P-R037` (regressão). O comparador passou a tratar a
+    falha fechada dos dois lados como igualdade quando o motivo é o mesmo (§9).
 - **v1 (2026-10-28, O1-BE-02d)** — o contrato passa a descrever o que está implementado (catálogo 1.1.3, 42 regras).
   - **§2:** caminhos reais. O arquivo de produção é `packages/core/redact/rules.json` (não mais `packages/contracts/redact/`);
     o Rust o embute via `build.rs`, que **falha** sem o arquivo; `ESCRITORIO_REDACT_RULES` só vale com a feature
@@ -62,7 +75,7 @@ reprova o arquivo.
 | `format_version`           | `1`                                                                           | muda só se o formato mudar de forma incompatível                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `catalog_version`          | semver `X.Y.Z`                                                                | versão do catálogo; base do `REDACT_VERSION` (seção 8)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `marker`                   | `{ prefix: "[REDACTED:", suffix: "]", type_pattern: "^[a-z0-9_]{1,40}$" }`    | marcador do threat model §4.13                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `marker_types`             | lista fechada de tipos `[a-z0-9_]{1,40}`                                      | toda regra usa um tipo desta lista. O catálogo 1.1.3 tem 28 tipos e inclui `conhecido` (SR-060), `nao_localizado` (SR-054), `falha_redact` (SR-061) e **`base64_nao_examinado`** (SEC-005: uma sequência base64 imprimível que os limites impediram de reescanear, mascarada inteira; §6.3). Um arquivo sem esse tipo ainda funciona no TS (usa `falha_redact` no lugar), mas o catálogo de produção o declara                                                                                                                                                                                                                                                          |
+| `marker_types`             | lista fechada de tipos `[a-z0-9_]{1,40}`                                      | toda regra usa um tipo desta lista. O catálogo 1.1.4 tem 28 tipos e inclui `conhecido` (SR-060), `nao_localizado` (SR-054), `falha_redact` (SR-061) e **`base64_nao_examinado`** (SEC-005: uma sequência base64 imprimível que os limites impediram de reescanear, mascarada inteira; §6.3). Um arquivo sem esse tipo ainda funciona no TS (usa `falha_redact` no lugar), mas o catálogo de produção o declara                                                                                                                                                                                                                                                          |
 | `fail_closed`              | `{ marker_type, max_input_bytes, reasons[] }`                                 | SR-061: exceção, orçamento estourado, entrada > `max_input_bytes` (8 MiB) ou linha de spool inválida → payload `{"redact_falhou": true, "motivo": …, "tamanho": …}` e texto `[REDACTED:falha_redact]`. `reasons` = `exception`, `budget_exceeded`, `too_large`, `invalid_spool_line`                                                                                                                                                                                                                                                                                                                                                                                       |
 | `not_located_marker_type`  | tipo                                                                          | SR-054: valor detectado numa visão normalizada que não pode ser localizado no original → a string inteira vira `[REDACTED:nao_localizado]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `views`                    | lista ordenada (a primeira é `raw`)                                           | SR-054: `raw`; `json_unescape` (`depth` 1–3; o catálogo usa 2); `clean` (`strip`: `ansi_csi`, `ansi_osc`, `zero_width` = U+200B–U+200D, U+2060, U+FEFF, `soft_hyphen` = U+00AD; `to_space`: U+00A0 e U+202F; `nfkc`; `crlf_to_lf`); `percent_decode` (`contexts`: url, userinfo, form; o motor TS decodifica o texto todo, o campo só é validado); **`base64`** (`min_length` 24, `min_printable_permille` 900, `max_sequences` 64, `max_decoded_bytes` 16384, `levels` 1). Em `base64`, `max_sequences` é **quantas sequências são reescaneadas**; acima dele, a sequência imprimível é **mascarada** como `base64_nao_examinado` (SEC-005, §6.3). Não é mais um teto que deixa o resto em claro |
@@ -71,7 +84,7 @@ reprova o arquivo.
 | `entropy`                  | `{ min_length, min_millibits_per_char, after_keyword_max_chars, continuation_line }` | SR-059: ≥ 20 pontos de código, ≥ 4000 milibits/caractere (4,0 bits), até 32 caracteres depois da palavra-chave, linha de continuação (§6, passo 5)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `identifier_exclusions`    | lista de `{ id, description, pattern, tests }`                                | SR-059: 10 exclusões (hex, UUID, ULID, integridade `sha512-`/SRI, `sha256:`, `toolu_`, caminho, `msg_`, `req_`) — nunca mascarados pela entropia                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `reference_exclusions`     | idem                                                                          | SR-058: 17 exclusões (`$X`, `${X}`, `${{ … }}`, `%X%`, `$env:X`, `process.env.X`, `os.environ[…]`, `<placeholder>`, o **próprio marcador** para a idempotência, SR-056, …)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `rules`                    | lista de regras (seção 4)                                                     | ≥ 1; o catálogo 1.1.3 tem 42                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `rules`                    | lista de regras (seção 4)                                                     | ≥ 1; o catálogo 1.1.4 tem 42                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 4. Regra
 
@@ -93,7 +106,7 @@ reprova o arquivo.
 | `tests.negative[]`                              | textos                                                                                                              | a regra sozinha não altera nada                                                                                                                                                                                                                                                     |
 | `tests.corpus_refs[]`                           | `P-NNN` / `N-NNN`                                                                                                   | casos do corpus que a regra deve cobrir (ou não tocar); **nenhum valor do corpus é copiado**                                                                                                                                                                                        |
 
-| `kind`         | O que casa                                                                                                                       | Regras do catálogo 1.1.3 (ids)                                                                                                                                                                                                                                                                                   | Requisito     |
+| `kind`         | O que casa                                                                                                                       | Regras do catálogo 1.1.4 (ids)                                                                                                                                                                                                                                                                                   | Requisito     |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | `prefix` (13)  | prefixo fixo + alfabeto e tamanho                                                                                                | `github_token`, `gitlab_token`, `anthropic_api_key`, `anthropic_oauth_token`, `openai_api_key`, `slack_token`, `webhook_url`, `stripe_key`, `stripe_webhook_secret`, `google_api_key`, `google_oauth`, `npm_token`, `vendor_api_token`                                                                            | SR-057        |
 | `format` (2)   | formato sem prefixo textual livre                                                                                                | `aws_access_key_id` (`AKIA`/`ASIA`/`ABIA`/`ACCA` + 16 de `[A-Z2-7]`), `telegram_bot_token`                                                                                                                                                                                                                      | SR-057        |
@@ -174,8 +187,11 @@ vetores com emoji e com substituto solto, em `conformidade.jsonl`, são a prova)
    passo 7.
 4. **Segredos conhecidos** (SR-060). Os valores registrados em memória (≥ 12 pontos de código; tipo `conhecido` por
    padrão) são procurados em **todas** as visões e, no texto cru, também nas formas JSON-escapada 1× e 2×,
-   percent-encoded (maiúsculas e minúsculas) e base64 alinhado (padrão e url, ≥ 16 caracteres). Têm precedência sobre
-   as regras (`searchValue`, `encodingsOf`).
+   percent-encoded (maiúsculas e minúsculas) e base64 alinhado (padrão e url, ≥ 16 caracteres). São procurados **antes**
+   das regras (`searchValue`, `encodingsOf`), na ordem **mais longo primeiro (em pontos de código), empate na ordem de
+   registro** (`sortedKnown`; o registro do Rust guarda a mesma ordem). Desde a 1.1.4 a ordem decide só o tipo do
+   marcador de uma união, nunca o que é mascarado: um trecho de busca de valor é absorvido por quem se sobrepõe a ele
+   (passo 5.5).
 5. **Regras.** Por `priority` decrescente (empate: ordem no arquivo); **para cada regra, todas as visões, na ordem**
    (regra-major, não visão-major: assim uma regra de prioridade maior numa visão normalizada vence uma de prioridade
    menor na visão crua). Para cada (regra, visão):
@@ -186,14 +202,18 @@ vetores com emoji e com substituto solto, em `conformidade.jsonl`, são a prova)
    3. o trecho do `mask_group` é mapeado ao original; se **sobrepõe** um trecho já aceito (ou um marcador protegido) o
       casamento é descartado antes dos pós-filtros (`free`), **salvo** a sobreposição só com marcadores, que
       segue a SEC-004b: o casamento é recortado, ou, se o valor é só de marcadores, é descartado e só ancora a linha de
-      continuação (§6.5);
+      continuação (§6.5); e salvo a sobreposição só com marcadores, trechos de busca de valor e trechos da mesma regra
+      em outra visão, que segue para o `accept` (passo 5);
    4. pós-filtros do trecho (`passesFilters`): entropia (≥ `entropy.min_length` pontos de código e Shannon por ponto
       de código ≥ `min_millibits_per_char`, em milibits, piso), exclusões de identificador e de referência (regex com a
       flag `u` ou equivalente, aplicadas ao trecho inteiro). Um casamento rejeitado é descartado **sem nova busca
       dentro dele**;
    5. aceito: o trecho entra no conjunto de trechos do original. **Exceção (união):** se a **mesma regra** acha, numa
       **outra visão**, um trecho que contém por inteiro os trechos que ela já aceitara (um token partido por um
-      invisível ou por um escape), o trecho maior substitui os menores (`accept`, `grows`);
+      invisível ou por um escape), o trecho maior substitui os menores (`accept`, `grows`). **Absorção (1.1.4, §6.7):**
+      um trecho de **busca de valor** (segredo conhecido, valor do walker, valor propagado) nunca impede um segredo
+      maior; quem se sobrepõe a ele o absorve, e um trecho de busca de valor ou de base64 inteiro absorve qualquer
+      trecho não marcador que ele sobrepõe (`absorb`);
    6. se a regra é de `kind` `jwt` ou `header`, a máscara ainda se estende pela cauda do token, inclusive através de
       marcadores colados (§6.4 e §6.5).
 6. **Linha de continuação** (`entropy.continuation_line`, P-065). Logo depois de cada detecção, na visão em que ela foi
@@ -230,10 +250,28 @@ profundidade 3 e reserializadas só quando algo mudou. Blocos de imagem viram `{
 bytes }`; binários viram `{ omitido: true, tipo: "binario", bytes }`; ciclo ou profundidade > 64 levam à falha fechada.
 
 Depois, a **passada final** (`jsonFinal`): o evento é serializado e passa pelo motor **só com a visão `raw`**, mais os
-valores mascarados no caminho (propagação entre campos, passo 8). Nessa passada, todo trecho tem de ficar **dentro de
-um único literal string** do JSON, sem começar nem terminar no meio de uma sequência de escape, para o resultado
-continuar sendo JSON válido, e **a cauda de token do §6.4 não se aplica**. Se a passada final muda algo, o evento conta
-como `walkerMiss` (SR-053) e vale a versão final se ainda for JSON válido; senão, falha fechada.
+valores mascarados no caminho (propagação entre campos, passo 8). Nessa passada, todo trecho é **ajustado a um único
+literal string** do JSON, para o resultado continuar sendo JSON válido (`fitToLiteral`, 1.1.4; até a 1.1.3 o trecho que
+não cabia era **descartado em silêncio**):
+
+1. **Começa dentro de um literal:** o trecho é cortado nas aspas que fecham esse literal e alargado até cobrir
+   sequências de escape inteiras nas duas pontas (nunca começa nem termina no meio de `\n`, `\"` ou `\uXXXX`).
+2. **Começa fora de qualquer literal**, com algo antes do primeiro literal alcançado que não é pontuação JSON nem
+   branco (`{ } [ ] , : "`, espaço, tab, CR, LF), ou seja, um **número**, `true`, `false` ou `null`:
+   - trecho de **busca de valor** (segredo conhecido, valor do walker, valor propagado: um segredo exato) → não pode ser
+     mascarado no lugar sem mudar o tipo do campo: a passada **falha fechada** (`exception`) e o evento vira o payload
+     de falha;
+   - trecho de **regra** (ou base64, ou continuação) → é artefato da serialização, um padrão que atravessou `","` para o
+     campo seguinte (o walker já rodou todas as regras em cada string, com o contexto dela): é descartado, como antes.
+     Exemplo achado pelo fuzz: `{"command":"$senha ="}` seguido de `,1,null]`, que a `assignment_keyword` tomava como
+     valor. Falhar fechado aí perderia eventos legítimos.
+
+   Só pontuação antes do literal: o trecho começa no primeiro literal alcançado (regra 1) ou, se não alcança nenhum, é
+   descartado (nada a mascarar).
+3. A **cauda de token** do §6.4 vale também aqui, **limitada ao literal** do trecho e fora de escapes.
+
+Se a passada final muda algo, o evento conta como `walkerMiss` (SR-053) e vale a versão final se ainda for JSON
+válido; senão, falha fechada.
 
 ### 6.3 SEC-005: base64 que os limites não examinaram
 
@@ -245,8 +283,10 @@ sequências inócuas ou um blob grande. Um limite de custo não pode ser uma por
 **Regra** (`findBase64Sequences` em `views.ts`; passo 7 de `pass`):
 
 1. **Sequência.** Corrida máxima de `[A-Za-z0-9+/_-]` (só ASCII), seguida de até dois `=`, com comprimento total
-   (com os `=`) ≥ `min_length` (24), no **texto cru**, da esquerda para a direita. Uma sequência que tem qualquer
-   posição já coberta por um trecho aceito (ou por um marcador) é ignorada: não é decodificada nem conta no limite.
+   (com os `=`) ≥ `min_length` (24), no **texto cru**, da esquerda para a direita. Uma sequência **inteiramente** coberta
+   por trechos aceitos (ou por marcadores) é ignorada: não é decodificada nem conta no limite. **1.1.4 (§6.7):** a
+   sequência coberta **em parte** segue como as outras (é decodificada, conta no limite) e, mascarada, absorve os
+   trechos de dentro dela; até a 1.1.3 ela era ignorada, e o resto da sequência ficava em claro.
 2. **Contagem.** Toda sequência não ignorada conta, imprimível ou não. As `max_sequences` (64) primeiras são
    **examinadas**; as demais, **não examinadas**.
 3. **Decodificação.** Base64 ou base64url sem padding (um resto de 1 caractere é descartado), bytes lidos como **UTF-8
@@ -305,7 +345,8 @@ ficava em claro.
    marcador. Pára na primeira posição coberta ou no primeiro caractere fora da classe. Cada posição é coberta no
    máximo uma vez por passada (custo linear). Um **marcador** `[REDACTED:…]` colado ao fim da cauda é uma posição
    coberta: a cauda o **atravessa** pela regra da SEC-004b (§6.5, regra 3).
-3. **Nunca na passada final do JSON** (§6.2): ali a extensão é desligada.
+3. **Na passada final do JSON** (§6.2), 1.1.4: a extensão fica **dentro do literal** do trecho e fora de sequências de
+   escape (até a 1.1.3 era desligada ali, e o fim de um token longo achado só nessa passada ficava em claro).
 4. **Propagação.** A detecção guarda o valor **casado**, sem a cauda. Ao propagar (passo 8), as outras ocorrências do
    valor casado também recebem a cauda. Um valor casado com mais de 4096 unidades não é propagado.
 5. **Regra `jwt_long_payload`** (prioridade 89, logo abaixo de `jwt`, 90): `eyJ[A-Za-z0-9_-]{8,1024}\.eyJ[A-Za-z0-9_-]{8100,8192}`.
@@ -454,6 +495,76 @@ e na linha seguinte, `settings.xml`/`web.config`, tabela Markdown, `IDENTIFIED B
 CRLF e recuo) e três negativos (`credentials:` aninhado sem segredo, cabeçalho de tabela Markdown, elemento XML sem
 palavra-chave). Passam pelo mesmo motor; não acrescentam passo ao §6.1.
 
+### 6.7 CORR-04 (1.1.4): absorção de trechos de valor, base64 coberto em parte e passada final sem descarte
+
+**Problema.** A revisão de segurança automática do commit `f94f955` achou três falhas MÉDIAS no crate Rust; o motor TS,
+do qual o Rust é porte, tinha as três:
+
+1. **Ordem dos valores.** Um valor curto aceito primeiro (segredo conhecido, valor do walker na passada final, valor
+   propagado no passo 8) impedia um valor mais longo que o contém: o longo era descartado por sobreposição e o resto
+   dele ficava em claro (`password=S token=SL e SL` → `… e [REDACTED:segredo]L`). No evento, o mesmo acontecia com os
+   valores do walker, na ordem de coleta.
+2. **Base64 coberto em parte.** A sequência com **qualquer** posição coberta era pulada. Uma regra que casa no meio de
+   um blob (ex.: `AKIA…` depois de um `/`) deixava o resto do blob sem reexame, e o resto, desalinhado, não decodifica
+   sozinho na passada seguinte: o segredo codificado ficava em claro.
+3. **Passada final do JSON.** Um trecho que o layout recusava (ponta dentro de um escape, fora de literal) era
+   descartado em silêncio, e a cauda de token era desligada.
+
+**Regra** (`absorb`, `fitToLiteral`, `tailFrom` e `sortedKnown` em `engine.ts`; `Pass::absorb`, `Layout::fit`,
+`tail_pred` e o registro em `lib.rs` no Rust):
+
+1. **Origem do trecho.** Todo trecho aceito tem uma origem: *regra*, *valor* (segredo conhecido, valor do walker, valor
+   propagado), *base64* (sequência inteira, §6.3) ou *continuação* (passo 6). Os pedaços recortados em volta de marcador
+   (§6.5) e os da cauda através de marcador herdam a origem.
+2. **Absorção.** Quando um trecho novo se sobrepõe a trechos já aceitos que **não são marcadores** e não é o caso de
+   recorte (§6.5) nem de crescimento pela mesma regra (passo 5.5): se o novo é de *valor* ou de *base64*, ou se **todos**
+   os trechos sobrepostos são de *valor*, a **união** de todos substitui os sobrepostos. Senão o novo é descartado, como
+   antes. Se o novo não acrescenta nenhuma posição (já está todo coberto), também é descartado, como antes.
+3. **Rótulo da união.** O tipo do marcador (e a regra e a visão, que decidem crescimentos futuros) é o do trecho novo
+   quando ele cobre todos os sobrepostos; senão, o do primeiro sobreposto (o de menor início). A união é de *valor* só
+   se todas as partes forem. Nenhuma dessas decisões usa comprimento, então o TS (UTF-16) e o Rust (UTF-8) decidem igual.
+4. **Pré-filtro das regras** (`free`, passo 5.3): um casamento que se sobrepõe só a marcadores, trechos de *valor* e
+   trechos da mesma regra em outra visão segue para os pós-filtros e o `accept`; com marcador no meio, o `accept`
+   continua descartando.
+5. **Base64** (§6.3, passo 1): só a sequência coberta **inteira** é pulada; a coberta em parte é decodificada e conta no
+   limite. Acerto, não examinada ou truncada sem acerto: a sequência inteira é aceita como *base64* e absorve os trechos
+   de dentro dela.
+6. **Passada final do JSON:** §6.2, regras 1 a 3 (ajuste ao literal; valor exato sobre número/`true`/`false`/`null`
+   falha fechado, casamento de regra ali é artefato e é descartado; cauda dentro do literal).
+7. **Ordem dos segredos registrados:** mais longo primeiro em pontos de código, empate na ordem de registro, nos dois
+   motores (§6.1, passo 4).
+
+**Vetores.**
+
+| Id                                                     | O que prova                                                                                         |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `borda:corr04_propagacao_contida` (`conformidade.jsonl`) | valor propagado curto antes do longo que o contém: o longo sai inteiro                              |
+| `borda:corr04_propagacao_sobreposta`                   | dois valores propagados que se sobrepõem em parte: a união                                          |
+| `borda:corr04_base64_parcial`                          | `AKIA…` no meio de um blob base64: o blob é reexaminado e mascarado inteiro                         |
+| `P-R035` (`regressao.jsonl`, evento)                   | valores do walker na passada final, curto antes do longo                                            |
+| `P-R036` (evento)                                      | o mesmo blob do `borda:corr04_base64_parcial` dentro de um evento                                   |
+| `P-R037` (evento)                                      | valor mascarado que volta como número JSON: o evento falha fechado (`exception`)                    |
+| `corr04.test.ts` (TS) e `corr04_*` em `src/tests.rs` (Rust) | segredos conhecidos nas duas ordens, sobreposição parcial, regra que absorve conhecido, escape `\"` alargado, pontuação antes do literal, número com segredo conhecido, casamento de regra que atravessa para um número (artefato, sem falha), cauda na passada final |
+
+Exemplos (copiados dos vetores):
+
+```text
+entrada:  password=EXEMPLOFALSO-s1 token=EXEMPLOFALSO-s1-longo-XYZ e EXEMPLOFALSO-s1-longo-XYZ
+1.1.3:    password=[REDACTED:segredo] token=[REDACTED:segredo] e [REDACTED:segredo]-longo-XYZ
+1.1.4:    password=[REDACTED:segredo] token=[REDACTED:segredo] e [REDACTED:segredo]
+
+entrada (passada final):  {"a":"Cookie: sid=EXEMPLOFALSOck01Zq7\"x"}
+1.1.3:                    {"a":"Cookie: sid=EXEMPLOFALSOck01Zq7\"x"}          (trecho terminava dentro do escape: descartado)
+1.1.4:                    {"a":"Cookie: sid=[REDACTED:cookie]"}               (escape inteiro; a cauda leva o resto do token)
+
+evento:   {"a":"password=123456789012345","n":123456789012345}
+1.1.3:    {"a":"password=[REDACTED:segredo]","n":123456789012345}
+1.1.4:    {"redact_falhou":true,"motivo":"exception","tamanho":52}
+```
+
+**Efeito medido.** Os 495 casos que já existiam (corpus, regressão e conformidade) dão **a mesma saída** na
+1.1.3 e na 1.1.4, em texto e em evento; só os vetores novos mudam.
+
 ## 7. Listas auxiliares
 
 - **Palavras-chave (SR-058)**, `keywords.assignment_suffixes` (o último segmento do nome, sem caixa): `connection_string`,
@@ -482,11 +593,11 @@ palavra-chave). Passam pelo mesmo motor; não acrescentam passo ao §6.1.
 `REDACT_VERSION = "<catalog_version>+<sha256(forma canônica)[0..12]>"` (SR-067), gravado em toda linha de spool e em
 todo evento normalizado.
 
-**Valor vigente (conferido no disco em 2026-10-28):** `1.1.3+3a6a25388daa` (linha `meta` de `conformidade.jsonl`, 320 casos;
-forma canônica de 73 723 bytes UTF-8 (73 641 unidades UTF-16), SHA-256 `3a6a25388daac3d5df2ec0e06a78fe57ca85b5c6e5fd988957ab8b31f9124581`, calculado
+**Valor vigente (conferido no disco em 2026-10-28):** `1.1.4+59cfe1372587` (linha `meta` de `conformidade.jsonl`, 323 casos;
+forma canônica de 73 723 bytes UTF-8, SHA-256 `59cfe1372587df154624861aff755aa163ad50c4bc6a23942345411d8b7d4673`, calculado
 com `canonicalizeRedactRules`). **Desde a 1.1.0 só `catalog_version` mudou** (nenhuma regra mudou): as revisões 1.1.1,
-1.1.2 e 1.1.3 existem para carregar a SEC-004b, que é mudança de motor. A 1.1.0 era `1.1.0+5b6167a21da1`; as
-intermediárias estão superadas.
+1.1.2 e 1.1.3 existem para carregar a SEC-004b, e a 1.1.4 a CORR-04 (§6.7), todas mudanças de motor. A 1.1.0 era
+`1.1.0+5b6167a21da1` e a 1.1.3 `1.1.3+3a6a25388daa`; as anteriores à 1.1.4 estão superadas.
 
 Forma canônica = **JSON canônico RFC 8785 (JCS)** do arquivo validado: chaves ordenadas por unidade de código UTF-16,
 sem espaços, strings escapadas como `JSON.stringify`, números como `Number#toString`. Restrições do formato que tornam
@@ -497,7 +608,7 @@ SHA-256 em TS puro de `sha256.ts`). No Rust: `serde_json::to_string(&value)` com
 `preserve_order`), no `build.rs`, produz os mesmos bytes.
 
 - **Não confundir** o `REDACT_VERSION` (hash da forma canônica) com o SHA-256 dos **bytes** do `rules.json` em disco
-  (hoje `1425669a4b7ba7268e1a50cf147fbecede84bba5a3f491d117f7ed40992735df`): o segundo muda com espaço em branco ou
+  (hoje `a7c49f106e417834cf6fb9aa60a8b6e4e8cc5b8c4f3e25e40e12307d56b6482b`): o segundo muda com espaço em branco ou
   ordem das chaves, o primeiro não.
 - Qualquer mudança de regra muda a versão (teste em `version.test.ts` e `redact-rules.test.ts`). Uma mudança de
   semântica do motor sem mudança de regra **não** muda o `REDACT_VERSION` sozinha: por isso o §2 exige subir o
@@ -521,7 +632,7 @@ SHA-256 em TS puro de `sha256.ts`). No Rust: `serde_json::to_string(&value)` com
 4. **Vetores**: cada `positive` mascara exatamente `masked` e mantém `preserved`; cada `negative` fica intacto (TS:
    `rules.test.ts`/`redact-rules.test.ts`; Rust: os mesmos casamentos).
 5. **Conformidade (SR-068)** = os dois motores produzem **a mesma saída, byte a byte**, para:
-   - `packages/core/src/redact/__fixtures__/conformidade.jsonl` (320 casos: os vetores positivos e negativos de cada
+   - `packages/core/src/redact/__fixtures__/conformidade.jsonl` (323 casos: os vetores positivos e negativos de cada
      regra, os vetores das exclusões e as bordas `borda:*`; a primeira linha é `{"meta":true,"redact_version":…,"casos":…}`).
      **TS:** `conformance.test.ts` confere o arquivo contra o motor (`REDACT_WRITE_CONFORMANCE=1` o regera depois de
      uma mudança de regra ou de motor). **Rust:** `packages/hooks/native/crates/escritorio-redact/tests/conformance.rs`;
@@ -529,8 +640,10 @@ SHA-256 em TS puro de `sha256.ts`). No Rust: `serde_json::to_string(&value)` com
      (`docs/seguranca/corpus-segredos.md`), com as cinco métricas de SR-068;
    - o **comparador** `node packages/hooks/scripts/redact-compare.mjs [--build]` roda corpus, regressão e conformidade
      pelos dois lados e exige **100 % de igualdade**: `redactText` byte a byte e `redactEvent` em JSON canônico
-     (chaves ordenadas). Confere também a forma canônica e o `REDACT_VERSION`. Imprime só ids e contagens; sai com
-     código 1 em qualquer divergência.
+     (chaves ordenadas). Confere também a forma canônica e o `REDACT_VERSION`. A **falha fechada** conta como igual
+     quando os dois lados falham pelo **mesmo motivo**: o `redact-cli` devolve `{"error": "<motivo>"}`, e o TS devolve o
+     marcador `[REDACTED:falha_redact]` (texto) ou o payload `{redact_falhou, motivo, tamanho}` (evento); os ids nesse
+     caso são listados à parte. Imprime só ids e contagens; sai com código 1 em qualquer divergência.
 6. **Versão**: o binário do hook expõe o `REDACT_VERSION` embutido; o ingestor compara com o seu e reaplica quando
    diferente (SR-052, RX-30).
 
@@ -607,7 +720,17 @@ que orientaram a O1 (packages/hooks/native):
 - **NFKC e percent-decode** precisam de implementação idêntica nos dois lados (§7): a conformidade (§9, item 5) é o que
   prova. A versão do Unicode do crate de NFKC no Rust e da ICU do Node deve ser fixada e os casos de NFKC mantidos nos
   vetores.
-- **Conformidade do Rust com o catálogo 1.1.3.** O crate `escritorio-redact` está em paridade com o TS (SEC-005,
-  SEC-018 e SEC-004b na versão 1.1.3). Números informados pelo lead-backend #8, não reexecutados
-  nesta revisão: comparador `redact-compare.mjs` com `redactText` 495/495 e `redactEvent` 26/26; `tests/conformance.rs`
-  319/319 (fora só `borda:surrogate_solto`, o caso do substituto UTF-16 solto). Qualquer mudança de semântica ou de regra volta a exigir os dois resultados em 100 %.
+- **Conformidade do Rust com o catálogo 1.1.4.** O crate `escritorio-redact` está em paridade com o TS (SEC-005,
+  SEC-018, SEC-004b e CORR-04). Rodado pelo lead-backend #11 na O1-BE-02-CORR-04: comparador `redact-compare.mjs --build`
+  com `redactText` 501/501 e `redactEvent` 29/29 (o `P-R037` falha fechado nos dois, motivo `exception`);
+  `tests/conformance.rs` 322/322 (fora só `borda:surrogate_solto`, o caso do substituto UTF-16 solto). Qualquer mudança
+  de semântica ou de regra volta a exigir os dois resultados em 100 %.
+- **CORR-04: evento inteiro perdido por um número.** Um valor mascarado em algum campo (ou um segredo registrado) que
+  reaparece como **número** JSON no mesmo evento faz o evento inteiro virar o payload de falha (§6.2, regra 2): não há
+  como mascarar um número no lugar sem mudar o tipo do campo. Perda de conteúdo, nunca vazamento; quem controla o
+  conteúdo consegue provocar isso só repetindo, como número, um valor que já foi mascarado.
+- **CORR-04: mais base64 mascarado por excesso.** A sequência coberta em parte agora conta no limite de `max_sequences`
+  (§6.3): um texto com muitas sequências assim pode empurrar blobs imprimíveis inócuos para `base64_nao_examinado`.
+- **CORR-04: rótulo da união.** O tipo do marcador de uma união depende da ordem de busca (§6.7, regra 3); a ordem dos
+  segredos registrados é a mesma nos dois motores. Diferença latente sem vetor: registrar de novo o **mesmo** valor com
+  outro tipo troca o tipo no TS e mantém o primeiro no Rust (só o rótulo; o que é mascarado é igual).

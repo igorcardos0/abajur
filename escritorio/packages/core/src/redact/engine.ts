@@ -11,9 +11,11 @@
  *  4. rules run by priority (desc, ties in file order); for each rule, every view in order; for each view the
  *     literal pre-filter, then non-overlapping leftmost-first matches; post-filters on the mask group; a match whose
  *     original range overlaps an accepted one is dropped; a rejected match is dropped with no new search inside it;
+ *     1.1.4: a span found by a value search (steps 3 and 7) never stops a longer one: whatever overlaps it absorbs
+ *     it (union), and a value or whole-base64 span absorbs any non-marker span it overlaps (`absorb`);
  *  5. continuation lines (entropy.continuation_line, SR-059 b) after marker-only matches, then after accepted spans;
- *  6. base64 sequences of the raw text not yet covered are decoded and rescanned (rules + known secrets, one level);
- *     a hit masks the whole sequence;
+ *  6. base64 sequences of the raw text not covered whole yet (1.1.4: a partly covered one is still rescanned) are
+ *     decoded and rescanned (rules + known secrets, one level); a hit masks the whole sequence;
  *  7. every accepted value with ≥ 12 units is also masked wherever else it appears in the string (any view);
  *  8. spans are replaced by `[REDACTED:<type>]` in the original.
  * `redactText` repeats the pass until the output stops changing (≤ 6 passes), which makes it idempotent by
@@ -132,7 +134,16 @@ interface Span {
   /** Rule that produced the span ('' for protected markers and value searches). */
   rule: string;
   view: string;
+  /** Found by a value search (known secret, walker value, propagation): any span that overlaps it absorbs it (1.1.4). */
+  value: boolean;
 }
+
+/**
+ * Where an accepted span comes from (1.1.4, CORR-04). `value` (known secret, walker value, propagated value) and
+ * `base64` (a whole decoded sequence) are secrets in their whole extent: such a span absorbs the non-marker spans it
+ * overlaps. Any span absorbs the value spans it overlaps.
+ */
+type Origin = 'rule' | 'value' | 'base64' | 'continuation';
 
 /**
  * Non-overlapping spans of the original string. An owner map (start + 1 of the span covering each position, 0 =
@@ -151,6 +162,12 @@ class SpanSet {
     if (o[start] !== 0 || o[end - 1] !== 0) return true;
     for (let i = start + 1; i < end - 1; i++) if (o[i] !== 0) return true;
     return false;
+  }
+  /** Every position of [start, end) is covered by some span (cost: the length of the range). */
+  covers(start: number, end: number): boolean {
+    const o = this.owner;
+    for (let i = start; i < end; i++) if (o[i] === 0) return false;
+    return true;
   }
   add(span: Span): boolean {
     if (this.overlaps(span.start, span.end)) return false;
@@ -278,6 +295,17 @@ const codePointLength = (text: string): number => {
 
 /** In-memory registry of known secrets (SR-060). Never exported, never serialized, never logged. */
 const knownSecrets = new Map<string, string>();
+let knownSorted: readonly (readonly [string, string])[] | null = null;
+
+/**
+ * The registered secrets in search order: longest first (code points), ties in registration order — the order of
+ * the Rust registry, so both engines label a union of overlapping secrets the same way (1.1.4). Which positions are
+ * masked does not depend on the order: a value span is absorbed by whatever overlaps it.
+ */
+function sortedKnown(): readonly (readonly [string, string])[] {
+  knownSorted ??= [...knownSecrets].sort((a, b) => codePointLength(b[0]) - codePointLength(a[0]));
+  return knownSorted;
+}
 
 export function registerKnownSecret(value: string, type = 'conhecido'): void {
   if (typeof value !== 'string' || codePointLength(value) < MIN_KNOWN_SECRET_LENGTH)
@@ -285,14 +313,17 @@ export function registerKnownSecret(value: string, type = 'conhecido'): void {
       `registerKnownSecret: valor com menos de ${String(MIN_KNOWN_SECRET_LENGTH)} caracteres`,
     );
   knownSecrets.set(value, /^[a-z0-9_]{1,40}$/.test(type) ? type : 'conhecido');
+  knownSorted = null;
 }
 
 export function unregisterKnownSecret(value: string): void {
   knownSecrets.delete(value);
+  knownSorted = null;
 }
 
 export function clearKnownSecrets(): void {
   knownSecrets.clear();
+  knownSorted = null;
 }
 
 export function knownSecretCount(): number {
@@ -326,18 +357,30 @@ function encodingsOf(value: string): string[] {
  * For serialized JSON: id of the string literal each unit belongs to (0 = outside any string or a quote) and
  * whether the unit continues an escape sequence (`\n`, `\uXXXX`), so a span cannot start or end inside one.
  */
-function jsonStringLayout(text: string): { id: Int32Array; cont: Uint8Array } {
+interface JsonLayout {
+  readonly id: Int32Array;
+  readonly cont: Uint8Array;
+  /** Position of the closing quote of each literal (index = literal id; text length when unterminated). */
+  readonly end: Int32Array;
+}
+
+function jsonStringLayout(text: string): JsonLayout {
   const id = new Int32Array(text.length + 1);
   const cont = new Uint8Array(text.length + 1);
+  const ends: number[] = [0];
   let current = 0;
   let next = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (current === 0) {
-      if (c === 34) current = ++next;
+      if (c === 34) {
+        current = ++next;
+        ends.push(text.length);
+      }
       continue;
     }
     if (c === 34) {
+      ends[current] = i;
       current = 0;
       continue;
     }
@@ -351,7 +394,45 @@ function jsonStringLayout(text: string): { id: Int32Array; cont: Uint8Array } {
       i += len;
     }
   }
-  return { id, cont };
+  return { id, cont, end: Int32Array.from(ends) };
+}
+
+/** JSON punctuation and blanks: what may sit between string literals without being a value (`{}[],:"`, space, tab, CR, LF). */
+const JSON_PUNCT = new Set([123, 125, 91, 93, 44, 58, 34, 32, 9, 13, 10]);
+
+/**
+ * Final pass of `redactEvent` (1.1.4, CORR-04 item 3): fits [start, end) of the serialized JSON to its string
+ * literals so the output stays valid JSON, never by dropping a span in silence.
+ *  - Inside a literal: the span is cut at the closing quote of that literal and widened to whole escape sequences at
+ *    both ends (a span never starts or ends inside `\n`, `\"` or `\uXXXX`).
+ *  - Outside any literal, with something before the first literal it reaches that is not JSON punctuation or a
+ *    blank (a number, `true`, `false`, `null`): a VALUE span (`value`: known secret, walker value, propagated value
+ *    — an exact secret) cannot be masked in place → throws (the event fails closed). A rule, base64 or continuation
+ *    span there is an artifact of the serialization (a pattern that ran across `","` into the next field; the walker
+ *    already ran every rule on each string with its own context) → dropped (`null`), as before.
+ *  - Punctuation only: the span starts at the first literal it reaches, or is dropped (`null`) if none.
+ */
+function fitToLiteral(
+  layout: JsonLayout,
+  text: string,
+  start: number,
+  end: number,
+  value: boolean,
+): [number, number] | null {
+  let a = start;
+  while (a < end && (layout.id[a] ?? 0) === 0) {
+    if (!JSON_PUNCT.has(text.charCodeAt(a))) {
+      if (value) throw new RedactFailure('exception');
+      return null;
+    }
+    a++;
+  }
+  if (a >= end) return null;
+  const lit = layout.id[a] ?? 0;
+  while (a > 0 && layout.cont[a] === 1) a--;
+  let b = Math.min(end, layout.end[lit] ?? text.length);
+  while (b < text.length && layout.cont[b] === 1) b++;
+  return [a, b];
 }
 
 export interface Redactor {
@@ -364,8 +445,9 @@ export interface Redactor {
   redactText(text: string, options?: RedactOptions): string;
   /**
    * Internal: one string under a caller-owned deadline; throws RedactFailure. Collects masked values. `jsonFinal`
-   * is the final verification pass of `redactEvent` over the serialized event: raw view only, and every span must
-   * lie inside one JSON string literal without splitting an escape sequence (the output stays valid JSON).
+   * is the final verification pass of `redactEvent` over the serialized event: raw view only, and every span is
+   * fitted inside one JSON string literal without splitting an escape sequence (the output stays valid JSON); a
+   * value found over a number or `true`/`false`/`null` throws (fail closed, 1.1.4: never a silent drop).
    */
   redactTextStrict(
     text: string,
@@ -668,6 +750,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         type: '',
         rule: '',
         view: MARKER_VIEW,
+        value: false,
       });
     }
     const views = buildViews(text, jsonFinal);
@@ -678,7 +761,17 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     const state = { unlocated: false };
 
     const rawText = views[0]?.id === 'raw' && views[0].text === text ? views[0] : null;
-    const isTail = (at: number): boolean => isTailCode(text.charCodeAt(at));
+    /**
+     * Token tail characters after a span starting at `from` (SEC-018). In the final JSON pass (1.1.4) the tail stays
+     * inside the string literal of the span and never enters an escape sequence (it used to be switched off there,
+     * which left the end of a long token in clear).
+     */
+    const tailFrom = (from: number): ((at: number) => boolean) => {
+      if (layout === null) return (at) => isTailCode(text.charCodeAt(at));
+      const lit = layout.id[from] ?? 0;
+      return (at) =>
+        isTailCode(text.charCodeAt(at)) && layout.id[at] === lit && layout.cont[at] === 0;
+    };
 
     const record = (view: View, s: number, e: number, type: string, tail = false): void => {
       if (detections.length >= MAX_SPANS_PER_PASS) throw new RedactFailure('budget_exceeded');
@@ -732,6 +825,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
      * final `.`) stays unmasked, and ends the tail unless another marker starts right after it.
      */
     const tailPastMarkers = (span: Span): boolean => {
+      const isTail = tailFrom(span.start);
       let end = span.end;
       let grew = false;
       for (;;) {
@@ -758,52 +852,90 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       }
     };
 
+    /**
+     * 1.1.4 (CORR-04 items 1 and 2): `span` overlaps the non-marker spans `old`. A span from a value search or a whole
+     * base64 sequence absorbs them; any span absorbs value spans. The union of all of them replaces them, so a short
+     * value accepted first never leaves the rest of a longer secret that contains it (or overlaps it) in clear. The
+     * union takes the type, rule and view of `span` when it covers every old span, else those of the first old span;
+     * it is a value span only if all its pieces are. A span that adds no position is dropped as before. Null =
+     * rejected (overlap with a marker, or with a rule/continuation/base64 span that `span` may not absorb).
+     */
+    const absorb = (span: Span, old: readonly Span[], origin: Origin): Span | null => {
+      const first = old[0];
+      const last = old[old.length - 1];
+      if (first === undefined || last === undefined || old.some(isMarkerSpan)) return null;
+      const absorbing = origin === 'value' || origin === 'base64';
+      if (!absorbing && !old.every((o) => o.value)) return null;
+      if (accepted.covers(span.start, span.end)) return null;
+      const covers = old.every((o) => o.start >= span.start && o.end <= span.end);
+      const label = covers ? span : first;
+      const union: Span = {
+        start: Math.min(span.start, first.start),
+        end: Math.max(span.end, last.end),
+        type: label.type,
+        rule: label.rule,
+        view: label.view,
+        value: span.value && old.every((o) => o.value),
+      };
+      accepted.replace(old, union);
+      return union;
+    };
+
     /** `tail`: extend the mask over the rest of the token (SEC-018); rules of kind `jwt`/`header` only. */
     const accept = (
       view: View,
       s: number,
       e: number,
       type: string,
+      origin: Origin,
       rule = '',
       tail = tailRules.has(rule),
     ): boolean => {
-      const r = mapRange(view, s, e, text.length);
+      let r = mapRange(view, s, e, text.length);
       if (r === null) {
         state.unlocated = true;
         return false;
       }
       if (layout !== null) {
-        const sid = layout.id[r[0]] ?? 0;
-        if (
-          sid === 0 ||
-          layout.id[r[1] - 1] !== sid ||
-          layout.cont[r[0]] === 1 ||
-          layout.cont[r[1]] === 1
-        )
-          return false;
+        r = fitToLiteral(layout, text, r[0], r[1], origin === 'value');
+        if (r === null) return false;
       }
-      const span: Span = { start: r[0], end: r[1], type, rule, view: view.id };
+      let span: Span = {
+        start: r[0],
+        end: r[1],
+        type,
+        rule,
+        view: view.id,
+        value: origin === 'value',
+      };
       if (!accepted.add(span)) {
         const old = accepted.overlapping(span.start, span.end);
         if (old.length > 0 && old.every(isMarkerSpan)) return clipAroundMarkers(span, old);
         // The same rule found, in another view, a larger occurrence of a token it had masked in part (a token
         // split by an invisible character or an escape): the union is the real extent of the token.
+        const current = span;
         const grows =
           rule !== '' &&
           old.length > 0 &&
           old.every(
             (o) =>
-              o.rule === rule && o.view !== span.view && o.start >= span.start && o.end <= span.end,
+              o.rule === rule &&
+              o.view !== current.view &&
+              o.start >= current.start &&
+              o.end <= current.end,
           );
-        if (!grows) return false;
-        accepted.replace(old, span);
+        if (grows) accepted.replace(old, span);
+        else {
+          const union = absorb(span, old, origin);
+          if (union === null) return false;
+          span = union;
+        }
       }
       // The detection keeps the matched value (not the tail): propagation searches it and re-applies the tail.
-      const tails = tail && layout === null;
-      const grown = tails ? accepted.extend(span, text.length, isTail) : span;
+      const grown = tail ? accepted.extend(span, text.length, tailFrom(span.start)) : span;
       if (grown !== span) stats.tokenTail++;
-      record(view, s, e, type, tails);
-      if (tails) tailPastMarkers(grown);
+      record(view, s, e, type, tail);
+      if (tail) tailPastMarkers(grown);
       return true;
     };
 
@@ -820,7 +952,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
           for (;;) {
             const at = view.text.indexOf(form, from);
             if (at < 0) break;
-            if (accept(view, at, at + form.length, type, '', tail)) stats[counter]++;
+            if (accept(view, at, at + form.length, type, 'value', '', tail)) stats[counter]++;
             from = at + form.length;
           }
         }
@@ -828,7 +960,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     };
 
     // 3. known secrets
-    for (const [value, type] of knownSecrets) searchValue(value, type, 'knownSecret');
+    for (const [value, type] of sortedKnown()) searchValue(value, type, 'knownSecret');
     if (extraKnown) for (const value of extraKnown) searchValue(value, 'conhecido', 'propagated');
 
     // 4. rules × views
@@ -858,13 +990,16 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
             }
             return true;
           }
-          // Same-rule overlap from another view: let `accept` decide whether it grows the span.
-          return old.every((o) => isMarkerSpan(o) || (o.rule === rule.id && o.view !== view.id));
+          // Same-rule overlap from another view, or value spans (1.1.4): let `accept` decide whether it grows over or
+          // absorbs them.
+          return old.every(
+            (o) => isMarkerSpan(o) || o.value || (o.rule === rule.id && o.view !== view.id),
+          );
         };
         ruleMatches(rule, view, {
           free,
           take: (s, e) => {
-            if (accept(view, s, e, rule.markerType, rule.id))
+            if (accept(view, s, e, rule.markerType, 'rule', rule.id))
               stats.rules[rule.id] = (stats.rules[rule.id] ?? 0) + 1;
           },
         });
@@ -891,7 +1026,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         if (shannonMillibits(token) < ent.min_millibits_per_char) return;
         if (identifierEx.some((re) => re.test(token)) || referenceEx.some((re) => re.test(token)))
           return;
-        if (accept(d.view, tokStart, p, d.type)) stats.continuation++;
+        if (accept(d.view, tokStart, p, d.type, 'continuation')) stats.continuation++;
       };
       // Claim anchors first (SEC-004b: a marker taken as a value is followed like the value it stands for), then
       // the detections. That array grows while it is iterated: a continuation line can be followed by another one.
@@ -903,15 +1038,15 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     if (b64Cfg) {
       checkDeadline(deadline);
       const raw = views[0] ?? rawView(text);
-      for (const seq of findBase64Sequences(text, b64Cfg, (s, e) => accepted.overlaps(s, e))) {
+      for (const seq of findBase64Sequences(text, b64Cfg, (s, e) => accepted.covers(s, e))) {
         // SEC-005: printable base64 the limits left unscanned is masked whole (never a silent fail-open).
         if (!seq.examined) {
-          if (accept(raw, seq.start, seq.end, UNEXAMINED)) stats.base64Unexamined++;
+          if (accept(raw, seq.start, seq.end, UNEXAMINED, 'base64')) stats.base64Unexamined++;
           continue;
         }
         const inner = rawView(seq.decoded);
         let hit: { type: string; rule: string } | null = null;
-        for (const [value, type] of knownSecrets) {
+        for (const [value, type] of sortedKnown()) {
           if (seq.decoded.includes(value)) {
             hit = { type, rule: 'conhecido' };
             break;
@@ -925,10 +1060,14 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
             }
           }
         }
-        if (hit !== null && accept(raw, seq.start, seq.end, hit.type)) {
+        if (hit !== null && accept(raw, seq.start, seq.end, hit.type, 'base64')) {
           stats.base64++;
           if (hit.rule !== 'conhecido') stats.rules[hit.rule] = (stats.rules[hit.rule] ?? 0) + 1;
-        } else if (hit === null && seq.truncated && accept(raw, seq.start, seq.end, UNEXAMINED)) {
+        } else if (
+          hit === null &&
+          seq.truncated &&
+          accept(raw, seq.start, seq.end, UNEXAMINED, 'base64')
+        ) {
           stats.base64Unexamined++;
         }
       }

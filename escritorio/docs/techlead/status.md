@@ -48,3 +48,11 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).
+
+## PAUSA (2026-10-28, a pedido do usuário: hibernação sem rede)
+Frentes interrompidas no meio. Na retomada, disparar leads novos que continuem do disco:
+- O3-QA-01: gate de qualidade (lead-qa, Sonnet).
+- O3-SE-02: gate de segurança (lead-seguranca, Opus). Estava escrevendo os briefings dos subs.
+- O2-BE-03e: P-6 (instalar hooks no dev), P-7 (session_end da sessão hospedada), P-8 (duração parcial, METRICS_VERSION 2). Backend, Sonnet. Código parcial em core/db metrics e no desktop.
+- O1-BE-02-CORR-04: 3 achados MÉDIOS no redact (ordenação dos conhecidos no walker, re-scan do base64 com sobreposição parcial, falha aberta no passe final). Corrigir em Rust e TS com paridade. Backend, Opus. Código parcial no engine.ts e no crate.
+O estado parcial está no commit wip da pausa.

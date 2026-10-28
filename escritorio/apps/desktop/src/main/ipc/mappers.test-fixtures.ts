@@ -173,7 +173,7 @@ export const sessionMetricsDb: DbMetricsV1 = {
     largest_gaps: [],
     slowest_tools: [],
   },
-  freshness: { metrics_version: 1, computed_ms: 1_700_000_000_000, through_seq: 40, stale: false },
+  freshness: { metrics_version: 2, computed_ms: 1_700_000_000_000, through_seq: 40, stale: false },
 };
 
 const projectDb: ProjectMetrics = {
@@ -237,4 +237,20 @@ export const agentMetricsDb: DbMetricsV1 = {
   scope: 'agent',
   session_id: SESSION,
   ...agentDb,
+};
+
+/** An agent still open (P-8, metricas.md v1.1): no end, `duration_ms` is the partial `as_of - start` (4.9 s here). */
+export const openAgentDb: AgentMetrics = {
+  ...agentDb,
+  end: null,
+  open: true,
+  duration_ms: 4_900,
+  elapsed_ms: 4_900,
+};
+
+export const openAgentMetricsDb: DbMetricsV1 = {
+  version: 1,
+  scope: 'agent',
+  session_id: SESSION,
+  ...openAgentDb,
 };

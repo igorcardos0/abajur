@@ -4,8 +4,9 @@
 // - settings.json: `resolveSettingsPath({ env })` of @escritorio/hooks (`CLAUDE_CONFIG_DIR` or
 //   `%USERPROFILE%\.claude`). Only when the app is NOT packaged, `ESCRITORIO_CLAUDE_SETTINGS_PATH` (absolute) replaces it:
 //   the E2E and the smoke point it at a temporary file.
-// - hook executables: packaged `<resourcesPath>\hooks` (the packager copies them there, request to infra/O4); not packaged
-//   `ESCRITORIO_HOOKS_BIN_DIR` (absolute) or `packages/hooks/native/target/release` of the monorepo.
+// - hook executables: packaged `<resourcesPath>\hooks` (the packager copies them there, request to infra/O4); not packaged,
+//   in this order: `ESCRITORIO_HOOKS_BIN_DIR` (absolute); `<appPath>/release/resources/hooks` (output of `stage:hooks`)
+//   when it holds a `manifest.json`; `packages/hooks/native/target/release` of the monorepo (O2-BE-03e.1).
 import path from 'node:path';
 
 import { HooksInstallError, resolveSettingsPath } from '@escritorio/hooks';
@@ -14,6 +15,9 @@ export const SETTINGS_PATH_VARIABLE = 'ESCRITORIO_CLAUDE_SETTINGS_PATH';
 export const HOOKS_BIN_DIR_VARIABLE = 'ESCRITORIO_HOOKS_BIN_DIR';
 /** Folder of the hook executables inside `process.resourcesPath` of the packaged app. */
 export const PACKAGED_HOOKS_DIR_NAME = 'hooks';
+/** Output of `pnpm --filter @escritorio/desktop stage:hooks`, relative to `app.getAppPath()` (`apps/desktop`). */
+export const STAGED_HOOKS_SEGMENTS = ['release', 'resources', 'hooks'] as const;
+const MANIFEST_FILE_NAME = 'manifest.json';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -25,6 +29,11 @@ export interface HooksLocationInput {
   readonly resourcesPath: string;
   /** `app.getAppPath()`: `apps/desktop` when not packaged. */
   readonly appPath: string;
+  /**
+   * Existence check for the staged folder (kept out of this module so it stays pure; `runtime-electron.ts` passes
+   * `fs.existsSync`). Without it the staged folder is never considered.
+   */
+  readonly exists?: (file: string) => boolean;
 }
 
 export interface HooksLocation {
@@ -32,7 +41,7 @@ export interface HooksLocation {
   readonly binDir: string;
   /** Where each path came from (diagnostics; the values themselves are never logged). */
   readonly settingsSource: 'claude' | 'test_variable';
-  readonly binSource: 'packaged' | 'variable' | 'monorepo';
+  readonly binSource: 'packaged' | 'variable' | 'staged' | 'monorepo';
 }
 
 function readVariable(env: Env, name: string): string | undefined {
@@ -71,6 +80,12 @@ export function resolveHooksLocation(input: HooksLocationInput): HooksLocation {
   } else if (variableBin !== undefined) {
     binDir = absoluteOrThrow(variableBin);
     binSource = 'variable';
+  } else if (
+    input.exists?.(path.resolve(input.appPath, ...STAGED_HOOKS_SEGMENTS, MANIFEST_FILE_NAME)) ===
+    true
+  ) {
+    binDir = path.resolve(input.appPath, ...STAGED_HOOKS_SEGMENTS);
+    binSource = 'staged';
   } else {
     binDir = path.resolve(
       input.appPath,

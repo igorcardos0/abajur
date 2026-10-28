@@ -70,7 +70,7 @@ Constantes públicas: `REDACT_VERSION`, `RULES_SOURCE`, `CATALOG_VERSION`, `RULE
 | exclusões por balde de comprimento (`clip_repetitions`) | `src/rules.rs` |
 | falha fechada, segredos conhecidos, aquecimento em threads destacadas | `src/lib.rs` |
 
-## Semântica (igual à do TS 1.1.3)
+## Semântica (igual à do TS 1.1.4)
 
 `src/engine.rs` é um porte da função `pass` de `packages/core/src/redact/engine.ts`. Em caso de dúvida, o TS manda.
 Desde a O1-BE-02d.1, a passada tem **um único conjunto de trechos aceitos**, em coordenadas do texto da passada
@@ -95,7 +95,8 @@ visão e resolvia por prioridade no fim.
    - pré-filtro de literal e de comprimento (abaixo);
    - casamentos *leftmost-first* sem sobreposição, levados ao texto da passada pelo mapa;
    - antes dos pós-filtros, o teste `free`. O casamento segue se não se sobrepõe a nada, ou só a marcadores com
-     parte do valor fora deles, ou só a marcadores e trechos da mesma regra vindos de outra visão;
+     parte do valor fora deles, ou só a marcadores, trechos de busca de valor (1.1.4) e trechos da mesma regra
+     vindos de outra visão;
    - **valor só de marcadores (SEC-004b, 1.1.3):** se ele se sobrepõe só a marcadores e o resto do valor é só
      `KEPT` (espaço, tab, CR, LF, `,;.:)]}>'"` e `@`), a regra toma os marcadores como o valor inteiro. Nada é
      mascarado e o casamento é descartado, mas o fim dele vira uma **âncora** de linha de continuação. Isso **não
@@ -107,7 +108,8 @@ visão e resolvia por prioridade no fim.
    `[A-Za-z0-9+/=_-]` de `entropy.min_length`–512 caracteres que termina a linha.
 6. **base64 (SEC-005)**, sobre o texto da passada (`views::find_base64_sequences`):
    - sequências de `[A-Za-z0-9+/_-]` mais até dois `=`, com ≥ `min_length`;
-   - uma sequência que algum trecho aceito cobre não é decodificada nem contada;
+   - uma sequência que os trechos aceitos cobrem **inteira** não é decodificada nem contada; a coberta em parte
+     (1.1.4, CORR-04) segue como as outras e, mascarada, absorve os trechos de dentro dela;
    - as `max_sequences` (64) primeiras são decodificadas (até `max_decoded_bytes`, os dois alfabetos, UTF-8 com perda:
      cada byte inválido vira um U+FFFD, que não é imprimível). Se ≥ `min_printable_permille` for imprimível, o texto
      é reescaneado (segredos conhecidos, depois as regras por prioridade). Um acerto mascara a sequência inteira com
@@ -128,6 +130,10 @@ visão e resolvia por prioridade no fim.
   de `KEPT`; não há outra isenção.
 - **Crescimento**, se ele se sobrepõe só a trechos da mesma regra vindos de outra visão e os cobre (um token partido
   por um invisível ou escape naquela visão): a união fica.
+- **Absorção (1.1.4, CORR-04)**, se ele se sobrepõe só a trechos que não são marcadores e é de busca de valor
+  (segredo conhecido, valor do walker, propagação) ou de base64 inteiro, ou se todos os sobrepostos são de busca de
+  valor: a união de todos substitui os sobrepostos (`Pass::absorb`). O rótulo é o do trecho novo quando ele cobre
+  todos, senão o do primeiro sobreposto. Um trecho que não acrescenta posição nenhuma continua rejeitado.
 - **Cauda (SEC-018)**, para regras de kind `jwt` ou `header`. Ao aceitar o trecho inteiro, a máscara se estende
   sobre os `[A-Za-z0-9+/=_.~-]` seguintes do texto da passada, até a primeira posição já coberta. Assim o fim de um
   JWT com payload > 8 KiB (regra `jwt_long_payload`) ou de um `Bearer` > 1 024 nunca fica exposto. Depois, enquanto
@@ -174,8 +180,11 @@ O walker segue o do TS:
 - passada final (`raw_only`, `jsonFinal` do TS):
   - só a visão `raw`, mais o base64;
   - os valores coletados entram como segredos conhecidos de tipo `conhecido`, só na 1.ª passada;
-  - sem cauda;
-  - só aceita trecho dentro de **uma** string do JSON serializado, sem cortar escape (`Layout`).
+  - cauda só dentro do literal do trecho (1.1.4; antes, sem cauda);
+  - todo trecho é ajustado a **uma** string do JSON serializado, com escapes inteiros (`Layout::fit`, 1.1.4); um
+    valor exato (busca de valor) sobre número, `true`, `false` ou `null` dá `Fail::Exception` (o evento
+    falha fechado) em vez de ser descartado em silêncio; um casamento de regra ali é artefato da serialização e
+    é descartado.
 
 O evento de saída tem as chaves de topo ordenadas (`serde_json` sem `preserve_order`).
 
@@ -294,6 +303,8 @@ node packages\hooks\scripts\redact-compare.mjs --build
   - o NFKC do Rust compõe entre code points; o do TS é por code point;
   - o TS falha fechado (`budget_exceeded`) acima de 16 384 detecções numa passada (`MAX_SPANS_PER_PASS`), e o Rust
     não tem esse teto;
-  - segredos conhecidos: o Rust procura o mais longo primeiro, e o TS segue a ordem de registro.
+  - segredos conhecidos, ordem de busca: **fechada na 1.1.4**, os dois procuram o mais longo primeiro (pontos de
+    código, empate na ordem de registro). Sobra: registrar de novo o mesmo valor com outro tipo troca o tipo no TS e
+    mantém o primeiro no Rust (só o rótulo).
 
   Fechar essas diferenças é alinhar as visões ao TS, numa tarefa própria, com vetores novos.

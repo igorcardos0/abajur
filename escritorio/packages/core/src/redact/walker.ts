@@ -5,6 +5,8 @@
  * inside changed. Image blocks are replaced by a placeholder (SR-063). Then a final verification pass runs over the
  * serialized result with every value masked so far (cross-field propagation): if it changes something, the change
  * counts as `walkerMiss` and the final version wins when it is still valid JSON; otherwise fail closed (SR-061).
+ * 1.1.4 (CORR-04): in that pass a span is fitted to its string literal (whole escape sequences, token tail inside the
+ * literal) and a value found over a JSON number or `true`/`false`/`null` fails the event closed (never a silent drop).
  * The output is always `JSON.parse`-able.
  */
 import { FORBIDDEN_KEYS, MAX_JSON_DEPTH } from '@escritorio/contracts';

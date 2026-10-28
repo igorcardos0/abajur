@@ -8,11 +8,14 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createManifest, HOOK_CONFIG_FILE } from '@escritorio/hooks';
+import { ProblemSchema } from '@escritorio/contracts';
+import { HooksInstallError, createManifest, HOOK_CONFIG_FILE } from '@escritorio/hooks';
 
 import {
+  HOOKS_BIN_DIR_VARIABLE,
   SETTINGS_PATH_VARIABLE,
   createHooksConfig,
+  hooksProblem,
   isUninstallHooksMode,
   resolveHooksLocation,
   runUninstallHooksMode,
@@ -423,4 +426,193 @@ describe('--escritorio-uninstall-hooks (SR-023)', () => {
     expect(bad.stderr.trim()).toBe('[uninstall-hooks] FAILED SETTINGS_DUPLICATE_KEY');
     expect(`${ok.stdout}${bad.stdout}${bad.stderr}`).not.toContain(f.root);
   }, 60_000);
+});
+
+describe('HOOKS_BINARIES_MISSING (O2-BE-03e.1, P-6)', () => {
+  /** A bin folder like `target/release` before `make-manifest`: the executables, no manifest.json. */
+  async function withoutManifest(): Promise<Fixture> {
+    const f = await fixture();
+    fs.rmSync(path.join(f.binDir, 'manifest.json'));
+    return f;
+  }
+
+  it('no manifest.json: preview and install answer HOOKS_BINARIES_MISSING (412), MANIFEST_MISSING, settings untouched', async () => {
+    const f = await withoutManifest();
+    const before = fs.readFileSync(f.settingsPath, 'utf8');
+    const cfg = createHooksConfig(f.options());
+    for (const r of [await cfg.preview('install'), await cfg.install()]) {
+      expect(r.ok).toBe(false);
+      if (r.ok) continue;
+      expect(r.error.code).toBe('HOOKS_BINARIES_MISSING');
+      expect(r.error.status).toBe(412);
+      expect(r.error.errors).toEqual([
+        { path: 'hooks', code: 'MANIFEST_MISSING', message: expect.any(String) as string },
+      ]);
+      expect(ProblemSchema.safeParse(r.error).success).toBe(true);
+    }
+    expect(fs.readFileSync(f.settingsPath, 'utf8')).toBe(before);
+    expect(fs.existsSync(path.join(f.dataDir, 'backups'))).toBe(false);
+    expect(f.warnings).toEqual([
+      'preview_failed:MANIFEST_MISSING',
+      'install_failed:MANIFEST_MISSING',
+    ]);
+    // status keeps its contract: the same condition is the `executable_missing` issue.
+    const s = await cfg.status();
+    expect(s.ok && s.data.issues).toEqual(['executable_missing']);
+  });
+
+  it('a corrupt manifest.json is treated as a missing manifest', async () => {
+    const f = await fixture();
+    fs.writeFileSync(path.join(f.binDir, 'manifest.json'), '{ not json');
+    const r = await createHooksConfig(f.options()).preview('install');
+    expect(!r.ok && r.error.code).toBe('HOOKS_BINARIES_MISSING');
+    expect(!r.ok && r.error.errors?.[0]?.code).toBe('MANIFEST_MISSING');
+  });
+
+  it('an executable that is gone (listed in the manifest) => EXECUTABLE_MISSING', async () => {
+    const f = await fixture();
+    fs.rmSync(path.join(f.binDir, 'escritorio-hook-ctl.exe'));
+    const cfg = createHooksConfig(f.options());
+    for (const r of [await cfg.preview('install'), await cfg.install()]) {
+      expect(!r.ok && r.error.code).toBe('HOOKS_BINARIES_MISSING');
+      expect(!r.ok && r.error.errors?.[0]?.code).toBe('EXECUTABLE_MISSING');
+    }
+  });
+
+  it('an executable that the manifest does not list => EXECUTABLE_MISSING', async () => {
+    const f = await fixture();
+    const file = path.join(f.binDir, 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      files: Record<string, unknown>;
+    };
+    delete manifest.files['escritorio-hook.exe'];
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const r = await createHooksConfig(f.options()).install();
+    expect(!r.ok && r.error.errors?.[0]?.code).toBe('EXECUTABLE_MISSING');
+  });
+
+  it('a wrong hash is still CONFLICT (integrity), with the integrity text', async () => {
+    const f = await fixture();
+    fs.appendFileSync(path.join(f.binDir, 'escritorio-hook.exe'), 'tampered');
+    const r = await createHooksConfig(f.options()).install();
+    expect(!r.ok && r.error.code).toBe('CONFLICT');
+    expect(!r.ok && r.error.detail).toContain('não conferem com o manifesto de integridade');
+    expect(!r.ok && r.error.errors?.[0]?.code).toBe('MANIFEST_VERIFICATION_FAILED');
+  });
+
+  it('uninstall does not need the executables', async () => {
+    const f = await fixture();
+    const cfg = createHooksConfig(f.options());
+    expect((await cfg.install()).ok).toBe(true);
+    fs.rmSync(path.join(f.binDir, 'manifest.json'));
+    expect((await cfg.preview('uninstall')).ok).toBe(true);
+    expect((await cfg.uninstall()).ok).toBe(true);
+  });
+
+  it('the detail differs when packaged and in development, has no absolute path and is a valid Problem', async () => {
+    const f = await withoutManifest();
+    const dev = await createHooksConfig(f.options({ packaged: false })).install();
+    const packaged = await createHooksConfig(f.options({ packaged: true })).install();
+    const unset = await createHooksConfig(f.options()).install();
+    if (dev.ok || packaged.ok || unset.ok) throw new Error('expected failures');
+    expect(packaged.error.detail).toBe(
+      'Os programas dos hooks não foram encontrados nesta instalação. Reinstale o Abajur.',
+    );
+    for (const text of [
+      'pnpm --filter @escritorio/hooks build:native',
+      'node packages/hooks/scripts/make-manifest.mjs packages/hooks/native/target/release',
+      'pnpm --filter @escritorio/desktop stage:hooks',
+      'ESCRITORIO_HOOKS_BIN_DIR',
+    ]) {
+      expect(dev.error.detail).toContain(text);
+      expect(packaged.error.detail).not.toContain(text);
+    }
+    expect(unset.error.detail).toBe(dev.error.detail);
+    for (const p of [dev.error, packaged.error]) {
+      expect(ProblemSchema.safeParse(p).success).toBe(true);
+      expect(p.detail?.length).toBeLessThanOrEqual(1000);
+      expect(JSON.stringify(p)).not.toContain(f.root);
+      expect(JSON.stringify(p)).not.toMatch(/[A-Za-z]:[\\/]/);
+    }
+  });
+
+  it('a MANIFEST_MISSING thrown by the package anyway (race) maps to the same problem', () => {
+    const thrown = new HooksInstallError('MANIFEST_MISSING', 'x', { path: 'C:\\secret\\m' });
+    const p = hooksProblem(thrown, { packaged: true });
+    expect(p.code).toBe('HOOKS_BINARIES_MISSING');
+    expect(p.errors?.[0]?.code).toBe('MANIFEST_MISSING');
+    expect(ProblemSchema.safeParse(p).success).toBe(true);
+    expect(JSON.stringify(p)).not.toContain('secret');
+    // The other integrity codes keep CONFLICT.
+    expect(hooksProblem(new HooksInstallError('MANIFEST_VERIFICATION_FAILED', 'x')).code).toBe(
+      'CONFLICT',
+    );
+  });
+});
+
+describe('hooks location in development: variable -> staged -> monorepo (O2-BE-03e.1)', () => {
+  const appPath = path.join(REPO_ROOT, 'apps', 'desktop');
+  const staged = path.join(appPath, 'release', 'resources', 'hooks');
+  const base = { isPackaged: false, resourcesPath: 'C:\\r', appPath } as const;
+  const settingsEnv = { [SETTINGS_PATH_VARIABLE]: path.join(os.tmpdir(), 's.json') };
+
+  it('uses the staged folder when it has manifest.json (the injected check sees the manifest path)', () => {
+    const seen: string[] = [];
+    const loc = resolveHooksLocation({
+      ...base,
+      env: settingsEnv,
+      exists: (file) => {
+        seen.push(file);
+        return true;
+      },
+    });
+    expect(loc.binDir).toBe(staged);
+    expect(loc.binSource).toBe('staged');
+    expect(seen).toEqual([path.join(staged, 'manifest.json')]);
+  });
+
+  it('falls back to target/release when the staged folder is absent, or no check is given (pure)', () => {
+    const absent = resolveHooksLocation({ ...base, env: settingsEnv, exists: () => false });
+    const pure = resolveHooksLocation({ ...base, env: settingsEnv });
+    for (const loc of [absent, pure]) {
+      expect(loc.binDir).toBe(REAL_BIN);
+      expect(loc.binSource).toBe('monorepo');
+    }
+  });
+
+  it('ESCRITORIO_HOOKS_BIN_DIR wins over the staged folder; packaged ignores staged', () => {
+    const bin = path.join(os.tmpdir(), 'bin');
+    const withVariable = resolveHooksLocation({
+      ...base,
+      env: { ...settingsEnv, [HOOKS_BIN_DIR_VARIABLE]: bin },
+      exists: () => true,
+    });
+    expect(withVariable.binDir).toBe(path.win32.normalize(bin));
+    expect(withVariable.binSource).toBe('variable');
+    const packaged = resolveHooksLocation({
+      ...base,
+      isPackaged: true,
+      resourcesPath: 'C:\\Program Files\\Abajur\\resources',
+      env: { CLAUDE_CONFIG_DIR: 'C:\\c' },
+      exists: () => true,
+    });
+    expect(packaged.binSource).toBe('packaged');
+  });
+
+  it('with real temporary folders: the staged folder only counts with manifest.json', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'escritorio-staged-'));
+    dirs.push(root);
+    const app = path.join(root, 'apps', 'desktop');
+    const dir = path.join(app, 'release', 'resources', 'hooks');
+    fs.mkdirSync(dir, { recursive: true });
+    const input = {
+      ...base,
+      appPath: app,
+      env: { [SETTINGS_PATH_VARIABLE]: path.join(root, 's.json') },
+      exists: fs.existsSync,
+    };
+    expect(resolveHooksLocation(input).binSource).toBe('monorepo');
+    fs.writeFileSync(path.join(dir, 'manifest.json'), '{}');
+    expect(resolveHooksLocation(input).binDir).toBe(dir);
+  });
 });

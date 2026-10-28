@@ -471,7 +471,8 @@ pub fn decode_utf8_lossy(bytes: &[u8], min_permille: usize) -> Option<(String, u
 
 /// Base64 view (SR-054 e; `findBase64Sequences` of the TS): maximal runs of `[A-Za-z0-9+/_-]` followed by up to two
 /// `=`, total length ≥ `min_length`, left to right. A run that `skip` reports as covered (markers, known secrets,
-/// rule masks, continuation lines) is neither decoded nor counted. The first `max_sequences` counted runs are decoded
+/// rule masks, continuation lines) is neither decoded nor counted; the engine skips only runs covered WHOLE (1.1.4,
+/// CORR-04: a partly covered run is still decoded and rescanned). The first `max_sequences` counted runs are decoded
 /// (at most `max_decoded_bytes`) and returned when ≥ `min_printable_permille` printable; the later ones (SEC-005) are
 /// probed with at most [`PROBE_BYTES`] and returned with `examined: false` when printable. Linear in the text.
 pub fn find_base64_sequences(text: &str, cfg: &Base64Cfg, mut skip: impl FnMut(usize, usize) -> bool) -> Vec<Base64Seq> {

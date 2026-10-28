@@ -158,6 +158,7 @@ function agent(a: AgentMetrics): AgentV1 {
     startInferred: a.start_inferred,
     end: a.end,
     open: a.open,
+    // Open agent (P-8, metricas.md v1.1): `duration_ms` is the partial `as_of - start`; `open` marks it. Passed as is.
     durationMs: a.duration_ms,
     elapsedMs: a.elapsed_ms,
     toolCalls: a.tool_calls,

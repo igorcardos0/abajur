@@ -2,7 +2,7 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.0 (`METRICS_VERSION = 1`) | 2026-10-28 | dados-warehouse-qualidade (lead-dados) | `packages/db/src/metrics/**`, `packages/db/src/quality/**`, `packages/db/bench/metrics.ts` |
+| 1.1 (`METRICS_VERSION = 2`; 1.0 era `1`) | 2026-10-28 | dados-warehouse-qualidade (lead-dados); P-8 por backend-dados-cache | `packages/db/src/metrics/**`, `packages/db/src/quality/**`, `packages/db/bench/metrics.ts` |
 
 Aqui "warehouse" é a **camada de leitura analítica dentro do SQLite** (ADR-005): agregados por sessão recalculados a partir de `events`
 e consultas de métricas por agente, tarefa, onda, sessão e projeto. Não há ClickHouse, dbt nem BI neste produto (app local).
@@ -34,7 +34,7 @@ leitura (getSessionMetrics / getProjectMetrics, refresh: 'dirty' por padrão)
   isto é, 26 delegações, + 1 prompt).
 - **Custo** (medido, seção 6): proporcional aos eventos da sessão; a consulta de projeto custa o número de sessões e agentes,
   não de eventos.
-- **Versão:** `METRICS_VERSION = 1` (o "1.0" de `metricas.md`; `modelo.md` D-19). Mudou a definição: aumente a constante; toda
+- **Versão:** `METRICS_VERSION = 2` (o "1.1" de `metricas.md`, duração parcial do agente aberto, P-8; o "1.0" era `1`; `modelo.md` D-19). Mudou a definição: aumente a constante; toda
   sessão com versão antiga é recalculada na próxima leitura (teste "an aggregate of an older metrics_version is recomputed on read").
 - **Modos de leitura:** `refresh: 'dirty'` (padrão: recalcula antes só o necessário), `'none'` (devolve o que está materializado,
   com `freshness.stale = true` se estiver velho; sem agregado nenhum lança `NOT_COMPUTED`), `'force'` (recalcula sempre).
@@ -369,7 +369,8 @@ Os números D-6 e D-9 são os já citados no código (`compute.ts`, `groupWaves`
 - **Leitura implementada:** `queries.ts`, linhas 743 e 848: `Math.round` em `avg_ms` e `waves.avg_duration_ms`; linhas 724-748: todo tipo do
   time visto aparece em `by_agent_type`, com `runs: 0`, `avg_ms`/`p50_ms`/`p95_ms` `null` e `share` 0 (ou `null` se nenhum tipo tiver execução
   fechada); a thread principal fica fora. Linha 766: `by_area.duration_ms` soma só os agentes fechados (aberto conta 0) e inclui a área
-  `techlead` da thread principal.
+  `techlead` da thread principal. **Desde a 1.1 (P-8):** o agente aberto tem `duration_ms` parcial na API (`queries.ts`, `buildSession`), mas continua
+  fora de `by_agent_type`, de `by_area` e de `slowest_agents`: a coluna `agent_metrics.duration_ms` guarda só a duração fechada e os filtros usam `open`.
 - **Decisão pedida:** confirmar e escrever no M-15d e no §5.
 
 ### D-16. `tokens_coverage` do projeto

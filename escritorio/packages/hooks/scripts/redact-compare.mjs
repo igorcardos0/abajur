@@ -144,27 +144,41 @@ const tsRun = (f) => {
     return { error: String(e?.name ?? 'erro') };
   }
 };
+// Fail closed (SR-061) never throws on the TS side: `redactText` returns the fail marker and `redactEvent` the payload
+// `{redact_falhou, motivo, tamanho}`. The redact-cli reports the same outcome as `{"error": "<motivo>"}` (the hook
+// writes `fail_closed_payload` from it), so an error on the Rust side equals that TS output with the same reason.
+const FAIL_TEXT = '[REDACTED:falha_redact]';
+const tsFailReason = (t) =>
+  t.output !== null && typeof t.output === 'object' && t.output.redact_falhou === true ? t.output.motivo : undefined;
 
 // A lone surrogate (not well-formed UTF-16) cannot exist in a Rust `String`: the hook's JSON parse rejects such a
 // payload (fail closed), so those inputs are reported apart, not as divergences.
 const unrepresentable = all.filter((c) => !c.entrada.isWellFormed()).map((c) => c.id);
 const textDiff = [];
+const failedBoth = [];
 all.forEach((c, i) => {
   if (!c.entrada.isWellFormed()) return;
   const r = rustText[i];
   const t = tsRun(() => String(ts.redactText(c.entrada)));
-  const same = r.error !== undefined ? t.error !== undefined : t.output === r.output;
+  const same =
+    r.error !== undefined ? t.error !== undefined || t.output === FAIL_TEXT : t.output === r.output;
   if (!same) textDiff.push(c.id);
+  else if (r.error !== undefined) failedBoth.push(`texto:${c.id}`);
 });
 const eventDiff = [];
 all.filter(isJson).forEach((c, i) => {
   if (!c.entrada.isWellFormed()) return;
   const r = rustEvent[i];
   const t = tsRun(() => ts.redactEvent(JSON.parse(c.entrada)));
-  const same = r.error !== undefined ? t.error !== undefined : canonical(t.output) === canonical(r.output);
+  const same =
+    r.error !== undefined
+      ? t.error !== undefined || tsFailReason(t) === r.error
+      : tsFailReason(t) === undefined && canonical(t.output) === canonical(r.output);
   if (!same) eventDiff.push(c.id);
+  else if (r.error !== undefined) failedBoth.push(`evento:${c.id}`);
 });
 failures += textDiff.length + eventDiff.length;
+if (failedBoth.length > 0) out(`falha fechada nos dois lados, mesmo motivo: ${failedBoth.join(' ')}`);
 const comparable = all.length - unrepresentable.length;
 if (unrepresentable.length > 0)
   out(`fora da comparação (surrogate solto, não representável em String Rust → o hook falha fechado): ${unrepresentable.join(' ')}`);

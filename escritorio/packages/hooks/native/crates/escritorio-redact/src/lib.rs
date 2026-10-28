@@ -139,8 +139,10 @@ pub fn register_known_secret(value: &str, kind: &str) -> bool {
     let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
     if !known.iter().any(|k| k.value == value) {
         known.push(engine::Known { value: value.to_owned(), kind, extra: false });
-        // Longest first: a secret that contains another is masked whole.
-        known.sort_by_key(|k| std::cmp::Reverse(k.value.len()));
+        // Longest first (code points, ties in registration order: the stable sort is the `sortedKnown` of the TS), so
+        // both engines search the same order and label a union the same way. Coverage does not depend on it (1.1.4:
+        // a value span is absorbed by whatever overlaps it).
+        known.sort_by_key(|k| std::cmp::Reverse(k.value.chars().count()));
     }
     true
 }

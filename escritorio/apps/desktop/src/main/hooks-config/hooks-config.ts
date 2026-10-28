@@ -9,10 +9,13 @@
 //             (+ its manifest entry) and the merge; calling `writeHookConfig` here as well would leave the manifest out of
 //             step with the file. Over `broken`/`outdated` it repairs (same merge).
 // - uninstall = the package `uninstall()` (backup first).
+// - install/preview(install) first check the executables and their manifest (`verifyManifest`): absent => the specific
+//   `HOOKS_BINARIES_MISSING` problem (O2-BE-03e.1, P-6) BEFORE the confirmation dialog; a wrong hash stays `CONFLICT`.
 // Errors become problems by code, without paths (problems.ts). Diagnostics: stable codes only.
 import path from 'node:path';
 
 import {
+  HOOK_CONFIG_FILE,
   dryRun,
   install,
   status as hooksStatus,
@@ -21,10 +24,11 @@ import {
   verifyManifest,
   type DryRunEntry,
   type InstallState,
+  type ManifestMismatchReason,
   type ManifestVerification,
   type StatusResult,
 } from '@escritorio/hooks';
-import type { Result } from '@escritorio/contracts';
+import { problem, type Problem, type Result } from '@escritorio/contracts';
 
 import type {
   HooksConfig,
@@ -33,7 +37,7 @@ import type {
   HooksState,
   HooksStatusView,
 } from './ports.ts';
-import { hooksErrorCode, hooksProblem } from './problems.ts';
+import { binariesMissingDetail, hooksErrorCode, hooksProblem } from './problems.ts';
 
 export interface HooksConfigOptions {
   /** The `settings.json` of Claude Code (paths.ts; a temporary file in tests). */
@@ -48,6 +52,8 @@ export interface HooksConfigOptions {
   readonly appExePath: string;
   /** Registers the synchronous control hook (default true). */
   readonly controlEnabled?: boolean;
+  /** `app.isPackaged`: picks the text of `HOOKS_BINARIES_MISSING` (reinstall vs. build commands). Default false. */
+  readonly packaged?: boolean;
   /** Stable codes only; each distinct code is reported once (default `console.warn('[hooks] <code>')`). */
   readonly warn?: (code: string) => void;
   /** Test seam passed to the package (`skipManifest` only for merge tests). */
@@ -61,6 +67,14 @@ const STATE_OF: Readonly<Record<InstallState, HooksState>> = {
   instalado_desatualizado: 'outdated',
   instalado_corrompido: 'broken',
 };
+
+/** Mismatches that mean "the files are not there" (`hash_mismatch`/`size_mismatch` are integrity: `CONFLICT`). */
+const MISSING_REASONS: ReadonlySet<ManifestMismatchReason> = new Set([
+  'manifest_missing',
+  'manifest_invalid',
+  'file_missing',
+  'not_listed',
+]);
 
 const MAX_LINE = 200;
 const MARKER_PREFIX = '--escritorio-hook=';
@@ -115,6 +129,7 @@ function issuesOf(status: StatusResult, manifest: ManifestVerification | null): 
 
 export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
   const controlEnabled = options.controlEnabled ?? true;
+  const packaged = options.packaged ?? false;
   const backupDir = options.backupDir ?? path.join(options.dataDir, 'backups');
   const reported = new Set<string>();
   const sink =
@@ -131,7 +146,38 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
 
   function failure<T>(op: string, error: unknown): Result<T> {
     sink(`${op}_failed:${hooksErrorCode(error)}`);
-    return { ok: false, error: hooksProblem(error) };
+    return { ok: false, error: hooksProblem(error, { packaged }) };
+  }
+
+  /**
+   * `HOOKS_BINARIES_MISSING` when the manifest or an executable is absent (no hash comparison: a tampered file stays
+   * `CONFLICT` through `install`). `null` when nothing is missing or the check itself cannot run.
+   */
+  async function binariesMissing(op: string): Promise<Problem | null> {
+    let verification: ManifestVerification;
+    try {
+      verification = await verifyManifest({ binDir: options.binDir, ignore: [HOOK_CONFIG_FILE] });
+    } catch {
+      return null;
+    }
+    const missing = verification.mismatches.find((m) => MISSING_REASONS.has(m.reason));
+    if (missing === undefined) return null;
+    const manifestProblem =
+      missing.reason === 'manifest_missing' || missing.reason === 'manifest_invalid';
+    const code = manifestProblem ? 'MANIFEST_MISSING' : 'EXECUTABLE_MISSING';
+    sink(`${op}_failed:${code}`);
+    return problem('HOOKS_BINARIES_MISSING', {
+      detail: binariesMissingDetail(packaged),
+      errors: [
+        {
+          path: 'hooks',
+          code,
+          message: manifestProblem
+            ? 'manifest.json dos hooks ausente ou inválido'
+            : 'executável dos hooks ausente ou não listado no manifesto',
+        },
+      ],
+    });
   }
 
   async function readStatus(): Promise<HooksStatusView> {
@@ -177,6 +223,10 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
 
     async preview(action) {
       try {
+        if (action === 'install' && options.skipManifest !== true) {
+          const missing = await binariesMissing('preview');
+          if (missing !== null) return { ok: false, error: missing };
+        }
         const dry = await dryRun(base);
         const data: HooksPreview =
           action === 'install'
@@ -198,6 +248,10 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
 
     async install() {
       try {
+        if (options.skipManifest !== true) {
+          const missing = await binariesMissing('install');
+          if (missing !== null) return { ok: false, error: missing };
+        }
         const r = await install({
           settingsPath: options.settingsPath,
           backupDir,

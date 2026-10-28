@@ -72,6 +72,8 @@ export const PROBLEM_CATALOG = {
   OPERATION_IN_PROGRESS: { status: 409, title: 'Já existe uma operação em andamento' },
   REQUEST_EXPIRED: { status: 410, title: 'Pedido expirado ou cancelado' },
   API_KEY_NOT_CONFIGURED: { status: 412, title: 'Chave da API não configurada' },
+  /** v1.2 (O2-BE-03e.1, P-6): the hook executables or their manifest are not where the main looks; `installHooks`. */
+  HOOKS_BINARIES_MISSING: { status: 412, title: 'Programas dos hooks não encontrados' },
   PAYLOAD_TOO_LARGE: { status: 413, title: 'Conteúdo grande demais' },
   FOLDER_NOT_ALLOWED: { status: 422, title: 'Pasta não permitida para sessão hospedada' },
   PERMISSION_MODE_NOT_ALLOWED: { status: 422, title: 'Modo de permissão não permitido' },

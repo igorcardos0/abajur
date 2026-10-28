@@ -1,0 +1,360 @@
+# Regras Semgrep próprias do Escritório (Abajur). Dono: lead-seguranca. Revisadas no gate O3-SE-02.1 (seguranca-codigo,
+# 2026-10-28) a partir de `docs/seguranca/evidencias/2026-10-28/seguranca-codigo/regras/escritorio.yaml` (O3-SE-00, com as
+# duas correções do lead) e acrescidas das regras de variante dos achados do gate.
+#
+# Uso (Semgrep OSS 1.182.1, offline):
+#   uvx --offline --from semgrep semgrep scan --metrics=off --jobs 2 \
+#     --config docs/seguranca/scanners/semgrep-escritorio.yml apps packages scripts
+# Validação: as fixtures (casa o ruim `ruleid:`, não casa o bom `ok:`) ficam em
+#   docs/seguranca/evidencias/2026-10-28/gate-o3-se-02/seguranca-codigo/semgrep-fixtures/ e rodam com
+#   `semgrep --test` sobre uma cópia deste arquivo sem os filtros `paths` (ver o achados.md, §5).
+#
+# Nenhuma regra aqui é supressão: todo alerta vai para triagem (achado ou falso positivo com justificativa).
+rules:
+  # ----------------------------------------------------------------------------------------------------------------
+  # Fronteiras de dados não confiáveis (SR-042, SR-075, SR-078)
+  # ----------------------------------------------------------------------------------------------------------------
+  - id: escritorio-json-parse-sem-schema
+    languages: [typescript, javascript]
+    severity: INFO
+    message: >-
+      JSON.parse em código de produção sem validação zod (.parse/.safeParse) do resultado. Confirme se o valor vem de
+      fonte externa (spool, IPC, arquivo, transcript, banco) e se é validado e copiado sem __proto__ antes do uso.
+    metadata:
+      cwe: ["CWE-20: Improper Input Validation", "CWE-1321: Prototype Pollution"]
+      sr: [SR-042, SR-075, SR-078]
+      origem: O3-SE-00 (corrigida pelo lead-seguranca), revisada O3-SE-02.1
+    patterns:
+      - pattern: JSON.parse($X)
+      - pattern-not-inside: $SCHEMA.safeParse(JSON.parse($X), ...)
+      - pattern-not-inside: $SCHEMA.parse(JSON.parse($X), ...)
+      - pattern-not-inside: |
+          $V = JSON.parse($X);
+          ...
+          $SCHEMA.safeParse($V, ...);
+      - pattern-not-inside: |
+          $V = JSON.parse($X);
+          ...
+          $SCHEMA.parse($V, ...);
+    paths:
+      exclude: ["**/*.test.ts", "**/*.test.tsx", "**/test-utils/**", "**/*.bench.ts", "**/tests/**", "**/e2e/**", "**/bench/**"]
+
+  - id: escritorio-trusted-fora-da-fronteira
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Evento marcado como mascarado sem passar pelo redact (`trustRedacted`/`assumeRedacted` ou import de
+      `@escritorio/core/trusted`) fora das fronteiras permitidas (apps/web/src/lib/scene/store.ts para o IPC,
+      apps/web/src/lib/fixtures/** e testes). Use `redactNormalizedEvent` ou justifique a fonte mascarada (SEC-009).
+    metadata:
+      cwe: ["CWE-693: Protection Mechanism Failure"]
+      sr: [SR-051, SR-066, SR-129]
+      origem: variante do SEC-009 (O3-SE-02.1)
+    pattern-either:
+      - pattern: trustRedacted(...)
+      - pattern: assumeRedacted(...)
+      - pattern: import { ..., trustRedacted, ... } from "@escritorio/core/trusted"
+      - pattern: import "@escritorio/core/trusted"
+    paths:
+      exclude:
+        - "**/apps/web/src/lib/scene/store.ts"
+        - "**/apps/web/src/lib/fixtures/**"
+        - "**/packages/core/src/redacted.ts"
+        - "**/packages/core/src/ports.ts"
+        - "**/packages/core/src/trusted.ts"
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+        - "**/*.bench.ts"
+        - "**/test-utils/**"
+        - "**/tests/**"
+
+  - id: escritorio-cast-para-redacted
+    languages: [typescript]
+    severity: WARNING
+    message: >-
+      Cast para um tipo `Redacted*` fabrica a marca de mascarado sem redact. O reducer e as métricas descartam o texto
+      livre de eventos não verificados, mas o banco e o IPC não: use `redactNormalizedEvent` (SEC-009).
+    metadata:
+      cwe: ["CWE-693: Protection Mechanism Failure"]
+      sr: [SR-051, SR-129]
+      origem: variante do SEC-009 (O3-SE-02.1)
+    pattern-either:
+      - pattern: $X as RedactedEvent
+      - pattern: $X as RedactedEvent[]
+      - pattern: $X as RedactedString
+    paths:
+      exclude: ["**/*.test.ts", "**/*.test.tsx", "**/*.bench.ts", "**/test-utils/**", "**/packages/core/src/redacted.ts"]
+
+  # ----------------------------------------------------------------------------------------------------------------
+  # Banco SQLite (SR-124)
+  # ----------------------------------------------------------------------------------------------------------------
+  - id: escritorio-sql-template-com-variavel
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      SQL montado com template string e variável que não é constante (MAIÚSCULAS). Use parâmetros (`?`/`@nome`) para
+      valores; nome de tabela/coluna só de allowlist fixa (SR-124).
+    metadata:
+      cwe: ["CWE-89: SQL Injection"]
+      sr: [SR-124]
+      origem: O3-SE-02.1
+    patterns:
+      - pattern-either:
+          - pattern: $DB.prepare(`...${$X}...`)
+          - pattern: $DB.exec(`...${$X}...`)
+          - pattern: $DB.pragma(`...${$X}...`, ...)
+          - pattern: sql.raw(...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?![A-Z][A-Z0-9_]*$)(?!String\([A-Z][A-Z0-9_]*\)$)
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**", "**/bench/**", "**/testing/**"]
+
+  - id: escritorio-sqlite-load-extension
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "loadExtension no SQLite é proibido (SR-124, DB-09)."
+    metadata:
+      cwe: ["CWE-829: Inclusion of Functionality from Untrusted Control Sphere"]
+      sr: [SR-124]
+      origem: O3-SE-02.1
+    pattern: $DB.loadExtension(...)
+
+  - id: escritorio-sqlite-conexao-sem-trusted-schema-off
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Configuração de conexão SQLite (journal_mode/foreign_keys) sem `PRAGMA trusted_schema = OFF` na mesma função:
+      SR-124 exige o PRAGMA em toda conexão (better-sqlite3 13 abre com trusted_schema = 1).
+    metadata:
+      cwe: ["CWE-1188: Initialization of a Resource with an Insecure Default"]
+      sr: [SR-124]
+      origem: achado COD-G05 (O3-SE-02.1)
+    patterns:
+      - pattern-either:
+          - pattern: $S.pragma('foreign_keys = ON')
+          - pattern: $S.pragma("foreign_keys = ON")
+      - pattern-inside: |
+          function $F(...) { ... }
+      - pattern-not-inside: |
+          function $F(...) { ... $S.pragma('trusted_schema = OFF'); ... }
+      - pattern-not-inside: |
+          function $F(...) { ... $S.pragma("trusted_schema = OFF"); ... }
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**", "**/bench/**", "**/testing/**"]
+
+  # ----------------------------------------------------------------------------------------------------------------
+  # Renderer (SR-104, SR-108, SR-117)
+  # ----------------------------------------------------------------------------------------------------------------
+  - id: escritorio-dom-sink
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Sink de HTML/código no renderer ou no motor (SR-104, SR-108): conteúdo de agente/ferramenta só vira texto
+      (PlainText/MarkdownView) ou pixels; nada de innerHTML, eval, srcDoc, iframe/object/embed.
+    metadata:
+      cwe: ["CWE-79: Cross-site Scripting", "CWE-95: Eval Injection"]
+      sr: [SR-104, SR-108]
+      origem: O3-SE-02.1 (substitui o grep parcial de source-rules.test.ts)
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: <$EL dangerouslySetInnerHTML={...}>...</$EL>
+      - pattern: <$EL srcDoc={...} />
+      - pattern: <iframe ... />
+      - pattern: <iframe ...>...</iframe>
+      - pattern: <object ...>...</object>
+      - pattern: <embed ... />
+      - pattern: $E.innerHTML = $X
+      - pattern: $E.outerHTML = $X
+      - pattern: $E.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+      - pattern: document.writeln(...)
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: setTimeout("...", ...)
+    paths:
+      include: ["**/apps/web/src/**", "**/packages/office-engine/src/**"]
+      exclude: ["**/*.test.ts", "**/*.test.tsx", "**/test-utils/**"]
+
+  - id: escritorio-console-com-dado-no-renderer
+    languages: [typescript, javascript]
+    severity: INFO
+    message: >-
+      console.* com argumento além da mensagem fixa no renderer (SR-117): confira que o argumento não carrega
+      conteúdo de sessão (evento, payload, texto de ferramenta).
+    metadata:
+      cwe: ["CWE-532: Insertion of Sensitive Information into Log File"]
+      sr: [SR-117]
+      origem: O3-SE-02.1
+    pattern: console.$M("...", $DATA, ...)
+    paths:
+      include: ["**/apps/web/src/**"]
+      exclude: ["**/*.test.ts", "**/*.test.tsx", "**/lib/fixtures/**"]
+
+  - id: escritorio-lookup-por-nome-sem-hasown
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Lookup em objeto de dados por nome vindo de evento (agent_type) sem `Object.hasOwn`: `constructor`,
+      `__proto__` e `toString` devolvem o protótipo (SEC-033). Use `Object.hasOwn(obj, nome) ? obj[nome] : padrão`.
+    metadata:
+      cwe: ["CWE-1321: Prototype Pollution"]
+      sr: [SR-042]
+      origem: variante do SEC-033 (O3-SE-02.1)
+    patterns:
+      - pattern-either:
+          - pattern: $D.agents[$NAME] ?? $DEF
+          - pattern: $D.agents[$NAME] || $DEF
+      - pattern-not-inside: |
+          Object.hasOwn($D.agents, $NAME) ? $D.agents[$NAME] : $OTHER
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**"]
+
+  # ----------------------------------------------------------------------------------------------------------------
+  # Processos e arquivos (regra 4.1 do PLANO, SR-002, SR-004)
+  # ----------------------------------------------------------------------------------------------------------------
+  - id: escritorio-child-process
+    # Corrigida pelo lead-seguranca (O3-SE-00): exige import/require de child_process e o nome de uma função dele.
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "child_process em código de produção; confira shell:false, argumentos em array, caminho absoluto e windowsHide (regra 4.1)."
+    metadata:
+      cwe: ["CWE-78: OS Command Injection"]
+      sr: [SR-007]
+      origem: O3-SE-00
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import { ..., $FN, ... } from "$MOD";
+              ...
+          - pattern-inside: |
+              import * as $CP from "$MOD";
+              ...
+          - pattern-inside: |
+              import $CP from "$MOD";
+              ...
+          - pattern-inside: |
+              $CP = require("$MOD");
+              ...
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: ^(node:)?child_process$
+      - pattern-either:
+          - pattern: $FN(...)
+          - pattern: $CP.$FN(...)
+      - metavariable-regex:
+          metavariable: $FN
+          regex: ^(exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)$
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**", "**/tests/**"]
+
+  - id: escritorio-regexp-dinamico
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "RegExp construído a partir de dado (catálogo/entrada). Confirme a origem e a análise de ReDoS (SR-062/SR-071)."
+    metadata:
+      cwe: ["CWE-1333: Inefficient Regular Expression Complexity"]
+      sr: [SR-062, SR-071]
+      origem: O3-SE-00
+    patterns:
+      - pattern-either:
+          - pattern: new RegExp($X, ...)
+          - pattern: RegExp($X, ...)
+      - pattern-not: new RegExp("...", ...)
+      - pattern-not: RegExp("...", ...)
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**"]
+
+  - id: escritorio-fs-sync-caminho-externo
+    languages: [typescript, javascript]
+    severity: INFO
+    message: "fs.*Sync com caminho não literal; confira se o caminho deriva de campo externo (transcript_path, cwd, session_id) e se passa pela política de caminho (SR-044, SR-045)."
+    metadata:
+      cwe: ["CWE-22: Path Traversal", "CWE-59: Link Following"]
+      sr: [SR-044, SR-045]
+      origem: O3-SE-00
+    patterns:
+      - pattern-either:
+          - pattern: $FS.readFileSync($P, ...)
+          - pattern: $FS.writeFileSync($P, ...)
+          - pattern: $FS.openSync($P, ...)
+          - pattern: readFileSync($P, ...)
+          - pattern: writeFileSync($P, ...)
+      - pattern-not: $FS.readFileSync("...", ...)
+      - pattern-not: readFileSync("...", ...)
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**", "**/tests/**", "**/bench/**", "**/scripts/**"]
+
+  - id: escritorio-object-assign-externo
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "Object.assign/deep-merge com objeto possivelmente não confiável (SR-042)."
+    metadata:
+      cwe: ["CWE-1321: Prototype Pollution"]
+      sr: [SR-042]
+      origem: O3-SE-00
+    pattern-either:
+      - pattern: Object.assign($T, $SRC)
+      - pattern: _.merge(...)
+      - pattern: lodash.merge(...)
+    paths:
+      exclude: ["**/*.test.ts", "**/test-utils/**"]
+
+  - id: escritorio-console-no-hook
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "console.* / process.stdout no pacote de hooks (SR-002 exige 0 bytes em stdout no caminho do hook)."
+    metadata:
+      cwe: ["CWE-532: Insertion of Sensitive Information into Log File"]
+      sr: [SR-002]
+      origem: O3-SE-00 (include corrigido para padrão não ancorado na O3-SE-02.1)
+    pattern-either:
+      - pattern: console.$M(...)
+      - pattern: process.stdout.write(...)
+    paths:
+      include: ["**/packages/hooks/src/**"]
+      exclude: ["**/*.test.ts", "**/test-utils/**"]
+
+  - id: escritorio-rust-command-sem-create-no-window
+    languages: [rust]
+    severity: INFO
+    message: "std::process::Command em código Rust; confira CREATE_NO_WINDOW (regra 4.1) e argumentos sem shell."
+    metadata:
+      cwe: ["CWE-78: OS Command Injection"]
+      sr: [SR-007]
+      origem: O3-SE-00
+    pattern: std::process::Command::new(...)
+
+  - id: escritorio-rust-unwrap-em-hook
+    languages: [rust]
+    severity: INFO
+    message: "unwrap/expect em binário de hook pode virar pânico; o gancho de pânico sai com 0, mas confira se ocorre antes de run::init."
+    metadata:
+      cwe: ["CWE-248: Uncaught Exception"]
+      sr: [SR-003]
+      origem: O3-SE-00 (exclusão de `mod tests` acrescentada na O3-SE-02.1)
+    patterns:
+      - pattern-either:
+          - pattern: $X.unwrap()
+          - pattern: $X.expect(...)
+      - pattern-not-inside: |
+          mod tests { ... }
+    paths:
+      include: ["**/packages/hooks/native/crates/*/src/**"]
+      exclude: ["**/tests.rs", "**/tests/**"]
+
+  - id: escritorio-rust-append-sem-checar-hardlink
+    languages: [rust]
+    severity: INFO
+    message: >-
+      Abertura em append de arquivo do spool: depois de abrir, confira `nNumberOfLinks == 1`
+      (GetFileInformationByHandle) além do caminho final; um hardlink pré-criado passa pelo `GetFinalPathNameByHandleW`
+      e a linha vai para o arquivo de outra conta (COD-G04, SR-004).
+    metadata:
+      cwe: ["CWE-59: Link Following"]
+      sr: [SR-004, SR-012]
+      origem: variante do SEC-016 (O3-SE-02.1)
+    patterns:
+      - pattern: std::fs::OpenOptions::new().append(true).create(true).open($P)
+    paths:
+      include: ["**/packages/hooks/native/crates/*/src/**"]

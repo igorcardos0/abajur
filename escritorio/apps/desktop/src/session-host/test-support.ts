@@ -3,7 +3,7 @@
 // a single process, so the manager is exercised end to end without Electron and without the SDK.
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 
-import { problem, type Problem } from '@escritorio/contracts';
+import { problem, uuidv7, type Problem } from '@escritorio/contracts';
 
 import type { LogEntry, Logger } from './logger.ts';
 import type { ForkFn, ForkOptions, HostChannel, HostChild } from './manager.ts';
@@ -37,6 +37,8 @@ export interface FakeHostOptions {
   startedBeforeAck: boolean;
   /** Answer commands other than `start`/`stop` with an `ack` (false tests the ack timeout). */
   ackCommands: boolean;
+  /** On `stop`, send the `session_end` event before `status: stopped`, like the real host (O2-BE-03e.2). */
+  emitSessionEnd: boolean;
 }
 
 export function defaultFakeHostOptions(): FakeHostOptions {
@@ -51,6 +53,7 @@ export function defaultFakeHostOptions(): FakeHostOptions {
     ignoreKill: false,
     ackCommands: true,
     startedBeforeAck: false,
+    emitSessionEnd: true,
   };
 }
 
@@ -162,6 +165,13 @@ export class FakeHost {
       case 'stop': {
         if (this.options.stopBehavior === 'silent') return;
         this.send(ackOk(cmd.cmdId, { outcome: 'stopping' }));
+        if (this.options.emitSessionEnd && this.sessionId !== null) {
+          this.send({
+            v: 1,
+            type: 'event',
+            event: sessionEndEvent(this.sessionId),
+          });
+        }
         this.send({ v: 1, type: 'status', state: 'stopped' });
         if (this.options.stopBehavior === 'exit') {
           setTimeout(() => {
@@ -301,7 +311,9 @@ export const SAMPLE_MESSAGE_ID = '0190a6b0-7c1e-7a3e-8b4d-2f6a1c9d5e12';
 export const SAMPLE_SHA = 'a'.repeat(64);
 export const SAMPLE_CWD = String.raw`C:\Users\igord\Projetos\sandbox`;
 
-export function validStartCommand(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+export function validStartCommand(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     v: 1,
     type: 'start',
@@ -373,7 +385,24 @@ export function sampleEvent(overrides: Record<string, unknown> = {}): Record<str
   };
 }
 
-export function sampleInteraction(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+/** A `session_end` event as the host emits it (O2-BE-03e.2): main thread, payload `{ reason }` only. */
+export function sessionEndEvent(sessionId: string, reason = 'stopped'): Record<string, unknown> {
+  return {
+    event_id: uuidv7(),
+    schema_version: 1,
+    source: 'sdk',
+    session_id: sessionId,
+    project_dir: SAMPLE_CWD,
+    kind: 'session_end',
+    ts: new Date().toISOString(),
+    redact_version: 'r1',
+    payload: { reason },
+  };
+}
+
+export function sampleInteraction(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     requestId: SAMPLE_REQUEST_ID,
     toolUseId: 'toolu_01KUZy6upMWhaxEwptuuHQk8',

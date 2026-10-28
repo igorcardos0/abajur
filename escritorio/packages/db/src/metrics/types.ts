@@ -57,6 +57,10 @@ export interface AgentMetrics {
   start_inferred: boolean;
   end: string | null;
   open: boolean;
+  /**
+   * M-01: `end - start` for a closed agent; the PARTIAL `as_of - start` for an open one (`open: true`, P-8, version 1.1).
+   * The stored column holds the closed duration only; the partial one is computed on read from `as_of`.
+   */
   duration_ms: number | null;
   /** `as_of - start` for an open agent; null for a closed one. */
   elapsed_ms: number | null;
@@ -162,7 +166,7 @@ export interface SessionMetrics {
   to: string;
   duration_ms: number;
   active: boolean;
-  /** Reference instant of `elapsed_ms` (`asOfMs` or the last event). */
+  /** Reference instant of `elapsed_ms` and of the partial `duration_ms` of open agents (`asOfMs` or the last event). */
   as_of: string;
   events: number;
   events_by_kind: Record<EventKind, number>;

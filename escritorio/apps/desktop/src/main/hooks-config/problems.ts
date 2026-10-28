@@ -23,6 +23,20 @@ const INTEGRITY: Mapping = {
   code: 'CONFLICT',
   detail: `Os executáveis dos hooks não conferem com o manifesto de integridade. Reinstale o ${APP_DISPLAY_NAME}.`,
 };
+/** Text of `HOOKS_BINARIES_MISSING`: the user can only reinstall when packaged; in development the build commands. */
+export function binariesMissingDetail(packaged: boolean): string {
+  if (packaged) {
+    return `Os programas dos hooks não foram encontrados nesta instalação. Reinstale o ${APP_DISPLAY_NAME}.`;
+  }
+  return (
+    'Os programas dos hooks (escritorio-hook.exe e escritorio-hook-ctl.exe) ou o manifest.json não foram encontrados. ' +
+    'Na raiz do repositório rode: (1) pnpm --filter @escritorio/hooks build:native; ' +
+    '(2) node packages/hooks/scripts/make-manifest.mjs packages/hooks/native/target/release <versão>; ' +
+    '(3) opcional, pnpm --filter @escritorio/desktop stage:hooks. ' +
+    'Ou aponte a variável ESCRITORIO_HOOKS_BIN_DIR para uma pasta que tenha os programas e o manifest.json.'
+  );
+}
+
 const GENERIC: Mapping = {
   code: 'INTERNAL_ERROR',
   detail: 'Não foi possível concluir a operação com os hooks.',
@@ -61,6 +75,7 @@ const BY_CODE: Readonly<Record<HooksErrorCode, Mapping>> = {
     code: 'INTERNAL_ERROR',
     detail: `A conferência depois de gravar falhou e o arquivo anterior não pôde ser restaurado. Há um backup na pasta de backups do ${APP_DISPLAY_NAME}.`,
   },
+  // Rewritten by `hooksProblem` to HOOKS_BINARIES_MISSING (the text depends on `packaged`).
   MANIFEST_MISSING: INTEGRITY,
   MANIFEST_INVALID: INTEGRITY,
   MANIFEST_VERIFICATION_FAILED: INTEGRITY,
@@ -76,8 +91,17 @@ export function hooksErrorCode(error: unknown): string {
   return isHooksInstallError(error) ? error.code : 'UNKNOWN';
 }
 
-export function hooksProblem(error: unknown): Problem {
+export function hooksProblem(
+  error: unknown,
+  options: { readonly packaged?: boolean } = {},
+): Problem {
   if (!isHooksInstallError(error)) return problem(GENERIC.code, { detail: GENERIC.detail });
+  if (error.code === 'MANIFEST_MISSING') {
+    return problem('HOOKS_BINARIES_MISSING', {
+      detail: binariesMissingDetail(options.packaged ?? false),
+      errors: [{ path: 'hooks', code: error.code, message: 'manifesto dos hooks ausente' }],
+    });
+  }
   const mapping = BY_CODE[error.code];
   return problem(mapping.code, {
     detail: mapping.detail,

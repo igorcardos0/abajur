@@ -1,0 +1,223 @@
+# Regras Semgrep da casca Electron do Escritório (Abajur).
+# Origem: O3-SE-00.3 (evidencias/2026-10-28/seguranca-infra-supplychain/regras/electron.yml), revisadas na O3-SE-02.3
+# com a lista "Estática Electron" do docs/seguranca/gate-o3.md §1 e validadas com fixtures anotadas
+# (evidencias/2026-10-28/gate-o3-se-02/seguranca-infra-supplychain/semgrep/fixtures/, `semgrep --test`).
+# Mudanças da revisão: listen de named pipe deixou de ser falso positivo; regras novas para devTools/openDevTools,
+# utilityProcess com depuração, switches por appendSwitch e appendArgument, spellcheck, permissão concedida por
+# função nomeada, `executeJavaScript` com dados dinâmicos e handlers `select-*-device` que escolhem um dispositivo.
+# Uso:
+#   uvx --offline --from semgrep semgrep scan --metrics=off --jobs 2 --config docs/seguranca/scanners/semgrep-electron.yml \
+#     --sarif -o <evidencias>/semgrep-electron.sarif apps/desktop apps/web packages
+# Toda supressão (nosemgrep) exige justificativa e ID de achado (threat-model §7.1 item 6).
+rules:
+  - id: esc-webpref-insegura
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: webPreferences insegura — SR-079 (tabela do threat-model §4.12)
+    pattern-either:
+      - pattern: '{..., nodeIntegration: true, ...}'
+      - pattern: '{..., nodeIntegrationInWorker: true, ...}'
+      - pattern: '{..., nodeIntegrationInSubFrames: true, ...}'
+      - pattern: '{..., contextIsolation: false, ...}'
+      - pattern: '{..., sandbox: false, ...}'
+      - pattern: '{..., webSecurity: false, ...}'
+      - pattern: '{..., webviewTag: true, ...}'
+      - pattern: '{..., allowRunningInsecureContent: true, ...}'
+      - pattern: '{..., experimentalFeatures: true, ...}'
+      - pattern: '{..., enableBlinkFeatures: $X, ...}'
+      - pattern: '{..., navigateOnDragDrop: true, ...}'
+      - pattern: '{..., spellcheck: true, ...}'
+      - pattern: '{..., devTools: true, ...}'
+
+  - id: esc-opendevtools
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: openDevTools no main — só em desenvolvimento (SR-086)
+    pattern: $W.openDevTools(...)
+
+  - id: esc-scheme-privilegio-proibido
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: privilégio proibido em esquema customizado — SR-083
+    patterns:
+      - pattern-inside: $P.registerSchemesAsPrivileged(...)
+      - pattern-either:
+          - pattern: '{..., bypassCSP: true, ...}'
+          - pattern: '{..., allowServiceWorkers: true, ...}'
+          - pattern: '{..., corsEnabled: true, ...}'
+          - pattern: '{..., stream: true, ...}'
+          - pattern: '{..., codeCache: true, ...}'
+
+  - id: esc-shell-openpath
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: shell.openPath proibido (SR-081)
+    pattern: $S.openPath(...)
+
+  - id: esc-shell-openexternal
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: shell.openExternal fora do handler validado do IPC (SR-081)
+    pattern-either:
+      - pattern: shell.openExternal(...)
+      - pattern: $X.shell.openExternal(...)
+    paths:
+      exclude:
+        - '**/ipc/handlers-settings.ts'
+        - '**/*.test.ts'
+        - '**/test-support.ts'
+        - '**/e2e/harness.ts'
+
+  - id: esc-expose-ipcrenderer
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: contextBridge expõe ipcRenderer ou um invoke/send genérico (SR-073)
+    pattern-either:
+      - pattern: contextBridge.exposeInMainWorld($N, ipcRenderer)
+      - pattern: 'contextBridge.exposeInMainWorld($N, {..., $K: ipcRenderer, ...})'
+      - pattern: 'contextBridge.exposeInMainWorld($N, {..., $K: ipcRenderer.$M, ...})'
+      - pattern: 'contextBridge.exposeInMainWorld($N, {..., $K: ($C, ...$A) => ipcRenderer.invoke($C, ...), ...})'
+      - pattern: 'contextBridge.exposeInMainWorld($N, {..., $K: ($C, ...$A) => ipcRenderer.send($C, ...), ...})'
+
+  - id: esc-postmessage-transfer
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: postMessage com lista de transferência (MessagePort) para um webContents (SR-078)
+    pattern: $W.webContents.postMessage($C, $M, [...])
+
+  - id: esc-listen-sem-loopback
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: listen TCP sem host loopback explícito (named pipe é permitido)
+    patterns:
+      - pattern-either:
+          - pattern: $S.listen($P)
+          - pattern: $S.listen($P, $CB)
+      - pattern-not: $S.listen($P, '127.0.0.1', ...)
+      - pattern-not: $S.listen('\\\\.\\pipe\\...', ...)
+      - pattern-not: $S.listen(`\\\\.\\pipe\\...`, ...)
+      - metavariable-pattern:
+          metavariable: $P
+          patterns:
+            - pattern-not-regex: (?i)pipe
+
+  - id: esc-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: eval/new Function/setTimeout(string)
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)
+
+  - id: esc-unsafe-eval-csp
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "'unsafe-eval'/'unsafe-inline' em literal: confira que não é a CSP de produção (SR-084)"
+    pattern-regex: "'unsafe-(eval|inline)'"
+
+  - id: esc-executejavascript-dinamico
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: executeJavaScript com código montado em runtime (injeção no renderer)
+    patterns:
+      - pattern: $W.executeJavaScript($CODE, ...)
+      - pattern-not: $W.executeJavaScript("...", ...)
+
+  - id: esc-crashreporter
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: crashReporter.start sem uploadToServer:false (SR-088)
+    patterns:
+      - pattern: crashReporter.start($O)
+      - pattern-not: 'crashReporter.start({..., uploadToServer: false, ...})'
+
+  - id: esc-default-protocol-client
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: setAsDefaultProtocolClient proibido (SR-087)
+    pattern: $A.setAsDefaultProtocolClient(...)
+
+  - id: esc-permissao-concedida
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: handler de permissão que concede (SR-082)
+    pattern-either:
+      - pattern: '$S.setPermissionRequestHandler(($A, $B, $CB, ...) => { ... $CB(true); ... })'
+      - pattern: '$S.setPermissionRequestHandler(($A, $B, $CB, ...) => $CB(true))'
+      - pattern: '$S.setPermissionCheckHandler(($...ARGS) => true)'
+      - pattern: '$S.setDevicePermissionHandler(($...ARGS) => true)'
+      - pattern: '$S.setBluetoothPairingHandler(($D, $CB) => { ... $CB({..., confirmed: true, ...}); ... })'
+
+  - id: esc-select-device-escolhe
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: handler select-*-device que escolhe um dispositivo (SR-082)
+    patterns:
+      - pattern: '$C.on($EV, ($E, $L, $CB, ...) => { ... $CB($ID); ... })'
+      - metavariable-regex:
+          metavariable: $EV
+          regex: "^['\"]select-(bluetooth-device|hid-device|serial-port|usb-device)['\"]$"
+      - metavariable-pattern:
+          metavariable: $ID
+          patterns:
+            - pattern-not: "''"
+
+  - id: esc-window-open-allow
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: setWindowOpenHandler que permite (SR-080)
+    patterns:
+      - pattern-inside: $W.setWindowOpenHandler(...)
+      - pattern-either:
+          - pattern: "{action: 'allow', ...}"
+          - pattern: '{action: "allow", ...}'
+
+  - id: esc-file-protocol
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: protocolo file:// registrado/interceptado ou loadFile (o app usa app://)
+    pattern-either:
+      - pattern: protocol.registerFileProtocol(...)
+      - pattern: protocol.interceptFileProtocol(...)
+      - pattern: $W.loadFile(...)
+
+  - id: esc-commandline-switch
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: switch de linha de comando que enfraquece a segurança (SR-086)
+    patterns:
+      - pattern-either:
+          - pattern: app.commandLine.appendSwitch($S, ...)
+          - pattern: app.commandLine.appendArgument($S)
+      - metavariable-regex:
+          metavariable: $S
+          regex: ".*(disable-web-security|no-sandbox|remote-debugging|ignore-certificate-errors|allow-running-insecure-content|disable-site-isolation-trials|js-flags|inspect|remote-allow-origins)"
+
+  - id: esc-utilityprocess-debug
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: utilityProcess/fork com depuração ou NODE_OPTIONS herdado (SR-086, SR-134)
+    pattern-either:
+      - patterns:
+          - pattern: '$U.fork($M, $A, {..., execArgv: $X, ...})'
+          - metavariable-regex:
+              metavariable: $X
+              regex: "(?s).*inspect"
+      - pattern: '$U.fork($M, $A, {..., env: {..., NODE_OPTIONS: $V, ...}, ...})'
+
+  - id: esc-session-particao
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: sessão/partição nova — confira hardenSession (SR-082/SR-085 em toda partição)
+    pattern-either:
+      - pattern: session.fromPartition(...)
+      - pattern: session.fromPath(...)
+      - pattern: '{..., partition: $P, ...}'
+
+  - id: esc-sem-guarda-session-created
+    languages: [typescript, javascript]
+    severity: INFO
+    message: "app.on('session-created') presente (prova de existência da guarda; 0 ocorrências = ausente)"
+    pattern: app.on('session-created', ...)

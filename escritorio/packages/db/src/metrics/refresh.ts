@@ -29,7 +29,7 @@ export class MetricsError extends Error {
 export interface RefreshOptions {
   /**
    * "Now" of the computation, in ms: recorded as `computed_ms` (defaults to `Date.now()`). Stored aggregates never
-   * depend on it otherwise; `elapsed_ms` of open agents is computed at read time (see queries.ts).
+   * depend on it otherwise; `elapsed_ms` and the partial `duration_ms` of open agents are computed at read time (see queries.ts).
    */
   readonly asOfMs?: number;
 }

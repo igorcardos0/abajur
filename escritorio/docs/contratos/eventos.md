@@ -2,9 +2,16 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.2 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-api, O2-BE-03c.1) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
+| 1.3 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-async-integracoes, O2-BE-03e.2) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
 
 ## Changelog
+- **1.3 (2026-10-28, backend-async-integracoes, O2-BE-03e.2, achado P-7)** — mudança compatível (o `schema_version`
+  continua `1`; nenhum schema mudou, `dedupKey` não mudou):
+  - **`session_end` de origem `sdk`** (novo produtor): o stream do SDK não tem mensagem de fim de sessão, então o host da
+    sessão hospedada gera o evento com `normalizeSdkSessionEnd` (novo, exportado de `@escritorio/contracts`, junto com
+    `SDK_SESSION_END_REASONS`) quando a sessão termina, e o manager do main gera o mesmo evento como reserva quando o
+    processo do host some sem tê-lo enviado. `payload` = só `{ reason }` (ver "Stream do SDK"). Antes disso uma sessão
+    hospedada parada continuava `active` no banco (o `statusOf` do ingestor só muda o status por evento).
 - **1.2 (2026-10-28, backend-api, O2-BE-03c.1)** — só documentação (o `schema_version` continua `1`; nenhum schema mudou),
   conforme o pedido `docs/techlead/pedidos/O1-BE-02b.md` §2:
   - **Arquivos do spool**: pasta do dia, nome do arquivo derivado da sessão, `unknown.jsonl` e **rotação** `-r<N>` a partir de
@@ -195,6 +202,23 @@ O callback programático do SDK (`options.hooks`) recebe o mesmo formato (spike 
 `normalizeSdkPermissionRequest` transforma um `canUseTool(toolName, input, { toolUseID, requestId, agentID })` em
 `permission_request` (ou `question` para `AskUserQuestion`), `source: "sdk"`.
 
+#### Fim da sessão hospedada (`normalizeSdkSessionEnd`, v1.3)
+O SDK não manda mensagem de fim de sessão. Quem gera o `session_end` (`source: "sdk"`, thread principal: **sem
+`agent_id`**, `payload: { reason }` e nada mais) é o próprio app, **uma vez por sessão**, só quando o `session_id` já é
+conhecido (depois do `system/init`). Ele passa pelo mesmo `redact` + `NormalizedEventSchema` dos demais eventos e chega ao
+ingestor como `sdk`; o banco passa a sessão a `ended` (`statusOf`).
+
+| `payload.reason` | Quem gera | Quando |
+|---|---|---|
+| `stopped` | host (`session-host/worker/host.ts`) | o usuário parou a sessão e o iterador do SDK terminou dentro do prazo (`stopGraceMs`) |
+| `forced` | host | o SDK não terminou dentro do prazo da parada e foi finalizado (`close()` + `abort`) |
+| `ended` | host | o iterador do SDK terminou ou falhou sozinho, ou o host caiu num erro não tratado (`crash()`) |
+| `host_exited` | manager do main (`session-host/manager.ts`), reserva | o processo do host saiu (crash, `kill()`, `dispose` que mata o filho) **sem** ter enviado `session_end`; `project_dir` = pasta da sessão do `start` |
+
+Ordem no canal do host: `event{session_end}` → (`fatal`) → `status` terminal (`stopped`/`ended`) → `exited`. O manager
+marca no registro quando vê um `session_end` vindo do host e, nesse caso, não manda a reserva; mensagens que chegam depois
+da saída do processo são descartadas, então no máximo um dos dois chega ao ingestor.
+
 ### Transcript (`normalizeTranscriptLine`)
 Só o que os hooks não dão: uma linha `type: "assistant"` com `message.usage` vira `usage` (`agent_id` = `agentId`,
 `parent_agent_id` = `meta.parent_agent_id` lido do `<sessao>/subagents/agent-<id>.meta.json`, `ts` = `timestamp`). Outras
@@ -213,7 +237,16 @@ linhas: `skipped: "transcript:<type>"`. Chamadas de ferramenta já vêm dos hook
 | `agent_start` / `agent_end` com `agent_id` | `agent\|<session_id>\|<agent_id>\|<kind>` (une `SubagentStart` e `task_started`) |
 | `usage` com `message_id` | `usage\|<session_id>\|<message_id>` (une os frames repetidos e SDK × transcript) |
 | `session_start` do SDK | `sdk-init\|<session_id>` (o `system/init` repetido por turno) |
+| `session_end` do SDK (v1.3) | `event\|<event_id>` (sem chave por sessão: ver nota abaixo) |
 | demais (**sem `tool_use_id`**) | `event\|<event_id>`: não há identidade entre origens. É o caso de `SessionStart`, `UserPromptSubmit`, `Stop`, `Notification`, `PermissionRequest` (hook) e `user_action`. O ingestor guarda todas as origens recebidas (SR-043); para sessões hospedadas o estado vem só de `sdk` e os eventos de hook dessas sessões são "não confirmados" (SR-049) |
+
+**`session_end` do SDK e idempotência (v1.3).** Um reenvio do mesmo evento (mesmo `event_id`) é descartado pelo `UNIQUE` de
+`event_id`; um segundo `session_end` **distinto** é um evento novo e é guardado (não é engolido). A garantia de "um por
+sessão" fica nos produtores (flag no host; o manager só manda a reserva se não viu o do host; mensagens depois da saída do
+processo são descartadas). Uma chave por sessão (`sdk-end|<session_id>`) foi avaliada e **não** adotada: exigiria mudar
+junto a expressão `EXPECTED_DEDUP_KEY` de `packages/db/src/quality/integrity.ts` (senão a verificação
+`dedup_key_mismatch` acusaria as linhas novas) e engoliria um segundo fim legítimo se as sessões hospedadas passarem a
+ser retomadas (`resume`) com o mesmo `session_id`.
 
 `tool_use_id` igual nos hooks e no stream do SDK: provado no spike g3 (`toolu_01NEzC8TjzmY65WouqPWHz4Y` no bloco `tool_use`, no
 `PreToolUse` e no `PostToolUse`) e no g7/g9 (subagente e callback programático).
@@ -233,6 +266,7 @@ linhas: `skipped: "transcript:<type>"`. Chamadas de ferramenta já vêm dos hook
 - Hook: o stdin inteiro (já mascarado pelo hook, REC-06).
 - SDK: para `tool_*`/`question`, `{ block, uuid, parent_tool_use_id, agent_id?, subagent_type? }`; para os demais, a mensagem
   inteira. Para `permission_request`/`question` do `canUseTool`: `{ toolName, input, toolUseID, requestId, agentID }`.
+  Para o `session_end` da sessão hospedada (v1.3): só `{ reason }`.
 - Transcript: a linha inteira.
 
 ## Depois do normalizador: `redact` e campos estruturais (SR-064)

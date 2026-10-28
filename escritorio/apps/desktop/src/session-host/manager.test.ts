@@ -1,4 +1,12 @@
-import { ProblemSchema, uuidv7, type Problem, type Result } from '@escritorio/contracts';
+import {
+  isUuidV7,
+  NormalizedEventSchema,
+  ProblemSchema,
+  uuidv7,
+  type NormalizedEvent,
+  type Problem,
+  type Result,
+} from '@escritorio/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { buildUtilityEnv } from './env.ts';
@@ -16,8 +24,10 @@ import {
   KEY_CANARY,
   sampleEvent,
   sampleInteraction,
+  SAMPLE_CWD,
   SAMPLE_MESSAGE_ID,
   SAMPLE_REQUEST_ID,
+  sessionEndEvent,
   validStartInput,
   waitFor,
   type FakeHostOptions,
@@ -86,7 +96,11 @@ async function startSession(
   overrides: Record<string, unknown> = {},
 ): Promise<{ id: string; sessionId: string }> {
   const started = unwrap(await s.manager.start(input(overrides)));
-  await waitFor(() => s.manager.list().some((x) => x.hostedSessionId === started.hostedSessionId && x.sessionId !== null));
+  await waitFor(() =>
+    s.manager
+      .list()
+      .some((x) => x.hostedSessionId === started.hostedSessionId && x.sessionId !== null),
+  );
   const info = s.manager.list().find((x) => x.hostedSessionId === started.hostedSessionId);
   return { id: started.hostedSessionId, sessionId: info?.sessionId ?? '' };
 }
@@ -124,7 +138,12 @@ describe('start', () => {
     const { id, sessionId } = await startSession(s);
     expect(sessionId).toMatch(/^sess_/);
     expect(s.manager.list()).toEqual([
-      expect.objectContaining({ hostedSessionId: id, sessionId, state: 'running', access: 'claude-login' }),
+      expect.objectContaining({
+        hostedSessionId: id,
+        sessionId,
+        state: 'running',
+        access: 'claude-login',
+      }),
     ]);
     const byClaudeId = await s.manager.send({ sessionId }, { text: 'oi' });
     expect(byClaudeId.ok).toBe(true);
@@ -166,9 +185,7 @@ describe('start', () => {
           { mode: 'auto' },
         ),
       ),
-      failure(
-        await s.manager.start(input({ cwd: 'C:\\', access: 'api-key' })),
-      ),
+      failure(await s.manager.start(input({ cwd: 'C:\\', access: 'api-key' }))),
     ];
     // A host that echoes the key in an error detail is masked before it reaches the caller.
     s.runtime.options.startAck = 'error';
@@ -337,10 +354,7 @@ describe('start', () => {
     const s = setup({}, { maxSessions: 2 });
     const results = await Promise.all([1, 2, 3, 4].map(() => s.manager.start(input())));
     expect(results.filter((r) => r.ok)).toHaveLength(2);
-    expect(results.flatMap((r) => (r.ok ? [] : [r.error.code]))).toEqual([
-      'CONFLICT',
-      'CONFLICT',
-    ]);
+    expect(results.flatMap((r) => (r.ok ? [] : [r.error.code]))).toEqual(['CONFLICT', 'CONFLICT']);
   });
 
   it('keeps sessions independent: one process each, ids distinct', async () => {
@@ -351,7 +365,9 @@ describe('start', () => {
     expect(s.runtime.children).toHaveLength(2);
     expect(s.runtime.hosts()[0]?.received).toHaveLength(1);
     s.runtime.children[0]?.exit(1);
-    await waitFor(() => s.manager.list().find((x) => x.hostedSessionId === a.id)?.state === 'ended');
+    await waitFor(
+      () => s.manager.list().find((x) => x.hostedSessionId === a.id)?.state === 'ended',
+    );
     expect(s.manager.list().find((x) => x.hostedSessionId === b.id)?.state).toBe('running');
     expect((await s.manager.send({ hostedSessionId: b.id }, { text: 'ainda vivo' })).ok).toBe(true);
   });
@@ -426,7 +442,12 @@ describe('session commands', () => {
     expect(received()).toBe(1);
 
     expect(
-      unwrap(await s.manager.setPermissionMode(ref, { mode: 'acceptEdits', permissiveConfirmedByMain: true })),
+      unwrap(
+        await s.manager.setPermissionMode(ref, {
+          mode: 'acceptEdits',
+          permissiveConfirmedByMain: true,
+        }),
+      ),
     ).toEqual({ mode: 'acceptEdits' });
     expect(s.manager.list()[0]?.permissionMode).toBe('acceptEdits');
     // auto is more open than acceptEdits: elevation again.
@@ -434,7 +455,9 @@ describe('session commands', () => {
       'PERMISSION_MODE_NOT_ALLOWED',
     );
     // Going back down is free.
-    expect(unwrap(await s.manager.setPermissionMode(ref, { mode: 'default' }))).toEqual({ mode: 'default' });
+    expect(unwrap(await s.manager.setPermissionMode(ref, { mode: 'default' }))).toEqual({
+      mode: 'default',
+    });
     // And default -> plan -> default is an elevation at the second step.
     unwrap(await s.manager.setPermissionMode(ref, { mode: 'plan' }));
     expect(failure(await s.manager.setPermissionMode(ref, { mode: 'default' })).code).toBe(
@@ -448,11 +471,13 @@ describe('session commands', () => {
     expect(failure(await s.manager.send({ hostedSessionId: uuidv7() }, { text: 'x' })).code).toBe(
       'SESSION_NOT_FOUND',
     );
-    expect(failure(await s.manager.send({ sessionId: 'sess_inexistente1' }, { text: 'x' })).code).toBe(
+    expect(
+      failure(await s.manager.send({ sessionId: 'sess_inexistente1' }, { text: 'x' })).code,
+    ).toBe('SESSION_NOT_FOUND');
+    expect(failure(await s.manager.send({}, { text: 'x' })).code).toBe('SESSION_NOT_FOUND');
+    expect(failure(await s.manager.stop({ hostedSessionId: uuidv7() })).code).toBe(
       'SESSION_NOT_FOUND',
     );
-    expect(failure(await s.manager.send({}, { text: 'x' })).code).toBe('SESSION_NOT_FOUND');
-    expect(failure(await s.manager.stop({ hostedSessionId: uuidv7() })).code).toBe('SESSION_NOT_FOUND');
   });
 
   it('SESSION_NOT_ACTIVE for a session that has ended', async () => {
@@ -490,7 +515,9 @@ describe('session commands', () => {
     const pending = s.manager.interrupt({ hostedSessionId: id }, {});
     await waitFor(() => (s.runtime.hosts()[0]?.received.length ?? 0) === 2);
     const sent = s.runtime.hosts()[0]?.received[1] as { cmdId: string };
-    s.runtime.hosts()[0]?.send({ v: 1, type: 'ack', cmdId: sent.cmdId, ok: true, data: { wrong: 1 } });
+    s.runtime
+      .hosts()[0]
+      ?.send({ v: 1, type: 'ack', cmdId: sent.cmdId, ok: true, data: { wrong: 1 } });
     expect(failure(await pending).code).toBe('HOST_UNAVAILABLE');
   });
 
@@ -513,7 +540,12 @@ describe('session commands', () => {
       type: 'ack',
       cmdId: sent.cmdId,
       ok: false,
-      error: { type: 'urn:escritorio:problem:request-not-found', title: 'Pedido não encontrado', status: 404, code: 'REQUEST_NOT_FOUND' },
+      error: {
+        type: 'urn:escritorio:problem:request-not-found',
+        title: 'Pedido não encontrado',
+        status: 404,
+        code: 'REQUEST_NOT_FOUND',
+      },
     });
     expect(failure(await pending).code).toBe('REQUEST_NOT_FOUND');
   });
@@ -530,7 +562,11 @@ describe('events from the host', () => {
     host?.send({
       v: 1,
       type: 'message_status',
-      status: { messageId: SAMPLE_MESSAGE_ID, status: 'delivered', updatedAt: '2026-10-28T12:00:01.000Z' },
+      status: {
+        messageId: SAMPLE_MESSAGE_ID,
+        status: 'delivered',
+        updatedAt: '2026-10-28T12:00:01.000Z',
+      },
     });
     await waitFor(() => s.events.length >= 5);
     expect(s.events.map((e) => e.message.type)).toEqual([
@@ -596,7 +632,9 @@ describe('unexpected exit of the host process', () => {
   it('reports fatal + ended with a safe problem, closes pending cards and fails pending commands', async () => {
     const s = setup({ ackCommands: false });
     const { id, sessionId } = await startSession(s);
-    s.runtime.hosts()[0]?.send({ v: 1, type: 'interaction', interaction: sampleInteraction({ sessionId }) });
+    s.runtime
+      .hosts()[0]
+      ?.send({ v: 1, type: 'interaction', interaction: sampleInteraction({ sessionId }) });
     await waitFor(() => s.events.some((e) => e.message.type === 'interaction'));
     const pendingSend = s.manager.send({ hostedSessionId: id }, { text: 'x' });
     await waitFor(() => (s.runtime.hosts()[0]?.received.length ?? 0) === 2);
@@ -605,41 +643,141 @@ describe('unexpected exit of the host process', () => {
 
     expect(failure(await pendingSend).code).toBe('HOST_UNAVAILABLE');
     const tail = s.events.slice(2).map((e) => e.message);
-    expect(tail.map((m) => m.type)).toEqual(['interaction_resolved', 'fatal', 'status']);
+    expect(tail.map((m) => m.type)).toEqual(['interaction_resolved', 'event', 'fatal', 'status']);
     expect(tail[0]).toMatchObject({
       resolved: { requestId: SAMPLE_REQUEST_ID, sessionId, outcome: 'session_closed' },
     });
-    const fatal = tail[1] as { error: Problem };
+    expect(tail[1]).toMatchObject({
+      type: 'event',
+      event: { kind: 'session_end', session_id: sessionId, payload: { reason: 'host_exited' } },
+    });
+    const fatal = tail[2] as { error: Problem };
     expect(fatal.error.code).toBe('HOST_UNAVAILABLE');
     expect(ProblemSchema.safeParse(fatal.error).success).toBe(true);
     expect(JSON.stringify(fatal)).not.toMatch(/\bat\b.*\(|[A-Za-z]:\\/);
-    expect(tail[2]).toMatchObject({ type: 'status', state: 'ended' });
+    expect(tail[3]).toMatchObject({ type: 'status', state: 'ended' });
     expect(s.manager.list()[0]?.state).toBe('ended');
     expect(failure(await s.manager.send({ hostedSessionId: id }, { text: 'y' })).code).toBe(
       'SESSION_NOT_ACTIVE',
     );
   });
 
-  it('is quiet when the exit follows a status the host already reported', async () => {
+  it('is quiet when the exit follows the session_end and the status the host already reported', async () => {
     const s = setup();
-    const { id } = await startSession(s);
+    const { id, sessionId } = await startSession(s);
+    s.runtime.hosts()[0]?.send({ v: 1, type: 'event', event: sessionEndEvent(sessionId, 'ended') });
     s.runtime.hosts()[0]?.send({ v: 1, type: 'status', state: 'ended' });
     await waitFor(() => s.events.some((e) => e.message.type === 'status'));
     s.runtime.children[0]?.exit(0);
     await waitFor(() => s.manager.list()[0]?.state === 'ended');
-    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'status']);
+    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'event', 'status']);
     expect(failure(await s.manager.stop({ hostedSessionId: id })).code).toBe('SESSION_NOT_ACTIVE');
   });
 
   it('kills a host that reports fatal but stays alive', async () => {
     const s = setup();
     await startSession(s);
-    s.runtime.hosts()[0]?.send({ v: 1, type: 'fatal', error: { type: 'urn:escritorio:problem:internal-error', title: 'Erro interno', status: 500, code: 'INTERNAL_ERROR' } });
+    s.runtime.hosts()[0]?.send({
+      v: 1,
+      type: 'fatal',
+      error: {
+        type: 'urn:escritorio:problem:internal-error',
+        title: 'Erro interno',
+        status: 500,
+        code: 'INTERNAL_ERROR',
+      },
+    });
     await waitFor(() => s.runtime.children[0]?.exited === true);
     expect(s.runtime.children[0]?.killCount).toBe(1);
     const types = s.events.map((e) => e.message.type);
     expect(types.filter((t) => t === 'fatal')).toHaveLength(1);
     expect(types.at(-1)).toBe('status');
+  });
+});
+
+// ------------------------------------------------------------------- session_end fallback (P-7)
+
+function sessionEnds(s: Setup): NormalizedEvent[] {
+  return s.events.flatMap((e) =>
+    e.message.type === 'event' && e.message.event.kind === 'session_end' ? [e.message.event] : [],
+  );
+}
+
+describe('session_end fallback (O2-BE-03e.2, P-7)', () => {
+  it('an abrupt exit without session_end publishes one host_exited session_end before fatal/status', async () => {
+    const s = setup();
+    const { id, sessionId } = await startSession(s);
+    s.runtime.children[0]?.exit(9);
+    await waitFor(() => s.manager.list()[0]?.state === 'ended');
+    const ends = sessionEnds(s);
+    expect(ends).toHaveLength(1);
+    const end = ends[0];
+    expect(NormalizedEventSchema.safeParse(end).success).toBe(true);
+    expect(end).toMatchObject({
+      source: 'sdk',
+      kind: 'session_end',
+      session_id: sessionId,
+      project_dir: SAMPLE_CWD,
+      payload: { reason: 'host_exited' },
+    });
+    expect(end?.agent_id).toBeUndefined();
+    expect(isUuidV7(end?.event_id ?? '')).toBe(true);
+    expect(Object.keys(end?.payload ?? {})).toEqual(['reason']);
+    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'event', 'fatal', 'status']);
+    expect(s.events.every((e) => e.hostedSessionId === id)).toBe(true);
+    expect(s.logs.some((l) => l.event === 'session_end_fallback')).toBe(true);
+    // A late exit notification changes nothing.
+    s.runtime.children[0]?.exit(1);
+    expect(sessionEnds(s)).toHaveLength(1);
+  });
+
+  it('a session_end already sent by the host is not duplicated by the exit', async () => {
+    const s = setup();
+    const { sessionId } = await startSession(s);
+    s.runtime.hosts()[0]?.send({ v: 1, type: 'event', event: sessionEndEvent(sessionId, 'ended') });
+    await waitFor(() => sessionEnds(s).length === 1);
+    s.runtime.children[0]?.exit(1);
+    await waitFor(() => s.manager.list()[0]?.state === 'ended');
+    expect(sessionEnds(s)).toHaveLength(1);
+    expect(sessionEnds(s)[0]?.payload).toEqual({ reason: 'ended' });
+    expect(s.logs.some((l) => l.event === 'session_end_fallback')).toBe(false);
+  });
+
+  it('a normal stop: the host session_end arrives once, the manager adds nothing', async () => {
+    const s = setup({ exitDelayMs: 10 });
+    const { id } = await startSession(s);
+    unwrap(await s.manager.stop({ hostedSessionId: id }));
+    expect(sessionEnds(s).map((e) => e.payload)).toEqual([{ reason: 'stopped' }]);
+    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'event', 'status']);
+  });
+
+  it('a host killed by the stop (never answers) gets the fallback once, before the stopped status', async () => {
+    const s = setup({ stopBehavior: 'silent' }, { ackTimeoutMs: 150 });
+    const { id } = await startSession(s, { stopGraceMs: 30 });
+    unwrap(await s.manager.stop({ hostedSessionId: id }));
+    expect(s.runtime.children[0]?.killCount).toBe(1);
+    expect(sessionEnds(s).map((e) => e.payload)).toEqual([{ reason: 'host_exited' }]);
+    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'event', 'status']);
+  });
+
+  it('dispose killing hosts that do not stop: one fallback per session', async () => {
+    const s = setup({ stopBehavior: 'silent' }, { disposeTimeoutMs: 100 });
+    for (let i = 0; i < 2; i += 1) await startSession(s, { stopGraceMs: 5000 });
+    await s.manager.dispose();
+    const ends = sessionEnds(s);
+    expect(ends).toHaveLength(2);
+    expect(new Set(ends.map((e) => e.session_id)).size).toBe(2);
+    expect(ends.every((e) => e.payload.reason === 'host_exited')).toBe(true);
+  });
+
+  it('no session id known (the host never reported started): no session_end', async () => {
+    const s = setup({ emitStarted: false });
+    const started = unwrap(await s.manager.start(input()));
+    expect(started.sessionId).toBeNull();
+    s.runtime.children[0]?.exit(1);
+    await waitFor(() => s.manager.list()[0]?.state === 'ended');
+    expect(sessionEnds(s)).toHaveLength(0);
+    expect(s.events.map((e) => e.message.type)).toEqual(['fatal', 'status']);
   });
 });
 
@@ -688,7 +826,9 @@ describe('stop (REC-11, SR-095/096)', () => {
     ]);
     expect(a).toEqual(b);
     expect(a.ok).toBe(true);
-    const stops = (s.runtime.hosts()[0]?.received ?? []).filter((m) => (m as { type: string }).type === 'stop');
+    const stops = (s.runtime.hosts()[0]?.received ?? []).filter(
+      (m) => (m as { type: string }).type === 'stop',
+    );
     expect(stops).toHaveLength(1);
   });
 
@@ -714,9 +854,9 @@ describe('dispose (SR-095)', () => {
     expect(elapsed).toBeLessThan(170);
     expect(s.runtime.children.every((c) => c.exited)).toBe(true);
     expect(s.runtime.children.every((c) => c.killCount === 0)).toBe(true);
-    const stops = s.runtime.hosts().map(
-      (h) => h.received.filter((m) => (m as { type: string }).type === 'stop').length,
-    );
+    const stops = s.runtime
+      .hosts()
+      .map((h) => h.received.filter((m) => (m as { type: string }).type === 'stop').length);
     expect(stops).toEqual([1, 1, 1]);
     expect(failure(await s.manager.start(input())).code).toBe('HOST_UNAVAILABLE');
   });
@@ -747,7 +887,7 @@ describe('dispose (SR-095)', () => {
     const s = setup();
     await startSession(s);
     await s.manager.dispose();
-    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'status']);
+    expect(s.events.map((e) => e.message.type)).toEqual(['started', 'event', 'status']);
   });
 
   it('does not leave a half-started session behind', async () => {

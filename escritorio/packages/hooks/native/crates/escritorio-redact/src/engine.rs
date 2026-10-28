@@ -20,13 +20,17 @@
 //!      continuation line;
 //!    - SEC-004b clip: a span that overlaps only markers is accepted as its free pieces (same type and rule);
 //!    - growth: a span that covers spans of the same rule from other views replaces them (the token was split there);
+//!    - absorption (1.1.4, CORR-04): a span found by a value search (known secret, walker value, propagation) never
+//!      stops a longer one: any span that overlaps it absorbs it, and a value or whole-base64 span absorbs every
+//!      non-marker span it overlaps; the union replaces them ([`Pass::absorb`]);
 //!    - SEC-018 tail: a whole mask of a rule of kind `jwt` or `header` is extended at once over the following
 //!      `[A-Za-z0-9+/=_.~-]` of the pass text, up to the first position already covered, and then past markers
 //!      (SEC-004b: the tail characters after a marker that starts right there become one more span);
 //! 5. continuation lines (SR-059 b) after the anchors of step 4, then after every detection, in the text of its view;
-//! 6. SEC-005, the base64 sequences of the pass text that no accepted span overlaps (see
-//!    [`views::find_base64_sequences`]): the first `max_sequences` are decoded and rescanned (known secrets, then the
-//!    rules by priority), a hit masks the whole sequence with the type of the hit; a miss on a sequence longer than
+//! 6. SEC-005, the base64 sequences of the pass text that accepted spans do not cover WHOLE (1.1.4: a partly covered
+//!    one is still decoded; see [`views::find_base64_sequences`]): the first `max_sequences` are decoded and rescanned
+//!    (known secrets, then the rules by priority), a hit masks the whole sequence with the type of the hit (absorbing
+//!    the spans inside it); a miss on a sequence longer than
 //!    `max_decoded_bytes`, and every printable sequence after the `max_sequences`-th, is masked whole as
 //!    `base64_nao_examinado`;
 //! 7. every detected value with ≥ [`PROPAGATE_MIN_CHARS`] code points and ≤ [`MAX_PROPAGATED_UNITS`] UTF-16 units is
@@ -34,9 +38,11 @@
 //!    the token tail re-applies it at each occurrence;
 //! 8. the accepted spans (markers excluded) are replaced by `[REDACTED:<type>]`.
 //!
-//! The final check of `redact_event` (`raw_only`, `jsonFinal` of the TS) uses the raw view only, never extends a
-//! token tail, and accepts only spans that lie inside ONE string literal of the serialized JSON without splitting an
-//! escape sequence ([`Layout`]), so its output is still valid JSON.
+//! The final check of `redact_event` (`raw_only`, `jsonFinal` of the TS) uses the raw view only and fits every span
+//! inside ONE string literal of the serialized JSON, widened to whole escape sequences ([`Layout::fit`]), so its
+//! output is still valid JSON; a value (known secret, walker value, propagation) found over a number or
+//! `true`/`false`/`null` fails closed (1.1.4: never a silent drop). The token tail stays inside the literal of its
+//! span (1.1.4: it used to be switched off there).
 //!
 //! The pass is a pure function of its text (a marker of ours and a forged one are the same thing), which is what
 //! makes `redact(redact(x)) == redact(x)` (SR-056). Rust-only: a view whose NFKC could not be mapped back locates a
@@ -255,6 +261,19 @@ struct Rec<'a> {
     /// propagation).
     rule: Option<usize>,
     view: usize,
+    /// Found by a value search (known secret, walker value, propagation): any span that overlaps it absorbs it (1.1.4).
+    value: bool,
+}
+
+/// Where an accepted span comes from (`Origin` of the TS, 1.1.4, CORR-04). `Value` (known secret, walker value,
+/// propagated value) and `Base64` (a whole decoded sequence) are secrets in their whole extent: such a span absorbs
+/// the non-marker spans it overlaps. Any span absorbs the value spans it overlaps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Rule,
+    Value,
+    Base64,
+    Continuation,
 }
 
 /// Non-overlapping accepted spans of the pass text, keyed by start (`SpanSet` of the TS; every operation is
@@ -283,22 +302,34 @@ impl<'a> Accepted<'a> {
         true
     }
 
-    /// End of the run of tail characters of `text` from `from`, stopping before the first span that starts at or
-    /// after `from` (spans do not overlap, so that is the first covered position).
-    fn tail_end(&self, from: usize, text: &[u8]) -> usize {
-        let bound = self.0.range(from..).next().map_or(text.len(), |(k, _)| *k);
+    /// Every position of `[s, e)` is covered by some span (`SpanSet.covers` of the TS).
+    fn covers(&self, s: usize, e: usize) -> bool {
+        let mut p = s;
+        while p < e {
+            match self.0.range(..=p).next_back() {
+                Some((_, r)) if r.end > p => p = r.end,
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// End of the run of tail positions (`ok`) from `from`, stopping before the first span that starts at or after
+    /// `from` (spans do not overlap, so that is the first covered position).
+    fn tail_end(&self, from: usize, ok: &impl Fn(usize) -> bool) -> usize {
+        let bound = self.0.range(from..).next().map_or(usize::MAX, |(k, _)| *k);
         let mut to = from;
-        while to < bound && text.get(to).copied().is_some_and(is_tail_char) {
+        while to < bound && ok(to) {
             to += 1;
         }
         to
     }
 
-    /// SEC-018: grows the span that starts at `s` over the tail characters of `text`, up to the first position
-    /// already covered (`SpanSet.extend` of the TS).
-    fn extend(&mut self, s: usize, text: &[u8]) {
+    /// SEC-018: grows the span that starts at `s` over the tail positions (`ok`), up to the first position already
+    /// covered (`SpanSet.extend` of the TS).
+    fn extend(&mut self, s: usize, ok: &impl Fn(usize) -> bool) {
         let Some(end) = self.0.get(&s).map(|r| r.end) else { return };
-        let to = self.tail_end(end, text);
+        let to = self.tail_end(end, ok);
         if let Some(r) = self.0.get_mut(&s) {
             r.end = to;
         }
@@ -317,6 +348,13 @@ impl<'a> Accepted<'a> {
 struct Layout {
     id: Vec<u32>,
     cont: Vec<bool>,
+    /// Position of the closing quote of each literal (index = literal id; text length when unterminated).
+    end: Vec<usize>,
+}
+
+/// JSON punctuation and blanks (`JSON_PUNCT` of the TS): what may sit between string literals without being a value.
+fn is_json_punct(b: u8) -> bool {
+    b"{}[],:\" \t\r\n".contains(&b)
 }
 
 impl Layout {
@@ -325,6 +363,7 @@ impl Layout {
         let n = b.len();
         let mut id = vec![0u32; n + 1];
         let mut cont = vec![false; n + 1];
+        let mut end = vec![0usize];
         let (mut current, mut next) = (0u32, 0u32);
         let mut i = 0usize;
         while let Some(&c) = b.get(i) {
@@ -332,11 +371,15 @@ impl Layout {
                 if c == b'"' {
                     next = next.saturating_add(1);
                     current = next;
+                    end.push(n);
                 }
                 i += 1;
                 continue;
             }
             if c == b'"' {
+                if let Some(x) = end.get_mut(current as usize) {
+                    *x = i;
+                }
                 current = 0;
                 i += 1;
                 continue;
@@ -360,15 +403,56 @@ impl Layout {
             }
             i += 1;
         }
-        Layout { id, cont }
+        Layout { id, cont, end }
     }
 
-    /// The span lies inside one string literal and neither starts nor ends inside an escape sequence.
-    fn allows(&self, s: usize, e: usize) -> bool {
-        let id = |i: usize| self.id.get(i).copied().unwrap_or(0);
-        let cont = |i: usize| self.cont.get(i).copied().unwrap_or(true);
-        let sid = id(s);
-        sid != 0 && e > s && id(e - 1) == sid && !cont(s) && !cont(e)
+    fn id_at(&self, i: usize) -> u32 {
+        self.id.get(i).copied().unwrap_or(0)
+    }
+
+    fn cont_at(&self, i: usize) -> bool {
+        self.cont.get(i).copied().unwrap_or(false)
+    }
+
+    /// `fitToLiteral` of the TS (1.1.4, CORR-04 item 3): fits `[s, e)` of the serialized JSON to its string literals
+    /// so the output stays valid JSON, never by dropping a span in silence. Inside a literal: cut at the closing quote
+    /// of that literal and widened to whole escape sequences at both ends. Outside any literal, with a position before
+    /// the first literal reached that is not JSON punctuation or a blank (a number, `true`, `false`, `null`): a VALUE
+    /// span (`value`: known secret, walker value, propagated value — an exact secret) cannot be masked in place →
+    /// `Err` (the event fails closed); a rule, base64 or continuation span there is an artifact of the serialization
+    /// (a pattern that ran across `","` into the next field) → dropped (`Ok(None)`), as before. Punctuation only → the
+    /// span starts at the first literal it reaches, or is dropped when it reaches none.
+    fn fit(&self, text: &[u8], s: usize, e: usize, value: bool) -> Result<Option<(usize, usize)>, Fail> {
+        let mut a = s;
+        while a < e && self.id_at(a) == 0 {
+            if !text.get(a).copied().is_some_and(is_json_punct) {
+                return if value { Err(Fail::Exception) } else { Ok(None) };
+            }
+            a += 1;
+        }
+        if a >= e {
+            return Ok(None);
+        }
+        let lit = self.id_at(a) as usize;
+        while a > 0 && self.cont_at(a) {
+            a -= 1;
+        }
+        let mut b = e.min(self.end.get(lit).copied().unwrap_or(text.len()));
+        while b < text.len() && self.cont_at(b) {
+            b += 1;
+        }
+        Ok(Some((a, b)))
+    }
+}
+
+/// Token-tail positions after a span that starts at `from` (SEC-018, `tailFrom` of the TS): `[A-Za-z0-9+/=_.~-]`;
+/// in the final JSON pass (1.1.4) only inside the string literal of that span and never inside an escape sequence
+/// (the tail used to be switched off there, which left the end of a long token in clear).
+fn tail_pred<'t>(text: &'t [u8], layout: Option<&'t Layout>, from: usize) -> impl Fn(usize) -> bool + 't {
+    let lit = layout.map(|l| l.id_at(from));
+    move |at| {
+        text.get(at).copied().is_some_and(is_tail_char)
+            && layout.zip(lit).is_none_or(|(l, id)| l.id_at(at) == id && !l.cont_at(at))
     }
 }
 
@@ -487,8 +571,8 @@ struct Det<'a> {
 /// What [`Pass::accept_range`] did with a span.
 enum Outcome {
     Rejected,
-    /// Accepted as one span.
-    Whole,
+    /// Accepted as one span, which starts at this position (an absorbing union may start before the range).
+    Whole(usize),
     /// Only its free pieces around markers were accepted (SEC-004b).
     Clipped,
 }
@@ -559,22 +643,69 @@ impl<'p, 'a> Pass<'p, 'a> {
             }
             return true;
         }
-        old.iter().all(|(_, o)| is_marker(o) || (o.rule == Some(ri) && o.view != vi))
+        // Same-rule overlap from another view, or value spans (1.1.4): `accept_range` decides whether it grows over
+        // or absorbs them.
+        old.iter().all(|(_, o)| is_marker(o) || o.value || (o.rule == Some(ri) && o.view != vi))
     }
 
-    /// Adds `[a, b)` (pass-text coordinates). It overlaps only markers → its free pieces are accepted on their own
-    /// (`clipAroundMarkers`, SEC-004b); it overlaps only spans of the same rule from other views that it covers → it
-    /// replaces them (`grows`); anything else → rejected.
-    fn accept_range(&mut self, vi: usize, a: usize, b: usize, kind: &'a str, rule: Option<usize>) -> Outcome {
-        if self.layout.as_ref().is_some_and(|l| !l.allows(a, b)) {
-            return Outcome::Rejected;
+    /// `absorb` of the TS (1.1.4, CORR-04 items 1 and 2): `[a, b)` overlaps the non-marker spans `old`. A span from a
+    /// value search or a whole base64 sequence absorbs them; any span absorbs value spans. The union of all of them
+    /// replaces them, so a short value accepted first never leaves the rest of a longer secret that contains it (or
+    /// overlaps it) in clear. The union takes the type, rule and view of the new span when it covers every old span,
+    /// else those of the first old span; it is a value span only if all its pieces are. A span that adds no position
+    /// is dropped as before. `None` = rejected; `Some(start)` = start of the union.
+    fn absorb(&mut self, a: usize, b: usize, rec: Rec<'a>, old: &[(usize, Rec<'a>)], origin: Origin) -> Option<usize> {
+        let (&(first_start, first), &(_, last)) = (old.first()?, old.last()?);
+        if old.iter().any(|(_, o)| is_marker(o)) {
+            return None;
         }
-        let rec = Rec { end: b, kind, rule, view: vi };
+        let absorbing = matches!(origin, Origin::Value | Origin::Base64);
+        if !absorbing && !old.iter().all(|(_, o)| o.value) {
+            return None;
+        }
+        if self.accepted.covers(a, b) {
+            return None;
+        }
+        let covers = old.iter().all(|(os, o)| *os >= a && o.end <= b);
+        let label = if covers { rec } else { first };
+        let start = a.min(first_start);
+        let union = Rec {
+            end: b.max(last.end),
+            kind: label.kind,
+            rule: label.rule,
+            view: label.view,
+            value: rec.value && old.iter().all(|(_, o)| o.value),
+        };
+        self.accepted.replace(old, start, union);
+        Some(start)
+    }
+
+    /// Adds `[a, b)` (pass-text coordinates; in the final JSON pass first fitted to the string literals, [`Layout::fit`]).
+    /// It overlaps only markers → its free pieces are accepted on their own (`clipAroundMarkers`, SEC-004b); it overlaps
+    /// only spans of the same rule from other views that it covers → it replaces them (`grows`); it may absorb what it
+    /// overlaps → the union replaces them ([`Pass::absorb`]); anything else → rejected.
+    fn accept_range(
+        &mut self,
+        vi: usize,
+        a: usize,
+        b: usize,
+        kind: &'a str,
+        rule: Option<usize>,
+        origin: Origin,
+    ) -> Result<Outcome, Fail> {
+        let (a, b) = match &self.layout {
+            Some(l) => match l.fit(self.cur.as_bytes(), a, b, origin == Origin::Value)? {
+                Some(r) => r,
+                None => return Ok(Outcome::Rejected),
+            },
+            None => (a, b),
+        };
+        let rec = Rec { end: b, kind, rule, view: vi, value: origin == Origin::Value };
         if self.accepted.add(a, rec) {
-            return Outcome::Whole;
+            return Ok(Outcome::Whole(a));
         }
         if a >= b {
-            return Outcome::Rejected;
+            return Ok(Outcome::Rejected);
         }
         let old = self.accepted.overlapping(a, b);
         if !old.is_empty() && old.iter().all(|(_, o)| is_marker(o)) {
@@ -585,18 +716,18 @@ impl<'p, 'a> Pass<'p, 'a> {
                     self.dets.push(Det { view: 0, start: from, end: to, kind, tail: false });
                 }
             }
-            return if added { Outcome::Clipped } else { Outcome::Rejected };
+            return Ok(if added { Outcome::Clipped } else { Outcome::Rejected });
         }
         // The same rule found, in another view, a larger occurrence of a token it had masked in part (a token split
         // by an invisible character or an escape): the union is the real extent of the token.
         let grows = rule.is_some()
             && !old.is_empty()
             && old.iter().all(|(os, o)| o.rule == rule && o.view != vi && *os >= a && o.end <= b);
-        if !grows {
-            return Outcome::Rejected;
+        if grows {
+            self.accepted.replace(&old, a, rec);
+            return Ok(Outcome::Whole(a));
         }
-        self.accepted.replace(&old, a, rec);
-        Outcome::Whole
+        Ok(self.absorb(a, b, rec, &old, origin).map_or(Outcome::Rejected, Outcome::Whole))
     }
 
     /// SEC-004b `tailPastMarkers`: a marker right at the end of the tail does not stop it. The tail characters after
@@ -605,14 +736,16 @@ impl<'p, 'a> Pass<'p, 'a> {
     /// unmasked and ends the tail unless another marker starts right after it.
     fn tail_past_markers(&mut self, s: usize) {
         let Some(span) = self.accepted.0.get(&s).copied() else { return };
-        let text = self.cur.as_bytes();
+        let cur: &'p str = self.cur;
+        let text = cur.as_bytes();
+        let ok = tail_pred(text, self.layout.as_ref(), s);
         let mut end = span.end;
         loop {
             let Some(m) = self.accepted.0.get(&end).copied() else { return };
             if !is_marker(&m) {
                 return;
             }
-            let to = self.accepted.tail_end(m.end, text);
+            let to = self.accepted.tail_end(m.end, &ok);
             if to == m.end {
                 end = m.end;
                 continue;
@@ -635,11 +768,20 @@ impl<'p, 'a> Pass<'p, 'a> {
     /// `accept` of the TS: maps `[s, e)` of view `vi` to the pass text and accepts it; a whole span takes the token
     /// tail when `tail` (SEC-018; then past free markers, SEC-004b) and is recorded as a detection (the matched
     /// value, without the tail: propagation searches it and re-applies the tail).
-    fn accept(&mut self, vi: usize, s: usize, e: usize, kind: &'a str, rule: Option<usize>, tail: bool) -> bool {
-        let tail = tail && self.layout.is_none();
+    #[allow(clippy::too_many_arguments)]
+    fn accept(
+        &mut self,
+        vi: usize,
+        s: usize,
+        e: usize,
+        kind: &'a str,
+        rule: Option<usize>,
+        tail: bool,
+        origin: Origin,
+    ) -> Result<bool, Fail> {
         let ranges: Vec<(usize, usize)> = match self.map(vi, s, e) {
             Some((a, b)) if a < b => vec![(a, b)],
-            Some(_) => return false,
+            Some(_) => return Ok(false),
             None => {
                 // Rust-only: NFKC view without an exact map → the value in its encodings in the pass text.
                 let value = self.views.get(vi).and_then(|v| v.text.get(s..e)).unwrap_or("");
@@ -656,25 +798,27 @@ impl<'p, 'a> Pass<'p, 'a> {
         let mut ok = false;
         let mut recorded = false;
         for (a, b) in ranges {
-            match self.accept_range(vi, a, b, kind, rule) {
+            match self.accept_range(vi, a, b, kind, rule, origin)? {
                 Outcome::Rejected => {}
                 Outcome::Clipped => ok = true,
-                Outcome::Whole => {
+                Outcome::Whole(start) => {
                     ok = true;
                     if tail {
-                        self.accepted.extend(a, self.cur.as_bytes());
+                        let cur: &'p str = self.cur;
+                        let more = tail_pred(cur.as_bytes(), self.layout.as_ref(), start);
+                        self.accepted.extend(start, &more);
                     }
                     if !recorded {
                         self.dets.push(Det { view: vi, start: s, end: e, kind, tail });
                         recorded = true;
                     }
                     if tail {
-                        self.tail_past_markers(a);
+                        self.tail_past_markers(start);
                     }
                 }
             }
         }
-        ok
+        Ok(ok)
     }
 
     /// `searchValue` of the TS: every occurrence of `value` in every view (raw view: in all its encodings).
@@ -686,7 +830,7 @@ impl<'p, 'a> Pass<'p, 'a> {
             let list: Vec<&str> = if vi == 0 { forms.iter().map(String::as_str).collect() } else { vec![value] };
             for form in list {
                 for (at, m) in view.text.match_indices(form) {
-                    self.accept(vi, at, at + m.len(), kind, None, tail);
+                    self.accept(vi, at, at + m.len(), kind, None, tail, Origin::Value)?;
                 }
             }
         }
@@ -725,7 +869,7 @@ impl<'p, 'a> Pass<'p, 'a> {
                     {
                         return Ok(());
                     }
-                    if self.accept(vi, s, e, &rule.marker_type, Some(ri), rule.tail) {
+                    if self.accept(vi, s, e, &rule.marker_type, Some(ri), rule.tail, Origin::Rule)? {
                         rule.count_hit();
                     }
                     Ok(())
@@ -747,7 +891,7 @@ impl<'p, 'a> Pass<'p, 'a> {
         {
             return Ok(());
         }
-        self.accept(d.view, s, e, d.kind, None, false);
+        self.accept(d.view, s, e, d.kind, None, false, Origin::Continuation)?;
         Ok(())
     }
 
@@ -818,23 +962,23 @@ impl<'p, 'a> Pass<'p, 'a> {
             .find(|t| t.as_str() == BASE64_UNEXAMINED_TYPE)
             .map_or(cat.fail_marker_type.as_str(), String::as_str);
         let accepted = &self.accepted;
-        let seqs = views::find_base64_sequences(self.cur, cfg, |s, e| accepted.overlaps(s, e));
+        let seqs = views::find_base64_sequences(self.cur, cfg, |s, e| accepted.covers(s, e));
         for seq in seqs {
             self.ctx.check()?;
             if !seq.examined {
-                self.accept(0, seq.start, seq.end, unexamined, None, false);
+                self.accept(0, seq.start, seq.end, unexamined, None, false, Origin::Base64)?;
                 continue;
             }
             match self.base64_hit(&seq.decoded)? {
                 Some((kind, rule)) => {
-                    if self.accept(0, seq.start, seq.end, kind, None, false)
+                    if self.accept(0, seq.start, seq.end, kind, None, false, Origin::Base64)?
                         && let Some(r) = rule.and_then(|ri| cat.rules.get(ri))
                     {
                         r.count_hit();
                     }
                 }
                 None if seq.truncated => {
-                    self.accept(0, seq.start, seq.end, unexamined, None, false);
+                    self.accept(0, seq.start, seq.end, unexamined, None, false, Origin::Base64)?;
                 }
                 None => {}
             }
@@ -911,7 +1055,7 @@ fn one_pass(ctx: &Ctx<'_>, cur: &str, first: bool) -> Result<PassOut, Fail> {
     };
     // 1. markers already present
     for (s, e) in marker_spans(cat, cur) {
-        pass.accepted.add(s, Rec { end: e, kind: "", rule: None, view: MARKER_VIEW });
+        pass.accepted.add(s, Rec { end: e, kind: "", rule: None, view: MARKER_VIEW, value: false });
     }
     // 3. known secrets; the walker's values in the first pass of the final check
     for k in ctx.known.iter().filter(|k| !k.extra) {

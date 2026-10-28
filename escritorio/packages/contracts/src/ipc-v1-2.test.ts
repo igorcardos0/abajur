@@ -586,3 +586,23 @@ describe('openExternal (L-21, SR-081)', () => {
     ).toBe(false);
   });
 });
+
+describe('HOOKS_BINARIES_MISSING (O2-BE-03e.1, P-6)', () => {
+  it('is a 412 problem with the PT-BR title, valid against ProblemSchema with a safe detail', () => {
+    expect(PROBLEM_CATALOG.HOOKS_BINARIES_MISSING).toEqual({
+      status: 412,
+      title: 'Programas dos hooks não encontrados',
+    });
+    const p = problem('HOOKS_BINARIES_MISSING', {
+      detail: 'Rode pnpm --filter @escritorio/hooks build:native e tente de novo.',
+      errors: [{ path: 'hooks', code: 'MANIFEST_MISSING', message: 'manifest.json ausente' }],
+    });
+    expect(p.status).toBe(412);
+    expect(p.type).toBe('urn:escritorio:problem:hooks-binaries-missing');
+    expect(ProblemSchema.safeParse(p).success).toBe(true);
+    // An absolute path in the detail is still rejected (SR-021/SR-102).
+    expect(ProblemSchema.safeParse({ ...p, detail: 'Pasta C:/repo/target/release' }).success).toBe(
+      false,
+    );
+  });
+});

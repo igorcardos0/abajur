@@ -211,3 +211,72 @@ describe('event pipeline', () => {
     expect(entries.map((e) => e.event)).toContain('event_emit_failed');
   });
 });
+
+describe('processSessionEnd (O2-BE-03e.2, P-7)', () => {
+  it('emits one valid, masked session_end of the main thread with only the reason', () => {
+    const { pipeline, events, logs } = setup();
+    expect(pipeline.processSessionEnd({ session_id: FAKE_SESSION_ID, reason: 'stopped' })).toBe(1);
+    expect(events).toHaveLength(1);
+    const end = events[0];
+    expect(NormalizedEventSchema.safeParse(end).success).toBe(true);
+    expect(end).toEqual({
+      event_id: end?.event_id,
+      schema_version: 1,
+      source: 'sdk',
+      session_id: FAKE_SESSION_ID,
+      project_dir: FAKE_CWD,
+      kind: 'session_end',
+      ts: '2026-10-28T12:00:00.000Z',
+      // Went through redactNormalizedEvent: the version of the redact that ran is stamped.
+      redact_version: REDACT_VERSION,
+      payload: { reason: 'stopped' },
+    });
+    expect(isUuidV7(end?.event_id ?? '')).toBe(true);
+    expect(logs).toHaveLength(0);
+  });
+
+  it('each call is its own event (one per session is the caller job); never deduplicated away', () => {
+    const { pipeline, events } = setup();
+    pipeline.processSessionEnd({ session_id: FAKE_SESSION_ID, reason: 'forced' });
+    pipeline.processSessionEnd({ session_id: FAKE_SESSION_ID, reason: 'ended' });
+    expect(events.map((e) => e.payload.reason)).toEqual(['forced', 'ended']);
+    expect(new Set(events.map((e) => e.event_id)).size).toBe(2);
+    expect(pipeline.dedupSize).toBe(0);
+  });
+
+  it('bad input never throws: a log with a code and no content, nothing emitted', () => {
+    const { pipeline, events, logs } = setup();
+    const bad: unknown[] = [
+      { session_id: `x ${KEY_CANARY}`, reason: 'stopped' },
+      { session_id: FAKE_SESSION_ID, reason: KEY_CANARY },
+      null,
+      undefined,
+      42,
+    ];
+    for (const info of bad) {
+      expect(() => pipeline.processSessionEnd(info as never)).not.toThrow();
+      expect(pipeline.processSessionEnd(info as never)).toBe(0);
+    }
+    expect(events).toHaveLength(0);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.every((l) => l.event === 'event_invalid' && l.fields.kind === 'session_end')).toBe(
+      true,
+    );
+    expect(JSON.stringify(logs)).not.toContain(KEY_CANARY);
+  });
+
+  it('an emit that throws is logged, not thrown', () => {
+    const { logger, entries } = createRecordingLogger();
+    const pipeline = createEventPipeline({
+      now: () => 0,
+      uuid: uuidv7,
+      projectDir: FAKE_CWD,
+      emit: () => {
+        throw new Error('port closed');
+      },
+      log: logger,
+    });
+    expect(pipeline.processSessionEnd({ session_id: FAKE_SESSION_ID, reason: 'ended' })).toBe(0);
+    expect(entries.map((e) => e.event)).toContain('event_emit_failed');
+  });
+});

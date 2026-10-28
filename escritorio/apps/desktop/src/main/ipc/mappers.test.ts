@@ -1,8 +1,15 @@
+import { METRICS_VERSION as CORE_METRICS_VERSION } from '@escritorio/core';
 import { IPC_CONTRACT, MetricsV1Schema } from '@escritorio/contracts';
+import { METRICS_VERSION as DB_METRICS_VERSION } from '@escritorio/db';
 import { describe, expect, it } from 'vitest';
 
 import { toMetricsV0, toMetricsV1, toSessionSummary, toTargetState } from './mappers.ts';
-import { agentMetricsDb, projectMetricsDb, sessionMetricsDb } from './mappers.test-fixtures.ts';
+import {
+  agentMetricsDb,
+  openAgentMetricsDb,
+  projectMetricsDb,
+  sessionMetricsDb,
+} from './mappers.test-fixtures.ts';
 import { AGENT, SESSION, sessionRow } from './test-support.ts';
 
 describe('toMetricsV1 (snake_case db -> camelCase contract)', () => {
@@ -37,12 +44,24 @@ describe('toMetricsV1 (snake_case db -> camelCase contract)', () => {
       userWaitMs: 0,
     });
     expect(v1.freshness).toEqual({
-      metricsVersion: 1,
+      metricsVersion: 2,
       computedMs: 1_700_000_000_000,
       throughSeq: 40,
       stale: false,
     });
     expect(v1.userActions).toEqual({ message: { queued: 1, delivered: 1 } });
+  });
+
+  it('an open agent keeps the partial duration and the open marker (P-8): same number, same shape', () => {
+    const v1 = toMetricsV1(openAgentMetricsDb);
+    expect(MetricsV1Schema.safeParse(v1).error).toBeUndefined();
+    if (v1.scope !== 'agent') throw new Error('scope');
+    expect(v1).toMatchObject({ open: true, end: null, durationMs: 4_900, elapsedMs: 4_900 });
+    // the obsolete v0 shape carries the same partial number (its `to` is null: the agent is still running)
+    expect(toMetricsV0(v1)).toMatchObject({ scope: 'agent', to: null, durationMs: 4_900 });
+    // a closed agent is untouched: duration is end - start and there is no elapsed time
+    const closed = toMetricsV1(agentMetricsDb);
+    expect(closed).toMatchObject({ open: false, durationMs: 1_800_000, elapsedMs: null });
   });
 
   it('caps long lists so a big session stays valid', () => {
@@ -124,5 +143,13 @@ describe('toTargetState (L-06)', () => {
       state: 'running',
       pausedUntil: null,
     });
+  });
+});
+
+describe('metrics definition version (metricas.md §9)', () => {
+  // The desktop is the one package that depends on both implementations, so the parity test lives here.
+  it('packages/core and packages/db implement the same version (2: partial duration of an open agent, P-8)', () => {
+    expect(CORE_METRICS_VERSION).toBe(DB_METRICS_VERSION);
+    expect(DB_METRICS_VERSION).toBe(2);
   });
 });

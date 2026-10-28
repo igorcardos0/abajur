@@ -1,0 +1,10 @@
+{
+  "extends": "@escritorio/config/tsconfig/node.json",
+  "compilerOptions": {
+    // Relative imports with the .ts extension and erasable syntax only, so `node tests/fixtures/qa/<file>.ts` runs
+    // under Node 24 type stripping (same convention as tests/fixtures/generator).
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["*.ts"]
+}

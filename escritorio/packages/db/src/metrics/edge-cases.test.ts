@@ -5,6 +5,7 @@ import { verifyAggregates } from '../quality/verify.ts';
 import { oracleSession } from './oracle.ts';
 import { isCorrectionPath } from './compute.ts';
 import { getProjectMetrics, getSessionMetrics } from './queries.ts';
+import { METRICS_VERSION } from './definitions.ts';
 import { refreshSessionAggregates } from './refresh.ts';
 import {
   T0,
@@ -259,7 +260,8 @@ describe('metricas.md §8 edge cases', () => {
     expect(r.metrics.active).toBe(true);
     expect(r.metrics.agents.main?.open).toBe(true);
     expect(r.metrics.agents.main?.end).toBeNull();
-    expect(r.metrics.agents.main?.duration_ms).toBeNull();
+    // P-8 (metricas.md 1.1): the open main thread has the partial duration as_of - start, flagged open
+    expect(r.metrics.agents.main?.duration_ms).toBe(9000);
     expect(r.metrics.agents.main?.elapsed_ms).toBe(9000);
     expect(r.metrics.as_of).toBe(new Date(T0 + 9000).toISOString());
     agreeWithOracle(r, T0 + 9000);
@@ -275,7 +277,8 @@ describe('metricas.md §8 edge cases', () => {
       );
     const r = run(evs);
     const s1 = r.metrics.agents.S1;
-    expect([s1?.open, s1?.duration_ms, s1?.end]).toEqual([true, null, null]);
+    // P-8: the partial duration is as_of - start (as_of = the last event, 7000), never an estimate of the end
+    expect([s1?.open, s1?.duration_ms, s1?.end]).toEqual([true, 7000 - 2100, null]);
     expect(s1?.elapsed_ms).toBe(7000 - 2100);
     const task = r.metrics.tasks.find((t) => t.task_key === 'tu_sub');
     expect([task?.status, task?.end, task?.duration_ms, task?.executor]).toEqual([
@@ -563,9 +566,12 @@ describe('extras of the briefing', () => {
     );
     const r = run(evs, {}, T0 + 20_000);
     expect(r.metrics.agents.L1?.elapsed_ms).toBe(20_000 - 1100);
+    expect(r.metrics.agents.L1?.duration_ms).toBe(20_000 - 1100);
     expect(r.metrics.agents.S1?.elapsed_ms).toBeNull();
+    expect(r.metrics.agents.S1?.duration_ms).toBe(4000 - 2100);
     const defaultAsOf = getSessionMetrics(r.db, SID);
     expect(defaultAsOf?.agents.L1?.elapsed_ms).toBe(6050 - 1100);
+    expect(defaultAsOf?.agents.L1?.duration_ms).toBe(6050 - 1100);
     agreeWithOracle(r, T0 + 20_000);
   });
 
@@ -619,7 +625,30 @@ describe('extras of the briefing', () => {
     expect(stale?.freshness).toMatchObject({ metrics_version: 99, stale: true });
     const fresh = getSessionMetrics(r.db, SID);
     expect(fresh?.totals.tool_calls).toBe(r.metrics.totals.tool_calls);
-    expect(fresh?.freshness).toMatchObject({ metrics_version: 1, stale: false });
+    expect(fresh?.freshness).toMatchObject({ metrics_version: METRICS_VERSION, stale: false });
+  });
+
+  it('an aggregate of metrics_version 1 (before P-8) is stale and recomputed on read: the partial duration appears', () => {
+    // the base scenario without session_end: the main thread is open
+    const r = run(without(base(), (e) => e.kind === 'session_end'));
+    // simulate the aggregate written by version 1: the old version number and a figure the old code would have kept
+    r.db.sqlite.prepare('UPDATE session_aggregates SET metrics_version = 1, tool_calls = 0').run();
+    const old = getSessionMetrics(r.db, SID, { refresh: 'none' });
+    expect(old?.freshness).toMatchObject({ metrics_version: 1, stale: true });
+    expect(old?.totals.tool_calls).toBe(0);
+    const recomputed = getSessionMetrics(r.db, SID);
+    expect(recomputed?.freshness).toMatchObject({ metrics_version: METRICS_VERSION, stale: false });
+    expect(recomputed?.totals.tool_calls).toBe(r.metrics.totals.tool_calls);
+    expect(recomputed?.agents.main).toMatchObject({ open: true, duration_ms: 6050 });
+    expect(
+      r.db.sqlite.prepare('SELECT metrics_version FROM session_aggregates').pluck().all(),
+    ).toEqual([METRICS_VERSION]);
+    // the project read also treats a version-1 row as stale (and recomputes it first by default)
+    r.db.sqlite.prepare('UPDATE session_aggregates SET metrics_version = 1').run();
+    const staleProject = getProjectMetrics(r.db, projectIdOf(r.db, SID), { refresh: 'none' });
+    expect(staleProject?.sessions_list.map((x) => x.stale)).toEqual([true]);
+    const freshProject = getProjectMetrics(r.db, projectIdOf(r.db, SID));
+    expect(freshProject?.sessions_list.map((x) => x.stale)).toEqual([false]);
   });
 
   it('a dirty session is recomputed on read; refresh none returns the old state', () => {
@@ -812,5 +841,131 @@ describe('isCorrectionPath (M-13)', () => {
     expect(isCorrectionPath('c:/p/src/a.ts', 'c:/p')).toBe(true);
     expect(isCorrectionPath('c:/p2/src/a.ts', 'c:/p')).toBe(false);
     expect(isCorrectionPath('c:/p/docs/a.md', 'c:/p')).toBe(false);
+  });
+});
+
+describe('M-01 / convention 10: partial duration of an open agent (P-8, metricas.md 1.1)', () => {
+  // The same scenario, with the same numbers, is tested by packages/core (metrics.test.ts): the two must agree.
+  // Instants (ms from the start): main 0; lead L 1100 (open); sub S 2000 (open); sub C 3000-4000 (closed); last event 6000.
+  const scenario = (): Ev[] => [
+    { at: 0, kind: 'session_start' },
+    {
+      at: 1000,
+      kind: 'tool_start',
+      tool: 'Agent',
+      target: 'lead-backend',
+      toolUseId: 'T1',
+      payload: { tool_input: { description: 'O2-BE-03e.3 duracao parcial' } },
+    },
+    { at: 1100, kind: 'agent_start', agent: 'L', agentType: 'lead-backend', toolUseId: 'T1' },
+    { at: 2000, kind: 'agent_start', agent: 'S', agentType: 'backend-api', parent: 'L' },
+    { at: 3000, kind: 'agent_start', agent: 'C', agentType: 'frontend-ui' },
+    { at: 4000, kind: 'agent_end', agent: 'C' },
+    { at: 6000, kind: 'stop' },
+  ];
+  const partial = (metrics: SessionMetrics, key: string): unknown => {
+    const agent = metrics.agents[key];
+    return [agent?.open, agent?.end, agent?.duration_ms, agent?.elapsed_ms];
+  };
+  const iso = (ms: number): string => new Date(T0 + ms).toISOString();
+  const closeS: Ev = { at: 8000, kind: 'agent_end', agent: 'S' };
+
+  it('(a) default as_of = the last event: open agents get as_of - start, flagged open', () => {
+    const r = run(scenario());
+    expect(partial(r.metrics, 'L')).toEqual([true, null, 4900, 4900]);
+    expect(partial(r.metrics, 'S')).toEqual([true, null, 4000, 4000]);
+    expect(partial(r.metrics, 'main')).toEqual([true, null, 6000, 6000]);
+    expect(partial(r.metrics, 'C')).toEqual([false, iso(4000), 1000, null]);
+    expect(r.metrics.active).toBe(true);
+    agreeWithOracle(r);
+  });
+
+  it('(b) explicit as_of moves the partial duration; the closed agent does not move', () => {
+    const r = run(scenario(), {}, T0 + 20_000);
+    expect(partial(r.metrics, 'L')).toEqual([true, null, 18_900, 18_900]);
+    expect(partial(r.metrics, 'S')).toEqual([true, null, 18_000, 18_000]);
+    expect(partial(r.metrics, 'main')).toEqual([true, null, 20_000, 20_000]);
+    expect(partial(r.metrics, 'C')).toEqual([false, iso(4000), 1000, null]);
+    agreeWithOracle(r, T0 + 20_000);
+    // an as_of before the start is clamped at 0 (as in packages/core)
+    const early = run(scenario(), {}, T0 + 500);
+    expect(partial(early.metrics, 'L')).toEqual([true, null, 0, 0]);
+    agreeWithOracle(early, T0 + 500);
+  });
+
+  it('(c) an agent that closes later gets the closed duration (end - start) and loses the elapsed time', () => {
+    const r = run(scenario());
+    expect(partial(r.metrics, 'S')).toEqual([true, null, 4000, 4000]);
+    loadEvents(r.db, synth({ sessionId: SID, projectDir: DIR }, [closeS]));
+    const after = getSessionMetrics(r.db, SID);
+    if (after === null) throw new Error('no metrics');
+    expect(partial(after, 'S')).toEqual([false, iso(8000), 6000, null]);
+    expect(partial(after, 'L')).toEqual([true, null, 6900, 6900]);
+    // an as_of after the end never changes a closed agent
+    const late = getSessionMetrics(r.db, SID, { asOfMs: T0 + 500_000 });
+    expect(late === null ? null : partial(late, 'S')).toEqual([false, iso(8000), 6000, null]);
+    // the same session loaded in one go gives the same figures (the stored column holds the closed duration only)
+    const whole = run([...scenario(), closeS]);
+    expect(withoutFreshness(whole.metrics)).toEqual(withoutFreshness(after));
+    agreeWithOracle(whole);
+  });
+
+  it('(d) active session: the main thread is partial; a session_end closes it', () => {
+    const active = run(scenario());
+    expect(active.metrics.active).toBe(true);
+    expect(active.metrics.agents.main).toMatchObject({ open: true, duration_ms: 6000 });
+    const ended = run([...scenario(), { at: 7000, kind: 'session_end' }]);
+    expect(ended.metrics.active).toBe(false);
+    expect(partial(ended.metrics, 'main')).toEqual([false, iso(7000), 7000, null]);
+    expect(partial(ended.metrics, 'L')).toEqual([true, null, 5900, 5900]);
+    agreeWithOracle(ended);
+  });
+
+  it('(e) the open agents stay out of slowest_agents and of the per-type and per-area roll-ups; task and wave stay null', () => {
+    const r = run(scenario());
+    expect(r.metrics.bottlenecks.slowest_agents.map((x) => [x.key, x.value])).toEqual([
+      ['C', 1000],
+    ]);
+    expect(r.metrics.tasks[0]).toMatchObject({
+      status: 'open',
+      executor: 'L',
+      duration_ms: null,
+      // M-03 "M-01 of the executor": partial while the executor is open
+      executor_duration_ms: 4900,
+    });
+    expect(r.metrics.waves[0]).toMatchObject({ duration_ms: null, work_ms: null });
+    expect(r.metrics.bottlenecks.slowest_tasks).toEqual([]);
+    // the stored column keeps the CLOSED duration only (the partial one depends on as_of, a read-time input)
+    const stored = r.db.sqlite
+      .prepare(
+        'SELECT a.agent_id, m.duration_ms FROM agent_metrics m JOIN agents a ON a.id = m.agent_ref ORDER BY a.agent_id',
+      )
+      .all();
+    expect(stored).toEqual([
+      { agent_id: '', duration_ms: null },
+      { agent_id: 'C', duration_ms: 1000 },
+      { agent_id: 'L', duration_ms: null },
+      { agent_id: 'S', duration_ms: null },
+    ]);
+    const project = getProjectMetrics(r.db, projectIdOf(r.db, SID));
+    expect(project?.by_agent_type['frontend-ui']).toMatchObject({ runs: 1, total_ms: 1000 });
+    expect(project?.by_agent_type['backend-api']).toMatchObject({
+      runs: 0,
+      total_ms: 0,
+      avg_ms: null,
+    });
+    expect(project?.by_agent_type['lead-backend']).toMatchObject({ runs: 0, total_ms: 0 });
+    expect(project?.by_area.backend?.duration_ms).toBe(0);
+    expect(project?.by_area.frontend?.duration_ms).toBe(1000);
+    // once S closes it enters the rankings and the roll-ups with its closed duration
+    loadEvents(r.db, synth({ sessionId: SID, projectDir: DIR }, [closeS]));
+    const after = getSessionMetrics(r.db, SID);
+    expect(after?.bottlenecks.slowest_agents.map((x) => [x.key, x.value])).toEqual([
+      ['S', 6000],
+      ['C', 1000],
+    ]);
+    const projectAfter = getProjectMetrics(r.db, projectIdOf(r.db, SID));
+    expect(projectAfter?.by_agent_type['backend-api']).toMatchObject({ runs: 1, total_ms: 6000 });
+    expect(projectAfter?.by_area.backend?.duration_ms).toBe(6000);
   });
 });

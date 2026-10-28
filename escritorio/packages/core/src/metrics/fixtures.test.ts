@@ -12,6 +12,7 @@ import { assumeRedacted, type RedactedEvent } from '../ports.ts';
 import {
   computeSessionMetrics,
   createMetricsAccumulator,
+  METRICS_VERSION,
   type AgentMetrics,
   type SessionMetrics,
 } from './index.ts';
@@ -353,5 +354,85 @@ describe('fixtures: extensions of the definition (checked against the raw events
     expect(
       computeSessionMetrics(events, { rankingSize: 2 })?.bottlenecks.slowest_tools,
     ).toHaveLength(2);
+  });
+});
+
+/**
+ * (f) P-8, metricas.md 1.1: the partial duration of an open agent over the real fixtures. A session is cut after its
+ * first N events (the replay "until instant t", with the default as_of = the last event kept). These literals are the
+ * SAME ones asserted by packages/db (src/metrics/fixtures.test.ts): the two implementations must agree number by number.
+ */
+describe('P-8 partial duration of the open agents over truncated fixtures', () => {
+  const CUTS = [
+    {
+      name: 'com-erro-e-correcao',
+      keep: 300,
+      events: 282,
+      to: '2026-10-21T13:23:09.812Z',
+      open: {
+        main: 489_812,
+        a4b6aa0e4a4820c07: 187_930,
+        a4ecaa9bfbc6c4ca6: 187_862,
+        af3f6fe8daf3a0520: 151_846,
+        a8042d1862c7eae55: 132_274,
+        a2b68cb3ef4786bbb: 132_271,
+      },
+      slowest: [['a7bb79f9a2d7f5410', 109_930]],
+    },
+    {
+      name: 'landing-pequena',
+      keep: 600,
+      events: 576,
+      to: '2026-10-19T12:40:18.248Z',
+      open: { main: 2_418_248, a21331736bc784ee6: 437_837, a1c5e6a5b4464be05: 358_939 },
+      slowest: [
+        ['ac1b8d1b4de05b026', 1_215_576],
+        ['a8f39402e30950b90', 604_939],
+        ['abf2983c576bed936', 422_042],
+        ['aaee43fc6826a4421', 29_391],
+      ],
+    },
+  ] as const;
+
+  it.each(CUTS)(
+    '$name cut after $keep events: the open agents carry as_of - start, the rankings only closed ones',
+    ({ name, keep, events: kept, to, open, slowest }) => {
+      const metrics = required(computeSessionMetrics(load(name).events.slice(0, keep)));
+      expect(metrics.events).toBe(kept);
+      expect(metrics.to).toBe(to);
+      const openAgents = Object.values(metrics.agents).filter((agent) => agent.open);
+      expect(
+        Object.fromEntries(openAgents.map((agent) => [agent.agent_key, agent.duration_ms])),
+      ).toEqual(open);
+      for (const agent of openAgents) {
+        expect(agent.duration_ms).toBe(agent.elapsed_ms);
+        expect(agent.end).toBeNull();
+        expect(Date.parse(to) - Date.parse(agent.start)).toBe(agent.duration_ms);
+        expect(metrics.bottlenecks.slowest_agents.map((item) => item.key)).not.toContain(
+          agent.agent_key,
+        );
+      }
+      expect(metrics.bottlenecks.slowest_agents.map((item) => [item.key, item.value])).toEqual(
+        slowest,
+      );
+    },
+  );
+
+  it.each(NAMES)(
+    '%s complete: no open agent, so the closed figures are the ones of the expected.json',
+    (name) => {
+      const metrics = required(computeSessionMetrics(load(name).events));
+      for (const agent of Object.values(metrics.agents)) {
+        expect(agent.open).toBe(false);
+        expect(agent.elapsed_ms).toBeNull();
+        expect(agent.duration_ms).not.toBeNull();
+      }
+    },
+  );
+});
+
+describe('METRICS_VERSION', () => {
+  it('is 2 (metricas.md 1.1: partial duration of an open agent); packages/db stamps the same number', () => {
+    expect(METRICS_VERSION).toBe(2);
   });
 });

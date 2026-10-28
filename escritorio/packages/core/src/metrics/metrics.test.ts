@@ -9,6 +9,8 @@ import {
   createMetricsAccumulator,
   normalizePath,
   percentile,
+  rollupByAgentType,
+  type AgentMetrics,
   type SessionMetrics,
 } from './index.ts';
 
@@ -207,18 +209,26 @@ describe('M-01 agent duration, start and end (2.1)', () => {
     });
   });
 
-  it('an agent without agent_end is open: duration null, elapsed until the last event or as_of', () => {
+  it('an agent without agent_end is open: partial duration (as_of - start), marked open, until the last event or as_of', () => {
     const events = [ev('session_start', 0), start(10, 'a1', 'frontend-ui'), ev('stop', 40)];
     const metrics = metricsOf(events);
     expect(metrics.agents.a1).toMatchObject({
       open: true,
       end: null,
-      duration_ms: null,
+      duration_ms: 30_000,
       elapsed_ms: 30_000,
     });
-    expect(metrics.agents.main).toMatchObject({ open: true, duration_ms: null });
-    expect(metricsOf(events, { asOf: at(100) }).agents.a1?.elapsed_ms).toBe(90_000);
+    expect(metrics.agents.main).toMatchObject({ open: true, duration_ms: 40_000 });
+    const later = metricsOf(events, { asOf: at(100) });
+    expect(later.agents.a1).toMatchObject({ duration_ms: 90_000, elapsed_ms: 90_000 });
     expect(metrics.active).toBe(true);
+  });
+
+  it('an as_of before the start never gives a negative partial duration (clamped at 0)', () => {
+    const metrics = metricsOf([ev('session_start', 0), start(10, 'a1', 'frontend-ui')], {
+      asOf: at(5),
+    });
+    expect(metrics.agents.a1).toMatchObject({ open: true, duration_ms: 0, elapsed_ms: 0 });
   });
 
   it('without agent_start the start is the first event, marked as inferred', () => {
@@ -857,6 +867,98 @@ describe('tasks (2.2) and waves (2.3)', () => {
   });
 });
 
+describe('M-01 / convention 10: partial duration of an open agent (P-8, metricas.md 1.1)', () => {
+  // The same scenario, with the same numbers, is tested by packages/db (edge-cases.test.ts): the two must agree.
+  // Instants (ms from the start): main 0; lead L 1100 (open); sub S 2000 (open); sub C 3000-4000 (closed); last event 6000.
+  const scenario = (): RedactedEvent[] => [
+    ev('session_start', 0),
+    ev('tool_start', 1, {
+      tool_use_id: 'T1',
+      tool: 'Agent',
+      target: 'lead-backend',
+      payload: { tool_input: { description: 'O2-BE-03e.3 duracao parcial' } },
+    }),
+    start(1.1, 'L', 'lead-backend', { tool_use_id: 'T1' }),
+    start(2, 'S', 'backend-api', { parent_agent_id: 'L' }),
+    start(3, 'C', 'frontend-ui'),
+    stop(4, 'C', 'frontend-ui'),
+    ev('stop', 6),
+  ];
+  const partial = (metrics: SessionMetrics, key: string): unknown => {
+    const agent = metrics.agents[key];
+    return [agent?.open, agent?.end, agent?.duration_ms, agent?.elapsed_ms];
+  };
+
+  it('(a) default as_of = the last event: open agents get as_of - start, flagged open', () => {
+    const metrics = metricsOf(scenario());
+    expect(partial(metrics, 'L')).toEqual([true, null, 4900, 4900]);
+    expect(partial(metrics, 'S')).toEqual([true, null, 4000, 4000]);
+    expect(partial(metrics, 'main')).toEqual([true, null, 6000, 6000]);
+    expect(partial(metrics, 'C')).toEqual([false, at(4), 1000, null]);
+    expect(metrics.active).toBe(true);
+  });
+
+  it('(b) explicit as_of moves the partial duration; the closed agent does not move', () => {
+    const metrics = metricsOf(scenario(), { asOf: at(20) });
+    expect(partial(metrics, 'L')).toEqual([true, null, 18_900, 18_900]);
+    expect(partial(metrics, 'S')).toEqual([true, null, 18_000, 18_000]);
+    expect(partial(metrics, 'main')).toEqual([true, null, 20_000, 20_000]);
+    expect(partial(metrics, 'C')).toEqual([false, at(4), 1000, null]);
+  });
+
+  it('(c) an agent that closes later gets the closed duration (end - start) and loses the elapsed time', () => {
+    const before = metricsOf(scenario());
+    expect(partial(before, 'S')).toEqual([true, null, 4000, 4000]);
+    const after = metricsOf([...scenario(), stop(8, 'S', 'backend-api')]);
+    expect(partial(after, 'S')).toEqual([false, at(8), 6000, null]);
+    // the default as_of followed the new last event
+    expect(partial(after, 'L')).toEqual([true, null, 6900, 6900]);
+    // and an as_of after the end never changes a closed agent
+    const late = metricsOf([...scenario(), stop(8, 'S', 'backend-api')], { asOf: at(500) });
+    expect(partial(late, 'S')).toEqual([false, at(8), 6000, null]);
+  });
+
+  it('(d) active session: the main thread is partial; a session_end closes it', () => {
+    const active = metricsOf(scenario());
+    expect(active.active).toBe(true);
+    expect(active.agents.main).toMatchObject({ open: true, duration_ms: 6000 });
+    const ended = metricsOf([...scenario(), ev('session_end', 7)]);
+    expect(ended.active).toBe(false);
+    expect(partial(ended, 'main')).toEqual([false, at(7), 7000, null]);
+    expect(partial(ended, 'L')).toEqual([true, null, 5900, 5900]);
+  });
+
+  it('(e) the open agents stay out of slowest_agents and out of the per-type roll-up; task and wave durations stay null', () => {
+    const metrics = metricsOf(scenario());
+    expect(metrics.bottlenecks.slowest_agents.map((item) => [item.key, item.value])).toEqual([
+      ['C', 1000],
+    ]);
+    expect(
+      rollupByAgentType([metrics]).map((row) => [row.agent_type, row.runs, row.total_ms]),
+    ).toEqual([['frontend-ui', 1, 1000]]);
+    // M-03 "M-01 of the executor": partial while the executor is open; the task itself is open and has no duration
+    expect(metrics.tasks[0]).toMatchObject({
+      status: 'open',
+      executor: 'L',
+      duration_ms: null,
+      executor_duration_ms: 4900,
+    });
+    expect(metrics.waves[0]).toMatchObject({ duration_ms: null, work_ms: null });
+    expect(metrics.bottlenecks.slowest_tasks).toEqual([]);
+    const closed = metricsOf([...scenario(), stop(8, 'S', 'backend-api')]);
+    expect(closed.bottlenecks.slowest_agents.map((item) => [item.key, item.value])).toEqual([
+      ['S', 6000],
+      ['C', 1000],
+    ]);
+    expect(
+      rollupByAgentType([closed]).map((row) => [row.agent_type, row.runs, row.total_ms]),
+    ).toEqual([
+      ['backend-api', 1, 6000],
+      ['frontend-ui', 1, 1000],
+    ]);
+  });
+});
+
 describe('M-15 rankings', () => {
   it('value descending, ties by key in code-unit order, limited by rankingSize; slowest agents leave out the main thread', () => {
     const events = [
@@ -980,15 +1082,33 @@ describe('properties', () => {
     );
   });
 
-  it('as_of never changes anything but elapsed_ms of the open agents', () => {
+  it('as_of never changes anything but the partial duration of the open agents (and the tasks that echo it)', () => {
     const events = scenario().filter((event) => event.kind !== 'agent_end');
     const early = metricsOf(events, { asOf: at(100) });
     const late = metricsOf(events, { asOf: at(200) });
+    const blank = (agent: AgentMetrics | undefined): unknown =>
+      agent === undefined ? undefined : { ...agent, duration_ms: null, elapsed_ms: null };
+    let openAgents = 0;
     for (const [key, agent] of Object.entries(early.agents)) {
       const other = late.agents[key];
-      expect({ ...agent, elapsed_ms: null }).toEqual({ ...other, elapsed_ms: null });
-      if (agent.open) expect((other?.elapsed_ms ?? 0) - (agent.elapsed_ms ?? 0)).toBe(100_000);
+      expect(blank(agent)).toEqual(blank(other));
+      if (agent.open) {
+        openAgents += 1;
+        expect((other?.duration_ms ?? 0) - (agent.duration_ms ?? 0)).toBe(100_000);
+        expect((other?.elapsed_ms ?? 0) - (agent.elapsed_ms ?? 0)).toBe(100_000);
+        expect(agent.duration_ms).toBe(agent.elapsed_ms);
+      } else {
+        expect(agent.duration_ms).toBe(other?.duration_ms);
+      }
     }
+    expect(openAgents).toBeGreaterThan(0);
+    const noExecutorDuration = (tasks: SessionMetrics['tasks']): unknown =>
+      tasks.map((task) => ({ ...task, executor_duration_ms: null }));
+    expect(noExecutorDuration(early.tasks)).toEqual(noExecutorDuration(late.tasks));
+    expect({ ...early.bottlenecks, slowest_tasks: [] }).toEqual({
+      ...late.bottlenecks,
+      slowest_tasks: [],
+    });
   });
 
   it('never negative, never NaN: durations, waits, counts and ratios are sane for random event soups', () => {

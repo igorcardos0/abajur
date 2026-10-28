@@ -19,6 +19,10 @@
   - **Erro novo**: `QUEUE_FULL` (429), possível em `sendMessage` (pedido O2-BE-03b §2.3; o limite no domínio do controle é
     pedido à parte). `SESSION_LIMIT_REACHED` (429): o host já roda o máximo de sessões hospedadas simultâneas (pedido
     O2-BE-03a §2; o host hoje devolve `CONFLICT` e passa a usar este código quando adotar a v1.2).
+  - **Erro novo `HOOKS_BINARIES_MISSING`** (412, O2-BE-03e.1/P-6): os executáveis dos hooks ou o `manifest.json` não estão
+    onde o main procura; possível em `installHooks`. Entrou na 1.2 (sem subir a versão): é só um código a mais no catálogo,
+    a 1.2 é de hoje e ainda não foi consumida fora do monorepo, e subir a versão obrigaria os adaptadores de `apps/web` a
+    seguir. O renderer que não conhecer o código trata como qualquer `Problem` (usa `title`/`detail`).
   - **`MessageStatus` ganha `sent` e `cancelled`** (pedido O2-BE-03a §2): `sent` = entregue ao streaming input da sessão
     hospedada, ainda não lido pelo modelo; `cancelled` = retirada antes da entrega (interrupção com `cancel_queued`,
     parada). O canal de controle das sessões externas segue `queued → delivered | failed`, e `failed` com
@@ -156,7 +160,7 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
 |---|---|---|---|---|---|
 | `getHooksStatus` | — | `{ state: installed\|not_installed\|outdated\|broken, version \| null, issues[] }` | — | não | — |
-| `installHooks` | — | `{ outcome: "installed", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** (diff das nossas entradas) | 1 por vez |
+| `installHooks` | — | `{ outcome: "installed", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS`, `HOOKS_BINARIES_MISSING` (v1.2), `CONFLICT` | **sim** (diff das nossas entradas) | 1 por vez |
 | `uninstallHooks` | — | `{ outcome: "uninstalled", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** | 1 por vez |
 | `getApiKeyStatus` | — | `{ configured: boolean }` | — | não | — |
 | `setApiKey` | `{ apiKey (20–512, sem espaços) }` | `{ outcome: "saved", configured: true }` \| cancelado | `ENCRYPTION_UNAVAILABLE` | **sim** | 1 por vez |
@@ -233,6 +237,16 @@ hooks (evento, `matcher` e comando **mascarados** pelo `redact` do core), servid
 ### Configurações
 - `installHooks` sobre uma instalação `broken`/`outdated` **repara** (mesmo método; o diálogo diz "Reparar"/"Atualizar").
   `backupFileName` é só o nome do arquivo de backup, nunca o caminho.
+- `installHooks` e `HOOKS_BINARIES_MISSING` (v1.2, P-6): antes do diálogo de confirmação o main confere o `manifest.json` e os
+  dois executáveis (`escritorio-hook.exe`, `escritorio-hook-ctl.exe`). Se algum não existe, ou o manifesto está ausente ou
+  inválido, devolve `HOOKS_BINARIES_MISSING` (412) **sem abrir o diálogo** e sem tocar no `settings.json`; o mesmo problema
+  vem se o `install` falhar por isso. `errors[0]` = `{ path: "hooks", code: "MANIFEST_MISSING" | "EXECUTABLE_MISSING" }`.
+  `detail` (PT-BR, sem caminho) muda com o app: empacotado, "reinstale o Abajur"; em desenvolvimento, os comandos
+  (`pnpm --filter @escritorio/hooks build:native`, `node packages/hooks/scripts/make-manifest.mjs <pasta> <versão>`, e opcionalmente
+  `stage:hooks`) ou a variável `ESCRITORIO_HOOKS_BIN_DIR`. Executável adulterado (hash/tamanho diferente) continua `CONFLICT`
+  (`errors[0].code = "MANIFEST_VERIFICATION_FAILED"`). `getHooksStatus` não muda: o mesmo caso é `issues: ["executable_missing"]`.
+  Em desenvolvimento a pasta dos executáveis é, nesta ordem: `ESCRITORIO_HOOKS_BIN_DIR`; `apps/desktop/release/resources/hooks`
+  (saída do `stage:hooks`, só se tiver `manifest.json`); `packages/hooks/native/target/release`.
 - `getConnectionState`: `ingest`/`lastEventAt`/`pendingEvents` do ingestor; `controlServer: "up"` só com o servidor de
   controle `up` (`starting`, `down` e `pipe_in_use` → `down`); `hooks` é o último status conhecido (lido na abertura, a
   cada 5 min, em `getHooksStatus` e depois de instalar/desinstalar); `electronSupport` vem do main (SR-089).
@@ -276,7 +290,7 @@ viram camelCase. União por `scope`, todas com `version: 1`:
   `waves`, `byAgentType`, `byArea`, `byModel`, `corrections`, `userActions`, `messagesDeliveredRatio`, `bottlenecks`,
   `sessionsList[]`;
 - `agent`: os campos de `AgentMetrics` + `sessionId`.
-`Tokens` = `{ input, output, cacheCreation, cacheRead, total }`. "Indisponível" é `null`, nunca 0. Listas cortadas em 1.000
+`Tokens` = `{ input, output, cacheCreation, cacheRead, total }`. "Indisponível" é `null`, nunca 0. `durationMs` de agente aberto (`open: true`) é **parcial** (`asOf − start`, igual a `elapsedMs`), não `null`: a tela mostra "em andamento" (metricas.md 1.1, P-8). Listas cortadas em 1.000
 (rankings em 100). `MetricsV0` derivado: sessão = totais + um item por agente; agente = ele mesmo; projeto = totais com
 `agents: []` (o v1 agrega por tipo, não por agente).
 
@@ -317,6 +331,7 @@ O schema rejeita `detail`/`title`/`errors[].message` com caminho absoluto (`C:\�
 | `OPERATION_IN_PROGRESS` | 409 | Já existe uma operação em andamento |
 | `REQUEST_EXPIRED` | 410 | Pedido expirado ou cancelado |
 | `API_KEY_NOT_CONFIGURED` | 412 | Chave da API não configurada |
+| `HOOKS_BINARIES_MISSING` (v1.2) | 412 | Programas dos hooks não encontrados |
 | `PAYLOAD_TOO_LARGE` | 413 | Conteúdo grande demais |
 | `FOLDER_NOT_ALLOWED` | 422 | Pasta não permitida para sessão hospedada |
 | `PERMISSION_MODE_NOT_ALLOWED` | 422 | Modo de permissão não permitido |

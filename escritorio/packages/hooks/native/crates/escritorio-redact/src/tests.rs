@@ -838,17 +838,22 @@ fn sec018_token_tail_and_where_it_stops() {
     assert_eq!(masked(&format!("cookie_value {big} fim")), "cookie_value [REDACTED:jwt] fim");
 }
 
+/// 1.1.4 (CORR-04 item 3): the final JSON pass used to switch the tail off, which left the end of a long token in
+/// clear; it now takes the tail inside the string literal of the span.
 #[test]
-fn sec018_no_tail_in_the_final_json_pass() {
+fn sec018_tail_in_the_final_json_pass_stays_in_its_literal() {
     let x = long_bearer();
     let json = format!("{{\"h\":\"Authorization: Bearer {x}\"}}");
     let ctx = |raw_only| engine::Ctx { cat: cat(), known: &[], deadline: None, raw_only, collect: None };
     let full = engine::redact(&ctx(false), &json).unwrap_or_default();
     assert_eq!(full, "{\"h\":\"Authorization: Bearer [REDACTED:bearer]\"}");
-    let last = x.get(1024..).unwrap_or("");
     let fin = engine::redact(&ctx(true), &json).unwrap_or_default();
-    assert_eq!(fin, format!("{{\"h\":\"Authorization: Bearer [REDACTED:bearer]{last}\"}}"), "passada final sem cauda");
+    assert_eq!(fin, "{\"h\":\"Authorization: Bearer [REDACTED:bearer]\"}", "passada final com cauda");
     assert!(serde_json::from_str::<Value>(&fin).is_ok());
+    let two = engine::redact(&ctx(true), &format!("{{\"h\":\"Authorization: Bearer {x}\",\"k\":\"abc\"}}"))
+        .unwrap_or_default();
+    assert_eq!(two, "{\"h\":\"Authorization: Bearer [REDACTED:bearer]\",\"k\":\"abc\"}", "a cauda não sai do literal");
+    assert!(serde_json::from_str::<Value>(&two).is_ok());
 }
 
 #[test]
@@ -974,4 +979,106 @@ fn min_match_len_is_a_lower_bound() {
     }
     assert!(checked > 0);
     println!("limite de comprimento: {checked} casamentos dos vetores ≥ min_len; jwt_long_payload = {jwt_long}");
+}
+
+// ------------------------------------------------------------------- 1.1.4 (CORR-04, review of f94f955)
+// Twins of packages/core/src/redact/corr04.test.ts: each case leaked (or dropped a span in silence) with 1.1.3.
+
+fn known(list: &[(&str, &str)]) -> Vec<engine::Known> {
+    list.iter().map(|(v, k)| engine::Known { value: (*v).to_owned(), kind: (*k).to_owned(), extra: false }).collect()
+}
+
+fn with_known(known: &[engine::Known], text: &str) -> String {
+    let ctx = engine::Ctx { cat: cat(), known, deadline: None, raw_only: false, collect: None };
+    engine::redact(&ctx, text).unwrap_or_else(|e| panic!("falha fechada {e:?}"))
+}
+
+/// The final verification pass of `redact_event` (`raw_only`) over a serialized JSON text.
+fn final_pass(known: &[engine::Known], text: &str) -> Result<String, engine::Fail> {
+    let ctx = engine::Ctx { cat: cat(), known, deadline: None, raw_only: true, collect: None };
+    engine::redact(&ctx, text)
+}
+
+fn event(v: Value) -> Value {
+    crate::redact_event(v, Duration::from_secs(10)).unwrap_or_else(|e| panic!("falha fechada {e:?}"))
+}
+
+#[test]
+fn corr04_item1_a_short_value_never_stops_a_longer_one() {
+    // Propagation: the longer value that contains the shorter one, and two values that overlap in part.
+    assert_eq!(
+        masked("password=EXEMPLOFALSO-s1 token=EXEMPLOFALSO-s1-longo-XYZ e EXEMPLOFALSO-s1-longo-XYZ"),
+        "password=[REDACTED:segredo] token=[REDACTED:segredo] e [REDACTED:segredo]"
+    );
+    assert_eq!(
+        masked("password=EXEMPLOFALSO-ab-12345 token=12345-cd-EXEMPLOFALSO echo EXEMPLOFALSO-ab-12345-cd-EXEMPLOFALSO"),
+        "password=[REDACTED:segredo] token=[REDACTED:segredo] echo [REDACTED:segredo]"
+    );
+    // Known secrets: the masked positions do not depend on the search order.
+    let (short, long) = ("EXEMPLOFALSO-k1", "EXEMPLOFALSO-k1-mais-longo");
+    let text = format!("a {long} b {short} c");
+    for order in [[short, long], [long, short]] {
+        let k = known(&[(order[0], "conhecido"), (order[1], "conhecido")]);
+        assert_eq!(with_known(&k, &text), "a [REDACTED:conhecido] b [REDACTED:conhecido] c");
+    }
+    let k = known(&[("EXEMPLOFALSO-left-1234", "conhecido"), ("1234-right-EXEMPLOFALSO", "conhecido")]);
+    assert_eq!(with_known(&k, "x EXEMPLOFALSO-left-1234-right-EXEMPLOFALSO y"), "x [REDACTED:conhecido] y");
+    // A rule match absorbs a known secret inside the token.
+    let k = known(&[("EXEMPLOFALSO0000", "conhecido")]);
+    assert_eq!(with_known(&k, "t ghp_EXEMPLOFALSO000000000000000000000000 fim"), "t [REDACTED:github_pat] fim");
+    // Event: the walker values, in collection order, in the final pass.
+    let out = event(serde_json::json!({
+        "x": "password=EXEMPLOFALSO-r35",
+        "y": "token=EXEMPLOFALSO-r35-longo-XYZ",
+        "z": "EXEMPLOFALSO-r35-longo-XYZ"
+    }));
+    assert_eq!(
+        out,
+        serde_json::json!({
+            "x": "password=[REDACTED:segredo]",
+            "y": "token=[REDACTED:segredo]",
+            "z": "[REDACTED:conhecido]"
+        })
+    );
+}
+
+#[test]
+fn corr04_item2_a_partly_covered_base64_sequence_is_rescanned() {
+    let plain = codec::base64_encode("linha comum ".repeat(20).as_bytes(), false);
+    let secret = codec::base64_encode(b"password=EXEMPLOFALSO-b64-parcial\nfim de arquivo comum\n", false);
+    // aws_access_key_id matches in the middle of the sequence and shifts what follows out of base64 alignment.
+    let seq = format!("{plain}AA/AKIAEXEMPLOFALSO2345A{secret}");
+    assert_eq!(masked(&format!("echo {seq} | base64 -d")), "echo [REDACTED:segredo] | base64 -d");
+    let out = event(serde_json::json!({ "cmd": format!("echo {seq} | base64 -d") }));
+    assert_eq!(out, serde_json::json!({ "cmd": "echo [REDACTED:segredo] | base64 -d" }));
+    // A sequence covered whole is still neither decoded nor counted.
+    let token = format!("ghp_EXEMPLOFALSO{}", "0".repeat(24));
+    assert_eq!(masked(&format!("{token} {plain}")), format!("[REDACTED:github_pat] {plain}"));
+}
+
+#[test]
+fn corr04_item3_the_final_json_pass_never_drops_a_span_in_silence() {
+    // A span that ends inside an escape sequence (`\"`) is widened to it.
+    let out = final_pass(&[], r#"{"a":"Cookie: sid=EXEMPLOFALSOck01Zq7\"x"}"#).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(out, r#"{"a":"Cookie: sid=[REDACTED:cookie]"}"#);
+    assert!(serde_json::from_str::<Value>(&out).is_ok());
+    // A span that starts on JSON punctuation is moved into the literal it reaches.
+    let k = known(&[("\":\"EXEMPLOFALSOpunct1", "conhecido")]);
+    assert_eq!(final_pass(&k, r#"{"k":"EXEMPLOFALSOpunct1"}"#), Ok(r#"{"k":"[REDACTED:conhecido]"}"#.to_owned()));
+    // A value outside any literal (a JSON number) fails closed.
+    let k = known(&[("123456789012", "conhecido")]);
+    assert_eq!(final_pass(&k, r#"{"n":123456789012,"s":"ok"}"#), Err(engine::Fail::Exception));
+    let ctx = engine::Ctx { cat: cat(), known: &k, deadline: None, raw_only: false, collect: None };
+    let ev = serde_json::json!({ "n": 123_456_789_012u64, "s": "ok" });
+    assert_eq!(crate::walker::redact_event(&ctx, ev), Err(engine::Fail::Exception));
+    // A rule match that runs across the serialization into a number is an artifact: dropped, no fail closed.
+    let ev = serde_json::json!({ "tool_input": { "command": "$senha =" }, "arr": ["$senha =", 1, null] });
+    assert_eq!(event(ev.clone()), ev);
+    let text = r#"{"tool_input":{"command":"$senha ="},"arr":["$senha =",1,null]}"#;
+    assert_eq!(final_pass(&[], text), Ok(text.to_owned()));
+    // Event: a masked value that comes back as a number.
+    let ev: Value = serde_json::from_str(r#"{"a":"password=123456789012345","n":123456789012345}"#)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let err = crate::redact_event(ev, Duration::from_secs(10)).err();
+    assert_eq!(err.map(|e| (e.reason, e.bytes)), Some((crate::FailReason::Exception, 52)));
 }

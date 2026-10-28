@@ -31,7 +31,8 @@ export function rollupByAgentType(sessions: Iterable<SessionMetrics>): AgentType
   for (const session of sessions) {
     for (const agent of Object.values(session.agents)) {
       if (agent.role !== 'lead' && agent.role !== 'sub') continue;
-      if (agent.agent_type === null || agent.duration_ms === null) continue;
+      // M-15d: closed runs only; the partial duration of an open agent (P-8) is not a finished run.
+      if (agent.agent_type === null || agent.open || agent.duration_ms === null) continue;
       const list = durations.get(agent.agent_type) ?? [];
       list.push(agent.duration_ms);
       durations.set(agent.agent_type, list);

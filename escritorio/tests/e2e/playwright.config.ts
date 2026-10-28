@@ -19,6 +19,8 @@ const ARTIFACTS_DIR =
 
 export default defineConfig({
   testDir: './specs',
+  // Stamps the real ~/.claude/settings.json before the suite and compares it after (isolation guard).
+  globalSetup: './helpers/global-setup.ts',
   testMatch: '**/*.spec.ts',
   fullyParallel: false,
   workers: 1,
