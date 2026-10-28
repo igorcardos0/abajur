@@ -108,6 +108,13 @@ const edge: [string, string][] = [
     'sec004b_continuacao_docker',
     'docker login registry.example.test -u ci -p [REDACTED:x]\n    Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe',
   ],
+  // 1.1.2 (SEC-004b, review of 80f3b6d): a claim never suppresses a wider lower-priority match.
+  ['sec004b_aninhado_url', 'password=https://u:[REDACTED:x]@EXEMPLOFALSO-n1'],
+  ['sec004b_aninhado_url_usuario', 'password=https://EXEMPLOFALSO-n2:[REDACTED:x]@EXEMPLOFALSO-n3'],
+  ['sec004b_aninhado_json', '{"secret":"postgres://app:[REDACTED:x]@EXEMPLOFALSO-n4 fim"}'],
+  ['sec004b_aninhado_xml', '<password>redis://:[REDACTED:x]@EXEMPLOFALSO-n5</password>'],
+  ['sec004b_aninhado_header', 'api_key: "Bearer EXEMPLOFALSOn6[REDACTED:x]/EXEMPLOFALSOn7"'],
+  ['sec004b_aninhado_token', 'password=ghp_[REDACTED:x]~EXEMPLOFALSO-n8'],
 ];
 
 function cases(): { id: string; input: string }[] {

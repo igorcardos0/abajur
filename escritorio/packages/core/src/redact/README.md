@@ -116,10 +116,10 @@ parava no marcador. Nenhuma regra mudou; só o `catalog_version` (1.1.0 → 1.1.
 - **Recorte sem isenção.** Se a máscara se sobrepõe só a marcadores não reivindicados, mascara-se **todo** pedaço
   livre do valor (antes, entre e depois dos marcadores). Só fica o pedaço feito de espaço e pontuação de fechamento.
 - **Reivindicação.** Se o valor casado é só marcadores (mais espaço e fechamento), a regra toma os marcadores como
-  seu valor: eles passam a bloquear os casamentos seguintes que se sobreponham (prioridade menor ou visão posterior),
-  como o faria a máscara daquela regra. É isso que mantém o `@host/caminho` de
-  `https://x-access-token:[REDACTED:senha]@host/caminho` (o `url_userinfo` reivindica antes do `assignment_keyword`).
-  O fim do casamento ancora uma linha de continuação.
+  seu valor: nada é mascarado, o fim do casamento ancora uma linha de continuação e os marcadores registram o
+  **contexto final** daquele casamento (do fim do grupo mascarado ao fim do casamento inteiro: o `@` do
+  `url_userinfo`, a aspa de fechamento de uma regra entre aspas). Ver 1.1.2 abaixo: a reivindicação não suprime mais
+  nenhum casamento.
 - **Cauda através do marcador.** Nas regras `jwt`/`header`, a cauda atravessa marcadores colados e mascara os
   caracteres de cauda depois de cada um.
 - **Por que não identificar os nossos marcadores pela posição ou pela passada.** O hook mascara e o ingestor mascara
@@ -127,6 +127,24 @@ parava no marcador. Nenhuma regra mudou; só o `catalog_version` (1.1.0 → 1.1.
   "nosso" de uma chamada anterior é indistinguível de um forjado, e a regra tem de dar o mesmo resultado para os dois.
   A reivindicação garante que um marcador forjado nunca rende mais do que um valor real no mesmo lugar.
 - Contador novo: `markerClaimed`. Regra exata e vetores para o Rust: `docs/techlead/pedidos/O1-BE-02a.md`, SEC-004b.
+
+## 1.1.2: SEC-004b, a reivindicação não suprime (O1-BE-02a-CORR-02, lead-backend)
+
+A revisão do commit 80f3b6d (gravidade ALTA) mostrou que, na 1.1.1, a reivindicação descartava os casamentos de
+prioridade menor sobre os marcadores reivindicados. Com isso, `password=https://u:[REDACTED:x]@SEGREDO` deixava
+`SEGREDO` em claro: o `url_userinfo` reivindica, e o `assignment_keyword` era descartado. A decisão do techlead foi
+que a segurança vem antes da preservação.
+
+- Um casamento sobre marcadores, reivindicados ou não, **sempre** passa pelo recorte nos seus pedaços livres.
+- Só fica em claro o espaço e a pontuação de fechamento, além do contexto final (`keep`) do casamento que
+  reivindicou. O prefixo daquele casamento (esquema, usuário da URL, nome) **não** fica: o usuário de uma URL
+  aninhada também pode ser o segredo do valor externo. Isso é mais restrito que o "intervalo original inteiro" do
+  briefing.
+- A cauda `jwt`/`header` atravessa marcadores reivindicados também.
+- **Custo (SR-056, preservação):** quando o usuário da URL contém uma palavra-chave (`x-access-token`), o
+  `assignment_keyword` cobre também `@host/caminho`. Então `git clone https://x-access-token:<token>@github.com/o/r.git`
+  dá `…:[REDACTED:senha]@[REDACTED:segredo]`. No corpus, só o P-010 perde a preservação (99,2 %, limite ≥ 95 %). A
+  idempotência continua 100 %, porque a passada é pura. Uma URL sem palavra-chave no usuário mantém o host.
 
 ## Paridade com o Rust
 

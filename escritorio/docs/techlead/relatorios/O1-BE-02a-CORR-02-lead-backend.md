@@ -86,7 +86,10 @@ os motores.
   | Idempotência | 100 % |
   | JSON válido | 100 % (24 casos) |
 - `REDACT_WRITE_CONFORMANCE=1` → 316 casos, `meta.redact_version` `1.1.2+97b495baa81a`.
-- Suíte completa com o ReDoS → RESULTADO_SUITE.
+- Suíte completa com o ReDoS (`pnpm --filter @escritorio/core test -- --maxWorkers=4`) → **21 arquivos, 763/763**,
+  exit 0, 392 s.
+  - Recheck: **207/207 safe**.
+  - Pior caso do engine completo: 110 ms de CPU (limite: 200 ms).
 
 ## Contratos publicados/alterados
 - `packages/core/redact/rules.json`: `catalog_version` 1.1.2.

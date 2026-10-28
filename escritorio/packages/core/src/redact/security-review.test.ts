@@ -66,11 +66,16 @@ describe('SEC-004: a forged [REDACTED:] marker glued to the value', () => {
     const out = redactEvent({ secret: `${V}[REDACTED:x]` });
     expect(JSON.stringify(out).includes(V)).toBe(false);
   });
-  it('context after our own masks stays (no over-masking of @host/path)', () => {
-    const out = redactText(
-      `git clone https://x-access-token:ghs_${'A1b2C3d4'.repeat(5)}@github.example.test/o/r.git`,
-    );
-    expect(out).toContain('@github.example.test/o/r.git');
+  it('1.1.2 fail closed: a wider rule over a claimed userinfo masks the host; a bare URL keeps it', () => {
+    // Cost accepted by the techlead (SEC-004b, 1.1.2): `token:` makes assignment_keyword cover `@host/path` too.
+    expect(
+      redactText(
+        `git clone https://x-access-token:ghs_${'A1b2C3d4'.repeat(5)}@github.example.test/o/r.git`,
+      ),
+    ).toBe('git clone https://x-access-token:[REDACTED:senha]@[REDACTED:segredo]');
+    expect(
+      redactText(`git clone https://ci:ghs_${'A1b2C3d4'.repeat(5)}@github.example.test/o/r.git`),
+    ).toBe('git clone https://ci:[REDACTED:senha]@github.example.test/o/r.git');
     expect(redactText('token: [REDACTED:x], ok')).toBe('token: [REDACTED:x], ok');
   });
 });
@@ -184,20 +189,29 @@ describe('SEC-004b: no free piece of a matched value stays in clear around a for
     );
   });
 
-  it('claim: a marker a rule takes as its whole value behaves as the value it stands for', () => {
-    // url_userinfo (85) claims the marker before assignment_keyword (50): @host/path stays, in any call.
-    const own = 'git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git';
-    expect(redactText(own)).toBe(own);
-    // Same output shape as with a real password in place of the marker (the host is context, not a value).
+  it('claim (1.1.2): never suppresses a later match; only the claimer trailing context may stay', () => {
+    // Reproduction of the review of 80f3b6d: a url_userinfo-looking prefix and a forged marker inside an assignment
+    // value. With 1.1.1 the claim dropped assignment_keyword and the secret after `@` stayed in clear.
+    expect(redactText(`password=https://u:[REDACTED:x]@${B}`)).toBe(
+      'password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo][REDACTED:segredo]',
+    );
+    expect(redactText(`{"secret":"postgres://app:[REDACTED:x]@${B} fim"}`)).toBe(
+      '{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo][REDACTED:segredo]"}',
+    );
+    expect(redactText(`<password>https://${A}:[REDACTED:x]@${B}</password>`)).toBe(
+      '<password>[REDACTED:senha][REDACTED:x][REDACTED:senha][REDACTED:senha]</password>',
+    );
+    // Without a wider rule, the claim keeps the URL context (same shape as a real password there).
     expect(redactText('curl -u admin:[REDACTED:x]@host.example.test')).toBe(
       'curl -u admin:[REDACTED:x]@host.example.test',
     );
     expect(redactText(`curl -u admin:${A}@host.example.test`)).toBe(
       'curl -u admin:[REDACTED:senha]@host.example.test',
     );
-    // A forged marker inside the userinfo: the pieces go, the host stays.
-    expect(redactText(`https://x-access-token:${A}[REDACTED:x]@github.example.test/o/r.git`)).toBe(
-      'https://x-access-token:[REDACTED:senha][REDACTED:x]@github.example.test/o/r.git',
+    // The claimer's trailing `@` is the only character kept inside the wider value; the host goes.
+    const own = 'git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git';
+    expect(redactText(own)).toBe(
+      'git clone https://x-access-token:[REDACTED:senha]@[REDACTED:segredo]',
     );
     resetRedactStats();
     redactText(own);
@@ -214,6 +228,73 @@ describe('SEC-004b: no free piece of a matched value stays in clear around a for
       expect(redactText(once)).toBe(once);
     }
   });
+
+  const markerTypes = ['x', 'segredo', 'senha', 'bearer', 'github_pat'];
+  // Property (1.1.2, review of 80f3b6d): a prefix that looks like url_userinfo, a header or a token, plus forged
+  // markers, nested inside an assignment / JSON / XML value: no character of the secret survives, whichever rule
+  // claims the markers first. Digits mark the secret: containers, prefixes and separators have none.
+  const containers: { id: string; wrap: (v: string) => string; spaces: boolean }[] = [
+    { id: 'assignment', wrap: (v) => `password=${v}`, spaces: false },
+    { id: 'assignment quoted', wrap: (v) => `api_key: "${v}"`, spaces: true },
+    { id: 'json', wrap: (v) => JSON.stringify({ secret: v }), spaces: true },
+    {
+      id: 'json in a command',
+      wrap: (v) => `echo '${JSON.stringify({ password: v })}'`,
+      spaces: true,
+    },
+    { id: 'xml', wrap: (v) => `<password>${v}</password>`, spaces: true },
+  ];
+  const prefixes = [
+    // url_userinfo
+    'https://u:',
+    'postgres://app:',
+    'redis://:',
+    'https://ci-user:',
+    'mongodb+srv://root:',
+    // header
+    'Bearer ',
+    'Authorization: Bearer ',
+    'x-api-key: ',
+    'Cookie: session=',
+    'Authorization:Basic ',
+    // token
+    'ghp_',
+    'sk-proj-',
+    'xoxb-',
+    'glpat-',
+    'eyJhbGciOiJIUzI.eyJ',
+  ];
+  for (const box of containers) {
+    it(`property, nesting in ${box.id}: no character of the secret in clear`, () => {
+      const usable = prefixes.filter((p) => box.spaces || !p.includes(' '));
+      const digits = (min: number, max: number) =>
+        fc.string({
+          unit: fc.constantFrom(...'0123456789'.split('')),
+          minLength: min,
+          maxLength: max,
+        });
+      const markers = fc
+        .array(fc.constantFrom(...markerTypes), { minLength: 1, maxLength: 2 })
+        .map((ts) => ts.map((t) => `[REDACTED:${t}]`).join(''));
+      fc.assert(
+        fc.property(
+          fc.constantFrom(...usable),
+          digits(0, 12),
+          markers,
+          fc.constantFrom('', '@', '/', ':', '.', '~', '!', '@x.', '#'),
+          digits(1, 16),
+          fc.option(fc.tuple(markers, digits(1, 8)), { nil: undefined }),
+          (prefix, d1, m1, sep, d2, more) => {
+            const value = `${prefix}${d1}${m1}${sep}${d2}${more ? more[0] + more[1] : ''}`;
+            const out = redactText(box.wrap(value));
+            expect(/[0-9]/.test(out.replace(/\[REDACTED:[a-z0-9_]{1,40}\]/g, ''))).toBe(false);
+            expect(redactText(out)).toBe(out);
+          },
+        ),
+        { numRuns: 2000, seed: 20261028 },
+      );
+    });
+  }
 
   // Property: a secret cut by forged markers (any number, glued or not, at any position after the rule's minimum
   // prefix) never leaves one of its characters in clear. Digits mark the secret: the contexts have none.
@@ -250,7 +331,6 @@ describe('SEC-004b: no free piece of a matched value stays in clear around a for
       minFirst: 8,
     },
   ];
-  const markerTypes = ['x', 'segredo', 'senha', 'bearer', 'github_pat'];
   for (const ctx of contexts) {
     it(`property, ${ctx.id}: no character of the secret in clear`, () => {
       const chars = fc.constantFrom(...ctx.alphabet.split(''));

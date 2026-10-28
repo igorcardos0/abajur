@@ -4,7 +4,8 @@
  *
  * One pass over a string:
  *  1. markers already in the text (`[REDACTED:<type>]`) are protected: nothing may overlap them (SR-056). A match
- *     over markers masks every free piece of its value (SEC-004b); a match whose value is only markers claims them;
+ *     over markers masks every free piece of its value (SEC-004b); a match whose value is only markers claims them
+ *     (1.1.2: a claim never suppresses a later match; only the claimer's trailing context may stay in clear);
  *  2. views are built (raw → json_unescape ×depth → clean → percent_decode), each mapped back to the original;
  *  3. known secrets (SR-060) are searched in every view (highest precedence);
  *  4. rules run by priority (desc, ties in file order); for each rule, every view in order; for each view the
@@ -131,6 +132,12 @@ interface Span {
   /** Rule that produced the span ('' for protected markers and value searches). */
   rule: string;
   view: string;
+  /**
+   * Claimed marker only (SEC-004b, 1.1.2): the trailing context of the match that claimed it, in the original — from
+   * the end of that match's mask group to the end of the whole match (`@` for url_userinfo, the closing quote of a
+   * quoted rule). The only part of a later clip that may stay in clear besides blanks and closing punctuation.
+   */
+  keep?: readonly [number, number];
 }
 
 /**
@@ -190,9 +197,13 @@ class SpanSet {
   startingAt(pos: number): Span | undefined {
     return this.owner[pos] === pos + 1 ? this.byStart.get(pos) : undefined;
   }
-  /** SEC-004b: marks protected markers as claimed (same extent, same text: only the view id changes). */
-  claim(markers: readonly Span[]): void {
-    for (const m of markers) this.byStart.set(m.start, { ...m, view: CLAIMED_VIEW });
+  /** SEC-004b: marks protected markers as claimed (same extent, same text: only the view id and `keep` change). */
+  claim(markers: readonly Span[], keep: readonly [number, number] | undefined): void {
+    for (const m of markers)
+      this.byStart.set(
+        m.start,
+        keep ? { ...m, view: CLAIMED_VIEW, keep } : { ...m, view: CLAIMED_VIEW },
+      );
   }
   /** Replaces `old` spans by `span` (the caller checked that `span` covers all of them). */
   replace(old: readonly Span[], span: Span): void {
@@ -231,6 +242,29 @@ function onlyClosers(text: string, from: number, to: number): boolean {
 /** View id of a protected marker found in the text, and of one a rule claimed as its whole value (SEC-004b). */
 const MARKER_VIEW = 'marker';
 const CLAIMED_VIEW = 'claimed';
+/** A protected marker, claimed or not: the only spans a later match may overlap and still be clipped (SEC-004b). */
+const isMarkerSpan = (s: Span): boolean => s.view === MARKER_VIEW || s.view === CLAIMED_VIEW;
+
+/** `pieces` minus the intervals `cut` (both sorted or not; the result is in order, empty pieces dropped). */
+function subtractRanges(
+  pieces: readonly [number, number][],
+  cut: readonly (readonly [number, number])[],
+): [number, number][] {
+  let out = pieces.map(([a, b]): [number, number] => [a, b]);
+  for (const [c0, c1] of cut) {
+    const next: [number, number][] = [];
+    for (const [a, b] of out) {
+      if (c1 <= a || c0 >= b) {
+        next.push([a, b]);
+        continue;
+      }
+      if (a < c0) next.push([a, c0]);
+      if (c1 < b) next.push([c1, b]);
+    }
+    out = next;
+  }
+  return out;
+}
 
 /**
  * Token tail (SEC-018): characters of a JWT or of a header credential — `[A-Za-z0-9+/=_.~-]`, the value class of the
@@ -628,7 +662,10 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
   const ruleMatches = (
     rule: CompiledRule,
     view: View,
-    visit?: { free(s: number, e: number): boolean; take(s: number, e: number): void },
+    visit?: {
+      free(s: number, e: number, ms: number, me: number): boolean;
+      take(s: number, e: number): void;
+    },
   ): [number, number][] => {
     const text = view.text;
     if (activeRules(view)?.[rule.index] !== 1) return [];
@@ -640,7 +677,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       const value = m.groups?.[rule.maskGroup];
       const at = m.indices?.groups?.[rule.maskGroup];
       if (value === undefined || value === '' || at === undefined) continue;
-      if (visit && !visit.free(at[0], at[1])) continue;
+      if (visit && !visit.free(at[0], at[1], m.index, m.index + m[0].length)) continue;
       if (!passesFilters(rule, value)) continue;
       if (visit) visit.take(at[0], at[1]);
       else out.push(at);
@@ -708,15 +745,18 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
     };
 
     /**
-     * SEC-004/SEC-004b: the mask of a match overlaps only protected `[REDACTED:` markers (forged, or left by an
-     * earlier pass or call: the engine cannot tell them apart, and must not, or `redact(redact(x))` would differ).
-     * The markers stay (SR-056) and every free piece of the value is masked, wherever it sits: before, between or
-     * after the markers. Only pieces made of blanks and closing punctuation stay. The context our own masks leave
-     * (`@host/...` after a masked userinfo) is kept by the claim (see `free` in step 4), not here.
+     * SEC-004/SEC-004b: the mask of a match overlaps only protected `[REDACTED:` markers, claimed or not (forged, or
+     * left by an earlier pass or call: the engine cannot tell them apart, and must not, or `redact(redact(x))` would
+     * differ). The markers stay (SR-056) and every free piece of the value is masked, wherever it sits: before,
+     * between or after the markers. What may stay: pieces made only of blanks and closing punctuation, and (1.1.2) the
+     * trailing context (`keep`) of the match that claimed one of the overlapped markers — nothing else, so a claim
+     * never shields the rest of a lower-priority value.
      */
     const clipAroundMarkers = (span: Span, markers: readonly Span[]): boolean => {
       let added = false;
-      for (const [from, to] of freePieces(span.start, span.end, markers)) {
+      const keep = markers.flatMap((m) => (m.keep ? [m.keep] : []));
+      for (const [from, to] of subtractRanges(freePieces(span.start, span.end, markers), keep)) {
+        if (onlyClosers(text, from, to)) continue;
         if (!accepted.add({ ...span, start: from, end: to })) continue;
         added = true;
         stats.markerClipped++;
@@ -736,7 +776,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       let grew = false;
       for (;;) {
         const m = accepted.startingAt(end);
-        if (m?.view !== MARKER_VIEW) return grew;
+        if (m === undefined || !isMarkerSpan(m)) return grew;
         let to = m.end;
         while (to < text.length && isTail(to) && accepted.startingAt(to) === undefined) to++;
         if (to === m.end) {
@@ -745,7 +785,8 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
         }
         if (onlyClosers(text, m.end, to)) {
           // Not a value (a final `.`): it stays, and the tail goes on only if another marker follows it.
-          if (accepted.startingAt(to)?.view !== MARKER_VIEW) return grew;
+          const next = accepted.startingAt(to);
+          if (next === undefined || !isMarkerSpan(next)) return grew;
           end = to;
           continue;
         }
@@ -784,8 +825,7 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       const span: Span = { start: r[0], end: r[1], type, rule, view: view.id };
       if (!accepted.add(span)) {
         const old = accepted.overlapping(span.start, span.end);
-        if (old.length > 0 && old.every((o) => o.view === MARKER_VIEW))
-          return clipAroundMarkers(span, old);
+        if (old.length > 0 && old.every(isMarkerSpan)) return clipAroundMarkers(span, old);
         // The same rule found, in another view, a larger occurrence of a token it had masked in part (a token
         // split by an invisible character or an escape): the union is the real extent of the token.
         const grows =
@@ -836,35 +876,39 @@ export function createRedactor(rulesFile: unknown, hooks: RedactorTestHooks = {}
       if ((i & 7) === 0) checkDeadline(deadline);
       if (hooks.throwOnRule === rule.id) throw new Error('falha injetada (teste)');
       for (const view of views) {
-        const free = (s: number, e: number): boolean => {
+        const free = (s: number, e: number, ms: number, me: number): boolean => {
           const r = mapRange(view, s, e, text.length);
           if (r === null || !accepted.overlaps(r[0], r[1])) return true;
           const old = accepted.overlapping(r[0], r[1]);
-          // SEC-004b, claim: the value is only markers (plus blanks and closing punctuation), i.e. the rule takes
-          // the markers as its whole value, exactly as if they were the value it had masked. They become claimed:
-          // a later overlapping match (lower priority, or a later view) is dropped as it would be by that mask, so
-          // `token:[REDACTED:senha]@host/path` keeps `@host/path` (url_userinfo claims before assignment_keyword).
-          // The end of the match anchors a continuation line (step 5). Checked before the post-filters: a marker
-          // is never a value, whatever the exclusions say.
-          if (
-            old.every((o) => o.view === MARKER_VIEW) &&
-            freePieces(r[0], r[1], old).length === 0
-          ) {
-            accepted.claim(old);
-            stats.markerClaimed += old.length;
-            claimAnchors.push({
-              view,
-              viewStart: s,
-              viewEnd: e,
-              type: rule.markerType,
-              tail: false,
-            });
-            return false;
+          if (old.every(isMarkerSpan)) {
+            // SEC-004b, claim: the value is only markers (plus blanks and closing punctuation), i.e. the rule takes
+            // the markers as its whole value. Nothing is masked; the markers not yet claimed record the trailing
+            // context of this match (`keep`: end of the mask group → end of the whole match, in the original) and
+            // the end of the match anchors a continuation line (step 5). Checked before the post-filters: a marker
+            // is never a value, whatever the exclusions say. 1.1.2: a claim never suppresses a later match — any
+            // match over markers, claimed or not, with free pieces goes to `accept` and is clipped.
+            if (freePieces(r[0], r[1], old).length === 0) {
+              const fresh = old.filter((o) => o.view === MARKER_VIEW);
+              if (fresh.length > 0) {
+                const whole = mapRange(view, ms, me, text.length);
+                const keep: [number, number] | undefined =
+                  whole !== null && whole[1] > r[1] ? [r[1], whole[1]] : undefined;
+                accepted.claim(fresh, keep);
+                stats.markerClaimed += fresh.length;
+              }
+              claimAnchors.push({
+                view,
+                viewStart: s,
+                viewEnd: e,
+                type: rule.markerType,
+                tail: false,
+              });
+              return false;
+            }
+            return true;
           }
           // Same-rule overlap from another view: let `accept` decide whether it grows the span.
-          return old.every(
-            (o) => o.view === MARKER_VIEW || (o.rule === rule.id && o.view !== view.id),
-          );
+          return old.every((o) => isMarkerSpan(o) || (o.rule === rule.id && o.view !== view.id));
         };
         ruleMatches(rule, view, {
           free,
