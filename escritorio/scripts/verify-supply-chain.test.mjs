@@ -523,6 +523,46 @@ describe('aceite: quebra de linha isolada esconde chave (parser fail-closed)', (
   });
 });
 
+describe('aceite: configDependencies e campo pnpm dos package.json (SR-145)', () => {
+  test('configDependencies sem linha PM-NN no runbook falha', () => {
+    const dir = makeCopy();
+    appendFile(dir, 'pnpm-workspace.yaml', 'configDependencies:\n  foo: 1.0.0\n');
+    assertFails(run(['--root', dir]), ['SR-145 mecanismos de instalação']);
+  });
+
+  for (const key of [
+    'packageExtensions',
+    'patchedDependencies',
+    'pnpmfile',
+    'globalPnpmfile',
+    'configDependencies',
+  ]) {
+    test(`pnpm.${key} no package.json da raiz falha`, () => {
+      const dir = makeCopy();
+      editJson(dir, 'package.json', (j) => {
+        j.pnpm = { [key]: 'x' };
+      });
+      assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+    });
+  }
+
+  test('pnpm.minimumReleaseAge no package.json da raiz falha (chave de política)', () => {
+    const dir = makeCopy();
+    editJson(dir, 'package.json', (j) => {
+      j.pnpm = { minimumReleaseAge: 1440 };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+
+  test('pnpm.trustPolicy em manifest de workspace (apps/web) falha', () => {
+    const dir = makeCopy();
+    editJson(dir, 'apps/web/package.json', (j) => {
+      j.pnpm = { trustPolicy: 'off' };
+    });
+    assertFails(run(['--root', dir]), ['SR-145 pnpm no package.json']);
+  });
+});
+
 describe('CLI', () => {
   test('--root inexistente sai com 1', () => {
     const r = run(['--root', path.join(tmpdir(), 'escritorio-nao-existe-0b9f')]);

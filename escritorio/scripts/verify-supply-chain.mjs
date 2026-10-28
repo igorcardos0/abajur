@@ -50,11 +50,18 @@ const POLICY_KEYS = [
   'globalPnpmfile',
   'packageExtensions',
   'patchedDependencies',
+  'configDependencies',
 ];
 
 // Settings that run code or change dependency resolution outside the reviewed YAML values. Each one present
 // in pnpm-workspace.yaml needs a PM-NN row in runbook §8.2 (table "ID | Mecanismo | Justificativa").
-const MECHANISM_KEYS = ['pnpmfile', 'globalPnpmfile', 'packageExtensions', 'patchedDependencies'];
+const MECHANISM_KEYS = [
+  'pnpmfile',
+  'globalPnpmfile',
+  'packageExtensions',
+  'patchedDependencies',
+  'configDependencies',
+];
 
 // pnpmfile files that pnpm loads from the project root by default (code executed on install).
 const PNPMFILE_NAMES = ['.pnpmfile.cjs', '.pnpmfile.mjs', '.pnpmfile.js', 'pnpmfile.cjs', 'pnpmfile.mjs', 'pnpmfile.js'];
@@ -108,6 +115,7 @@ export function runChecks({ root, env = {} }) {
   checkEnv(env, pass, fail);
   checkNpmrc(root, pass, fail);
   checkPnpmfile(root, pass, fail);
+  checkManifestPnpmFields(root, ws, pass, fail);
 
   // ---- Lockfile (SC-06) ---------------------------------------------------------------------
   /** @type {Record<string, any>[] | null} */
@@ -420,6 +428,48 @@ function checkPnpmfile(root, pass, fail) {
     return fail(id, `${found.join(', ')} na raiz: código que o pnpm executa na instalação (proibido)`);
   }
   return pass(id, 'nenhum pnpmfile na raiz');
+}
+
+/**
+ * pnpm also reads a "pnpm" field in package.json files. Every policy or mechanism key placed there would
+ * bypass the reviewed pnpm-workspace.yaml, so any such key fails. Unlike the YAML, JSON has no comment in
+ * which a PM-NN id could be registered, so there is no exception path here.
+ * @param {string} root
+ * @param {Record<string, any> | null} ws
+ * @param {(id: string, msg: string) => void} pass
+ * @param {(id: string, msg: string) => void} fail
+ */
+function checkManifestPnpmFields(root, ws, pass, fail) {
+  const id = 'SR-145 pnpm no package.json';
+  const rels = ws ? workspaceManifests(root, ws) : ['package.json'];
+  const policy = new Set(POLICY_KEYS.map(normalizeKey));
+  /** @type {string[]} */
+  const problems = [];
+  for (const rel of rels) {
+    /** @type {unknown} */
+    let json;
+    try {
+      json = JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
+    } catch (e) {
+      problems.push(`${rel}: JSON ilegível (${errMsg(e)})`);
+      continue;
+    }
+    const field = isPlainObject(json) ? json.pnpm : undefined;
+    if (field === undefined) continue;
+    if (!isPlainObject(field)) {
+      problems.push(`${rel}: campo pnpm não é objeto`);
+      continue;
+    }
+    for (const key of Object.keys(field)) {
+      if (policy.has(normalizeKey(key))) {
+        problems.push(
+          `${rel}: pnpm.${key} (chave de política/mecanismo: declare só no pnpm-workspace.yaml, com PM-NN se for mecanismo)`,
+        );
+      }
+    }
+  }
+  if (problems.length) return fail(id, problems.join('; '));
+  return pass(id, `${rels.length} package.json sem chave de política no campo pnpm`);
 }
 
 /**
