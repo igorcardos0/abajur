@@ -1,18 +1,35 @@
 // Main window. Every security-relevant webPreference is written explicitly, even when it matches the
 // Electron default, so a review (or a future default change) never depends on implicit values.
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
+
+import { resolveHideWindow } from './env.ts';
 
 export interface MainWindowOptions {
   readonly entryUrl: string;
   readonly preloadPath: string;
   /** DevTools only in development. */
   readonly devTools: boolean;
+  /**
+   * Keep the window hidden: created with `show: false` and `show()` is never called (also when loading fails).
+   * Default: ESCRITORIO_TEST_HIDE_WINDOW (honoured only when the app is not packaged, see `resolveHideWindow`).
+   * Test-only: a hidden window cannot be used by a person.
+   */
+  readonly hidden?: boolean;
 }
 
 /** Painted before the renderer: keep it equal to the page background (apps/web globals.css, today white). */
 const BACKGROUND_COLOR = '#ffffff';
 
+/** Reads ESCRITORIO_TEST_HIDE_WINDOW once per window; a packaged app ignores it and says so in the log. */
+function resolveHidden(options: MainWindowOptions): boolean {
+  if (options.hidden !== undefined) return options.hidden;
+  const { hide, warning } = resolveHideWindow(process.env, app.isPackaged);
+  if (warning !== undefined) console.warn(`[window] ${warning}`);
+  return hide;
+}
+
 export function createMainWindow(options: MainWindowOptions): BrowserWindow {
+  const hidden = resolveHidden(options);
   const window = new BrowserWindow({
     title: 'Escritório',
     width: 1440,
@@ -36,17 +53,22 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
       safeDialogs: true,
       spellcheck: false,
       devTools: options.devTools,
+      // A hidden window is not "visible" to Chromium: without this its timers and animation frames are throttled,
+      // which would stall the automated run that asked for it. Visible windows keep the default.
+      ...(hidden ? { backgroundThrottling: false } : {}),
     },
   });
 
   // Shown once the first frame is ready (no blank flash); also when loading fails, so the app never
-  // keeps running without a visible window.
-  window.once('ready-to-show', () => {
-    window.show();
-  });
-  window.webContents.once('did-fail-load', () => {
-    if (!window.isDestroyed() && !window.isVisible()) window.show();
-  });
+  // keeps running without a visible window. A hidden window (test-only) is never shown.
+  if (!hidden) {
+    window.once('ready-to-show', () => {
+      window.show();
+    });
+    window.webContents.once('did-fail-load', () => {
+      if (!window.isDestroyed() && !window.isVisible()) window.show();
+    });
+  }
 
   void window.loadURL(options.entryUrl).catch((error: unknown) => {
     console.error(`[window] failed to load ${options.entryUrl}`, error);

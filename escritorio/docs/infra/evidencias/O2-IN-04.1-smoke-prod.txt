@@ -1,0 +1,31 @@
+$ node scripts/smoke.ts
+PASS  URL loaded -> app://escritorio/
+PASS  document.title === "Escritório" -> Escritório
+PASS  <h1> contains "Escritório" -> Escritório
+PASS  lang="pt-BR" -> pt-BR
+PASS  no Node globals in the renderer (require/process/module) -> {"require":"undefined","process":"undefined","module":"undefined"}
+PASS  React hydrated (fiber attached to <h1>) -> hydrated
+PASS  preload ran (sandboxed) and exposed only the frozen marker -> {"value":{"preload":"escritorio","version":1},"frozen":true}
+PASS  CSP header: script-src without unsafe-eval/unsafe-inline, with sha256 hashes -> default-src 'self'; script-src 'self' 'sha256-7a+54l5KHvTFwJP4IBt1y4VyFtpo6FFOz2oSQC1HscE=' 'sha256-OBTN3RiyCV4Bq7dFqZ5a2pAXjnCcCYeTJMO2I/LYKeo=' 'sha256-f+qh2IgPM9ml98fyLdhL1AsLtdLpp0SJlUwE+qQQ+fI='; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'; script-src-attr 'none'
+PASS  Trusted Types in report-only (header present; reports listed, not blocking) -> {"header":"require-trusted-types-for 'script'","reports":[]}
+PASS  no CSP violation while loading the app (own scripts and styles allowed) -> {"violations":[],"consoleErrors":[],"trustedTypesReportOnly":[]}
+PASS  eval("1") blocked by CSP (EvalError + securitypolicyviolation) -> {"result":"EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'sha256-7a+54l5KHvTFwJP4IBt1y4VyFtpo6FFOz2oSQC1HscE=' 'sha256-OBTN3RiyCV4Bq7dFqZ5a2pAXjnCcCYeTJMO2I/LYKeo=' 'sha256-f+qh2IgPM9ml98fyLdhL1AsLtdLpp0SJlUwE+qQQ+fI='\".\n","violation":{"directive":"script-src","blocked":"eval","sample":""}}
+PASS  injected inline <script> does not run -> blocked
+PASS  window.open returns null and no new window appears -> {"returnedNull":true,"windows":1}
+PASS  navigation to https://example.com blocked -> app://escritorio/
+PASS  fetch to https://example.com blocked -> TypeError: Failed to fetch
+PASS  permissions denied by default -> {"notification":"denied","geolocation":"denied"}
+PASS  path traversal via app:// does not leak files (12 URLs, renderer fetch) -> ["app://escritorio/..%2f..%2fpackage.json => status 400","app://escritorio/..%2f..%2f..%2f..%2fpackage.json => status 400","app://escritorio/%2e%2e/%2e%2e/package.json => status 404","app://escritorio/..%5c..%5cpackage.json => status 400","app://escritorio/%5c..%5c..%5cdesktop%5cpackage.json => status 400","app://escritorio/_next/..%2f..%2f..%2fpackage.json => status 400","app://escritorio/C:%5CWindows%5Cwin.ini => status 400","app://escritorio/C:/Windows/win.ini => status 400","app://escritorio/%2fWindows%2fwin.ini => status 400","app://escritorio/..%252f..%252fpackage.json => status 404","app://escritorio/CON => status 400","app://other-host/index.html => TypeError"]
+PASS  path traversal via app:// does not leak files (12 URLs, main net.fetch) -> ["app://escritorio/..%2f..%2fpackage.json => 400","app://escritorio/..%2f..%2f..%2f..%2fpackage.json => 400","app://escritorio/%2e%2e/%2e%2e/package.json => 404","app://escritorio/..%5c..%5cpackage.json => 400","app://escritorio/%5c..%5c..%5cdesktop%5cpackage.json => 400","app://escritorio/_next/..%2f..%2f..%2fpackage.json => 400","app://escritorio/C:%5CWindows%5Cwin.ini => 400","app://escritorio/C:/Windows/win.ini => 400","app://escritorio/%2fWindows%2fwin.ini => 400","app://escritorio/..%252f..%252fpackage.json => 404","app://escritorio/CON => 400","app://other-host/index.html => 404"]
+PASS  DevTools cannot be opened in production -> {"isDevToolsOpened":false}
+PASS  screenshot saved -> docs\infra\evidencias\O0-IN-01-desktop-prod.png
+PASS  404 page served with its inline styles allowed by hash (no CSP violation) -> {"h1":"404","violations":[],"h1Display":"inline-block"}
+PASS  main process logged the blocked attempts -> ["[security] blocked window.open: https://example.com/","[security] blocked frame navigation: https://example.com/"]
+PASS  worker bundles and migrations exist in dist (control-server, session-host, migrations) -> ["dist\\main\\control-server.mjs","dist\\session-host\\index.mjs","dist\\migrations\\0001_init\\up.sql","dist\\migrations\\0001_init\\down.sql"]
+PASS  no visible window (BrowserWindow.isVisible() === false for every window) -> [{"visible":false,"minimized":false,"focused":false}]
+PASS  main did not log "[control] server down (control_entry_missing)" -> {"serverDown":[],"controlLines":[]}
+PASS  control pipe exists (server is up and listening) -> escritorio-ctl-S-1-5-21-451060115-2902684816-69145932-1001
+PASS  utilityProcess "escritorio-control" is running -> [{"name":"Network Service","service":"network.mojom.NetworkService"},{"name":"escritorio-control","service":"node.mojom.NodeService"}]
+PASS  control data created in the temporary LOCALAPPDATA (nothing written to the real one) -> <temp>\Escritorio\control
+
+PROD smoke: 28/28 checks passed.

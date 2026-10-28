@@ -8,11 +8,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "turbo run dev",
-    "lint": "prettier --check . && turbo run lint",
-    "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
-    "build": "turbo run build",
+    "dev": "node scripts/no-telemetry.mjs turbo run dev",
+    "lint": "prettier --check . && node scripts/no-telemetry.mjs turbo run lint",
+    "typecheck": "node scripts/no-telemetry.mjs turbo run typecheck",
+    "test": "node scripts/no-telemetry.mjs turbo run test",
+    "build": "node scripts/no-telemetry.mjs turbo run build",
     "format": "prettier --write .",
     "verify": "pnpm run verify:supply-chain && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "verify:supply-chain": "node scripts/verify-supply-chain.mjs",

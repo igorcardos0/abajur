@@ -1,19 +1,29 @@
 // Smoke test of the desktop shell with Playwright for Electron (playwright-core, no browser download).
-// Opens a real window, so it is NOT part of `pnpm verify`.
+// NOT part of `pnpm verify` (it starts a real Electron), but the window is NEVER visible: the app is started with
+// ESCRITORIO_TEST_HIDE_WINDOW=1 (src/main/window.ts creates it with show: false and never shows it), every child
+// runs with windowsHide, and a check fails if any window is visible.
 //
 //   pnpm smoke                                   # root: builds everything, then production mode (app://)
 //   pnpm --filter @escritorio/desktop smoke      # production mode, needs apps/web/out + apps/desktop/dist
 //   pnpm --filter @escritorio/desktop smoke:dev  # development mode, needs `next dev` on 127.0.0.1:3417
 //
-// Screenshots go to docs/infra/evidencias/. Exit code 1 when any check fails.
-import { existsSync, mkdirSync } from 'node:fs';
+// Isolation: LOCALAPPDATA of the app is a temporary folder, so the control channel (state, key, logs) never
+// touches %LOCALAPPDATA%\Escritorio of the user. Screenshots go to docs/infra/evidencias/. Exit code 1 when any
+// check fails.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 
+import { controlPipeName } from '../src/main/control/server/pipe-name.ts';
+import { getCurrentUserSid } from '../src/main/control/server/user-sid.ts';
+import { HIDE_WINDOW_VARIABLE } from '../src/main/env.ts';
 import { electronEnv, electronExecutable } from './lib/electron.ts';
 import { log } from './lib/log.ts';
+import { MIGRATIONS_DIST_DIRNAME } from './lib/migrations.ts';
 
 declare global {
   interface Window {
@@ -55,6 +65,9 @@ function requireFile(file: string, hint: string): void {
   }
 }
 
+/** Temporary LOCALAPPDATA of the app under test (control state, key and logs). Removed at the end of the run. */
+const appDataDir = mkdtempSync(path.join(tmpdir(), 'esc-smoke-'));
+
 async function launch(
   rendererUrl: string | undefined,
 ): Promise<{ app: ElectronApplication; mainLog: string[] }> {
@@ -62,7 +75,8 @@ async function launch(
     executablePath: electronExecutable(),
     args: [DESKTOP_DIR],
     cwd: DESKTOP_DIR,
-    env: electronEnv(rendererUrl),
+    // The window stays hidden (requirement of the user: nothing visible while the machine is in use).
+    env: { ...electronEnv(rendererUrl), [HIDE_WINDOW_VARIABLE]: '1', LOCALAPPDATA: appDataDir },
     // Playwright adds --no-sandbox unless told otherwise: keep the real Chromium sandbox on.
     chromiumSandbox: true,
     timeout: 60_000,
@@ -79,6 +93,99 @@ async function launch(
   app.process().stdout?.on('data', collect);
   app.process().stderr?.on('data', collect);
   return { app, mainLog };
+}
+
+/**
+ * Screenshot of the (hidden) window. Playwright's `page.screenshot` waits for a visible frame and times out on a
+ * window that is never shown; `webContents.capturePage()` renders the page offscreen and works while it is hidden.
+ */
+async function saveScreenshot(app: ElectronApplication, file: string): Promise<void> {
+  const base64 = await app.evaluate(async ({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (window === undefined) throw new Error('no window to capture');
+    const image = await window.webContents.capturePage();
+    return image.toPNG().toString('base64');
+  });
+  await writeFile(file, Buffer.from(base64, 'base64'));
+}
+
+/** Build outputs the app needs at run time besides the main bundle (O2-IN-04.1). */
+function bundleChecks(): void {
+  const expected = [
+    path.join('dist', 'main', 'control-server.mjs'),
+    path.join('dist', 'session-host', 'index.mjs'),
+    path.join('dist', MIGRATIONS_DIST_DIRNAME, '0001_init', 'up.sql'),
+    path.join('dist', MIGRATIONS_DIST_DIRNAME, '0001_init', 'down.sql'),
+  ];
+  const missing = expected.filter((file) => !existsSync(path.join(DESKTOP_DIR, file)));
+  check(
+    'worker bundles and migrations exist in dist (control-server, session-host, migrations)',
+    missing.length === 0,
+    missing.length === 0 ? expected : { missing },
+  );
+}
+
+/** The window must exist (the renderer is loaded in it) and must never be visible. */
+async function hiddenWindowChecks(app: ElectronApplication): Promise<void> {
+  const windows = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().map((window) => ({
+      visible: window.isVisible(),
+      minimized: window.isMinimized(),
+      focused: window.isFocused(),
+    })),
+  );
+  check(
+    'no visible window (BrowserWindow.isVisible() === false for every window)',
+    windows.length > 0 && windows.every((window) => !window.visible && !window.focused),
+    windows,
+  );
+}
+
+/** Names of the named pipes of this machine (`\\.\pipe\`). */
+function listPipes(): string[] {
+  try {
+    return readdirSync('\\\\.\\pipe\\');
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The control channel left the `down (control_entry_missing)` state: the main did not log a server_down, the
+ * utilityProcess `escritorio-control` is running and its named pipe exists. The main exposes no state getter to
+ * the outside (src/main/control is not ours), so the log and the pipe are the observable evidence.
+ */
+async function controlChecks(app: ElectronApplication, mainLog: readonly string[]): Promise<void> {
+  const pipe = controlPipeName(await getCurrentUserSid());
+  const shortName = pipe.slice('\\\\.\\pipe\\'.length);
+  let pipeUp = false;
+  for (let i = 0; i < 100 && !pipeUp; i++) {
+    pipeUp = listPipes().includes(shortName);
+    if (!pipeUp) await delay(200);
+  }
+  const down = mainLog.filter((line) => line.includes('[control] server down'));
+  const controlLines = mainLog.filter((line) => line.includes('[control]'));
+  check('main did not log "[control] server down (control_entry_missing)"', down.length === 0, {
+    serverDown: down,
+    controlLines,
+  });
+  check('control pipe exists (server is up and listening)', pipeUp, shortName);
+  const utilities = await app.evaluate(({ app: electronApp }) =>
+    electronApp
+      .getAppMetrics()
+      .filter((metric) => metric.type === 'Utility')
+      .map((metric) => ({ name: metric.name ?? '', service: metric.serviceName ?? '' })),
+  );
+  check(
+    'utilityProcess "escritorio-control" is running',
+    utilities.some((utility) => utility.name === 'escritorio-control'),
+    utilities,
+  );
+  check(
+    'control data created in the temporary LOCALAPPDATA (nothing written to the real one)',
+    existsSync(path.join(appDataDir, 'Escritorio', 'control')),
+    path.join('<temp>', 'Escritorio', 'control'),
+  );
 }
 
 async function basicChecks(page: Page, expectedUrlPrefix: string): Promise<void> {
@@ -109,7 +216,8 @@ async function waitForHydration(page: Page): Promise<boolean> {
         return h1 !== null && Object.keys(h1).some((key) => key.startsWith('__reactFiber'));
       },
       null,
-      { timeout: 20_000 },
+      // Poll by time, not by animation frame: the window is hidden and a hidden page may not produce frames.
+      { timeout: 20_000, polling: 100 },
     );
     return true;
   } catch {
@@ -234,7 +342,10 @@ async function productionSmoke(): Promise<void> {
         }
       }, 0);
     });
-    await page.waitForFunction(() => window.__evalResult !== undefined, null, { timeout: 5_000 });
+    await page.waitForFunction(() => window.__evalResult !== undefined, null, {
+      timeout: 5_000,
+      polling: 100,
+    });
     const evalOutcome = await page.evaluate(() => ({
       result: window.__evalResult ?? '',
       violation:
@@ -313,13 +424,18 @@ async function productionSmoke(): Promise<void> {
 
     mkdirSync(EVIDENCE_DIR, { recursive: true });
     const screenshot = path.join(EVIDENCE_DIR, 'O0-IN-01-desktop-prod.png');
-    await page.screenshot({ path: screenshot });
+    await saveScreenshot(app, screenshot);
     check('screenshot saved', existsSync(screenshot), path.relative(REPO_ROOT, screenshot));
 
     await notFoundPageCheck(page);
 
     const blocked = mainLog.filter((line) => line.includes('[security] blocked'));
     check('main process logged the blocked attempts', blocked.length > 0, blocked);
+
+    // Workers of wave 2 (O2-IN-04.1): built, window hidden, control channel out of `down`.
+    bundleChecks();
+    await hiddenWindowChecks(app);
+    await controlChecks(app, mainLog);
   } finally {
     await app.close();
   }
@@ -457,8 +573,10 @@ async function developmentSmoke(): Promise<void> {
 
     mkdirSync(EVIDENCE_DIR, { recursive: true });
     const screenshot = path.join(EVIDENCE_DIR, 'O0-IN-01-desktop-dev.png');
-    await page.screenshot({ path: screenshot });
+    await saveScreenshot(app, screenshot);
     check('screenshot saved', existsSync(screenshot), path.relative(REPO_ROOT, screenshot));
+
+    await hiddenWindowChecks(app);
   } finally {
     await app.close();
   }
@@ -468,6 +586,13 @@ try {
   await (isDev ? developmentSmoke() : productionSmoke());
 } catch (error) {
   check('smoke run completed', false, error instanceof Error ? error.message : String(error));
+} finally {
+  // The app is closed by now; its utility processes may still hold the folder for a moment.
+  await rm(appDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(
+    () => {
+      log(`note: could not remove the temporary folder ${appDataDir}`);
+    },
+  );
 }
 const failed = results.filter((result) => !result.ok);
 log(

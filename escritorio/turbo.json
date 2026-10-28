@@ -3,7 +3,7 @@
   "ui": "stream",
   "globalDependencies": [".node-version"],
   "globalEnv": ["ESCRITORIO_*"],
-  "globalPassThroughEnv": ["NEXT_TELEMETRY_DISABLED"],
+  "globalPassThroughEnv": ["NEXT_TELEMETRY_DISABLED", "TURBO_TELEMETRY_DISABLED"],
   "tasks": {
     "transit": {
       "dependsOn": ["^transit"]

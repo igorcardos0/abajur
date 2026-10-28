@@ -25,8 +25,12 @@ function rendererUrl(): string {
   const url = URL.canParse(raw) ? new URL(raw) : undefined;
   if (
     url?.protocol !== 'http:' ||
-    !['127.0.0.1', 'localhost'].includes(url.hostname) ||
-    url.port === ''
+    url.origin !== DEFAULT_RENDERER_URL ||
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    url.username !== '' ||
+    url.password !== ''
   ) {
     console.error(`[dev] ESCRITORIO_RENDERER_URL="${raw}" is not allowed (see docs/infra/env.md).`);
     process.exit(1);

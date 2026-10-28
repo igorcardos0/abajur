@@ -1,0 +1,9 @@
+$ node scripts/rebuild-native.ts --check
+Native modules (from C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop, Electron 45.0.0)
+- better-sqlite3@13.0.3: prebuilds\darwin-arm64.node (node-api), prebuilds\darwin-x64.node (node-api), prebuilds\linux-arm64.node (node-api), prebuilds\linux-x64.node (node-api), prebuilds\linuxmusl-arm64.node (node-api), prebuilds\linuxmusl-x64.node (node-api), prebuilds\win32-arm64.node (node-api), prebuilds\win32-x64.node (node-api)
+  node_modules binary on node 24.22.0 (ABI 137): OK
+  node_modules binary on electron 45.0.0 (ABI 150): OK
+  => shared: the same binary serves Node and Electron, nothing to build
+Database probe (@escritorio/db + copied migrations, inside Electron, no window):
+  electron-node: OK (electron 45.0.0, process node, ABI 150, SQLite 3.53.4, 1 migration(s), 16 tables, wal, down/up round trip)
+  electron-main: OK (electron 45.0.0, process browser, ABI 150, SQLite 3.53.4, 1 migration(s), 16 tables, wal, down/up round trip)

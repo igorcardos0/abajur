@@ -25,8 +25,10 @@ import { parseArgs } from 'node:util';
 
 import { rebuild } from '@electron/rebuild';
 
+import { runDbProbe, type DbProbeMode } from './lib/db-probe.ts';
 import { electronAbi, electronExecutable, electronVersion } from './lib/electron.ts';
 import { log } from './lib/log.ts';
+import { copyMigrations } from './lib/migrations.ts';
 
 interface NativeModuleSpec {
   /** npm package name (as resolved from --from). */
@@ -93,6 +95,7 @@ interface Manifest {
 }
 
 const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
+const DB_PACKAGE_DIR = path.resolve(DESKTOP_DIR, '..', '..', 'packages', 'db');
 
 const { values: args } = parseArgs({
   options: {
@@ -342,5 +345,38 @@ async function main(): Promise<number> {
   return failures;
 }
 
-const failures = await main();
+/**
+ * Opens the real database (@escritorio/db + the migrations copied the way the build copies them) inside Electron,
+ * in the two ways the app runs code: Electron's Node (utilityProcess/worker) and a real main process. No window.
+ */
+async function databaseProbes(): Promise<number> {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'esc-migrations-'));
+  let failures = 0;
+  try {
+    const migrations = path.join(tmp, 'migrations');
+    await copyMigrations(path.join(DB_PACKAGE_DIR, 'src', 'migrations'), migrations);
+    log('Database probe (@escritorio/db + copied migrations, inside Electron, no window):');
+    for (const mode of [
+      'electron-node',
+      'electron-main',
+    ] as const satisfies readonly DbProbeMode[]) {
+      const result = runDbProbe(mode, migrations);
+      const report = result.report;
+      log(
+        result.ok && report !== undefined
+          ? `  ${mode}: OK (${report.runtime}, process ${report.processType}, ABI ${report.abi}, SQLite ${report.sqliteVersion}, ` +
+              `${String(report.migrations)} migration(s), ${String(report.tables)} tables, ${report.journalMode}, down/up round trip)`
+          : `  ${mode}: FAIL ${result.error ?? ''} ${result.stderr}`,
+      );
+      if (!result.ok) failures++;
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+  return failures;
+}
+
+let failures = await main();
+// Only for the default module list: an experiment with --modules/--from does not say anything about the database.
+if (args.modules === undefined && args.from === DESKTOP_DIR) failures += await databaseProbes();
 process.exitCode = failures === 0 ? 0 : 1;

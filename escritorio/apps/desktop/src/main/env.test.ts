@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseDevRendererUrl, resolveRendererTarget } from './env.ts';
+import {
+  HIDE_WINDOW_VARIABLE,
+  parseDevRendererUrl,
+  resolveHideWindow,
+  resolveRendererTarget,
+} from './env.ts';
 
 describe('parseDevRendererUrl', () => {
   it.each([
     ['http://127.0.0.1:3417', 'http://127.0.0.1:3417'],
     ['http://127.0.0.1:3417/', 'http://127.0.0.1:3417'],
-    ['http://localhost:3000', 'http://localhost:3000'],
-    ['HTTP://LOCALHOST:3417/', 'http://localhost:3417'],
   ])('accepts %s', (raw, origin) => {
     expect(parseDevRendererUrl(raw)).toBe(origin);
   });
 
   it.each([
+    ['localhost', 'http://localhost:3417'],
+    ['another port', 'http://127.0.0.1:3000'],
     ['https', 'https://127.0.0.1:3417'],
     ['other host', 'http://192.168.1.31:3417'],
     ['public host', 'http://example.com:3417'],
@@ -65,5 +70,50 @@ describe('resolveRendererTarget', () => {
     expect(() =>
       resolveRendererTarget({ ESCRITORIO_RENDERER_URL: 'http://example.com:3417' }, false),
     ).toThrow(/not allowed/);
+  });
+});
+
+describe('resolveHideWindow (ESCRITORIO_TEST_HIDE_WINDOW)', () => {
+  it('has the documented variable name', () => {
+    expect(HIDE_WINDOW_VARIABLE).toBe('ESCRITORIO_TEST_HIDE_WINDOW');
+  });
+
+  it.each([['1'], ['true'], ['TRUE'], [' 1 ']])(
+    'hides the window for %j when not packaged',
+    (value) => {
+      expect(resolveHideWindow({ ESCRITORIO_TEST_HIDE_WINDOW: value }, false)).toEqual({
+        hide: true,
+      });
+    },
+  );
+
+  it.each([[undefined], [''], ['   '], ['0'], ['false'], ['False']])(
+    'keeps the normal behaviour for %j',
+    (value) => {
+      expect(resolveHideWindow({ ESCRITORIO_TEST_HIDE_WINDOW: value }, false)).toEqual({
+        hide: false,
+      });
+    },
+  );
+
+  it('keeps the normal behaviour when the variable is absent', () => {
+    expect(resolveHideWindow({}, false)).toEqual({ hide: false });
+    expect(resolveHideWindow({}, true)).toEqual({ hide: false });
+  });
+
+  it('fails fast on an unknown value when not packaged', () => {
+    for (const value of ['yes', 'on', '2', 'hidden']) {
+      expect(() => resolveHideWindow({ ESCRITORIO_TEST_HIDE_WINDOW: value }, false)).toThrow(
+        /ESCRITORIO_TEST_HIDE_WINDOW .* is not allowed/,
+      );
+    }
+  });
+
+  it('ignores the variable in the packaged app (valid or not), with a warning', () => {
+    for (const value of ['1', 'true', '0', 'garbage']) {
+      const result = resolveHideWindow({ ESCRITORIO_TEST_HIDE_WINDOW: value }, true);
+      expect(result.hide).toBe(false);
+      expect(result.warning).toMatch(/ignored in the packaged app/);
+    }
   });
 });

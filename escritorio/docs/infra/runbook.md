@@ -162,13 +162,40 @@ do zero e cada uma desceu **um patch**, sem nenhuma exceção de idade: `typescr
 Nenhuma exceção de `minimumReleaseAgeExclude` existe hoje. Para uma correção de segurança urgente: `minimumReleaseAgeExclude:
 ['pacote@x.y.z']`, com ID `MRA-NN` nesta tabela, comentário no YAML e aprovação do lead-seguranca; remova quando a versão passar de 72 h.
 
-**Mecanismos que alteram a instalação** (`pnpmfile`, `globalPnpmfile`, `packageExtensions`, `patchedDependencies`): nenhum existe hoje.
-Um arquivo `.pnpmfile.*` / `pnpmfile.*` na raiz é proibido, sem exceção (código executado pelo pnpm na instalação). Cada uma das
-quatro chaves só entra no `pnpm-workspace.yaml` com uma linha nesta tabela (ID `PM-NN`, mesmo ID em comentário no YAML),
-justificativa e revisão do lead-seguranca.
+**Mecanismos que alteram a instalação** (`pnpmfile`, `globalPnpmfile`, `packageExtensions`, `patchedDependencies`,
+`configDependencies`, `overrides`, `auditConfig`, `permissions`): nenhum existe hoje. Um arquivo `.pnpmfile.*` / `pnpmfile.*` na
+raiz é proibido, sem exceção (código executado pelo pnpm na instalação). Cada uma dessas chaves só entra no `pnpm-workspace.yaml`
+com uma linha nesta tabela (ID `PM-NN`, mesmo ID em comentário no YAML), justificativa e revisão do lead-seguranca. Além da linha:
+
+- `permissions` (pnpm 12.11, escrito pelo `pnpm permissions approve`): libera scripts de build **e** skills de dependências, e
+  ganha do `allowBuilds` quando os dois citam o mesmo pacote. Cada entrada nomeia **um** pacote (`nome` ou `nome@x.y.z`; nunca
+  `"*"` nem padrão), só pode ter `build` (e `skills: false`), e o `build` precisa da linha do pacote na §8.3 com a mesma decisão.
+  `skills: true` é proibido (§8.4). Prefira sempre o `allowBuilds`.
+- `overrides`: só versão exata `x.y.z`. Alias `npm:outro@...`, faixa, `-` e `$ref` são proibidos (trocariam uma transitiva por um
+  pacote sem ficha). `overrides`/`resolutions` em `package.json` são proibidos.
+- `auditConfig`: cada GHSA/CVE ignorado também precisa da justificativa do `osv-scanner.toml` (SR-148).
 
 | ID | Mecanismo | Justificativa | Revisar quando |
 |---|---|---|---|
+
+**Registro de pacotes:** só `https://registry.npmjs.org/`. `registry` no YAML só pode ter esse valor; `registries` (mapa por escopo,
+inclusive `"@"`, que redireciona **todos** os pacotes) e `@escopo:registry` são proibidos, no YAML e em variáveis
+`npm_config_*`/`pnpm_config_*`.
+
+**Versão do pnpm:** `packageManager` da raiz é exatamente `pnpm@<versão da §1>` (pode ter `+sha512.<hash>`); outros `package.json`
+repetem o mesmo valor ou não têm o campo. `devEngines` nunca usa `onFail: download` (baixaria e rodaria outro pnpm ou Node) e, para
+`packageManager`, cita o mesmo pnpm com `onFail` ausente ou `error`.
+
+**Arquivos de configuração fora da raiz:** o pnpm usa como raiz o `pnpm-workspace.yaml` mais próximo acima do diretório atual. Um
+`pnpm-workspace.yaml` dentro de um pacote vira uma raiz nova **sem nenhuma** desta política (e com `verifyDepsBeforeRun` de volta a
+`install`). Por isso `pnpm-workspace.y(a)ml`, `.npmrc` e `pnpmfile` são proibidos em qualquer pasta fora da raiz (só `node_modules`
+e `.git` ficam fora da varredura). A única exceção é um spike isolado em `tests/fixtures/` (fora do workspace), com linha `WS-NN`
+abaixo e um arquivo que passa nas mesmas checagens da raiz (`packages: []`):
+
+| ID | Arquivo | Justificativa | Revisar quando |
+|---|---|---|---|
+| WS-01 | `tests/fixtures/spike/observe-sea/pnpm-workspace.yaml` | Spike do SEA (O0): pasta isolada com `postject`, fora do workspace. O arquivo existe para que um `pnpm` rodado nela não suba até a raiz, e repete a política de supply chain da §8.2. | Quando o spike for removido |
+| WS-02 | `tests/fixtures/spike/sdk/pnpm-workspace.yaml` | Spike do Agent SDK (O0-BE-01.2): pasta isolada com `@anthropic-ai/claude-agent-sdk` e `zod`, fora do workspace. Mesmo motivo, mesma política. | Quando o spike for removido |
 
 ### 8.3 Scripts de instalação aprovados (`allowBuilds`)
 
@@ -207,17 +234,30 @@ nenhum valor. Roda como primeira etapa do `pnpm verify`.
 
 ```bash
 pnpm verify:supply-chain                                   # repositório atual
+node scripts/verify-supply-chain.mjs --effective           # + política efetiva lida do próprio pnpm (recomendado)
 node scripts/verify-supply-chain.mjs --root <dir>          # contra uma cópia (é o que os testes fazem)
 pnpm test:scripts                                          # testes do script (node:test), em diretórios temporários
 ```
+
+Com `--effective`, depois que **todas** as checagens estáticas passam, o script pergunta ao pnpm instalado o que ele aplica de fato
+(`pnpm --version` e `pnpm config list --json`, só leitura, sem janela) na raiz e em cada pacote do workspace. Isso pega o que o
+script não lê: configuração global do usuário, variáveis de ambiente novas, e qualquer diferença entre o que o script entende e o
+que o pnpm entende. Se alguma checagem estática falhar, o pnpm não roda (a checagem efetiva sai como FAIL "não executada").
 
 A saída tem uma linha por checagem (`PASS` ou `FAIL` + motivo). O código de saída é `0` quando tudo passa e `1` quando
 qualquer checagem falha ou um arquivo não pode ser lido.
 
 | Checagem | Requisito | Falha quando |
 |---|---|---|
-| `pnpm-workspace.yaml` legível | SR-145 | O YAML usa construção fora do subconjunto lido pelo script: âncora, alias, tag, merge `<<`, bloco `\|`/`>`, escalar multilinha, chave duplicada, tab na indentação. Na dúvida, o script falha, não passa. |
-| Grafia das chaves | SR-145 | Uma chave da política aparece com outra grafia (`dangerously-allow-all-builds`, `trust_lockfile`...). |
+| `pnpm-workspace.yaml` legível | SR-145 | O YAML usa construção fora do subconjunto lido pelo script: âncora, alias, tag, merge `<<`, bloco `\|`/`>`, escalar multilinha, chave duplicada, tab na indentação, quebra de linha isolada (CR, U+0085, U+2028/9), caractere invisível ou espaço não ASCII em qualquer lugar (U+FEFF fora do início, U+00A0, U+200B, U+3000, controles bidi...), chave fora de ASCII imprimível (homóglifo, escape). Na dúvida, o script falha, não passa. |
+| Grafia das chaves | SR-145 | Uma chave da política aparece com outra grafia (`dangerously-allow-all-builds`, `trust_lockfile`, largura total...; comparação com NFKC). |
+| Chaves de topo (allowlist) | SR-145 | Uma chave de topo fora da lista revisada (`TOP_LEVEL_KEYS` no script). Uma opção nova do pnpm nunca entra em silêncio: para incluir, acrescente a chave na lista **com revisão do lead-seguranca** (e, se ela mexer na instalação, em `MECHANISM_KEYS`, com PM-NN). |
+| `registry` / `registries` | SR-145, SC-06 | `registry` diferente de `https://registry.npmjs.org/`; `registries` presente. |
+| `permissions` | SR-145, SC-02, SC-17 | Seletor `"*"` ou padrão; `skills` diferente de `false`; chave que não seja `build`/`skills`; `build` sem linha na §8.3, com decisão diferente, ou contradizendo o `allowBuilds`. Exige também PM-NN (mecanismos). |
+| `overrides` | SR-145, SR-147 | Valor que não é versão exata `x.y.z` (alias `npm:`, faixa, `-`, `$`). Exige também PM-NN. |
+| `catalog` | §8.1 | Entrada de catálogo que não é versão exata nem `workspace:`. |
+| Configuração aninhada | SR-144, SR-145 | `pnpm-workspace.y(a)ml`, `.npmrc` ou `pnpmfile` em qualquer pasta fora da raiz (fora `node_modules` e `.git`), `pnpm-workspace.yml` na raiz, ou link para diretório (não seguido). Exceção: `WS-NN` da §8.2, só em `tests/fixtures/`, com o arquivo passando nas mesmas checagens. |
+| `packageManager` / `devEngines` | SR-145 | `packageManager` da raiz diferente de `pnpm@<versão da §1>`; outro `package.json` com valor diferente; `devEngines.*.onFail: download`; `devEngines.packageManager` com outro nome/versão ou `onFail` diferente de `error`; `packageManagerDependencies` do lockfile com outra versão. |
 | `strictDepBuilds` | SR-145, SC-02 | Diferente de `true` ou ausente. |
 | `dangerouslyAllowAllBuilds` | SR-145, SC-02 | Presente com valor diferente de `false`. |
 | `minimumReleaseAge` | SR-145, SC-03 | Ausente, não inteiro (`'4320'`, `04320`) ou menor que `4320`. |
@@ -232,8 +272,10 @@ qualquer checagem falha ou um arquivo não pode ser lido.
 | `allowBuilds` | SR-145, SC-02 | Valor diferente de `true`/`false`; chave sem linha na tabela da §8.3; decisão da tabela (`aprovado`/`negado`) diferente do valor no YAML; justificativa vazia. |
 | `trustPolicyExclude` | SR-145 | Entrada que não é versão exata `nome@x.y.z` (faixa, `\|\|`, padrão, só o nome); sem linha `TP-NN` na tabela de exceções da §8.2 (colunas ID, Opção, Entrada); ID repetido; ID sem comentário no YAML. |
 | `minimumReleaseAgeExclude` | SR-145 | As mesmas regras, com ID `MRA-NN`. |
-| Variáveis de ambiente | SR-145 | Uma variável `npm_config_*`/`pnpm_config_*` sobrescreve uma chave da política com valor mais fraco (ex.: `pnpm_config_trust_lockfile=true`). |
+| Variáveis de ambiente | SR-145 | Uma variável `npm_config_*`/`pnpm_config_*` sobrescreve uma chave da política com valor mais fraco (ex.: `pnpm_config_trust_lockfile=true`), aponta outro registro (`pnpm_config_registry`, `*_registries`, `*_@escopo:registry`), define `permissions`/`overrides`/`auditConfig`/`packageManager*`/`pmOnFail`/`devEngines`, ou aponta outro arquivo rc (`userconfig`, `globalconfig`, `npmrc_auth_file`). |
 | `.npmrc` | §8 | Existe `.npmrc` na raiz. |
+| `package.json`: `resolutions`/`overrides` | SR-145 | Algum `package.json` do workspace tem `resolutions` ou `overrides` (o pnpm lê `resolutions` como overrides). Também falha qualquer chave da política no campo `pnpm`. |
+| Política efetiva (`--effective`) | SR-145 | `pnpm --version` diferente da §1; `pnpm config list --json` na raiz com valor fora da política, registro diferente do oficial (ou outro registro servindo o escopo `"@"`), mecanismo ativo que não está no YAML; ou um pacote do workspace com configuração efetiva diferente da raiz. |
 | Lockfile | SC-06 | Alguma `resolution` não é só `{integrity: ...}` (tarball, git, diretório); chave de pacote ou versão de importer que não é versão do registro; specifier `git+`/`github:`/`https:`/`file:`/`link:`/atalho `usuario/repo` numa dependência externa. Também há uma varredura textual das linhas `resolution:`, independente do parser. |
 | `package.json` internos | SR-146, SC-04 | Em `package.json` da raiz, dos globs do workspace e de `apps/*` e `packages/*` (sem `node_modules`, `.next` e `tests/fixtures`): dependência `@escritorio/*` (ou alias `npm:@escritorio/...`) em `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`, `overrides`, `resolutions` ou `pnpm.overrides` que não começa com `workspace:`. `catalog:` vale só se a entrada do catálogo começar com `workspace:`. As entradas `@escritorio/*` do catálogo e de `overrides` do `pnpm-workspace.yaml` seguem a mesma regra. |
 | Lockfile internos | SR-146, SC-04 | Uma dependência `@escritorio/*` de um importer não resolve para `link:`. |
@@ -247,9 +289,10 @@ reais (resultado idêntico).
 **Quando uma checagem falhar:** corrija a causa (volte o valor da política, escreva a ficha, registre a exceção com ID nesta
 seção 8). Nunca afrouxe o script para fazer o `verify` passar. Mudar um valor da política exige revisão do lead-seguranca.
 
-**Limites conhecidos:** o script não lê a configuração global do pnpm do usuário (`pnpm config list` fora do projeto) nem o
-`pnpmfile`. Ele também não substitui o install: as checagens de idade e de confiança de cada versão são feitas pelo próprio pnpm
-no `pnpm install`.
+**Limites conhecidos:** sem `--effective`, o script não lê a configuração global do pnpm do usuário (`~/.npmrc`, config global);
+com `--effective`, ela entra pelo que o `pnpm config list` mostra. O script não lê o conteúdo de um `pnpmfile` (ele é proibido).
+Links para diretório fora de `node_modules` não são seguidos (e por isso falham). Ele também não substitui o install: as
+checagens de idade e de confiança de cada versão são feitas pelo próprio pnpm no `pnpm install`.
 
 ## 9. Versões e justificativas
 
@@ -293,7 +336,7 @@ Preenchida na O0-IN-01.2. Pacote `@escritorio/desktop` (`apps/desktop`). Donos: 
 | `pnpm dev` | `turbo run dev`: sobe o `next dev` (127.0.0.1:3417) **e** a tarefa `dev` do desktop, que compila main/preload em watch, espera o renderer responder e abre o Electron com `ESCRITORIO_RENDERER_URL=http://127.0.0.1:3417`. Mudou `src/main` ou `src/preload` → rebuild e o Electron reinicia sozinho; mudou `apps/web` → HMR do Next. Fechar a janela encerra o Electron e a tarefa do desktop (o Next continua); `Ctrl+C` encerra tudo. |
 | `pnpm start:desktop` | `pnpm build` + abre o app em **modo produção** (`app://escritorio/`), sem empacotar. |
 | `pnpm --filter @escritorio/desktop start` | Só abre o modo produção (exige `apps/web/out` e `apps/desktop/dist` já construídos). Remove `ESCRITORIO_RENDERER_URL` do ambiente. |
-| `pnpm smoke` | `pnpm build` + smoke de produção com Playwright (`_electron`). Abre janela de verdade: **fora do `pnpm verify`**. |
+| `pnpm smoke` | `pnpm build` + smoke de produção com Playwright (`_electron`). **Janela sempre oculta** (`ESCRITORIO_TEST_HIDE_WINDOW=1`, §12.6), mas sobe um Electron de verdade: **fora do `pnpm verify`**. |
 | `pnpm --filter @escritorio/desktop smoke:dev` | Smoke do modo dev. Exige o `next dev` rodando (`pnpm --filter @escritorio/web dev`). |
 | `pnpm --filter @escritorio/desktop check:native` / `rebuild:native` | Módulos nativos (§11.6). |
 | `pnpm --filter @escritorio/desktop exec install-electron` | Baixa o binário do Electron antes do primeiro uso (ver 11.8). |
@@ -315,6 +358,8 @@ globais do Node, hidratação, nenhuma violação **aplicada** de CSP e a CSP de
 `docs/infra/evidencias/O0-IN-01-desktop-{prod,dev}.png`; saídas em `O0-IN-01-smoke-{prod,dev}.txt`.
 
 ### 11.2 Build (tsdown)
+
+> Atualizado na O2-IN-04.1: o build agora também gera `control-server.mjs`, o host do SDK, `dist/migrations/` e prepara o worker do ingestor. Entradas, saídas e decisões completas no **§12**; a tabela abaixo é a do desenho original (main e preload).
 
 `apps/desktop/tsdown.config.ts` gera dois bundles com sourcemap:
 
@@ -484,3 +529,96 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 - Ícone, NSIS, assinatura e `productName` "Escritório" no instalador (o `productName` do `package.json` é `Escritorio`, sem acento,
   e estável para o nome do userData).
 - ADR-009 (REC-20): aviso de fim de suporte do Electron embutido no build e rotina mensal de atualização/rebuild.
+
+## 12. Build do desktop com os workers da onda 2 (O2-IN-04.1)
+
+Atualiza o §11.2 (que descreve só `main` e `preload`) e o §11.6 (a regra de `dependencies`). Donos: `tsdown.config.ts`, `scripts/**` e a documentação são da infra; os arquivos de entrada dos workers são de cada lead de backend.
+
+### 12.1 Entradas e saídas (`pnpm --filter @escritorio/desktop build`)
+
+O `build` roda `tsdown && node scripts/csp-manifest.ts && node scripts/copy-migrations.ts` (cerca de 1 a 3 s). O `tsdown.config.ts` tem **três** configs, cada uma com o seu `outDir`, então o `clean: true` de uma nunca apaga a saída de outra.
+
+| Config | Entrada (fonte) | Saída | Quem a carrega |
+|---|---|---|---|
+| `main` | `src/main/index.ts` | `dist/main/index.mjs` | Electron (`main` do `package.json`) |
+| `main` | `src/main/control/host/utility-entry.ts` | `dist/main/control-server.mjs` | `utilityProcess.fork` em `control/index.ts` (`CONTROL_ENTRY_FILE`) |
+| `main` | **condicional**: primeiro arquivo que existir de `src/main/ingest/worker-entry.ts`, `src/main/ingest/worker/entry.ts`, `src/main/ingest/utility-entry.ts` | `dist/main/ingest-worker.mjs` | worker/utilityProcess do ingestor (O2-BE-03c); `workerPath` em `ingest/ports.ts` |
+| `main` (compartilhado) | código comum às entradas (zod, contratos, protocolo do pipe) | `dist/main/chunks/*.mjs` | `import` relativo das três saídas acima |
+| `session-host` | `src/session-host/worker/entry.ts` | `dist/session-host/index.mjs` | `defaultWorkerPath` em `session-host-bridge.ts` |
+| `preload` | `src/preload/index.ts` | `dist/preload/index.cjs` | `BrowserWindow` |
+| (script) | `apps/web/out/**/*.html` | `dist/renderer-csp.json` | protocolo `app://` |
+| (script) | `packages/db/src/migrations/**` | `dist/migrations/NNNN_name/{up,down}.sql` | consumidor do `@escritorio/db` (§12.3) |
+
+- As entradas de `dist/main` estão na **mesma** config porque `dist/main` é o `outDir` de todas: duas configs com o mesmo `outDir` e `clean: true` se apagariam. O custo é o `dist/main/chunks/` (o tsdown extrai o código comum); o `failOnWarn` não reclamou. **O empacotador deve incluir `dist/**` inteiro, não só `dist/main/index.mjs`.** O `utilityProcess.fork` lê o `.mjs` (e o chunk que ele importa) de dentro do `app.asar` normalmente.
+- Todas as configs de Node/Electron usam a mesma política de dependências: `electron`, os módulos nativos e o SDK ficam **fora** do bundle (`neverBundle`); só `@escritorio/*` (fonte TS, sempre embutido), `zod` e `drizzle-orm` podem ser embutidos (`onlyBundle`); qualquer outro pacote de `node_modules` embutido **quebra o build**. `drizzle-orm` entrou na allowlist nesta tarefa porque `@escritorio/db` o importa (JavaScript puro, ficha em `dependencias.md`); provado com um build de teste de um worker que importa `@escritorio/db`: `better-sqlite3` externo e nenhum outro pacote puxado.
+- O `import.meta.url` do `@escritorio/db` bundlado aponta para `dist/main/`, por isso `DEFAULT_MIGRATIONS_DIR` do pacote **não** serve no app (§12.3).
+
+### 12.2 Host do SDK: `@anthropic-ai/claude-agent-sdk` fica externo
+
+Decisão: **externo**, em `dependencies` de `apps/desktop/package.json` (já está). Evidência:
+
+1. `src/session-host/options.ts` (`resolveBundledClaudeExecutable`) acha o SDK por nome com `createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk')` e, **a partir dele**, o executável `@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe` (dependência opcional do SDK; com o layout estrito do pnpm ele não resolve direto do app). Embutir o SDK não dispensaria o pacote no disco, só duplicaria 1,3 MB de código de terceiros no nosso bundle.
+2. O `sdk.mjs` importa apenas módulos nativos do Node (verificado: `path`, `fs`, `child_process`, `crypto`, `os`...). Os `peerDependencies` (`@anthropic-ai/sdk`, `@modelcontextprotocol/sdk`, `zod`) não são importados em tempo de execução na 0.3.310, então nada além do pacote e do binário precisa ir junto.
+3. Para o empacotador (O4): levar `node_modules/@anthropic-ai/claude-agent-sdk` e `node_modules/@anthropic-ai/claude-agent-sdk-win32-x64` (sem os outros sistemas). O `claude.exe` **não executa de dentro do asar**: `asarUnpack` para `**/claude-agent-sdk-win32-x64/**`. O `toUnpackedPath` do `options.ts` já troca `.asar` por `.asar.unpacked` quando a cópia existe. A licença do SDK é proprietária (ficha em `dependencias.md`).
+
+### 12.3 Migrations do banco
+
+`packages/db/src/migrate.ts` lê `NNNN_name/{up,down}.sql` do disco, relativo ao `import.meta.url`. Depois do bundle isso aponta para `dist/main/migrations/` (vazio). A solução, sem tocar em `packages/**`:
+
+- `scripts/copy-migrations.ts` (encadeado no `build`) copia `packages/db/src/migrations/` para **`apps/desktop/dist/migrations/`**, byte a byte (o checksum gravado é o SHA-256 do `up.sql`; converter fim de linha daria `CHECKSUM_MISMATCH` em bancos existentes), apaga a cópia anterior, valida a estrutura (só pastas `NNNN_nome` com exatamente `up.sql` e `down.sql`) e confere o SHA-256 de cada arquivo depois de copiar.
+- **Convenção para o consumidor:** passar `migrationsDir` explicitamente. `src/main/migrations-dir.ts` exporta `resolveMigrationsDir(appPath)` = `path.join(appPath, 'dist', 'migrations')`:
+
+```ts
+// main (ingestor, controle, qualquer dono do banco)
+const db = openDatabase({ path, migrate: false }); // openDatabase migra com DEFAULT_MIGRATIONS_DIR: no app, desligue
+migrateUp(db, { migrationsDir: resolveMigrationsDir(app.getAppPath()) });
+```
+
+  Em worker/utilityProcess sem `app`, o main passa o `app.getAppPath()` (ou o caminho já resolvido) na mensagem de init.
+- **Empacotado:** `app.getAppPath()` é `<instalação>/resources/app.asar`. Os `.sql` **não precisam de `asarUnpack`**: provado com um `app.asar` montado à mão, lido por (a) um `utilityProcess`, (b) o Electron como Node e (c) um main real; `existsSync`, `readdirSync({ withFileTypes })` e `readFileSync` funcionam e o `migrateUp` aplica as migrations de dentro do asar. (Não foi testado com o `electron-builder`: reconferir na O4.)
+- Testes: `src/main/migrations-copy.test.ts` (mesmos arquivos e hashes, cópia byte a byte, cópia anterior substituída, estrutura inválida recusada, adulteração detectada, convenção) e o próprio script, que falha o build se a cópia diferir.
+
+### 12.4 Worker do ingestor: entrada preparada
+
+`src/main/ingest/` é do lead-backend #6. A entrada do worker já está no `tsdown.config.ts`; **o build não quebra enquanto o arquivo não existir** (`existsSync` na carga da config; a entrada só entra se achar o arquivo). Para o lead #6 só criar o arquivo:
+
+| O quê | Valor |
+|---|---|
+| Arquivo de entrada (preferido) | `apps/desktop/src/main/ingest/worker-entry.ts` |
+| Alternativas aceitas (a primeira que existir vence) | `src/main/ingest/worker/entry.ts`, `src/main/ingest/utility-entry.ts` |
+| Saída | `apps/desktop/dist/main/ingest-worker.mjs` (ESM, mesmo diretório do `index.mjs`) |
+| Caminho em runtime | `path.join(import.meta.dirname, 'ingest-worker.mjs')` a partir de `dist/main/index.mjs` |
+| Pode importar | `@escritorio/*`, `zod`, `drizzle-orm`, `better-sqlite3` (externo) e módulos do Node. Outro pacote: acrescentar a `BUNDLED_PACKAGES` ou `NATIVE_MODULES` **conscientemente** no `tsdown.config.ts` |
+| Outro nome de arquivo | Acrescentar o caminho a `INGEST_WORKER_CANDIDATES` (uma linha) |
+
+O `ingest/ports.ts` já prevê `mode: 'inline'` como reserva quando o bundle do worker não existe. Provado: um worker de teste que importa `@escritorio/db` foi construído por esta config e executado dentro do Electron (`ELECTRON_RUN_AS_NODE`), abrindo `:memory:` e aplicando as migrations de `dist/migrations` (`exit 0`).
+
+### 12.5 Nativo (`better-sqlite3`) e banco dentro do Electron
+
+- `better-sqlite3` segue em `NATIVE_MODULES` (externo, `neverBundle`) e agora está em `dependencies` do `apps/desktop/package.json` (acrescentado pela O2-BE-03c junto com `@escritorio/db`). `drizzle-orm` **não** vai em `dependencies`: é embutido.
+- É Node-API (13.x): `rebuild:native` não compila nada (`=> shared`), só prova que o mesmo binário carrega no Node 24 (ABI 137) e no Electron 45 (ABI 150). O `check:native` e o `rebuild:native` agora **também abrem o banco real** (`@escritorio/db` + as migrations copiadas como o build copia) em dois modos, sem janela e com `windowsHide: true`: `electron-node` (`ELECTRON_RUN_AS_NODE=1`, o que um worker executa) e `electron-main` (processo main real do Electron, GPU desligada, `userData` numa pasta temporária, nenhuma `BrowserWindow`, encerra com `app.exit`). Cada modo abre `:memory:` e um arquivo, aplica as migrations, reabre somente leitura, desce a 0 e sobe de novo (os `down.sql` copiados).
+- O mesmo teste roda no Vitest: `src/main/electron-db.test.ts` (usa `scripts/lib/db-probe.ts`; só é pulado se o binário do Electron nunca foi baixado, para não baixar nada durante os testes).
+- Armadilha achada: um main **ESM** que ainda está avaliando (top-level `await`) **bloqueia o evento `ready`** do Electron (o processo fica pendurado). Por isso `scripts/electron-db-main.mjs` e o probe não usam `await` no nível do módulo. O `src/main/index.ts` já evita isso.
+- Sem `asarUnpack` para o `.node` o `better-sqlite3` não carrega empacotado: regra de `**/*.node` e `prebuilds/` já listada no §11.6 e §11.9. Só a plataforma `win32-x64` interessa.
+
+### 12.6 Smoke com a janela oculta
+
+`pnpm --filter @escritorio/desktop smoke` (e `pnpm smoke` na raiz) **nunca mostra janela**:
+
+1. O smoke inicia o app com `ESCRITORIO_TEST_HIDE_WINDOW=1` (`docs/infra/env.md`). `src/main/window.ts` cria a janela com `show: false`, não registra `ready-to-show` nem `did-fail-load` e desliga o `backgroundThrottling` (senão timers e frames do renderer oculto param). Honrada só se `!app.isPackaged`; empacotada, é ignorada e logada. Testes: `src/main/env.test.ts` (regra) e `src/main/window.test.ts` (nunca chama `show()`, nem em falha de carga).
+2. `BrowserWindow.isVisible()` e `isFocused()` precisam ser `false` para toda janela (check novo). O Playwright já inicia o processo com `windowsHide`.
+3. `LOCALAPPDATA` do app sob teste é uma pasta temporária (removida no fim): o canal de controle (estado, chave, logs) não toca `%LOCALAPPDATA%\Escritorio` do usuário. O `userData` do Chromium continua em `%APPDATA%\Escritorio` (o `app.getPath('appData')` vem do Windows, não da variável de ambiente), como no smoke original.
+4. `page.screenshot` do Playwright espera um quadro visível e estoura o tempo numa janela nunca exibida; o smoke usa `webContents.capturePage()` (renderiza fora da tela) e grava o mesmo PNG de antes.
+5. Checks novos: `dist/main/control-server.mjs`, `dist/session-host/index.mjs` e `dist/migrations/**` existem; nenhuma janela visível; o main **não** logou `[control] server down (control_entry_missing)`; o pipe `\\.\pipe\escritorio-ctl-<SID>` existe (o servidor só o cria ao subir: é o estado `up`); o `utilityProcess` `escritorio-control` aparece em `app.getAppMetrics()`; a pasta de controle foi criada no `LOCALAPPDATA` temporário. O main não expõe o estado do controle por fora (`src/main/control` não é nosso), então log + pipe + processo são a evidência; um getter de observação seria um pedido (`docs/techlead/pedidos/O2-IN-04.md`).
+6. Provado o contrário: com `control-server.mjs` removido, o smoke falha 4 checks (bundle ausente, log `server down (control_entry_missing)`, sem pipe, sem processo).
+
+### 12.7 Problemas comuns (acréscimo ao §11.8)
+
+| Sintoma | Causa provável | O que fazer |
+|---|---|---|
+| `[control] server down (control_entry_missing)` no log do main | `dist/main/control-server.mjs` não existe (build antigo ou `dist` apagado) | `pnpm --filter @escritorio/desktop build` |
+| `migrations folder not found: ...dist\main\migrations` | O consumidor usou `DEFAULT_MIGRATIONS_DIR` do `@escritorio/db` bundlado | Passar `migrationsDir: resolveMigrationsDir(app.getAppPath())` (§12.3) |
+| Build falha por pacote fora da allowlist | Um worker importou um pacote de `node_modules` que não está em `onlyBundle` | §12.1: `BUNDLED_PACKAGES` (embutir) ou `NATIVE_MODULES` (externo), com justificativa e ficha em `dependencias.md` |
+| `check:native` pendurado ou "the probe wrote no result" no modo `electron-main` | `await` no nível do módulo no main ESM (bloqueia `ready`) ou erro que abriria o diálogo de erro do Electron | `scripts/electron-db-main.mjs` captura as falhas; não use top-level await em entrada de main |
+| Smoke: `page.screenshot` com timeout | Janela oculta | Já tratado (`capturePage`); em outro script, use o mesmo caminho |
+| `ESCRITORIO_TEST_HIDE_WINDOW "x" is not allowed` | Valor diferente de `1`/`true`/`0`/`false` | Corrija o valor; o app encerra de propósito |

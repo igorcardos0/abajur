@@ -2,16 +2,17 @@
 
 **Finalidade:** registrar, para cada dependência externa direta dos workspaces do monorepo Escritório, a versão em uso, a licença, o repositório, os mantenedores, os downloads semanais e a data de publicação da versão em uso. Atende ao requisito SR-147 de `docs/seguranca/threat-model.md` e à política de supply chain de `docs/infra/runbook.md` §8.
 
-**Data da consulta:** 2026-10-27.
+**Data da consulta:** 2026-10-27 (fichas originais) e 2026-10-28 (ficha do `@anthropic-ai/claude-agent-sdk` e atualização dos campos "Usado em" na O2-IN-04.1).
 - Metadados: `npm view <nome>@<versão> version license repository description --json` e `npm view <nome> maintainers time --json` (somente leitura).
 - Downloads: `https://api.npmjs.org/downloads/point/last-week/<nome>` (janela de 7 dias, com as datas retornadas pela API).
-- Versões: `pnpm-lock.yaml` (seção `importers`, documentos de projeto e de ambiente; arquivo modificado em 2026-10-27 23:33:21 UTC) e catálogo de `pnpm-workspace.yaml`.
+- Versões: `pnpm-lock.yaml` (seção `importers`, documentos de projeto e de ambiente; arquivo modificado em 2026-10-28 05:37:34 UTC; as 53 versões das fichas existentes conferem com o lockfile) e catálogo de `pnpm-workspace.yaml`.
 
-**Contagem:** 54 fichas. São 53 dependências externas declaradas nas importers do lockfile e o `pnpm`, que aparece no documento de ambiente. Pacotes `@escritorio/*` não entram.
+**Contagem:** 55 fichas. São 54 dependências externas declaradas nas importers do lockfile e o `pnpm`, que aparece no documento de ambiente. Pacotes `@escritorio/*` não entram.
 
 **Como atualizar (SR-147):** toda dependência direta nova precisa de ficha neste arquivo antes do commit. Ao trocar uma versão, atualize a ficha na mesma mudança: versão, licença, data de publicação e downloads. Colete os dados somente com consultas de metadados (`npm view`, API de downloads). Não rode `pnpm install` para isso. O script `verify:supply-chain` confere que todo nome direto do lockfile tem um título de nível 2 com o nome do pacote entre crases neste arquivo.
 
 **Índice:**
+- `@anthropic-ai/claude-agent-sdk`
 - `@axe-core/playwright`
 - `@electron/rebuild`
 - `@eslint/js`
@@ -68,6 +69,19 @@
 - `zod`
 
 ---
+
+## `@anthropic-ai/claude-agent-sdk`
+
+- **O que é:** SDK da Anthropic para construir agentes com as capacidades do Claude Code (sessões, ferramentas, permissões, stream de mensagens).
+- **Por que existe:** Host das sessões do Claude Code do app (O2-BE-03a): `apps/desktop/src/session-host/worker/entry.ts` importa `query`, e `options.ts` resolve o executável embutido (`@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe`, dependência opcional do SDK). Fica **externo** ao bundle (`dist/session-host/index.mjs`) e entra em `dependencies` do desktop para o empacotador levá-lo junto com o executável (decisão no runbook §12.2).
+- **Usado em:** `apps/desktop/package.json` (dependencies)
+- **Versão:** `0.3.310` (resolvida no pnpm-lock.yaml; versão fixada no package.json (sem catálogo))
+- **Licença:** Proprietária da Anthropic (campo `license` do npm: "SEE LICENSE IN README.md"; `LICENSE.md` do pacote: © Anthropic PBC, todos os direitos reservados, uso sujeito aos termos legais da Anthropic). Não é licença de código aberto: revisar com o jurídico antes de distribuir o instalador (pendência da O4).
+- **Repositório:** https://github.com/anthropics/claude-agent-sdk-typescript
+- **Mantenedores:** 15 (quantidade, conforme npm view maintainers; nomes omitidos por dados pessoais)
+- **Downloads semanais:** 11.055.827 (janela 2026-10-20 a 2026-10-26; consulta em 2026-10-28)
+- **Data da versão em uso:** 2026-10-23
+- **Scripts de instalação permitidos:** nenhum script de instalação aprovado (o pacote não declara scripts; o executável do Claude Code vem como dependência opcional por plataforma, `@anthropic-ai/claude-agent-sdk-<so>-<arch>` 0.3.310, sem scripts de instalação)
 
 ## `@axe-core/playwright`
 
@@ -332,8 +346,8 @@
 ## `better-sqlite3`
 
 - **O que é:** Biblioteca SQLite rápida e simples para Node.js. Módulo nativo.
-- **Por que existe:** Driver SQLite de packages/db (dependencies, via catálogo). É módulo nativo: listado em NATIVE_MODULES de apps/desktop/tsdown.config.ts e recompilado por apps/desktop/scripts/rebuild-native.ts para o Electron.
-- **Usado em:** `packages/db/package.json` (dependencies)
+- **Por que existe:** Driver SQLite de packages/db (dependencies, via catálogo) e dependência de runtime do desktop (fica externo ao bundle e o empacotador o leva). É módulo nativo Node-API: listado em NATIVE_MODULES de apps/desktop/tsdown.config.ts; o mesmo binário carrega no Node e no Electron (apps/desktop/scripts/rebuild-native.ts prova isso e abre o banco real dentro do Electron).
+- **Usado em:** `apps/desktop/package.json` (dependencies); `packages/db/package.json` (dependencies)
 - **Versão:** `13.0.3` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml)
 - **Licença:** MIT
 - **Repositório:** https://github.com/WiseLibs/better-sqlite3
@@ -437,7 +451,7 @@
 
 - **O que é:** Framework de testes baseados em propriedades para JavaScript, no estilo QuickCheck.
 - **Por que existe:** Declarado em packages/core (devDependencies) para testes de propriedade. Sem import no código-fonte no momento da consulta.
-- **Usado em:** `packages/core/package.json` (devDependencies); `packages/hooks/package.json` (devDependencies)
+- **Usado em:** `apps/desktop/package.json` (devDependencies); `packages/core/package.json` (devDependencies); `packages/hooks/package.json` (devDependencies)
 - **Versão:** `4.10.2` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml)
 - **Licença:** MIT
 - **Repositório:** https://github.com/dubzzz/fast-check

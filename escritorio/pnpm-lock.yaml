@@ -322,6 +322,15 @@ importers:
       '@escritorio/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@escritorio/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@escritorio/hooks':
+        specifier: workspace:*
+        version: link:../../packages/hooks
+      better-sqlite3:
+        specifier: 'catalog:'
+        version: 13.0.3
     devDependencies:
       '@electron/rebuild':
         specifier: 'catalog:'
