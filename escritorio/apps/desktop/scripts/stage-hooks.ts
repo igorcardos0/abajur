@@ -1,0 +1,56 @@
+// Stages the hook executables for the packager (O2-IN-05.1): `apps/desktop/release/resources/hooks/` with
+// `escritorio-hook.exe`, `escritorio-hook-ctl.exe` and `manifest.json`. It compiles nothing; order:
+//
+//   pnpm --filter @escritorio/hooks build:native                              # release, WITHOUT test-args (cargo, slow)
+//   node packages/hooks/scripts/make-manifest.mjs packages/hooks/native/target/release <version>
+//   pnpm --filter @escritorio/desktop stage:hooks                             # this script
+//
+// Usage: node scripts/stage-hooks.ts [--bin-dir <dir>]   (default: packages/hooks/native/target/release)
+// Fails with the exact commands to run when a file is missing, when an executable is the `test-args` build, or when
+// the manifest does not match. Details: docs/infra/runbook.md §12.8.
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+
+import { log } from './lib/log.ts';
+import { StageHooksError, stageHooks } from './lib/stage-hooks.ts';
+
+const DESKTOP_DIR = path.resolve(import.meta.dirname, '..');
+const DEFAULT_BIN_DIR = path.resolve(
+  DESKTOP_DIR,
+  '..',
+  '..',
+  'packages',
+  'hooks',
+  'native',
+  'target',
+  'release',
+);
+/** The packager copies this folder to `<resources>\hooks` (extraResources, task O4). */
+const DEST_DIR = path.join(DESKTOP_DIR, 'release', 'resources', 'hooks');
+
+const { values } = parseArgs({ options: { 'bin-dir': { type: 'string' } } });
+const binDir = path.resolve(values['bin-dir'] ?? DEFAULT_BIN_DIR);
+
+try {
+  const result = await stageHooks({ binDir, destDir: DEST_DIR });
+  log(`Hooks staged for the packager (manifest version ${result.version}):`);
+  log(`  from ${binDir}`);
+  log(`  to   ${result.destDir}`);
+  for (const file of result.files) {
+    const kind = result.kinds[file.name];
+    log(
+      `  ${file.name}  ${String(file.bytes)} bytes${kind === undefined ? '' : `  (${kind} build)`}`,
+    );
+  }
+  log(
+    'Manifest verified against the staged files. escritorio-hook.json was not copied (the install writes it).',
+  );
+} catch (error) {
+  if (error instanceof StageHooksError) {
+    console.error(`stage:hooks failed (${error.code}): ${error.message}`);
+    for (const line of error.hint) console.error(line);
+  } else {
+    console.error(`stage:hooks failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  process.exitCode = 1;
+}

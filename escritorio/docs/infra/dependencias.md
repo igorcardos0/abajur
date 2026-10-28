@@ -2,7 +2,7 @@
 
 **Finalidade:** registrar, para cada dependência externa direta dos workspaces do monorepo Escritório, a versão em uso, a licença, o repositório, os mantenedores, os downloads semanais e a data de publicação da versão em uso. Atende ao requisito SR-147 de `docs/seguranca/threat-model.md` e à política de supply chain de `docs/infra/runbook.md` §8.
 
-**Data da consulta:** 2026-10-27 (fichas originais) e 2026-10-28 (ficha do `@anthropic-ai/claude-agent-sdk` e atualização dos campos "Usado em" na O2-IN-04.1).
+**Data da consulta:** 2026-10-27 (fichas originais) e 2026-10-28 (ficha do `@anthropic-ai/claude-agent-sdk` e atualização dos campos "Usado em" na O2-IN-04.1; recoleta de `better-sqlite3` e `drizzle-orm` na O2-IN-05.1, com `npm view` e a API de downloads: versão, licença, mantenedores, data de publicação e downloads continuam os mesmos das fichas).
 - Metadados: `npm view <nome>@<versão> version license repository description --json` e `npm view <nome> maintainers time --json` (somente leitura).
 - Downloads: `https://api.npmjs.org/downloads/point/last-week/<nome>` (janela de 7 dias, com as datas retornadas pela API).
 - Versões: `pnpm-lock.yaml` (seção `importers`, documentos de projeto e de ambiente; arquivo modificado em 2026-10-28 05:37:34 UTC; as 53 versões das fichas existentes conferem com o lockfile) e catálogo de `pnpm-workspace.yaml`.
@@ -346,7 +346,7 @@
 ## `better-sqlite3`
 
 - **O que é:** Biblioteca SQLite rápida e simples para Node.js. Módulo nativo.
-- **Por que existe:** Driver SQLite de packages/db (dependencies, via catálogo) e dependência de runtime do desktop (fica externo ao bundle e o empacotador o leva). É módulo nativo Node-API: listado em NATIVE_MODULES de apps/desktop/tsdown.config.ts; o mesmo binário carrega no Node e no Electron (apps/desktop/scripts/rebuild-native.ts prova isso e abre o banco real dentro do Electron).
+- **Por que existe:** Driver SQLite de packages/db (dependencies, via catálogo) e dependência de runtime do desktop (fica externo ao bundle e o empacotador o leva, com `asarUnpack` do `.node`). É módulo nativo Node-API: listado em NATIVE_MODULES de apps/desktop/tsdown.config.ts; o mesmo binário carrega no Node e no Electron (apps/desktop/scripts/rebuild-native.ts prova isso e abre o banco real dentro do Electron, inclusive de dentro de um `worker_thread`, que é como o ingestor o usa). Entrou em `apps/desktop` na O2-BE-03c (ingestor).
 - **Usado em:** `apps/desktop/package.json` (dependencies); `packages/db/package.json` (dependencies)
 - **Versão:** `13.0.3` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml)
 - **Licença:** MIT
@@ -385,8 +385,8 @@
 ## `drizzle-orm`
 
 - **O que é:** ORM em TypeScript para bancos SQL (Drizzle).
-- **Por que existe:** Declarado em packages/db (dependencies, via catálogo) como camada de acesso a dados. Sem import no código-fonte no momento da consulta.
-- **Usado em:** `packages/db/package.json` (dependencies)
+- **Por que existe:** Declarado em packages/db (dependencies, via catálogo) como camada de acesso a dados. Desde a O2-BE-03c o `@escritorio/db` roda no app (ingestor): o `drizzle-orm` é JavaScript puro e é **embutido** nos bundles do desktop (`dist/main/chunks/protocol.mjs`), por estar em `BUNDLED_PACKAGES` de apps/desktop/tsdown.config.ts; `scripts/check-bundles.ts` prova que nenhum bundle o importa em tempo de execução.
+- **Usado em:** `packages/db/package.json` (dependencies); embutido em `apps/desktop` via `@escritorio/db` (não é `dependencies` do desktop)
 - **Versão:** `0.45.4` (resolvida no pnpm-lock.yaml; catálogo do pnpm-workspace.yaml)
 - **Licença:** Apache-2.0
 - **Repositório:** https://github.com/drizzle-team/drizzle-orm
@@ -793,11 +793,12 @@
 - **Conferência do snapshot:** todas as dependências externas declaradas nos `package.json` dos workspaces aparecem no `pnpm-lock.yaml` deste snapshot. A única importer do lockfile sem `package.json` de workspace é o `pnpm`, que vem do campo `packageManager`. Dependências internas `@escritorio/*` e `workspace:*` não entram.
 - **allowBuilds:** a única entrada de `pnpm-workspace.yaml` é `unrs-resolver: false` (negada). Não é dependência direta. Por isso, nenhuma ficha tem script de instalação aprovado. Conforme runbook §8.3, o `electron` 45 não tem script de instalação.
 - **Mantenedores:** registrada apenas a quantidade, para não expor dados pessoais dos mantenedores.
+- **Dependências do `apps/desktop` na O2-BE-03c (O2-IN-05.1):** `@escritorio/db` e `@escritorio/hooks` (`workspace:*`) são pacotes internos e não têm ficha (o gate confere que resolvem para `link:`, SR-146); `better-sqlite3` (`catalog:`) já tinha ficha e foi recoletada; `drizzle-orm` chega ao desktop só embutido, também recoletada. O `verify-supply-chain.mjs --effective` passa (34 checagens), incluindo "SR-147 fichas — 54 dependências diretas externas, todas com ficha".
 - **Escopo:** esta ficha só cobre os campos acima. Auditoria de vulnerabilidades e análise de risco por pacote ficam com o lead-seguranca (O3).
 
 ### Observações para o lead-infra (não corrigidas aqui)
 
 - `zod` está em `devDependencies` de `apps/desktop`, mas é importado em tempo de execução por `apps/desktop/src/main/env.ts` e `csp-manifest.ts`. Para o empacotamento (O4), pode ser preciso mover para `dependencies`.
 - `better-sqlite3` é módulo nativo: está em `NATIVE_MODULES` de `apps/desktop/tsdown.config.ts` e é recompilado por `apps/desktop/scripts/rebuild-native.ts`.
-- Sem import direto no código-fonte no momento da consulta: `vite`, `fast-check`, `recheck`, `@vitest/coverage-v8`, `lucide-react`, `react-dom`, `drizzle-orm`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom` e `pixi.js`. As fichas descrevem a declaração.
+- Sem import direto no código-fonte no momento da consulta: `vite`, `fast-check`, `recheck`, `@vitest/coverage-v8`, `lucide-react`, `react-dom`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom` e `pixi.js`. As fichas descrevem a declaração.
 - `tests/e2e` e `tests/perf` já são workspaces (estão em `pnpm-workspace.yaml`) e já têm importers no lockfile deste snapshot.

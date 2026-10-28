@@ -1,0 +1,14 @@
+== ANTES (2026-10-28T08:59:15.999Z)
+%APPDATA%\Escritorio: 95 entries, folder mtime 2026-10-28T07:56:33.462Z
+%APPDATA%\Escritorio-dev: 148 entries, folder mtime 2026-10-27T20:20:27.012Z
+%LOCALAPPDATA%\Escritorio: absent
+Claude Code settings.json: 2026-10-26T20:30:29.239Z (content never read)
+total entries listed: 245
+sha256 of the whole listing (path|kind|size|mtimeMs): f6c33157cf3dd021b05409724c05ea7cb2dc03f81e9ed9096d691e7dba75711e
+== DEPOIS (2026-10-28T08:59:27.179Z)
+%APPDATA%\Escritorio: 95 entries, folder mtime 2026-10-28T07:56:33.462Z
+%APPDATA%\Escritorio-dev: 148 entries, folder mtime 2026-10-27T20:20:27.012Z
+%LOCALAPPDATA%\Escritorio: absent
+Claude Code settings.json: 2026-10-26T20:30:29.239Z (content never read)
+total entries listed: 245
+sha256 of the whole listing (path|kind|size|mtimeMs): f6c33157cf3dd021b05409724c05ea7cb2dc03f81e9ed9096d691e7dba75711e

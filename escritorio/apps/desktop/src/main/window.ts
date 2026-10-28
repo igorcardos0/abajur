@@ -2,6 +2,7 @@
 // Electron default, so a review (or a future default change) never depends on implicit values.
 import { app, BrowserWindow } from 'electron';
 
+import { perfAdditionalArguments } from '../preload/shell-info.ts';
 import { resolveHideWindow } from './env.ts';
 
 export interface MainWindowOptions {
@@ -40,6 +41,8 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     backgroundColor: BACKGROUND_COLOR,
     webPreferences: {
       preload: options.preloadPath,
+      // `--escritorio-perf=1` only with ESCRITORIO_PERF=1: the preload turns it into `escritorioShell.perfHook` (O2-BE-03d 2.1).
+      additionalArguments: perfAdditionalArguments(process.env),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,

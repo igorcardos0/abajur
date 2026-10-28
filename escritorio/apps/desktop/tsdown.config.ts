@@ -1,21 +1,17 @@
 // Build of the Electron main process, its workers and the preload script (tsdown, on top of Rolldown).
 // - main: ESM in dist/main/. Entries: `index` (the main process), `control-server` (utilityProcess of the agent
-//   control channel, O2-BE-03b) and, when the file exists, `ingest-worker` (worker of the ingestor, O2-BE-03c).
-//   `electron` and native modules stay external; everything else, including the "just-in-time" internal packages
-//   `@escritorio/*` (TypeScript sources), is bundled.
+//   control channel, O2-BE-03b) and `ingest-worker` (worker_thread of the ingestor, O2-BE-03c). Every entry is
+//   fixed: a missing entry file FAILS the build (it used to be conditional, and the runtime then fell back to the
+//   inline ingestor in silence). `electron` and native modules stay external; everything else, including the
+//   "just-in-time" internal packages `@escritorio/*` (TypeScript sources), is bundled.
 // - session-host: ESM in dist/session-host/index.mjs, the utilityProcess that runs the Claude Agent SDK
 //   (O2-BE-03a). `@anthropic-ai/claude-agent-sdk` stays external (reasons below).
 // - preload: one CommonJS file (dist/preload/index.cjs). A sandboxed preload cannot load ESM nor `require`
-//   arbitrary modules, so the only import allowed to survive bundling is `electron`.
+//   arbitrary modules, so the only import allowed to survive bundling is `electron` (`@escritorio/*` is inlined
+//   with `alwaysBundle`; scripts/check-bundles.ts fails the build if a `require` of anything else survives).
 // Each config owns its outDir: `clean: true` of one never erases the output of another.
 // Details, outputs and how to add a worker or a native module: docs/infra/runbook.md §11 and §12.
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { defineConfig, type UserConfig } from 'tsdown';
-
-const DESKTOP_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /**
  * Native addons loaded at runtime from node_modules. They must never be bundled (a `.node` file cannot live
@@ -41,20 +37,6 @@ const BUNDLED_PACKAGES = [/^@escritorio\//, 'zod', 'drizzle-orm'];
 
 /** Runtime of the Electron version in the catalog (Electron 45 embeds Node 24 and Chromium 156). */
 const NODE_TARGET = 'node24';
-
-/**
- * Entry of the ingestor worker (O2-BE-03c, `src/main/ingest/`, which does not exist until that task creates it).
- * The first candidate that exists on disk is built to `dist/main/ingest-worker.mjs`; none exists => no entry and
- * the build is unaffected. The first name is the preferred one (documented in the runbook §12.4).
- */
-const INGEST_WORKER_CANDIDATES = [
-  'src/main/ingest/worker-entry.ts',
-  'src/main/ingest/worker/entry.ts',
-  'src/main/ingest/utility-entry.ts',
-];
-const ingestWorkerEntry = INGEST_WORKER_CANDIDATES.find((candidate) =>
-  existsSync(path.join(DESKTOP_DIR, candidate)),
-);
 
 const shared = {
   platform: 'node',
@@ -85,8 +67,9 @@ export default defineConfig([
       index: 'src/main/index.ts',
       // Utility process of the agent control channel (O2-BE-03b): dist/main/control-server.mjs.
       'control-server': 'src/main/control/host/utility-entry.ts',
-      // Worker of the ingestor, only when its entry file exists: dist/main/ingest-worker.mjs.
-      ...(ingestWorkerEntry === undefined ? {} : { 'ingest-worker': ingestWorkerEntry }),
+      // worker_thread of the ingestor (O2-BE-03c): dist/main/ingest-worker.mjs, `INGEST_WORKER_FILE` in
+      // src/main/ipc/runtime-electron.ts. Fixed entry: without the file the build fails.
+      'ingest-worker': 'src/main/ingest/worker/entry.ts',
     },
     outDir: 'dist/main',
     format: 'esm',
@@ -114,6 +97,10 @@ export default defineConfig([
     checks: { legacyCjs: false },
     deps: {
       neverBundle: ['electron'],
+      // Same rule as `nodeDeps`: `@escritorio/*` ships TypeScript sources and must be inlined. Without it the
+      // preload kept `require("@escritorio/contracts")`, which a sandboxed preload cannot resolve (nothing was
+      // exposed to the page). scripts/check-bundles.ts proves that only `require("electron")` is left.
+      alwaysBundle: [/^@escritorio\//],
       onlyBundle: BUNDLED_PACKAGES,
     },
   },

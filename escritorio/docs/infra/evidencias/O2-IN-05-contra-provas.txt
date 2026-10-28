@@ -1,0 +1,50 @@
+Contra-provas da O2-IN-05.1 (2026-10-28). Cada bloco quebra uma coisa de proposito e mostra que o gate correspondente falha.
+
+== 1. Sem a entrada do worker o build falha (config de prova com 'src/main/ingest/worker/entry-MISSING.ts', outDir separado; o arquivo real do lead #6 nao foi tocado)
+ ERROR  Error: Build failed with 1 error:
+[UNRESOLVED_ENTRY] Cannot resolve entry module src/main/ingest/worker/entry-MISSING.ts.
+exit code do tsdown: 1
+
+== 2. check-bundles em um dist vazio falha (exit 1)
+FAIL  preload (sandboxed CommonJS): only require("electron")
+      missing bundle dist/preload/index.cjs
+FAIL  ingest worker: node:*, better-sqlite3 and ./chunks/*
+      missing bundle dist/main/ingest-worker.mjs
+FAIL  main: node:*, electron, better-sqlite3 and ./chunks/*
+      missing bundle dist/main/index.mjs
+FAIL  control server: node:* and ./chunks/*
+      missing bundle dist/main/control-server.mjs
+FAIL  session host: node:* and @anthropic-ai/claude-agent-sdk
+      missing bundle dist/session-host/index.mjs
+exit code: 1
+
+== 3. stage:hooks recusa os exes reais de teste (build test-args de packages/hooks/native/target/release, copiados para uma pasta de prova com manifesto valido; saida de erro mostrada como o stage:hooks a imprime)
+stage:hooks failed (NOT_PRODUCTION_BUILD): escritorio-hook.exe in C:\Users\igord\AppData\Local\Temp\claude\C--Users-igord-Desktop-AGENTES\5113c7d8-1c77-4ca6-85c3-79f482003985\scratchpad\hooks-testargs is not the production build: it contains the test-only argument parser (--spool-dir, --key-file, --pipe, --allow): this is the build made with the "test-args" feature (build:native:test, test:native or bench:native).
+Build the production executables and the manifest, in this order, then stage:
+  pnpm --filter @escritorio/hooks build:native
+  node packages/hooks/scripts/make-manifest.mjs <binDir> <version>
+  pnpm --filter @escritorio/desktop stage:hooks
+exit code: 1
+
+== 4. Smoke com o worker do ingestor removido de dist (saida: so as linhas FAIL; o smoke termina sozinho em 1 min, exit 1)
+FAIL  worker bundles and migrations exist in dist (control-server, ingest-worker, session-host, migrations) -> {"missing":["dist\\main\\ingest-worker.mjs"]}
+FAIL  main did not log an ingestor failure (ingest_worker_missing, ingest_start_failed, start_failed) -> {"runtime":["ingest_worker_missing"]}
+FAIL  dist/main/ingest-worker.mjs exists (the ingestor runs in a worker_thread, not inline) -> dist/main/ingest-worker.mjs
+FAIL  no unexpected "[runtime] ..." line in the main log (while running) -> {"runtimeLines":["ingest_worker_missing"],"controlLines":["server up"],"expected":"none in a clean isolated run"}
+FAIL  the app closed by itself within 30 s (shutdown of the runtime) -> timeout
+FAIL  no unexpected "[runtime] ..." line in the main log (including the shutdown) -> {"runtimeLines":["ingest_worker_missing"],"controlLines":["server up","server down (exit_0)"],"expected":"none in a clean isolated run"}
+FAIL  temporary folder of the run removed -> <temp>
+
+== 5. Smoke com o preload quebrado (require("@escritorio/contracts") na primeira linha de dist/preload/index.cjs; so as linhas FAIL; exit 1)
+FAIL  preload ran (sandboxed): window.escritorioShell is the frozen marker -> {"value":null,"frozen":null}
+FAIL  dist/preload/index.cjs requires only "electron" -> {"loads":["@escritorio/contracts","electron"],"problems":["dist/preload/index.cjs:1: \"@escritorio/contracts\" is not allowed in this bundle"]}
+FAIL  window.escritorioShell.preload === "escritorio" (the preload ran sandboxed) -> null
+FAIL  window.escritorio exists and is frozen -> {"exists":false,"frozen":null}
+FAIL  window.escritorio has exactly the 46 keys of IPC_METHOD_NAMES, all functions -> {"count":0,"missing":["answerPermission","answerQuestion","createHostedSession","deleteProject","getAgentReport","getApiKeyStatus","getConnectio
+FAIL  getConnectionState().controlServer === "up" (seen by the renderer through the IPC) -> {"trail":[]}
+FAIL  getConnectionState().ingest === "live" (may pass through catching_up) -> {"trail":[]}
+FAIL  a spool line written to the sandbox reaches the renderer through onEvents -> {"eventId":"01a181ba-ab54-7450-81f3-108eb223061e","ms":null}
+FAIL  listSessions() returns the session of that event -> {"sessionId":"886ed75f-0b09-4588-ac9e-b0d9fce7f129"}
+FAIL  getConnectionState().lastEventAt is set after the event -> {"trail":[],"pendingEvents":null}
+FAIL  getHostedSessionInfo(<unknown id>) answers SESSION_NOT_FOUND, not HOST_UNAVAILABLE -> NO_SUCH_METHOD
+FAIL  getApiKeyStatus() answers { configured: false } (no key in the sandbox; nothing was stored) -> NO_SUCH_METHOD

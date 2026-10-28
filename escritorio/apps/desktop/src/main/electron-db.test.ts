@@ -56,6 +56,15 @@ describe.skipIf(!installed)('better-sqlite3 + @escritorio/db inside Electron', (
       expect(report?.processType).toBe(mode === 'electron-main' ? 'browser' : 'node');
       expect(report?.journalMode).toBe('wal');
       expect(report?.tables).toBeGreaterThan(1);
+      // O2-BE-03c §1.8: better-sqlite3 inside a worker_thread of Electron's own process (what the ingestor does).
+      const worker = report?.workerThread;
+      expect(worker?.threadId).toBeGreaterThan(0);
+      expect(worker?.abi).toBe(report?.abi);
+      expect(worker?.electron).toBe(report?.electron);
+      expect(worker?.journalMode).toBe('wal');
+      expect(worker?.writtenRows).toBeGreaterThanOrEqual(1);
+      expect(worker?.version).toBe(report?.latestVersion);
+      expect(worker?.reopenedVersion).toBe(report?.latestVersion);
       for (const version of [
         report?.memoryVersion,
         report?.fileVersion,

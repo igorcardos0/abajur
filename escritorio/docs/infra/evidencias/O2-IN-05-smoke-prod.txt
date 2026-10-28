@@ -1,0 +1,61 @@
+$ node scripts/smoke.ts
+PASS  URL loaded -> app://escritorio/
+PASS  document.title === "Abajur" -> Abajur
+PASS  <h1> has text -> Prédio
+PASS  lang="pt-BR" -> pt-BR
+PASS  no Node globals in the renderer (require/process/module) -> {"require":"undefined","process":"undefined","module":"undefined"}
+PASS  React hydrated (fiber attached to <h1>) -> hydrated
+PASS  preload ran (sandboxed): window.escritorioShell is the frozen marker -> {"value":{"preload":"escritorio","version":1,"perfHook":false},"frozen":true}
+PASS  dist/preload/index.cjs requires only "electron" -> {"loads":["electron"],"problems":[]}
+PASS  window.escritorioShell.preload === "escritorio" (the preload ran sandboxed) -> escritorio
+PASS  window.escritorio exists and is frozen -> {"exists":true,"frozen":true}
+PASS  window.escritorio has exactly the 46 keys of IPC_METHOD_NAMES, all functions -> {"count":46,"missing":[],"extra":[],"nonFunctions":[]}
+PASS  window.escritorio exposes no generic channel (ipcRenderer, send, invoke, on...) -> []
+PASS  CSP header: script-src without unsafe-eval/unsafe-inline, with sha256 hashes -> default-src 'self'; script-src 'self' 'sha256-V3pLurjarQYh5Sv/9jsYColhdyC7F6mliabMpSyPnyM=' 'sha256-OBTN3RiyCV4Bq7dFqZ5a2pAXjnCcCYeTJMO2I/LYKeo=' 'sha256-6BzxZRjMYKCVAXRx+WKB5WEOxRroMrz9Jy+tNkQaU9A='; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'; script-src-attr 'none'
+PASS  Trusted Types in report-only (header present; reports listed, not blocking) -> {"header":"require-trusted-types-for 'script'","reports":[]}
+PASS  no CSP violation while loading the app (own scripts and styles allowed), apart from caught eval probes -> {"violations":[],"evalProbesBlockedAndCaught":1,"consoleErrors":[],"trustedTypesReportOnly":["require-trusted-types-for: Function|(\n) {\n\n})"]}
+PASS  eval("1") blocked by CSP (EvalError + securitypolicyviolation) -> {"result":"EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'sha256-V3pLurjarQYh5Sv/9jsYColhdyC7F6mliabMpSyPnyM=' 'sha256-OBTN3RiyCV4Bq7dFqZ5a2pAXjnCcCYeTJMO2I/LYKeo=' 'sha256-6BzxZRjMYKCVAXRx+WKB5WEOxRroMrz9Jy+tNkQaU9A='\".\n","violation":{"directive":"script-src","blocked":"eval","sample":"","at":":4:53"}}
+PASS  injected inline <script> does not run -> blocked
+PASS  window.open returns null and no new window appears -> {"returnedNull":true,"windows":1}
+PASS  navigation to https://example.com blocked -> app://escritorio/
+PASS  fetch to https://example.com blocked -> TypeError: Failed to fetch
+PASS  permissions denied by default -> {"notification":"denied","geolocation":"denied"}
+PASS  path traversal via app:// does not leak files (12 URLs, renderer fetch) -> ["app://escritorio/..%2f..%2fpackage.json => status 400","app://escritorio/..%2f..%2f..%2f..%2fpackage.json => status 400","app://escritorio/%2e%2e/%2e%2e/package.json => status 404","app://escritorio/..%5c..%5cpackage.json => status 400","app://escritorio/%5c..%5c..%5cdesktop%5cpackage.json => status 400","app://escritorio/_next/..%2f..%2f..%2fpackage.json => status 400","app://escritorio/C:%5CWindows%5Cwin.ini => status 400","app://escritorio/C:/Windows/win.ini => status 400","app://escritorio/%2fWindows%2fwin.ini => status 400","app://escritorio/..%252f..%252fpackage.json => status 404","app://escritorio/CON => status 400","app://other-host/index.html => TypeError"]
+PASS  path traversal via app:// does not leak files (12 URLs, main net.fetch) -> ["app://escritorio/..%2f..%2fpackage.json => 400","app://escritorio/..%2f..%2f..%2f..%2fpackage.json => 400","app://escritorio/%2e%2e/%2e%2e/package.json => 404","app://escritorio/..%5c..%5cpackage.json => 400","app://escritorio/%5c..%5c..%5cdesktop%5cpackage.json => 400","app://escritorio/_next/..%2f..%2f..%2fpackage.json => 400","app://escritorio/C:%5CWindows%5Cwin.ini => 400","app://escritorio/C:/Windows/win.ini => 400","app://escritorio/%2fWindows%2fwin.ini => 400","app://escritorio/..%252f..%252fpackage.json => 404","app://escritorio/CON => 400","app://other-host/index.html => 404"]
+PASS  DevTools cannot be opened in production -> {"isDevToolsOpened":false}
+PASS  worker bundles and migrations exist in dist (control-server, ingest-worker, session-host, migrations) -> ["dist\\main\\control-server.mjs","dist\\main\\ingest-worker.mjs","dist\\session-host\\index.mjs","dist\\migrations\\0001_init\\up.sql","dist\\migrations\\0001_init\\down.sql"]
+PASS  no visible window (BrowserWindow.isVisible() === false for every window) -> [{"visible":false,"minimized":false,"focused":false}]
+PASS  main logged "[control] server up" exactly once and no "[control] server down" -> {"controlLines":["server up"]}
+PASS  control pipe exists (server is up and listening) -> escritorio-ctl-<SID>
+PASS  utilityProcess "escritorio-control" is running -> [{"name":"Network Service","service":"network.mojom.NetworkService"},{"name":"escritorio-control","service":"node.mojom.NodeService"}]
+PASS  getConnectionState().controlServer === "up" (seen by the renderer through the IPC) -> {"trail":["ingest=live control=up"]}
+PASS  control data created in the temporary LOCALAPPDATA (nothing written to the real one) -> <temp>\localappdata\Escritorio\control
+PASS  main did not log an ingestor failure (ingest_worker_missing, ingest_start_failed, start_failed) -> {"runtime":[]}
+PASS  dist/main/ingest-worker.mjs exists (the ingestor runs in a worker_thread, not inline) -> dist/main/ingest-worker.mjs
+PASS  getConnectionState().ingest === "live" (may pass through catching_up) -> {"trail":["ingest=live control=up"]}
+PASS  escritorio.db created in the temporary LOCALAPPDATA -> <temp>\localappdata\Escritorio\escritorio.db
+PASS  a spool line written to the sandbox reaches the renderer through onEvents -> {"eventId":"01a181bc-4552-70dd-b0fe-2b22708b86cf","ms":105}
+PASS  listSessions() returns the session of that event -> {"sessionId":"71e8e6dd-885e-440b-a1d3-c586ac1955d4"}
+PASS  getConnectionState().lastEventAt is set after the event -> {"trail":["ingest=live control=up"],"pendingEvents":0}
+PASS  main did not log "session_host_start_failed" nor any "[runtime] host_*" failure -> {"runtime":[]}
+PASS  dist/session-host/index.mjs exists -> dist/session-host/index.mjs
+PASS  @anthropic-ai/claude-agent-sdk resolves and its claude.exe exists -> {"file":"claude.exe","megabytes":297}
+PASS  getHostedSessionInfo(<unknown id>) answers SESSION_NOT_FOUND, not HOST_UNAVAILABLE -> SESSION_NOT_FOUND
+PASS  getApiKeyStatus() answers { configured: false } (no key in the sandbox; nothing was stored) -> {"configured":false}
+      note: no session host utilityProcess yet: the host is spawned when a hosted session is created (nothing is created in the smoke)
+PASS  screenshot saved -> docs\infra\evidencias\O2-IN-05-desktop-prod.png
+PASS  404 page rendered with its inline styles allowed by hash (no CSP violation, apart from caught eval probes) -> {"h1":"Não encontrado","h1Display":"block","violations":[],"evalProbesBlockedAndCaught":1}
+PASS  main process logged the blocked attempts -> ["[security] blocked window.open: https://example.com/","[security] blocked frame navigation: https://example.com/"]
+PASS  no unexpected "[runtime] ..." line in the main log (while running) -> {"runtimeLines":[],"controlLines":["server up"],"expected":"none in a clean isolated run"}
+PASS  the app closed by itself within 30 s (shutdown of the runtime) -> closed
+PASS  no unexpected "[runtime] ..." line in the main log (including the shutdown) -> {"runtimeLines":[],"controlLines":["server up","server down (exit_0)"],"expected":"none in a clean isolated run"}
+PASS  schema_migrations holds every migration of dist/migrations (opened read-only, app closed) -> {"applied":[{"version":1,"name":"init"}],"onDisk":[1],"tables":16}
+PASS  the spool event is stored in the database (events, sessions) -> {"eventStored":true,"events":1,"sessions":1}
+PASS  temporary folder of the run removed -> <temp>
+PASS  real %APPDATA%\Escritorio*, %LOCALAPPDATA%\Escritorio and the Claude Code settings.json are untouched (before/after) -> {"entriesCompared":245,"added":0,"removed":0,"changed":0}
+
+PROD smoke: 53/53 checks passed.
+
+real	0m10.897s
+user	0m0.000s
+sys	0m0.015s

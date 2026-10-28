@@ -1,10 +1,26 @@
 # Arquivo de regras do `redact` (compartilhado entre o hook Rust e o TypeScript)
 
-| Versão | Data | Status | Dono | Código |
-|---|---|---|---|---|
-| v0 (`format_version: 1`, `catalog_version: 0.1.0`) | 2026-10-27 | **proposta v0 — implementação completa na O1** (O1-BE-02) | lead-backend (redact em `packages/core` e no hook nativo); revisão obrigatória do lead-seguranca em toda mudança de regra | `packages/contracts/src/redact-rules.ts`, `packages/contracts/redact/rules.v0.example.json`, prova Rust em `tests/fixtures/spike/redact-compat/` |
+| Versão                                                              | Data       | Status                                                                                                                                                                     | Dono                                                                                                                                            | Código                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **v1** (`format_version: 1`, `catalog_version: 1.1.1`)              | 2026-10-28 | **vigente.** Descreve o que os dois motores implementam (SEC-004b incluída, §6.5); a conformidade (§9) é a prova                              | lead-backend (redact em `packages/core` e no hook nativo); revisão obrigatória do lead-seguranca em toda mudança de regra                         | `packages/core/redact/rules.json` (catálogo), `packages/core/src/redact/` (TS), `packages/hooks/native/crates/escritorio-redact/` (Rust), `packages/contracts/src/redact-rules.ts` (schema)                                                                                                                  |
+| v0 (`format_version: 1`, `catalog_version: 0.1.0`)                  | 2026-10-27 | substituída pela v1                                                                                                                                                        | lead-backend                                                                                                                                    | `packages/contracts/src/redact-rules.ts`, `packages/contracts/redact/rules.v0.example.json`, prova Rust em `tests/fixtures/spike/redact-compat/`                                                                                                                                                              |
 
 ## Changelog
+
+- **v1 (2026-10-28, O1-BE-02d)** — o contrato passa a descrever o que está implementado (catálogo 1.1.1, 42 regras).
+  - **§2:** caminhos reais. O arquivo de produção é `packages/core/redact/rules.json` (não mais `packages/contracts/redact/`);
+    o Rust o embute via `build.rs`, que **falha** sem o arquivo; `ESCRITORIO_REDACT_RULES` só vale com a feature
+    `test-rules` (SEC-029); o hash do exe, que embute o catálogo, entra no manifesto.
+  - **§3:** o tipo de marcador `base64_nao_examinado` (SEC-005). `max_sequences` deixa de ser um "teto": é a quantidade
+    de sequências base64 **reescaneadas**; acima dele, a sequência imprimível é **mascarada**.
+  - **§6 reescrita** como semântica normativa em passos numerados, com as semânticas que a v0 não tinha: **SEC-005**
+    (base64 não examinado), **SEC-018** (cauda de token em `jwt`/`header` e regra `jwt_long_payload`) e o limite de
+    propagação (≤ 4096 unidades UTF-16). **SEC-004b** (marcador colado ao valor: recorte sem isenção, reivindicação e
+    cauda através do marcador), que substitui o recorte da 1.1.0, onde a revisão de segurança achou um contorno (§6.5).
+  - **§8:** `REDACT_VERSION` vigente e a regra de cálculo. **§9:** conformidade byte a byte (vetores, comparador
+    Rust × TS) e ReDoS (recheck 4.5.0, backend `pure`, 3 sementes, SEC-017). **§11:** riscos atualizados.
+  - Os vetores de cada semântica estão em `packages/core/src/redact/__fixtures__/conformidade.jsonl` (310 casos) e
+    `regressao.jsonl`.
 - **v0 (2026-10-27, O0-BE-01.3)** — proposta inicial (REC-06 do ADR-009). Define onde o arquivo vive, o formato
   (`format_version: 1`), o subconjunto de regex comum aos dois motores, a forma canônica que alimenta o
   `REDACT_VERSION` (SR-067), a validação e o custo de partida no hook. Exemplo com 12 regras (uma ou mais de cada tipo),
@@ -13,103 +29,111 @@
   a forma canônica é idêntica byte a byte (seção 10). O motor completo (visões, prioridades, walker, passada final) é da O1.
 
 ## 1. Por que um arquivo de regras
+
 O `redact` roda **no hook nativo antes de gravar o spool** e é **reaplicado no ingestor** (REC-06, SR-052). O hook é
 Rust; o ingestor e o resto do app são TypeScript. Duas listas de regex mantidas à mão em duas linguagens divergem. Por
-isso as regras são **dados** num único arquivo JSON, lido pelos dois lados, e os dois passam pelo mesmo corpus
-(`docs/seguranca/corpus-segredos.md`, SR-068) com o mesmo resultado.
+isso as regras são **dados** num único arquivo JSON, lido pelos dois lados, e os dois passam pelos mesmos vetores e pelo
+mesmo corpus (`docs/seguranca/corpus-segredos.md`, SR-068) com o mesmo resultado.
 
 ## 2. Onde vive e quem é dono
-| Item | Proposta |
-|---|---|
-| Arquivo de produção | `packages/contracts/redact/rules.json` (criado na O1 a partir do exemplo v0). Um único arquivo por versão do app |
-| Exemplo desta proposta | `packages/contracts/redact/rules.v0.example.json` (vetores sintéticos; **não** é o catálogo de produção) |
-| Schema e forma canônica | `packages/contracts/src/redact-rules.ts` (zod, puro, sem I/O), reexportado por `@escritorio/contracts` |
-| Consumo no Rust | `include_str!` do arquivo no binário do hook (`packages/hooks/native/`), parse com `serde_json` na partida; o hash do arquivo entra no manifesto do binário (SR-008) |
-| Consumo no TS | `packages/core/redact` importa o JSON (`import rules from '…/rules.json' with { type: 'json' }` ou leitura no build) e valida com `RedactRulesFileSchema` na carga |
-| Dono | lead-backend (`packages/core`, `packages/hooks/native`, `packages/contracts`) |
-| Revisão | lead-seguranca aprova toda mudança de regra (corpus, SR-072); a mudança e o caso de regressão entram no mesmo commit |
-| Mudança de regra | sobe `catalog_version` (semver) e, por consequência, o `REDACT_VERSION`; dispara o reprocessamento da O1 (REC-23) |
+
+| Item                      | Regra                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Arquivo de produção       | `packages/core/redact/rules.json`. Um único arquivo por versão do app. (A v0 previa `packages/contracts/redact/`: o arquivo mora no `core` porque é o motor que o interpreta.)                                                                                                                                                                                                                                |
+| Exemplo histórico         | `packages/contracts/redact/rules.v0.example.json`: vetores sintéticos da v0; **não** é o catálogo de produção e não é lido por nenhum motor                                                                                                                                                                                                                                                                    |
+| Schema e forma canônica   | `packages/contracts/src/redact-rules.ts` (zod, puro, sem I/O), reexportado por `@escritorio/contracts`: `RedactRulesFileSchema`, `canonicalizeRedactRules`, `findRegexSubsetViolations`                                                                                                                                                                                                                       |
+| Consumo no Rust           | `packages/hooks/native/crates/escritorio-redact/build.rs` procura o arquivo, valida (mesmo schema, subconjunto de regex, "compila e nunca casa vazio"), calcula a forma canônica e o `REDACT_VERSION` e copia o arquivo para `OUT_DIR` para o `include_str!`. **Sem o arquivo de produção o build falha** (SEC-029): não há reserva. Arquivo inválido também falha o build                                    |
+| `ESCRITORIO_REDACT_RULES` | Caminho absoluto de um arquivo alternativo, **só com a feature `test-rules`** do crate (SEC-029). Sem a feature, a variável é **ignorada com aviso** (`cargo::warning`): um ambiente de build não consegue trocar as regras do binário de produção                                                                                                                                                              |
+| Hash do exe no manifesto  | O catálogo vai **dentro** dos executáveis do hook. `packages/hooks/scripts/make-manifest.mjs <binDir> <versão>` grava o SHA-256 dos dois exes (`escritorio-hook.exe`, `escritorio-hook-ctl.exe`) em `manifest.json`, que o instalador exige (SR-008). O binário expõe o `REDACT_VERSION` embutido (`REDACT_VERSION` em `escritorio-redact`)                                                                  |
+| Consumo no TS             | `packages/core/src/redact/index.ts` importa o JSON (`import rulesFile from '../../redact/rules.json' with { type: 'json' }`), valida com `RedactRulesFileSchema` e monta o redactor (`createRedactor`). Arquivo inválido: `REDACT_VERSION` vira `invalido+000000000000` e o `redact` falha fechado                                                                                                              |
+| Dono                      | lead-backend (`packages/core`, `packages/hooks/native`, `packages/contracts`)                                                                                                                                                                                                                                                                                                                                  |
+| Revisão                   | lead-seguranca aprova toda mudança de regra (corpus, SR-072); a mudança e o caso de regressão entram no mesmo commit                                                                                                                                                                                                                                                                                          |
+| Mudança de regra          | sobe `catalog_version` (semver) e, por consequência, o `REDACT_VERSION`; dispara o reprocessamento (REC-23). Mudança de **semântica do motor** (§6) sem mudança de regra também exige subir a versão do catálogo, para o `REDACT_VERSION` distinguir quem reaplicou do que não, e regerar `conformidade.jsonl`                                                                                                  |
 
 ## 3. Formato do arquivo (`format_version: 1`)
+
 JSON UTF-8, **sem campos opcionais nem valores padrão** (todo campo é explícito; isso garante que a forma canônica seja a
 mesma nos dois lados) e **só números inteiros** (limiares de entropia em milibits). Objetos estritos: campo desconhecido
 reprova o arquivo.
 
-| Campo | Tipo | Regra / requisito |
-|---|---|---|
-| `format_version` | `1` | muda só se o formato mudar de forma incompatível |
-| `catalog_version` | semver `X.Y.Z` | versão do catálogo; base do `REDACT_VERSION` (seção 8) |
-| `marker` | `{ prefix: "[REDACTED:", suffix: "]", type_pattern: "^[a-z0-9_]{1,40}$" }` | marcador do threat model §4.13 |
-| `marker_types` | lista fechada de tipos `[a-z0-9_]{1,40}` | toda regra usa um tipo desta lista; inclui `conhecido` (SR-060), `nao_localizado` (SR-054) e `falha_redact` (SR-061) |
-| `fail_closed` | `{ marker_type, max_input_bytes, reasons[] }` | SR-061: exceção, orçamento estourado, entrada > 8 MiB ou linha de spool inválida → payload `{"redact_falhou": true, "motivo": …, "tamanho": …}` e texto `[REDACTED:falha_redact]` |
-| `not_located_marker_type` | tipo | SR-054: valor detectado numa visão normalizada que não pode ser localizado no original → a string inteira vira `[REDACTED:nao_localizado]` |
-| `views` | lista ordenada (a primeira é `raw`) | SR-054: `raw`; `json_unescape` (`depth` 1–3); `clean` (remove ANSI CSI/OSC, invisíveis U+200B–U+200D, U+2060, U+FEFF, U+00AD; U+00A0 e U+202F viram espaço; NFKC; CRLF→LF); `percent_decode` (url, userinfo, form); `base64` (sequências ≥ 24 que decodificam para ≥ 900‰ imprimível; ≤ 64 sequências, ≤ 16 KiB, 1 nível) |
-| `keywords.assignment_suffixes` | lista | SR-058: o **último segmento** do nome (snake, kebab, camel; sem caixa) |
-| `keywords.headers` | lista | SR-058: `authorization`, `proxy-authorization`, `x-api-key`, `x-auth-token`, `cookie` |
-| `entropy` | `{ min_length, min_millibits_per_char, after_keyword_max_chars, continuation_line }` | SR-059: ≥ 20 caracteres, ≥ 4000 milibits/caractere (4,0 bits), até 32 caracteres depois da palavra-chave, linha de continuação |
-| `identifier_exclusions` | lista de `{ id, description, pattern, tests }` | SR-059: hex 7–64, UUID, ULID, `sha512-`, `sha256:`, `toolu_`, `msg_`, `req_` — nunca mascarados pela entropia |
-| `reference_exclusions` | idem | SR-058: `$X`, `${X}`, `${{ … }}`, `%X%`, `$env:X`, `process.env.X`, `os.environ[…]`, `<placeholder>` e o **próprio marcador** (idempotência, SR-056) |
-| `rules` | lista de regras (seção 4) | ≥ 1 |
+| Campo                      | Tipo                                                                          | Regra / requisito                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format_version`           | `1`                                                                           | muda só se o formato mudar de forma incompatível                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `catalog_version`          | semver `X.Y.Z`                                                                | versão do catálogo; base do `REDACT_VERSION` (seção 8)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `marker`                   | `{ prefix: "[REDACTED:", suffix: "]", type_pattern: "^[a-z0-9_]{1,40}$" }`    | marcador do threat model §4.13                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `marker_types`             | lista fechada de tipos `[a-z0-9_]{1,40}`                                      | toda regra usa um tipo desta lista. O catálogo 1.1.1 tem 28 tipos e inclui `conhecido` (SR-060), `nao_localizado` (SR-054), `falha_redact` (SR-061) e **`base64_nao_examinado`** (SEC-005: uma sequência base64 imprimível que os limites impediram de reescanear, mascarada inteira; §6.3). Um arquivo sem esse tipo ainda funciona no TS (usa `falha_redact` no lugar), mas o catálogo de produção o declara                                                                                                                                                                                                                                                          |
+| `fail_closed`              | `{ marker_type, max_input_bytes, reasons[] }`                                 | SR-061: exceção, orçamento estourado, entrada > `max_input_bytes` (8 MiB) ou linha de spool inválida → payload `{"redact_falhou": true, "motivo": …, "tamanho": …}` e texto `[REDACTED:falha_redact]`. `reasons` = `exception`, `budget_exceeded`, `too_large`, `invalid_spool_line`                                                                                                                                                                                                                                                                                                                                                                                       |
+| `not_located_marker_type`  | tipo                                                                          | SR-054: valor detectado numa visão normalizada que não pode ser localizado no original → a string inteira vira `[REDACTED:nao_localizado]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `views`                    | lista ordenada (a primeira é `raw`)                                           | SR-054: `raw`; `json_unescape` (`depth` 1–3; o catálogo usa 2); `clean` (`strip`: `ansi_csi`, `ansi_osc`, `zero_width` = U+200B–U+200D, U+2060, U+FEFF, `soft_hyphen` = U+00AD; `to_space`: U+00A0 e U+202F; `nfkc`; `crlf_to_lf`); `percent_decode` (`contexts`: url, userinfo, form; o motor TS decodifica o texto todo, o campo só é validado); **`base64`** (`min_length` 24, `min_printable_permille` 900, `max_sequences` 64, `max_decoded_bytes` 16384, `levels` 1). Em `base64`, `max_sequences` é **quantas sequências são reescaneadas**; acima dele, a sequência imprimível é **mascarada** como `base64_nao_examinado` (SEC-005, §6.3). Não é mais um teto que deixa o resto em claro |
+| `keywords.assignment_suffixes` | lista                                                                     | SR-058: o **último segmento** do nome (snake, kebab, camel; sem caixa). Lista em §7                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `keywords.headers`         | lista                                                                         | SR-058: nomes de header cujo valor é segredo (`authorization`, `proxy-authorization`, `x-api-key`, `cookie`, …). Lista em §7                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `entropy`                  | `{ min_length, min_millibits_per_char, after_keyword_max_chars, continuation_line }` | SR-059: ≥ 20 pontos de código, ≥ 4000 milibits/caractere (4,0 bits), até 32 caracteres depois da palavra-chave, linha de continuação (§6, passo 5)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `identifier_exclusions`    | lista de `{ id, description, pattern, tests }`                                | SR-059: 10 exclusões (hex, UUID, ULID, integridade `sha512-`/SRI, `sha256:`, `toolu_`, caminho, `msg_`, `req_`) — nunca mascarados pela entropia                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `reference_exclusions`     | idem                                                                          | SR-058: 17 exclusões (`$X`, `${X}`, `${{ … }}`, `%X%`, `$env:X`, `process.env.X`, `os.environ[…]`, `<placeholder>`, o **próprio marcador** para a idempotência, SR-056, …)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `rules`                    | lista de regras (seção 4)                                                     | ≥ 1; o catálogo 1.1.1 tem 42                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 4. Regra
-| Campo | Tipo | Significado |
-|---|---|---|
-| `id` | `[a-z][a-z0-9_]{1,63}`, estável | nunca reutilizado; aparece na métrica de qual regra mascarou e no relatório do corpus (só id, nunca valor) |
-| `kind` | `prefix` \| `format` \| `assignment` \| `pem_block` \| `jwt` \| `url_userinfo` \| `header` \| `entropy` | tipo (tabela abaixo) |
-| `description` | texto PT-BR | |
-| `pattern` | regex do subconjunto comum (seção 5) | com grupos nomeados |
-| `case_insensitive` | booleano | **flag no campo**, nunca `(?i)` no padrão; JS usa `i`, Rust `RegexBuilder::case_insensitive(true)` |
-| `mask_group` | nome de grupo | trecho substituído por `[REDACTED:<marker_type>]` |
-| `preserve_groups` | nomes de grupo | contexto que fica (nome da variável, operador e aspas, `Bearer `, esquema/usuário/host da URL) — SR-055 |
-| `marker_type` | tipo da lista fechada | |
-| `priority` | inteiro 0–1000 | maior primeiro; um trecho de regra de prioridade menor que **sobrepõe** um já mascarado é descartado; empate: ordem no arquivo |
-| `literals` | lista de literais (minúsculos se `case_insensitive`) | pré-filtro: a regra só roda (e, no Rust, só é **compilada**) se um literal ocorre na visão; todo positivo contém um literal (testado) |
-| `entropy_filter` | booleano | aplica `entropy` ao trecho do `mask_group` (obrigatório em `kind: entropy`) |
-| `identifier_exclusions` / `reference_exclusions` | booleanos | aplica as listas ao trecho do `mask_group` (casamento inteiro) |
-| `tests.positive[]` | `{ input, masked[], preserved[] }` | sintéticos e obviamente falsos (`EXEMPLOFALSO…`); `masked` = trechos exatos capturados pelo `mask_group`, em ordem |
-| `tests.negative[]` | textos | a regra sozinha não altera nada |
-| `tests.corpus_refs[]` | `P-NNN` / `N-NNN` | casos do corpus que a regra deve cobrir (ou não tocar); **nenhum valor do corpus é copiado** |
 
-| `kind` | O que casa | Exemplo v0 (id) | Requisito |
-|---|---|---|---|
-| `prefix` | prefixo fixo + alfabeto e tamanho | `github_token`, `anthropic_api_key`, `openai_api_key`, `slack_token` | SR-057 |
-| `format` | formato sem prefixo textual livre | `aws_access_key_id` (`AKIA`/`ASIA`/`ABIA`/`ACCA` + 16 de `[A-Z2-7]`) | SR-057 |
-| `assignment` | `N=v`, `N: v`, `"N": "v"`, `$env:N = "v"`, `Password=v;` com palavra-chave como último segmento | `assignment_keyword` | SR-058 |
-| `pem_block` | bloco `-----BEGIN … PRIVATE KEY-----` até `END` (LF, CRLF ou `\n` literal) → **um** marcador | `private_key_pem` | SR-055, SR-057 |
-| `jwt` | 3 partes `eyJ….eyJ….…` → o token inteiro | `jwt` | SR-055, SR-057 |
-| `url_userinfo` | `esquema://usuario:senha@host` → só a senha | `url_userinfo` | SR-055, SR-057 |
-| `header` | `Authorization`/`Proxy-Authorization` (esquema fica), `X-Api-Key`, `X-Auth-Token` | `authorization_header`, `api_key_header` | SR-058 |
-| `entropy` | token opaco de alta entropia perto de palavra-chave, com exclusões de identificador | `entropy_near_keyword` | SR-059 |
+| Campo                                           | Tipo                                                                                                                | Significado                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                            | `[a-z][a-z0-9_]{1,63}`, estável                                                                                     | nunca reutilizado; aparece na métrica de qual regra mascarou e no relatório do corpus (só id, nunca valor)                                                                                                                                                                          |
+| `kind`                                          | `prefix` \| `format` \| `assignment` \| `pem_block` \| `jwt` \| `url_userinfo` \| `header` \| `entropy`             | tipo (tabela abaixo). **Também decide a cauda de token (SEC-018, §6.4): só `jwt` e `header`**                                                                                                                                                                                       |
+| `description`                                   | texto PT-BR                                                                                                         |                                                                                                                                                                                                                                                                                     |
+| `pattern`                                       | regex do subconjunto comum (seção 5)                                                                                | com grupos nomeados                                                                                                                                                                                                                                                                 |
+| `case_insensitive`                              | booleano                                                                                                            | **flag no campo**, nunca `(?i)` no padrão; JS usa `i`, Rust `RegexBuilder::case_insensitive(true)`                                                                                                                                                                                  |
+| `mask_group`                                    | nome de grupo                                                                                                       | trecho substituído por `[REDACTED:<marker_type>]`                                                                                                                                                                                                                                   |
+| `preserve_groups`                               | nomes de grupo                                                                                                      | contexto que fica (nome da variável, operador e aspas, `Bearer `, esquema/usuário/host da URL) — SR-055                                                                                                                                                                             |
+| `marker_type`                                   | tipo da lista fechada                                                                                               |                                                                                                                                                                                                                                                                                     |
+| `priority`                                      | inteiro 0–1000                                                                                                      | maior primeiro; um trecho de regra de prioridade menor que **sobrepõe** um já mascarado é descartado; empate: ordem no arquivo (§6, passo 4)                                                                                                                                        |
+| `literals`                                      | lista de literais (minúsculos se `case_insensitive`)                                                                | pré-filtro: a regra só roda (e, no Rust, só é **compilada**) se um literal ocorre na visão; todo positivo contém um literal (testado)                                                                                                                                              |
+| `entropy_filter`                                | booleano                                                                                                            | aplica `entropy` ao trecho do `mask_group` (obrigatório em `kind: entropy`)                                                                                                                                                                                                         |
+| `identifier_exclusions` / `reference_exclusions` | booleanos                                                                                                           | aplica as listas ao trecho do `mask_group` (casamento inteiro)                                                                                                                                                                                                                      |
+| `tests.positive[]`                              | `{ input, masked[], preserved[] }`                                                                                  | sintéticos e obviamente falsos (`EXEMPLOFALSO…`); `masked` = trechos exatos capturados pelo `mask_group`, em ordem                                                                                                                                                                  |
+| `tests.negative[]`                              | textos                                                                                                              | a regra sozinha não altera nada                                                                                                                                                                                                                                                     |
+| `tests.corpus_refs[]`                           | `P-NNN` / `N-NNN`                                                                                                   | casos do corpus que a regra deve cobrir (ou não tocar); **nenhum valor do corpus é copiado**                                                                                                                                                                                        |
+
+| `kind`         | O que casa                                                                                                                       | Regras do catálogo 1.1.1 (ids)                                                                                                                                                                                                                                                                                   | Requisito     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `prefix` (13)  | prefixo fixo + alfabeto e tamanho                                                                                                | `github_token`, `gitlab_token`, `anthropic_api_key`, `anthropic_oauth_token`, `openai_api_key`, `slack_token`, `webhook_url`, `stripe_key`, `stripe_webhook_secret`, `google_api_key`, `google_oauth`, `npm_token`, `vendor_api_token`                                                                            | SR-057        |
+| `format` (2)   | formato sem prefixo textual livre                                                                                                | `aws_access_key_id` (`AKIA`/`ASIA`/`ABIA`/`ACCA` + 16 de `[A-Z2-7]`), `telegram_bot_token`                                                                                                                                                                                                                      | SR-057        |
+| `assignment` (18) | `N=v`, `N: v`, `"N": "v"`, `$env:N = "v"`, `Password=v;`, valor na linha seguinte (YAML), elementos XML/`add key`, tabela Markdown, `IDENTIFIED BY`, opções de CLI, `.netrc` | `assignment_keyword`, `assignment_double_quoted`, `assignment_single_quoted`, `assignment_table`, `assignment_call_args`, `assignment_next_line`, `xml_element`, `xml_add_key_value`, `markdown_table_cell`, `sql_password_literal`, `cli_user_password`, `cli_password_flag`, `cli_docker_login`, `cli_mysql_password`, `netrc_password`, `powershell_securestring`, `azure_storage_key`, `url_signature`              | SR-058        |
+| `pem_block` (2) | `-----BEGIN … PRIVATE KEY-----` até `END` (LF, CRLF ou `\n` literal) → **um** marcador; ou até o fim do corpo quando o `END` foi cortado | `private_key_pem`, `private_key_pem_truncated`                                                                                                                                                                                                                                                                  | SR-055, SR-057 |
+| `jwt` (2)      | 3 partes `eyJ….eyJ….…` → o token inteiro; payload acima de 8 KiB pela `jwt_long_payload` (+ cauda, §6.4)                             | `jwt`, `jwt_long_payload`                                                                                                                                                                                                                                                                                        | SR-055, SR-057, SEC-018 |
+| `url_userinfo` (1) | `esquema://usuario:senha@host` → só a senha                                                                                   | `url_userinfo`                                                                                                                                                                                                                                                                                                   | SR-055, SR-057 |
+| `header` (3)   | `Authorization`/`Proxy-Authorization` (esquema fica), headers de chave de API, `Cookie`/`Set-Cookie` (+ cauda, §6.4)               | `authorization_header`, `api_key_header`, `cookie_header`                                                                                                                                                                                                                                                        | SR-058, SEC-018 |
+| `entropy` (1)  | token opaco de alta entropia perto de palavra-chave, com exclusões de identificador                                              | `entropy_near_keyword`                                                                                                                                                                                                                                                                                           | SR-059        |
 
 Regras por prefixo/formato **não validam checksum** (recall primeiro, SR-057).
 
 ## 5. Subconjunto de regex comum aos dois motores
+
 Motores: Rust `regex` (autômato, linear, sem lookaround/backreference) e JS `RegExp` com a flag **`u`** (backtracking).
 O verificador é `findRegexSubsetViolations(pattern)` em `redact-rules.ts`; o schema reprova o arquivo com qualquer
 violação, e o teste `redact-rules.test.ts` cobre 33 padrões proibidos e 6 permitidos.
 
-| Proibido | Código | Por quê |
-|---|---|---|
-| `(?=` `(?!` `(?<=` `(?<!` | `lookaround` | o Rust não tem; e no JS é fonte de backtracking |
-| `\1`, `\k<nome>` | `backreference` | o Rust não tem |
-| `\w` `\d` `\s` (e maiúsculas), também dentro de `[…]` | `shorthand_class` | no Rust são Unicode (`\d` casa dígitos árabes, `\s` casa U+0085…), no JS com `u` são ASCII (`\s` inclui U+FEFF e U+2028/2029 mas não U+0085): semântica diferente. Use classes explícitas (`[0-9]`, `[ \t]`) |
-| `\b` `\B` | `word_boundary` | Unicode no Rust, ASCII no JS. Use um grupo de borda (`(?<lead>^\|[^A-Za-z0-9_])`) e preserve-o |
-| `\p{…}` `\P{…}` | `unicode_property` | nomes e versão do Unicode diferem entre os motores |
-| `.` | `dot` | no JS não casa `\r`, `\n`, U+2028, U+2029; no Rust só exclui `\n`. Use `[^\r\n]` |
-| `*`, `+`, `{n,}` | `unbounded_quantifier` | SR-062: toda repetição tem limite superior (o JS faz backtracking) |
-| `{n,m}` com `m` > 16384 | `quantifier_too_large` | o NFA do Rust cresce com o limite (seção 10) |
-| quantificador com máximo > 1 sobre grupo que já contém quantificador | `nested_quantifier` | backtracking exponencial no JS (SR-062). `(?:…{2,10} )?` é permitido (máximo 1) |
-| quantificador com máximo > 1 sobre grupo com `\|` (inclusive aninhado) | `quantified_alternation` | alternância sobreposta sob repetição (SR-062) |
-| `(?i)`, `(?m)`, `(?s)`, `(?x)`, `(?i:…)` | `inline_flags` | flags só pelos campos; `m`/`s` mudam `^ $ .` de forma diferente nos dois motores |
-| `(…)` sem nome | `unnamed_group` | grupos só nomeados `(?<nome>…)` ou não capturantes `(?:…)` |
-| `(?P<nome>…)` | `python_named_group` | o JS não aceita |
-| escape fora de `\\ \. \* \+ \? \( \) \[ \] \{ \} \| \^ \$`, `\t \n \r`, `\xHH`, `\uHHHH` (e `\-` só em classe) | `escape_not_allowed` | o JS com `u` recusa escapes de identidade (ex.: `\/`, `\-` fora de classe); evita depender de regras de escape do Rust |
-| `{` ou `}` soltos | `literal_brace` | erro de sintaxe no JS com `u`; escape `\{` |
-| `[` dentro de classe, `[[:alpha:]]` | `nested_class` | o Rust interpreta classes aninhadas e POSIX; o JS não |
-| `&&`, `--`, `~~` dentro de classe | `class_set_operation` | operações de conjunto no Rust, literais no JS |
-| `]` logo após `[` ou `[^`; `[]`, `[^]` | `ambiguous_class_bracket` / `empty_class` | `[]a]` é uma classe no Rust e classe vazia + `a]` no JS; `[^]` é "qualquer" no JS e erro no Rust |
+| Proibido                                                                                                                                | Código                               | Por quê                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `(?=` `(?!` `(?<=` `(?<!`                                                                                                               | `lookaround`                         | o Rust não tem; e no JS é fonte de backtracking                                                                                                                                                                                                                          |
+| `\1`, `\k<nome>`                                                                                                                        | `backreference`                      | o Rust não tem                                                                                                                                                                                                                                                           |
+| `\w` `\d` `\s` (e maiúsculas), também dentro de `[…]`                                                                                   | `shorthand_class`                    | no Rust são Unicode (`\d` casa dígitos árabes, `\s` casa U+0085…), no JS com `u` são ASCII (`\s` inclui U+FEFF e U+2028/2029 mas não U+0085): semântica diferente. Use classes explícitas (`[0-9]`, `[ \t]`)                                                              |
+| `\b` `\B`                                                                                                                               | `word_boundary`                      | Unicode no Rust, ASCII no JS. Use um grupo de borda (`(?<lead>^\|[^A-Za-z0-9_])`) e preserve-o                                                                                                                                                                           |
+| `\p{…}` `\P{…}`                                                                                                                         | `unicode_property`                   | nomes e versão do Unicode diferem entre os motores                                                                                                                                                                                                                       |
+| `.`                                                                                                                                     | `dot`                                | no JS não casa `\r`, `\n`, U+2028, U+2029; no Rust só exclui `\n`. Use `[^\r\n]`                                                                                                                                                                                         |
+| `*`, `+`, `{n,}`                                                                                                                        | `unbounded_quantifier`               | SR-062: toda repetição tem limite superior (o JS faz backtracking)                                                                                                                                                                                                       |
+| `{n,m}` com `m` > 16384                                                                                                                 | `quantifier_too_large`               | o NFA do Rust cresce com o limite (seção 10)                                                                                                                                                                                                                             |
+| quantificador com máximo > 1 sobre grupo que já contém quantificador                                                                    | `nested_quantifier`                  | backtracking exponencial no JS (SR-062). `(?:…{2,10} )?` é permitido (máximo 1)                                                                                                                                                                                          |
+| quantificador com máximo > 1 sobre grupo com `\|` (inclusive aninhado)                                                                  | `quantified_alternation`             | alternância sobreposta sob repetição (SR-062)                                                                                                                                                                                                                            |
+| `(?i)`, `(?m)`, `(?s)`, `(?x)`, `(?i:…)`                                                                                                | `inline_flags`                       | flags só pelos campos; `m`/`s` mudam `^ $ .` de forma diferente nos dois motores                                                                                                                                                                                         |
+| `(…)` sem nome                                                                                                                          | `unnamed_group`                      | grupos só nomeados `(?<nome>…)` ou não capturantes `(?:…)`                                                                                                                                                                                                               |
+| `(?P<nome>…)`                                                                                                                           | `python_named_group`                 | o JS não aceita                                                                                                                                                                                                                                                          |
+| escape fora de `\\ \. \* \+ \? \( \) \[ \] \{ \} \| \^ \$`, `\t \n \r`, `\xHH`, `\uHHHH` (e `\-` só em classe)                          | `escape_not_allowed`                 | o JS com `u` recusa escapes de identidade (ex.: `\/`, `\-` fora de classe); evita depender de regras de escape do Rust                                                                                                                                                   |
+| `{` ou `}` soltos                                                                                                                       | `literal_brace`                      | erro de sintaxe no JS com `u`; escape `\{`                                                                                                                                                                                                                               |
+| `[` dentro de classe, `[[:alpha:]]`                                                                                                     | `nested_class`                       | o Rust interpreta classes aninhadas e POSIX; o JS não                                                                                                                                                                                                                    |
+| `&&`, `--`, `~~` dentro de classe                                                                                                       | `class_set_operation`                | operações de conjunto no Rust, literais no JS                                                                                                                                                                                                                            |
+| `]` logo após `[` ou `[^`; `[]`, `[^]`                                                                                                  | `ambiguous_class_bracket` / `empty_class` | `[]a]` é uma classe no Rust e classe vazia + `a]` no JS; `[^]` é "qualquer" no JS e erro no Rust                                                                                                                                                                    |
 
 Regras de escrita (lint de desenho, além do verificador):
+
 - **Grupo de borda com o complemento da classe do token**: `(?<lead>^|[^A-Za-z0-9_])(?<secret>ghp_[A-Za-z0-9]{36,255})`.
   Assim uma tentativa só começa depois de um caractere que não é do token, e cada sequência é varrida por **uma**
   tentativa: o custo no JS fica linear mesmo com entrada adversarial (`eyJ`×N, prefixo repetido).
@@ -121,69 +145,376 @@ Regras de escrita (lint de desenho, além do verificador):
 - `case_insensitive`: os dois usam case folding Unicode **simples**, então `K` (U+212A, sinal Kelvin) casa `k` e `ſ`
   (U+017F) casa `s` nos dois; `İ` (U+0130) não casa `i` em nenhum (provado pelas sondas da seção 10).
 
-## 6. Semântica de aplicação (referência)
-Para cada **visão** (seção 3), na ordem: para cada regra por `priority` decrescente cujo literal ocorre na visão:
-1. casamentos não sobrepostos, da esquerda para a direita, semântica *leftmost-first* (igual nos dois motores: o Rust
-   imita a preferência do backtracking, inclusive para quantificadores preguiçosos);
-2. para cada casamento, o trecho do `mask_group` passa pelos pós-filtros declarados (entropia, exclusões de identificador
-   e de referência). Um casamento rejeitado é descartado **sem nova busca dentro dele**;
-3. trechos que sobrepõem um trecho já aceito de prioridade maior são descartados;
-4. cada valor aceito é substituído **no original** em todas as codificações (crua, JSON-escapada 1× e 2×,
-   percent-encoded, blob base64 inteiro); se não for localizado, `[REDACTED:nao_localizado]` (SR-054);
-5. o marcador nunca casa (exclusão `marker`): `redact(redact(x)) === redact(x)` (SR-056).
-Depois: walker sobre o objeto (chaves e valores, strings com JSON reabertas até a profundidade 3) e a passada final de
-verificação sobre o serializado (threat model §4.13, SR-053). A função `applyRule` de `redact-rules.test.ts` é a
-referência de **uma** regra (passos 1–2 e substituição); o motor completo é da O1.
+## 6. Semântica de aplicação (normativa)
+
+Esta seção é a **especificação** que os dois motores implementam. A referência executável é o TS
+(`packages/core/src/redact/`: `engine.ts`, `views.ts`, `walker.ts`); os vetores de `conformidade.jsonl` (§9) fixam o
+resultado byte a byte. Cada passo cita o símbolo do código TS em que está implementado. Unidades: o TS indexa em
+unidades UTF-16 e o Rust em bytes UTF-8, mas **cada limite e cada decisão abaixo tem o mesmo efeito nos dois** (os
+vetores com emoji e com substituto solto, em `conformidade.jsonl`, são a prova).
+
+### 6.1 Uma passada sobre uma string
+
+1. **Entrada.** Um texto com mais de `fail_closed.max_input_bytes` (8 MiB em UTF-8) leva à falha fechada `too_large`
+   (`redactTextStrict`). Antes da primeira passada, um `data:image/<subtipo>;base64,<corpo>` com corpo
+   (`[A-Za-z0-9+/=]`) de mais de 16 384 caracteres vira `[IMAGEM_OMITIDA]` (SR-063, `omitInlineImages`).
+2. **Marcadores protegidos.** Todo trecho `[REDACTED:<tipo>]` que **já está no texto** (`<tipo>` = `[a-z0-9_]{1,40}`)
+   fica protegido: nenhum trecho mascarado pode se sobrepor a ele e ele nunca é substituído (SR-056, `markerRe` em
+   `pass`). É o que torna `redact(redact(x)) === redact(x)`. A exceção, em que um casamento que se sobrepõe **só** a
+   marcadores livres é recortado ou reivindica os marcadores em vez de ser descartado, é a SEC-004b (§6.5).
+3. **Visões.** Construídas em cadeia, cada uma a partir da anterior (`buildViews`, `views.ts`): `raw` →
+   `json_unescape` (`depth` vezes: `\" \\ \/ \b \f \n \r \t \uXXXX`) → `clean` (remove ANSI CSI/OSC e os invisíveis
+   de `strip`; U+00A0 e U+202F viram espaço; CRLF vira LF; NFKC **por ponto de código**) → `percent_decode` (`%HH`
+   em UTF-8 estrito; `+` **não** vira espaço). Uma visão cujo texto é igual ao de uma visão anterior é descartada. Cada
+   visão guarda o mapa de volta ao original: todo casamento é substituído **no original**, cobrindo escapes, ANSI e
+   invisíveis que ficaram no meio. Se o mapa não resolve um trecho, a string inteira vira `[REDACTED:nao_localizado]`
+   (SR-054; com mapas posicionais, não acontece em entrada normal). A visão `base64` **não** é uma visão da cadeia: é o
+   passo 7.
+4. **Segredos conhecidos** (SR-060). Os valores registrados em memória (≥ 12 pontos de código; tipo `conhecido` por
+   padrão) são procurados em **todas** as visões e, no texto cru, também nas formas JSON-escapada 1× e 2×,
+   percent-encoded (maiúsculas e minúsculas) e base64 alinhado (padrão e url, ≥ 16 caracteres). Têm precedência sobre
+   as regras (`searchValue`, `encodingsOf`).
+5. **Regras.** Por `priority` decrescente (empate: ordem no arquivo); **para cada regra, todas as visões, na ordem**
+   (regra-major, não visão-major: assim uma regra de prioridade maior numa visão normalizada vence uma de prioridade
+   menor na visão crua). Para cada (regra, visão):
+   1. pré-filtro de literais: a regra só roda se algum `literals` ocorre na visão (`activeRules`);
+   2. casamentos não sobrepostos, da esquerda para a direita, *leftmost-first* (igual nos dois motores: o Rust imita a
+      preferência do backtracking, inclusive para quantificadores preguiçosos); um casamento sem o `mask_group` ou com
+      ele vazio é ignorado (`ruleMatches`);
+   3. o trecho do `mask_group` é mapeado ao original; se **sobrepõe** um trecho já aceito (ou um marcador protegido) o
+      casamento é descartado antes dos pós-filtros (`free`), **salvo** a sobreposição só com marcadores livres, que
+      segue a SEC-004b: o casamento reivindica os marcadores (e é descartado) ou é recortado (§6.5);
+   4. pós-filtros do trecho (`passesFilters`): entropia (≥ `entropy.min_length` pontos de código e Shannon por ponto
+      de código ≥ `min_millibits_per_char`, em milibits, piso), exclusões de identificador e de referência (regex com a
+      flag `u` ou equivalente, aplicadas ao trecho inteiro). Um casamento rejeitado é descartado **sem nova busca
+      dentro dele**;
+   5. aceito: o trecho entra no conjunto de trechos do original. **Exceção (união):** se a **mesma regra** acha, numa
+      **outra visão**, um trecho que contém por inteiro os trechos que ela já aceitara (um token partido por um
+      invisível ou por um escape), o trecho maior substitui os menores (`accept`, `grows`);
+   6. se a regra é de `kind` `jwt` ou `header`, a máscara ainda se estende pela cauda do token, inclusive através de
+      marcadores colados (§6.4 e §6.5).
+6. **Linha de continuação** (`entropy.continuation_line`, P-065). Logo depois de cada detecção, na visão em que ela foi
+   achada: um `\r` opcional, `\n`, recuo de 1 a 64 espaços ou tabs e um token `[A-Za-z0-9+/=_-]` de
+   `entropy.min_length` a 512 caracteres que termina o texto ou a linha, com entropia ≥ limiar e fora das exclusões de
+   identificador e de referência. O token também é mascarado, com o **mesmo tipo**. Uma linha de continuação pode ser
+   seguida de outra (a lista de detecções cresce enquanto é percorrida).
+7. **Base64** (1 nível, texto cru): §6.3.
+8. **Propagação.** Todo valor aceito com **≥ 12 pontos de código** e **≤ 4096 unidades UTF-16** (`MAX_PROPAGATED_LENGTH`)
+   também é mascarado onde mais aparecer na string, com o mesmo tipo: na visão crua, nas mesmas formas do passo 4;
+   nas demais visões, só na forma literal. O valor propagado é o **casado**, sem a cauda do §6.4, e a cauda é
+   reaplicada a cada ocorrência. Um valor com **mais de 4096 unidades** não é propagado (vale para todos os valores,
+   não só para os de cauda): o custo das codificações é O(n) por valor, e um token tão longo (PEM, JWT) é pego de novo
+   pela sua própria regra onde aparecer. O conjunto dos valores propagados é devolvido a quem chamou (`collect`), para a
+   passada final do `redactEvent` (§6.2).
+9. **Substituição.** Os trechos aceitos, da esquerda para a direita, viram `[REDACTED:<tipo>]` no original. Se algum
+   valor não foi localizado (passo 3), a saída é só `[REDACTED:nao_localizado]`. Sem trechos, o texto sai igual.
+
+**Ponto fixo (`redactTextStrict`).** `redactText` repete a passada até a saída parar de mudar: **no máximo 6 passadas**;
+se a 6.ª ainda muda o texto, falha fechada (`budget_exceeded`). Isso dá a idempotência por construção.
+
+**Falha fechada** (SR-061). Exceção, tempo estourado, entrada > 8 MiB, mais de 16 384 trechos numa passada
+(`MAX_SPANS_PER_PASS`) ou 6 passadas sem convergir: `redactText` devolve `[REDACTED:falha_redact]`; `redactEvent`
+devolve `{ "redact_falhou": true, "motivo": <motivo>, "tamanho": <bytes UTF-8 do valor> }`. O orçamento de tempo da
+referência TS (1 000 ms + 250 ms por MiB no texto; 4 000 ms no evento) depende da máquina e **não** é verificado pelos
+vetores; os limites de tamanho e de densidade são.
+
+### 6.2 `redactEvent` (walker) e a passada final
+
+(`walker.ts`, SR-053.) Percorre objetos e arrays mascarando **chaves e valores**; um valor string é mascarado sozinho e,
+quando a chave passa no pré-filtro de literais, o par `"chave":"valor"` é mascarado de novo, junto, e lido de volta (se
+não der para ler, mascara os dois separados). Strings que começam com `{` ou `[` são reabertas como JSON até a
+profundidade 3 e reserializadas só quando algo mudou. Blocos de imagem viram `{ type: "image", omitido: true, mime,
+bytes }`; binários viram `{ omitido: true, tipo: "binario", bytes }`; ciclo ou profundidade > 64 levam à falha fechada.
+
+Depois, a **passada final** (`jsonFinal`): o evento é serializado e passa pelo motor **só com a visão `raw`**, mais os
+valores mascarados no caminho (propagação entre campos, passo 8). Nessa passada, todo trecho tem de ficar **dentro de
+um único literal string** do JSON, sem começar nem terminar no meio de uma sequência de escape, para o resultado
+continuar sendo JSON válido, e **a cauda de token do §6.4 não se aplica**. Se a passada final muda algo, o evento conta
+como `walkerMiss` (SR-053) e vale a versão final se ainda for JSON válido; senão, falha fechada.
+
+### 6.3 SEC-005: base64 que os limites não examinaram
+
+**Problema.** Na 1.0.x, as sequências base64 depois da 64.ª, e a parte de uma sequência acima de 16 KiB decodificados,
+simplesmente não eram olhadas: um segredo codificado em base64 passava em claro bastando antes dele um bloco de
+sequências inócuas ou um blob grande. Um limite de custo não pode ser uma porta aberta. A 1.1.0 troca "ignorar" por
+"mascarar".
+
+**Regra** (`findBase64Sequences` em `views.ts`; passo 7 de `pass`):
+
+1. **Sequência.** Corrida máxima de `[A-Za-z0-9+/_-]` (só ASCII), seguida de até dois `=`, com comprimento total
+   (com os `=`) ≥ `min_length` (24), no **texto cru**, da esquerda para a direita. Uma sequência que tem qualquer
+   posição já coberta por um trecho aceito (ou por um marcador) é ignorada: não é decodificada nem conta no limite.
+2. **Contagem.** Toda sequência não ignorada conta, imprimível ou não. As `max_sequences` (64) primeiras são
+   **examinadas**; as demais, **não examinadas**.
+3. **Decodificação.** Base64 ou base64url sem padding (um resto de 1 caractere é descartado), bytes lidos como **UTF-8
+   com perda** (cada byte inválido vira U+FFFD, avançando 1 byte). Examinada: decodifica até `max_decoded_bytes`
+   (16 384) bytes. **Não examinada: uma amostra de 768 bytes** (`PROBE_BYTES`; o menor entre 768 e `max_decoded_bytes`).
+4. **Imprimível.** Contam como imprimíveis: tab, LF, CR, U+0020–U+007E e todo ponto ≥ U+00A0 exceto U+FFFD. A
+   fração é `floor(1000 × imprimíveis / pontos de código decodificados)`. Abaixo de `min_printable_permille` (900‰),
+   a sequência é binário e **fica em claro**. Só entra no passo seguinte quem passa em **≥ 900‰** (na amostra, se não
+   examinada).
+5. **Examinada e imprimível.** Procura-se nos bytes decodificados primeiro os segredos conhecidos (substring) e depois
+   cada regra, por prioridade, tratando o decodificado como uma visão crua (pré-filtro de literais, casamento,
+   pós-filtros; **um** casamento aceito basta, sem checar sobreposição). Acerto: a sequência inteira, com os `=`, vira
+   `[REDACTED:<tipo da regra>]` (ou do segredo conhecido). É o único nível: o decodificado não é reescaneado como base64.
+6. **SEC-005 (a), não examinada e imprimível** (≥ 900‰ na amostra de 768 bytes): a sequência inteira vira
+   `[REDACTED:base64_nao_examinado]`, **sem reescanear**. Vale para a 65.ª em diante e mascara também as inócuas
+   (por desenho: o limite nunca deixa passar).
+7. **SEC-005 (b), examinada mas truncada** (a sequência decodificaria para mais de `max_decoded_bytes` bytes:
+   `floor(6 × caracteres sem os "=" / 8) > 16384`), imprimível na janela (passo 4) **e sem acerto nela**: a sequência inteira vira
+   `[REDACTED:base64_nao_examinado]`. Com acerto na janela, vale o passo 5 (tipo da regra).
+
+**Vetores.**
+
+| Id                                               | O que prova                                                                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `borda:sec005_apos_64` (`conformidade.jsonl`)    | 66 sequências inócuas e uma com segredo: as 64 primeiras ficam, as três últimas viram `base64_nao_examinado`       |
+| `borda:sec005_blob_longo`                        | blob de ~18 000 bytes com o segredo depois de 16 KiB: sem acerto na janela, o blob inteiro é mascarado           |
+| `P-R018`, `P-R019` (`regressao.jsonl`)           | o segredo codificado é a 65.ª e a 201.ª sequência                                                                |
+| `P-R020`                                         | segredo depois de 16 KiB decodificados                                                                           |
+
+Exemplo (copiado de `borda:sec005_apos_64`, só o fim; as 64 primeiras são `aW5vY3VvLWJsb2ItN…` e ficam como estão):
+
+```text
+entrada:  … <sequência 64> cGFzc3dvcmQ9RVhFTVBMT0ZBTFNPLWI2NC02NQ==     (65.ª; decodifica para password=EXEMPLOFALSO-b64-65)
+saída:    … <sequência 64> [REDACTED:base64_nao_examinado]
+```
+
+Exemplo (`borda:sec005_blob_longo`, a base64 tem 24 061 caracteres no vetor completo):
+
+```text
+entrada:  echo bGluaGEgY29tdW0g…(18 000 bytes de "linha comum " e, depois, "password=EXEMPLOFALSO-b64-longo")… | base64 -d
+saída:    echo [REDACTED:base64_nao_examinado] | base64 -d
+```
+
+### 6.4 SEC-018: cauda de token em `jwt` e `header`
+
+**Problema.** As regras têm limite superior de repetição (SR-062). Um JWT com payload acima de 8 KiB, ou um valor de
+`Authorization` acima de 1 024, não casava, ou casava só o começo: o **fim do token** (assinatura, resto do payload)
+ficava em claro.
+
+**Regra** (`SpanSet.extend`, `tailRules`, `isTailCode` em `engine.ts`):
+
+1. **Quais regras.** Só as de `kind` `jwt` ou `header` (`jwt`, `jwt_long_payload`, `authorization_header`,
+   `api_key_header`, `cookie_header`). Os outros tipos param onde o padrão pára.
+2. **Extensão.** Depois de aceito o trecho, a máscara cresce **para a direita, no texto cru**, enquanto o próximo
+   caractere for da **cauda** `[A-Za-z0-9+/=_.~-]` e a posição **ainda não estiver coberta** por outro trecho ou
+   marcador. Pára na primeira posição coberta ou no primeiro caractere fora da classe. Cada posição é coberta no
+   máximo uma vez por passada (custo linear). Um **marcador** `[REDACTED:…]` colado ao fim da cauda é uma posição
+   coberta: a cauda o **atravessa** pela regra da SEC-004b (§6.5, regra 3).
+3. **Nunca na passada final do JSON** (§6.2): ali a extensão é desligada.
+4. **Propagação.** A detecção guarda o valor **casado**, sem a cauda. Ao propagar (passo 8), as outras ocorrências do
+   valor casado também recebem a cauda. Um valor casado com mais de 4096 unidades não é propagado.
+5. **Regra `jwt_long_payload`** (prioridade 89, logo abaixo de `jwt`, 90): `eyJ[A-Za-z0-9_-]{8,1024}\.eyJ[A-Za-z0-9_-]{8100,8192}`.
+   Casa o cabeçalho e o começo de um payload longo demais para a `jwt` (que exige o `.` da assinatura dentro do
+   limite); a cauda do passo 2 cobre o resto do payload e a assinatura.
+
+**Vetores.**
+
+| Id                                                | O que prova                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `borda:sec018_jwt_grande` (`conformidade.jsonl`)  | JWT solto com payload de ~9 200 caracteres: vira um só `[REDACTED:jwt]`, nada do fim sobra         |
+| `borda:sec018_bearer_longo`                       | valor de `Authorization: Bearer` com 1 500 caracteres: um só `[REDACTED:bearer]`                   |
+| `P-R021`, `P-R022` (`regressao.jsonl`)            | JWT com payload > 8 KiB solto e em `Authorization: Bearer`: payload e assinatura mascarados        |
+
+Exemplo (`borda:sec018_jwt_grande`; `QUFB…` repete 2 300 vezes):
+
+```text
+entrada:  cookie_value eyJhbGciOiJIUzI1NiJ9.eyJQUFBQUFB…(×2300).RVhFTVBMT0ZBTFNPLWFzc2luYXR1cmE
+saída:    cookie_value [REDACTED:jwt]
+```
+
+Exemplo (`borda:sec018_bearer_longo`; `A1b2C3d4E5` repete 150 vezes):
+
+```text
+entrada:  Authorization: Bearer A1b2C3d4E5A1b2C3d4E5…(×150) next
+saída:    Authorization: Bearer [REDACTED:bearer] next
+```
+
+### 6.5 SEC-004 / SEC-004b: marcador colado ao valor (recorte, reivindicação e cauda através do marcador)
+
+**Problema.** O marcador `[REDACTED:<tipo>]` que já está no texto é protegido (§6.1, passo 2), e na 1.0.x um casamento
+cujo trecho mascarado se sobrepunha a um marcador era **descartado inteiro**: quem forja um `[REDACTED:x]` colado a um
+segredo (`password=<segredo>[REDACTED:x]`) o fazia passar em claro (SEC-004). A 1.1.0 passou a recortar esses
+casamentos, mas deixava isenções (o pedaço que começava fora de `[A-Za-z0-9_-]` ficava em claro) que a revisão de
+segurança usou como contorno. A **SEC-004b** (catálogo 1.1.1) remove as isenções.
+
+**Princípio: a passada é uma função pura do texto.** O hook mascara e o ingestor mascara de novo, e SR-056 exige
+`redact(redact(x)) === redact(x)`. Na segunda chamada, um marcador nosso é indistinguível de um forjado; por isso
+**nenhuma regra pode depender de quem ou de que passada deixou o marcador**. Prender a isenção à passada daria
+`…:[REDACTED:senha]@github…` na 1.ª chamada e `…:[REDACTED:senha][REDACTED:segredo]` na 2.ª.
+
+**Definições** (posições em unidades UTF-16 do texto original da passada):
+
+- `CLOSERS` = espaço, tab, CR, LF e `, ; . : ) ] } > ' "`.
+- Um marcador protegido (achado pelo passo 2 do §6.1) é **livre** até ser **reivindicado**. Marcador reivindicado
+  continua com tipo vazio (nunca é reescrito na saída), mas passa a contar como um trecho aceito comum: bloqueia
+  qualquer casamento que se sobreponha a ele e nunca cresce nem é substituído (a união do passo 5.5 não o alcança).
+- `freePieces(a, b, M)`, com `M` = os trechos que se sobrepõem a `[a, b)`, em ordem de início: `at = a`; para cada `m`
+  em `M`, o pedaço `[at, min(m.start, b))` e depois `at = max(at, m.end)`; por fim o pedaço `[at, b)`. Ficam só os
+  pedaços **não vazios** que **não** são feitos só de `CLOSERS`.
+
+**Regra.**
+
+1. **Reivindicação** (no passo 5, antes dos pós-filtros). Para cada casamento de regra na visão `V`, mapeado para
+   `[a, b)` no original, quando algum trecho aceito se sobrepõe a ele, seja `M` a lista dos trechos sobrepostos:
+   - se **todos** são marcadores livres e `freePieces(a, b, M)` é vazio, todos os de `M` passam a **reivindicados**; o
+     casamento é descartado sem rodar os pós-filtros (um marcador nunca é valor, digam o que disserem as exclusões);
+     guarda-se uma **âncora** (visão `V`, fim do grupo na visão, tipo da regra) para a linha de continuação (passo 6);
+   - senão, o casamento só segue se cada trecho sobreposto for um marcador livre ou um trecho da mesma regra em outra
+     visão (a união do passo 5.5). Um marcador reivindicado nunca deixa seguir.
+   - **Só** casamentos de regra reivindicam: segredos conhecidos, propagação, linha de continuação e base64 nunca.
+2. **Recorte** (todo `accept`). Se o trecho não entra e **todos** os trechos sobrepostos são marcadores livres, cada
+   pedaço de `freePieces(início, fim, M)` vira um trecho próprio, do mesmo tipo e da mesma regra, em ordem; e é
+   registrado como detecção na visão crua (sem cauda) quando a visão crua é o texto da passada. **Não há isenção** por
+   posição nem por classe de caractere: antes, depois ou entre os marcadores, todo pedaço que não seja só `CLOSERS`
+   é mascarado.
+3. **Cauda através do marcador** (regras `jwt`/`header`, §6.4; nunca na passada final do JSON). Depois da extensão do
+   §6.4 e do registro da detecção principal, com `pos` = fim da cauda, repete-se enquanto um marcador **livre**
+   começar exatamente em `pos`:
+   - `to` = `m.end` avançado sobre caracteres de cauda `[A-Za-z0-9+/=_.~-]`, parando na primeira posição já coberta;
+   - `to == m.end` (marcadores colados): `pos = m.end` e repete;
+   - `[m.end, to)` só de `CLOSERS`: o pedaço fica sem máscara; se um marcador livre começa em `to`, `pos = to` e repete,
+     senão a cauda termina;
+   - senão `[m.end, to)` vira um trecho próprio (mesmo tipo e regra, detecção crua sem cauda) e `pos = to`.
+4. **Linha de continuação** (passo 6 do §6.1): primeiro as âncoras da reivindicação, na ordem em que foram criadas;
+   depois as detecções, como sempre. A lógica de cada uma não muda.
+
+**Efeito conhecido no corpus.** `"private_key": "[REDACTED:chave_privada]\n"` (com `\n` escapado, duas unidades) passa a
+`"[REDACTED:chave_privada][REDACTED:segredo]"`: o `\n` escapado deixou de ser isento (P-041 do corpus; o caso continua
+com recall e preservação).
+
+**Vetores.**
+
+| Id | O que prova |
+|---|---|
+| `borda:sec004_marcador_depois`, `_antes`, `_fechamento`, `_contexto_url` | recorte básico: pedaço depois, pedaço antes, só `CLOSERS` depois do marcador (fica) e `url_userinfo` com marcador |
+| `borda:sec004b_pontuacao_depois`, `_valor_comeca_no_marcador`, `_dois_marcadores` | recorte sem isenção em atribuição (pedaço que começa em `!`, `.` ou `~`) |
+| `borda:sec004b_url_meio`, `_url_reivindicado`, `_url_proprio` | `url_userinfo` com marcador no meio da senha; reivindicação (o `@host/caminho` fica) |
+| `borda:sec004b_bearer_cauda`, `_bearer_cauda_varios`, `_bearer_ponto_final`, `_bearer_ponto_entre`, `_api_key_barra`, `_cookie`, `_jwt_assinatura` | cauda através do marcador em `header` e `jwt` |
+| `borda:sec004b_json`, `_json_pem_escape` | o mesmo em valor JSON; o `\n` escapado depois de `[REDACTED:chave_privada]` |
+| `borda:sec004b_continuacao`, `_continuacao_docker` | âncora da reivindicação para a linha de continuação |
+| `P-R015`–`P-R017` (SEC-004) e `P-R023`–`P-R029` (SEC-004b), `N-R007` | os mesmos casos em `regressao.jsonl`; `N-R007`: `git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git` não muda |
+
+Exemplos (copiados dos vetores):
+
+```text
+password=EXEMPLOFALSO-c1[REDACTED:x]!EXEMPLOFALSO-c2        (borda:sec004b_pontuacao_depois)
+password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]
+
+Authorization: Bearer EXEMPLOFALSOc8[REDACTED:x]EXEMPLOFALSOc9 next        (borda:sec004b_bearer_cauda)
+Authorization: Bearer [REDACTED:bearer][REDACTED:x][REDACTED:bearer] next
+
+token: [REDACTED:x], ok                                      (borda:sec004_marcador_fechamento: só CLOSERS, não muda)
+token: [REDACTED:x], ok
+
+git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git        (N-R007: reivindicação)
+git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git
+
+password=[REDACTED:x]\n    Zq8RkT4mWx2NpL7vJ3sYc9HdF6gB1nQe\nfim        (borda:sec004b_continuacao; \n = quebra de linha real)
+password=[REDACTED:x]\n    [REDACTED:segredo]\nfim
+```
+
+**Risco residual (os dois motores).** Um marcador forjado que corta um token **antes** do mínimo da regra de formato
+(`ghp_` + 10 caracteres + marcador + resto; `Bearer` com menos de 8 caracteres antes do marcador) faz a regra **não
+casar**; o token só é pego por uma regra de contexto (atribuição, `Bearer` com palavra-chave, entropia). Fechar isso
+exigiria uma visão "sem marcadores", com risco alto de falso positivo nas saídas do próprio hook. Fica documentado
+(§11).
+
+### 6.6 Vetores de regras novas da 1.1.0 (não são semântica de motor)
+
+`P-R005`–`P-R014` e `N-R004`–`N-R006` (`regressao.jsonl`, SEC-003) testam **regras** novas do catálogo (YAML em bloco
+e na linha seguinte, `settings.xml`/`web.config`, tabela Markdown, `IDENTIFIED BY`/`WITH PASSWORD`, valor depois de
+CRLF e recuo) e três negativos (`credentials:` aninhado sem segredo, cabeçalho de tabela Markdown, elemento XML sem
+palavra-chave). Passam pelo mesmo motor; não acrescentam passo ao §6.1.
 
 ## 7. Listas auxiliares
-- **Palavras-chave (SR-058)**: `secret`, `token`, `password`, `passwd`, `pwd`, `pass`, `senha`, `api_key`, `apikey`,
-  `access_key`, `private_key`, `client_secret`, `credentials`, `credential`, `auth`, `connection_string`; headers
-  `authorization`, `proxy-authorization`, `x-api-key`, `x-auth-token`, `cookie`. Na regra `assignment_keyword` a
-  alternância vem da lista, das mais longas para as mais curtas.
-- **Exclusões de identificador (SR-059)** e **de referência (SR-058)**: padrões ancorados `^…$` aplicados ao trecho
-  inteiro do `mask_group`, cada um com vetores `match`/`no_match` e `corpus_refs` (ex.: N-001 commit, N-028 id
-  estrutural, N-032 marcador).
-- **Entropia (SR-059)**: Shannon por caractere (código Unicode) ≥ `min_millibits_per_char / 1000` bits, comprimento ≥
+
+- **Palavras-chave (SR-058)**, `keywords.assignment_suffixes` (o último segmento do nome, sem caixa): `connection_string`,
+  `connectionstring`, `client_secret`, `private_key`, `credentials`, `passphrase`, `privatekey`, `secret_key`,
+  `access_key`, `credential`, `accesskey`, `secretkey`, `password`, `api_key`, `passwd`, `apikey`, `secret`, `senha`,
+  `token`, `auth`, `pass`, `pwd`; `keywords.headers`: `authorization`, `proxy-authorization`, `x-api-key`,
+  `x-auth-token`, `x-access-token`, `x-functions-key`, `x-gitlab-token`, `x-vault-token`, `private-token`,
+  `ocp-apim-subscription-key`, `api-key`, `cookie`, `set-cookie`. Na regra `assignment_keyword` a alternância vem da
+  lista, das mais longas para as mais curtas.
+- **Exclusões de identificador (SR-059)**: `hex`, `uuid`, `ulid`, `integrity_sha512`, `integrity_sri`, `digest_sha256`,
+  `tool_use_id`, `path_like`, `message_id`, `request_id`. **Exclusões de referência (SR-058)**: `shell_var`,
+  `shell_braces`, `gha_expression`, `cmd_var`, `powershell_env`, `process_env`, `os_environ`, `code_member_access`,
+  `code_env_lookup`, `import_meta_env`, `powershell_cmdlet`, `type_or_literal`, `path_value`, `kv_pair`,
+  `placeholder`, `marker`, `image_placeholder`. Padrões ancorados `^…$` aplicados ao trecho inteiro do `mask_group`,
+  cada um com vetores `match`/`no_match` e `corpus_refs` (ex.: N-001 commit, N-028 id estrutural, N-032 marcador).
+- **Entropia (SR-059)**: Shannon por ponto de código ≥ `min_millibits_per_char / 1000` bits, comprimento ≥
   `min_length`; só complemento (regra de prioridade mínima) e nunca sobre identificador.
-- **Visões normalizadas (SR-054)**: a O1 implementa as mesmas transformações nos dois lados. **Risco**: NFKC no Rust
-  exige um crate (`unicode-normalization`) cuja versão do Unicode pode diferir da ICU do Node; a O1 fixa a versão e
-  inclui casos de NFKC no teste de conformidade.
+- **Visões normalizadas (SR-054)**: implementadas nos dois lados (§6.1, passo 3). **Risco**: NFKC no Rust exige um
+  crate cuja versão do Unicode pode diferir da ICU do Node; os vetores de NFKC em `conformidade.jsonl`
+  (`borda:fullwidth_nfkc`) são a prova (§11).
 - **Falha fechada (SR-061)** e **não localizado (SR-054)**: tipos `falha_redact` e `nao_localizado` declarados no arquivo,
   para os dois lados usarem o mesmo texto.
 
 ## 8. `REDACT_VERSION` e forma canônica
-`REDACT_VERSION = "<catalog_version>+<sha256(forma canônica)[0..12]>"` (SR-067), gravado em toda linha de spool e em todo
-evento normalizado. Exemplo v0: `0.1.0+f5b0b5d9fcc6`.
 
-Forma canônica = **JSON canônico RFC 8785 (JCS)** do arquivo validado: chaves ordenadas por unidade de código UTF-16, sem
-espaços, strings escapadas como `JSON.stringify`, números como `Number#toString`. Restrições do formato que tornam a
-implementação trivial e idêntica nos dois lados: chaves só ASCII (a ordem UTF-16 = ordem de bytes), **só inteiros** (sem
-`4.0` × `4`), **sem valores padrão** (o objeto validado tem exatamente as chaves do arquivo). No TS:
-`canonicalizeRedactRules(file)` (o hash fica em `packages/core`, O1). No Rust: `serde_json::to_string(&value)` com o
-`Map` padrão (`BTreeMap`, sem `preserve_order`) produz os mesmos bytes — **provado** pelo comparador (seção 10).
-Qualquer mudança de regra muda a versão (teste em `redact-rules.test.ts`).
+`REDACT_VERSION = "<catalog_version>+<sha256(forma canônica)[0..12]>"` (SR-067), gravado em toda linha de spool e em
+todo evento normalizado.
+
+**Valor vigente (conferido no disco em 2026-10-28):** `1.1.1+dc51480e847e` (linha `meta` de `conformidade.jsonl`, 310 casos;
+forma canônica de 73 641 bytes, SHA-256 `dc51480e847e8b2f0a33364d8c21fd3bd9c4dfa0cd7ecd7b05ab30e1aead7e66`). A
+1.1.0 era `1.1.0+5b6167a21da1`; a 1.1.1 mudou só `catalog_version` (nenhuma regra mudou) para carregar a SEC-004b, que é
+mudança de motor.
+
+Forma canônica = **JSON canônico RFC 8785 (JCS)** do arquivo validado: chaves ordenadas por unidade de código UTF-16,
+sem espaços, strings escapadas como `JSON.stringify`, números como `Number#toString`. Restrições do formato que tornam
+a implementação trivial e idêntica nos dois lados: chaves só ASCII (a ordem UTF-16 = ordem de bytes), **só inteiros**
+(sem `4.0` × `4`), **sem valores padrão** (o objeto validado tem exatamente as chaves do arquivo). No TS:
+`canonicalizeRedactRules(file)` (em `@escritorio/contracts`) e `computeRedactVersion(file)` (em `engine.ts`, com o
+SHA-256 em TS puro de `sha256.ts`). No Rust: `serde_json::to_string(&value)` com o `Map` padrão (`BTreeMap`, sem
+`preserve_order`), no `build.rs`, produz os mesmos bytes.
+
+- **Não confundir** o `REDACT_VERSION` (hash da forma canônica) com o SHA-256 dos **bytes** do `rules.json` em disco
+  (hoje `22d5dbb645b00550c3d341f2bc8921c22d4ca19cf2d775badd2fc3effd7377bc`): o segundo muda com espaço em branco ou
+  ordem das chaves, o primeiro não.
+- Qualquer mudança de regra muda a versão (teste em `version.test.ts` e `redact-rules.test.ts`). Uma mudança de
+  semântica do motor sem mudança de regra **não** muda o `REDACT_VERSION` sozinha: por isso o §2 exige subir o
+  `catalog_version` junto (foi o que a 1.1.0 fez).
+- O binário do hook expõe o `REDACT_VERSION` embutido; o ingestor compara com o seu e reaplica quando diferente
+  (SR-052, RX-30). O comparador (§9) confere que os dois lados calculam o mesmo valor.
 
 ## 9. Validação e o que cada implementação precisa fazer
-1. **Schema**: `RedactRulesFileSchema` (zod) no TS; no Rust, parse estrito do mesmo formato na partida (campo
-   desconhecido ou ausente → falha fechada do hook: não grava conteúdo, só metadados). O build do hook roda o mesmo
-   schema sobre o arquivo antes do `include_str!`.
+
+1. **Schema**: `RedactRulesFileSchema` (zod) no TS; no Rust, parse estrito do mesmo formato no `build.rs` (campo
+   desconhecido ou ausente → o **build falha**; em runtime o hook não grava conteúdo, só metadados).
 2. **Subconjunto**: `findRegexSubsetViolations` sem violações; cada padrão compila nos dois motores; nenhum casa vazio.
-3. **Backtracking (SR-071)**: análise estática de todo padrão no lado JS — ferramenta a escolher e fixar na O1
-   (candidata: `recheck`, versão verificada no npm na hora da instalação, com `minimumReleaseAge`) — e teste adversarial
-   por regra com 1 MiB (`a`×N, `=`×N, `%`×N, `\`×N, `-----BEGIN `×N, `eyJ`×N, prefixo repetido) em ≤ 50 ms. Candidatas a
-   pior caso no JS (medir primeiro na O1): `assignment_keyword` (valor de até 512 após cada palavra-chave) e
-   `entropy_near_keyword` (intervalo preguiçoso de 32 × token de até 512).
+3. **ReDoS (SR-071, SEC-017)**: `packages/core/src/redact/redos.test.ts` roda a análise estática com
+   **`recheck` 4.5.0, backend `pure`** (`RECHECK_BACKEND=pure`, o checker Scala.js no mesmo processo: sem o JAR Java,
+   que está corrompido no Windows, nem binário nativo) sobre os **69 padrões** (42 regras + 10 + 17 exclusões),
+   com **3 sementes fixas: 20261028, 1 e 42** (uma só semente esconde ou revela por acaso um caso polinomial; o fuzzer do
+   recheck é aleatório). Todo padrão tem de sair `safe` nas três. Mais: teste adversarial por regra com 1 MiB
+   (`a`×N, `=`×N, `%`×N, `\`×N, `-----BEGIN `×N, `eyJ`×N, prefixo repetido, cadeias de palavra-chave) em ≤ 50 ms
+   por regra e o motor inteiro nas mesmas entradas em ≤ 200 ms (SR-062). Os ataques que o recheck já apontou ficam como
+   regressão.
 4. **Vetores**: cada `positive` mascara exatamente `masked` e mantém `preserved`; cada `negative` fica intacto (TS:
-   `redact-rules.test.ts`; Rust: os mesmos casamentos, provado pelo comparador).
-5. **Conformidade no corpus (SR-068)**: as duas implementações rodam todo o corpus e o arquivo de regressão (SR-072) e
-   **as saídas são comparadas entre si** (igualdade byte a byte de `redactText`, não só "passou/falhou"), além das cinco
-   métricas de SR-068. O comparador de `tests/fixtures/spike/redact-compat/` é o embrião desse teste.
+   `rules.test.ts`/`redact-rules.test.ts`; Rust: os mesmos casamentos).
+5. **Conformidade (SR-068)** = os dois motores produzem **a mesma saída, byte a byte**, para:
+   - `packages/core/src/redact/__fixtures__/conformidade.jsonl` (310 casos: os vetores positivos e negativos de cada
+     regra, os vetores das exclusões e as bordas `borda:*`; a primeira linha é `{"meta":true,"redact_version":…,"casos":…}`).
+     **TS:** `conformance.test.ts` confere o arquivo contra o motor (`REDACT_WRITE_CONFORMANCE=1` o regera depois de
+     uma mudança de regra ou de motor). **Rust:** `packages/hooks/native/crates/escritorio-redact/tests/conformance.rs`;
+   - `regressao.jsonl` (achados da revisão, `P-R…`/`N-R…`; Rust: `tests/corpus.rs`) e o corpus de segredos
+     (`docs/seguranca/corpus-segredos.md`), com as cinco métricas de SR-068;
+   - o **comparador** `node packages/hooks/scripts/redact-compare.mjs [--build]` roda corpus, regressão e conformidade
+     pelos dois lados e exige **100 % de igualdade**: `redactText` byte a byte e `redactEvent` em JSON canônico
+     (chaves ordenadas). Confere também a forma canônica e o `REDACT_VERSION`. Imprime só ids e contagens; sai com
+     código 1 em qualquer divergência.
 6. **Versão**: o binário do hook expõe o `REDACT_VERSION` embutido; o ingestor compara com o seu e reaplica quando
    diferente (SR-052, RX-30).
 
-## 10. Prova de compatibilidade e custo de partida no hook
+## 10. Prova de compatibilidade e custo de partida no hook (registro histórico da v0)
+
+Esta seção é o registro da prova da v0 (27/10), que sustentou o formato e o subconjunto de regex; a prova da v1 é a
+conformidade do §9. Os números de custo de partida valem como ordem de grandeza para o catálogo de 42 regras.
+
 `node tests/fixtures/spike/redact-compat/compare.mjs` (crate em `tests/fixtures/spike/redact-compat/`, `regex` 1.13.1 +
 `serde_json` 1.0.154, `CARGO_TARGET_DIR` fora do repositório). Saída real (2026-10-27):
+
 ```text
 regras: 12 · exclusões: 17 · padrões comparados: 29
 entradas comparadas: 701 (vetores + 21 sondas por padrão) · casamentos: 65
@@ -195,6 +526,7 @@ compilação por regra (p50, µs): private_key_pem 9901 · jwt 6092 · url_useri
 compilação sob demanda nos 37 payloads reais do spike: regras acionadas p50 0 / máx 3; custo estimado p50 0 / p95 5094 µs
 RESULTADO: JS e Rust iguais em todos os padrões, vetores e sondas.
 ```
+
 As sondas cobrem U+2028, `\r` solto, NBSP, sinal Kelvin, `ſ`, `İ`, fullwidth, emoji (astral), ANSI, BOM, 5.000
 caracteres antes do token, dois tokens na mesma linha, `eyJ`×60, `-----BEGIN …`×20 e entrada vazia.
 
@@ -203,24 +535,50 @@ caracteres antes do token, dois tokens na mesma linha, `eyJ`×60, `-----BEGIN �
 para U+212A/U+017F). Medições com variantes do exemplo (compilação de todas, p50): limites como no exemplo ≈ 31–46 ms;
 limites ≤ 512 ≈ 15 ms; ≤ 512 e sem `case_insensitive` ≈ 11 ms; ≤ 128 ≈ 8 ms. Um `RegexSet` com o catálogo inteiro custa
 o mesmo que compilar tudo e **estoura o limite padrão de 10 MiB** do crate (precisou de `size_limit` maior). Recomendações
-para a O1 (packages/hooks/native):
+que orientaram a O1 (packages/hooks/native):
+
 1. **Compilar sob demanda pelo pré-filtro de literais** (`literals`, busca com `memchr::memmem`/`str::contains`): cada
    processo do hook vê um único payload e, nos 37 payloads reais, a mediana é 0 regras acionadas (p95 ≈ 5 ms).
 2. Limites: ≤ 1.024 nos tokens e headers; só o corpo PEM (16.384) e o payload do JWT (8.192) ficam grandes, e são as
-   regras com literal mais raro (`-----BEGIN `, `eyJ`).
+   regras com literal mais raro (`-----BEGIN `, `eyJ`). A cauda de token (§6.4) é o que cobre o que passa desses limites.
 3. Evitar `case_insensitive` em regras com classe grande: o custo vem das classes, não da palavra-chave.
 4. `RegexSet` não reduz a partida; só vale como triagem se muitas regras forem acionadas no mesmo payload.
-5. Avaliar na O1 DFAs serializados no build (`regex-automata`, desserialização sem custo de compilação) para as regras
-   caras, com os grupos resolvidos só no trecho casado.
-6. Orçamento: o `observe` de hoje custa p95 65 ms por processo (piso do SO ≈ 57 ms); o `redact` no hook deve somar
-   ≤ 10 ms p95 no catálogo final (medir no binário de produção, `tests/perf/hooks`).
+5. Avaliar DFAs serializados no build (`regex-automata`, desserialização sem custo de compilação) para as regras caras,
+   com os grupos resolvidos só no trecho casado.
+6. Orçamento: o `observe` custa p95 65 ms por processo (piso do SO ≈ 57 ms); o `redact` no hook deve somar ≤ 10 ms p95
+   no catálogo final (medir no binário de produção, `tests/perf/hooks`).
 
 ## 11. Riscos e pendências
+
+- **SEC-004 residual (marcador forjado que corta um token antes do mínimo da regra).** Um `[REDACTED:…]` forjado no
+  meio de um token, **antes** do mínimo de caracteres da regra de formato (`ghp_` + 10 caracteres + marcador + resto;
+  `Bearer` com menos de 8 caracteres antes do marcador), faz a regra de formato **não casar**; o token só é pego por uma
+  regra de contexto (atribuição, `Bearer` com palavra-chave, entropia). Fechar isso exigiria uma visão "sem marcadores",
+  com risco alto de falso positivo nas saídas do próprio hook. Risco aceito, vale para os dois motores (§6.5). O
+  marcador em si nunca é reescrito.
+- **Efeito colateral da SEC-004b.** Um `
+` escapado colado a um marcador (`"[REDACTED:chave_privada]
+"`) deixou de ser
+  isento e ganha um segundo marcador (`[REDACTED:segredo]`): mais mascaramento, nunca menos (P-041 do corpus).
+- **Limite de propagação (4096 unidades UTF-16).** Um valor mascarado maior que isso não é procurado nas outras
+  ocorrências da mesma string; depende de a sua própria regra pegá-lo de novo (PEM, JWT, `Bearer`). Um valor longo que só
+  uma regra de contexto (atribuição, `kind` sem cauda) detecta, e que reaparece **sem** o contexto, pode ficar em claro
+  na segunda ocorrência. A cauda de token (§6.4) cobre `jwt` e `header`; os demais `kind` não têm cauda.
+- **Máscara de base64 por excesso (SEC-005).** Uma sequência base64 imprimível além da 64.ª, ou truncada sem acerto, é
+  mascarada **mesmo sem segredo** (`base64_nao_examinado`): perda de legibilidade aceita; o oposto seria um limite
+  que deixa passar. Uma sequência **binária** (< 900‰ imprimível) além do limite continua em claro: não é texto, e um
+  segredo ali só aparece se codificado de modo que o decodificado seja texto.
+- **Densidade.** Mais de 16 384 trechos numa passada levam à falha fechada (a string inteira vira `falha_redact`): um
+  texto adversarial pode forçar a perda do conteúdo, nunca o vazamento.
 - **Gitleaks**: os vetores sintéticos com formato real (`ghp_EXEMPLOFALSO…`, `AKIAEXEMPLOFALSO2345`, PEM) podem disparar o
-  scanner do repositório. Pedido ao lead-seguranca: allowlist **por caminho** para `packages/contracts/redact/*.example.json`
-  (mesma política do corpus).
-- Pior caso de backtracking no JS das regras `assignment_keyword` e `entropy_near_keyword` ainda não medido (SR-071, O1).
-- NFKC e base64/percent-decode precisam de implementação idêntica nos dois lados (seção 7); a conformidade no corpus
-  (seção 9, item 5) é o que prova.
-- O exemplo v0 cobre os tipos, não o catálogo mínimo de SR-057 (faltam Stripe, Google, GitLab, npm, Azure, Telegram,
-  Slack webhook…): a O1 completa o catálogo e roda o corpus inteiro.
+  scanner do repositório. Pedido ao lead-seguranca, feito na v0: allowlist **por caminho** para
+  `packages/core/redact/rules.json`, `packages/core/src/redact/__fixtures__/*.jsonl` e
+  `packages/contracts/redact/*.example.json` (mesma política do corpus). Situação não reverificada nesta revisão.
+- **NFKC e percent-decode** precisam de implementação idêntica nos dois lados (§7): a conformidade (§9, item 5) é o que
+  prova. A versão do Unicode do crate de NFKC no Rust e da ICU do Node deve ser fixada e os casos de NFKC mantidos nos
+  vetores.
+- **Conformidade do Rust com o catálogo 1.1.1.** O port das semânticas SEC-005, SEC-018 e SEC-004b no crate
+  `escritorio-redact` está em andamento em tarefa própria (pedido O1-BE-02a: P1 e a seção SEC-004b). Até o comparador
+  dar 100 %, o hook pode gravar com a semântica 1.0.x sobre o catálogo novo (registrado no pedido O1-BE-02b, §5): o
+  recall do corpus era 100 %, e a divergência ficava só nos casos de borda novos (`borda:sec004_*`, `borda:sec004b_*`,
+  `borda:sec005_*`, `borda:sec018_*`, `P-R015`–`P-R029`, `N-R007`).

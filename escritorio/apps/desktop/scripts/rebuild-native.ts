@@ -132,7 +132,12 @@ function probe(
   if (runtime === 'electron') env.ELECTRON_RUN_AS_NODE = '1';
   else delete env.ELECTRON_RUN_AS_NODE;
   const code = spec.probe + REPORT_VERSIONS;
-  const result = spawnSync(executable, ['-e', code], { env, encoding: 'utf8', timeout: 60_000 });
+  const result = spawnSync(executable, ['-e', code], {
+    env,
+    encoding: 'utf8',
+    timeout: 60_000,
+    windowsHide: true,
+  });
   const stdout = result.stdout;
   const marker = stdout.lastIndexOf('@@');
   const versions =
@@ -365,7 +370,9 @@ async function databaseProbes(): Promise<number> {
       log(
         result.ok && report !== undefined
           ? `  ${mode}: OK (${report.runtime}, process ${report.processType}, ABI ${report.abi}, SQLite ${report.sqliteVersion}, ` +
-              `${String(report.migrations)} migration(s), ${String(report.tables)} tables, ${report.journalMode}, down/up round trip)`
+              `${String(report.migrations)} migration(s), ${String(report.tables)} tables, ${report.journalMode}, down/up round trip; ` +
+              `worker_thread #${String(report.workerThread.threadId)} (process ${report.workerThread.processType}, ABI ${report.workerThread.abi}) ` +
+              `opened a file db, migrated to v${String(report.workerThread.version)} and wrote ${String(report.workerThread.writtenRows)} row(s))`
           : `  ${mode}: FAIL ${result.error ?? ''} ${result.stderr}`,
       );
       if (!result.ok) failures++;

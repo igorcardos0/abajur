@@ -133,3 +133,14 @@ describe('createMainWindow visibility', () => {
     );
   });
 });
+
+describe('createMainWindow perf switch (O2-BE-03d 2.1)', () => {
+  const args = (window: FakeBrowserWindow) =>
+    (window.options.webPreferences as Record<string, unknown>).additionalArguments;
+
+  it('passes --escritorio-perf=1 to the renderer only with ESCRITORIO_PERF=1', () => {
+    expect(args(create(undefined, { ESCRITORIO_PERF: '1' }))).toEqual(['--escritorio-perf=1']);
+    expect(args(create(undefined, {}))).toEqual([]);
+    expect(args(create(undefined, { ESCRITORIO_PERF: 'true' }))).toEqual([]);
+  });
+});

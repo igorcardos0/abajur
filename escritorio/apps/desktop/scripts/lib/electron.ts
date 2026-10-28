@@ -31,8 +31,9 @@ export function electronAbi(): string {
 /**
  * Environment for an Electron child process: the current environment without variables that would change
  * its behaviour (ELECTRON_RUN_AS_NODE turns it into plain Node), with ESCRITORIO_RENDERER_URL set only
- * when a dev renderer is wanted (absent = production mode, app://). ESCRITORIO_TEST_HIDE_WINDOW is removed too:
- * only the callers that want a hidden window (the smoke) set it, `dev` and `start` always show the window.
+ * when a dev renderer is wanted (absent = production mode, app://). ESCRITORIO_TEST_HIDE_WINDOW and
+ * ESCRITORIO_USER_DATA_DIR are removed too: only the callers that want a hidden window and an isolated profile (the
+ * smoke) set them, `dev` and `start` always show the window and use the real profile folder.
  */
 export function electronEnv(rendererUrl: string | undefined): Record<string, string> {
   const env: Record<string, string> = {};
@@ -42,6 +43,7 @@ export function electronEnv(rendererUrl: string | undefined): Record<string, str
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ESCRITORIO_RENDERER_URL;
   delete env.ESCRITORIO_TEST_HIDE_WINDOW;
+  delete env.ESCRITORIO_USER_DATA_DIR;
   if (rendererUrl !== undefined) env.ESCRITORIO_RENDERER_URL = rendererUrl;
   return env;
 }

@@ -19,6 +19,7 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 | O2-BE-03b | lead-backend #4 | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 361 testes com o exe real, conferidos pelo techlead; o servidor acrescenta 1,55 ms no p95. Pedidos: entrada no tsdown, contratos, allowed_server_images | relatorios/O2-BE-03b-lead-backend.md |
 | O2-BE-03c | lead-backend #6 | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 246 testes do runtime e 547 de contratos (v1.2), conferidos pelo techlead. RNF-02: p95 de 111 ms. RNF-03: 600/600 sem duplicata. RNF-11: 97 hooks com o app fechado. Pedidos: empacotamento (infra), controle e hardening | relatorios/O2-BE-03c-lead-backend.md |
 | O2-BE-03d | lead-backend #7 | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 822 testes de control, ingest, secrets, ipc e preload conferidos pelo techlead; lint e typecheck ok. Itens: queue_full, parada em lote, truncated restritivo, ctl.key com rótulo de integridade, SR-012/047/081, pré-voo completo (achado MÉDIO), perfHook. L-07 e SR-103 decididos pela opção do threat model | relatorios/O2-BE-03d-lead-backend.md |
+| O2-IN-05 | lead-infra | 2 | Sonnet · alto | APROVADO_COM_RESSALVAS. Smoke com o app real e janela oculta reexecutado pelo techlead: PASS. O preload carrega e o ingestor, o controle e o host do SDK sobem. Pendências O4: instalação por usuário, fuses, asar com integridade, Electron 45.1 | relatorios/O2-IN-05-lead-infra.md |
 | O2-FE-02 | lead-frontend | 2 | Opus · alto | APROVADO_COM_RESSALVAS. 896 testes, build e lint conferidos pelo techlead. Adaptador IPC real, estados de conexão, fluxos de controle e console. Pendente: validar os fluxos 1-6 no Electron real, que depende do preload (P-5, na O2-IN-05) | relatorios/O2-FE-02-lead-frontend.md |
 | O3-SE-00 | lead-seguranca | 3 | Opus · alto | APROVADO_COM_RESSALVAS. Gate preliminar REPROVADO: 33 achados, 2 ALTA (supply chain), 0 CRÍTICA e nenhum segredo real. Correções enviadas aos donos: infra #2 (SEC-001/002/012-014), infra (SEC-010/011/030-032), core (SEC-003/004/005/006/009), hooks (SEC-007/008 e BAIXAS) | relatorios/O3-SE-00-lead-seguranca.md |
 | O3-QA-01 | lead-qa | 3 | — | pendente | — |
@@ -42,5 +43,6 @@ Atualizado: 2026-10-27 · Plano: v1.2 (onda 1 paralelizada; regras em `tarefas/_
 - D-05: o dedup_key continua TEXT.
 - L-07: o texto das mensagens ao agente não é persistido, só o hash (opção do threat model).
 - SR-103: "precisa de você" só para sessão confirmada.
+- O4: instalador por usuário, e não em Program Files: o install dos hooks precisa gravar em resources/hooks (recomendação da infra).
 - Redact: segurança acima da preservação de contexto (SEC-004b, falha fechada).
 - Refresh dos agregados de métricas em worker ocioso, com leitura usando refresh: none (recomendação do lead-dados).

@@ -1,5 +1,7 @@
 // Environment of the main process, validated once at boot (docs/infra/env.md). Pure module: callers pass
 // `process.env` and `app.isPackaged`, so it is testable without Electron.
+import path from 'node:path';
+
 import { z } from 'zod';
 
 import { APP_ENTRY_URL, APP_ORIGIN } from './app-protocol.ts';
@@ -121,4 +123,67 @@ export function resolveHideWindow(
   if (value === '1' || value === 'true') return { hide: true };
   if (value === '0' || value === 'false') return { hide: false };
   throw new Error(`${HIDE_WINDOW_VARIABLE} "${raw}" is not allowed: use 1 (hidden) or 0.`);
+}
+
+/**
+ * Test-only switch: where the Electron/Chromium profile (`userData`) lives. Replaces `%APPDATA%\Escritorio`, so an
+ * automated run (the smoke) never touches the real profile and its single-instance lock does not collide with an
+ * installed app (the lock is keyed by this folder). Honoured only when the app is not packaged (docs/infra/env.md).
+ * It replaces `ESCRITORIO_TEST_USER_DATA_DIR` of the request O2-IN-04 §4.
+ */
+export const USER_DATA_DIR_VARIABLE = 'ESCRITORIO_USER_DATA_DIR';
+
+const UserDataDirSchema = z.object({
+  // Empty string counts as unset, like the other variables.
+  ESCRITORIO_USER_DATA_DIR: z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined || value.trim() === '' ? undefined : value.trim())),
+});
+
+export interface UserDataOverrideResult {
+  /** Absolute, normalized, local path; `undefined` = no override (use `resolveUserDataDir`). */
+  readonly path?: string;
+  /** Set when the variable was present but ignored (packaged app). */
+  readonly warning?: string;
+}
+
+/** Why a value is refused, or `null` when it is an absolute local folder path. */
+function userDataRejection(value: string): string | null {
+  if (value.includes('\0')) return 'it contains a NUL character';
+  // eslint-disable-next-line no-control-regex -- control characters are never part of a folder name
+  if (/[\u0000-\u001f]/.test(value)) return 'it contains a control character';
+  if (/^[\\/]{2}/.test(value)) return 'network (UNC) and device paths are not allowed';
+  if (!/^[A-Za-z]:[\\/]/.test(value))
+    return 'it must be an absolute path on a local drive (C:\\...)';
+  const rest = value.slice(2);
+  if (/[<>:"|?*]/.test(rest)) return 'it contains a character that is not valid in a Windows path';
+  if (rest.split(/[\\/]+/).some((segment) => segment === '..')) {
+    return 'it contains ".." segments';
+  }
+  const normalized = path.win32.normalize(value);
+  if (path.win32.parse(normalized).root === normalized) return 'a drive root is not allowed';
+  return null;
+}
+
+/**
+ * Decides the `userData` override. The packaged app ignores the variable (even an invalid value) and reports it in
+ * `warning`. Not packaged, an invalid value THROWS: the app must exit with an error instead of silently falling back
+ * to the real `%APPDATA%\Escritorio` profile that the test wanted to avoid.
+ */
+export function resolveUserDataOverride(
+  env: Readonly<Record<string, string | undefined>>,
+  isPackaged: boolean,
+): UserDataOverrideResult {
+  const raw = UserDataDirSchema.parse(env).ESCRITORIO_USER_DATA_DIR;
+  if (raw === undefined) return {};
+  if (isPackaged) {
+    return { warning: `${USER_DATA_DIR_VARIABLE} is ignored in the packaged app.` };
+  }
+  const problem = userDataRejection(raw);
+  if (problem !== null) {
+    // The value is not echoed: it may hold control characters (log injection) and says nothing the reason does not.
+    throw new Error(`${USER_DATA_DIR_VARIABLE} is not allowed: ${problem}.`);
+  }
+  return { path: path.win32.normalize(raw) };
 }

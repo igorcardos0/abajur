@@ -8,11 +8,13 @@ import path from 'node:path';
 
 import { app, BrowserWindow, dialog, Menu, protocol, session } from 'electron';
 
+import { applyAppUserModelId } from './app-identity.ts';
 import { APP_SCHEME, APP_SCHEME_PRIVILEGES } from './app-protocol.ts';
-import { registerControl, resolveControlDataDir } from './control/index.ts';
+import { getControlApi, registerControl, resolveControlDataDir } from './control/index.ts';
+import { watchControlUp } from './control-up-log.ts';
 import { refusedSwitches } from './debug-switches.ts';
 import { parseCspManifest, type CspManifest } from './csp-manifest.ts';
-import { resolveRendererTarget, type RendererTarget } from './env.ts';
+import { resolveRendererTarget, resolveUserDataOverride, type RendererTarget } from './env.ts';
 import { isUninstallHooksMode, runUninstallHooksMode } from './hooks-config/index.ts';
 import { registerRuntime } from './ipc/runtime-electron.ts';
 import {
@@ -23,6 +25,7 @@ import {
 } from './paths.ts';
 import { createAppProtocolHandler } from './protocol-handler.ts';
 import { hardenSession, hardenWebContents } from './security.ts';
+import { handleSecondInstance } from './second-instance.ts';
 import { createMainWindow } from './window.ts';
 
 function exitWithError(message: string, error?: unknown): void {
@@ -37,6 +40,22 @@ function readTarget(): RendererTarget | undefined {
     const { target, warning } = resolveRendererTarget(process.env, app.isPackaged);
     if (warning !== undefined) console.warn(`[main] ${warning}`);
     return target;
+  } catch (error) {
+    exitWithError('Invalid environment (see docs/infra/env.md).', error);
+    return undefined;
+  }
+}
+
+/**
+ * Where the Electron/Chromium profile lives: the test override `ESCRITORIO_USER_DATA_DIR` (honoured only when not
+ * packaged) or `%APPDATA%\Escritorio[-dev]`. An invalid override ends the app instead of falling back to the real
+ * profile; `undefined` means the app is already exiting.
+ */
+function readUserDataDir(target: RendererTarget): string | undefined {
+  try {
+    const { path: override, warning } = resolveUserDataOverride(process.env, app.isPackaged);
+    if (warning !== undefined) console.warn(`[main] ${warning}`);
+    return override ?? resolveUserDataDir(app.getPath('appData'), target.mode);
   } catch (error) {
     exitWithError('Invalid environment (see docs/infra/env.md).', error);
     return undefined;
@@ -115,7 +134,12 @@ function main(target: RendererTarget): void {
     return;
   }
   // Before the single-instance lock, which is keyed by this directory.
-  app.setPath('userData', resolveUserDataDir(app.getPath('appData'), target.mode));
+  const userDataDir = readUserDataDir(target);
+  if (userDataDir === undefined) return;
+  app.setPath('userData', userDataDir);
+  // Windows identity of the app (toasts, taskbar), before `ready` and before the first notification; same id as the
+  // installer of task O4 (src/main/app-identity.ts).
+  applyAppUserModelId(app, process.platform);
   // Sandbox every renderer, including any created later without explicit webPreferences.
   app.enableSandbox();
   protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: APP_SCHEME_PRIVILEGES }]);
@@ -130,11 +154,9 @@ function main(target: RendererTarget): void {
     hardenWebContents(contents, target);
   });
 
+  // A hidden test window is never brought to the front (src/main/second-instance.ts).
   app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows();
-    if (window === undefined) return;
-    if (window.isMinimized()) window.restore();
-    window.focus();
+    handleSecondInstance(BrowserWindow.getAllWindows()[0]);
   });
 
   // Windows semantics on every platform: closing the last window ends the app.
@@ -147,6 +169,13 @@ function main(target: RendererTarget): void {
     .then(() => {
       const window = start(target);
       registerControl();
+      // `[control] server up` once the control server is listening (src/main/control-up-log.ts).
+      watchControlUp({
+        getServerState: () => getControlApi()?.getState().server,
+        log: (line) => {
+          console.warn(line);
+        },
+      });
       // Ingestor, transcripts, API key, hooks, notifications, session host and IPC (O2-BE-03c); after the control
       // registration so the runtime finds `getControlApi()` at once.
       if (window !== undefined) registerRuntime({ target, window });

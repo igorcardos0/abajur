@@ -42,7 +42,8 @@ pnpm dev
 
 | Comando | O que faz |
 |---|---|
-| `pnpm verify` | `lint` → `typecheck` → `test` → `build`, **em sequência**, parando no primeiro erro. É o gate de toda tarefa. |
+| `pnpm verify` | `node scripts/verify-supply-chain.mjs --effective` → `lint` → `typecheck` → `test` → `build`, **em sequência**, parando no primeiro erro (§8.6: a política efetiva do pnpm entra desde a O2-IN-05.1). É o gate de toda tarefa. |
+| `pnpm verify:supply-chain` / `pnpm verify:supply-chain:effective` | Só a verificação de supply chain (§8.6), sem e com a política efetiva lida do pnpm. O `verify` roda a segunda. |
 | `pnpm lint` | `prettier --check .` (respeita `.prettierignore`) e depois `turbo run lint` (ESLint `--max-warnings 0` em cada pacote) |
 | `pnpm typecheck` | `turbo run typecheck` (`tsc --noEmit`; no web, `next typegen && tsc --noEmit`) |
 | `pnpm test` | `turbo run test` (Vitest por pacote, cache por pacote) |
@@ -230,10 +231,11 @@ O pnpm 12.11.2 **não lê** a variável `npm_config_store_dir` (que aponta para 
 ### 8.6 Verificação automática de supply chain
 
 `scripts/verify-supply-chain.mjs` confere que a política das §8.2 a §8.4 continua de pé. Ele só **lê** arquivos e não redefine
-nenhum valor. Roda como primeira etapa do `pnpm verify`.
+nenhum valor. Roda como primeira etapa do `pnpm verify`, **já com `--effective`** desde a O2-IN-05.1 (recomendação da O3-IN-CORR-01; custo cerca de 0,7 s; resultado em `docs/infra/evidencias/O2-IN-05-verify-supply-chain-effective.txt`: 34 checagens, todas PASS).
 
 ```bash
-pnpm verify:supply-chain                                   # repositório atual
+pnpm verify:supply-chain                                   # repositório atual, só as checagens estáticas
+pnpm verify:supply-chain:effective                         # atalho de `node scripts/verify-supply-chain.mjs --effective` (o que o `pnpm verify` roda)
 node scripts/verify-supply-chain.mjs --effective           # + política efetiva lida do próprio pnpm (recomendado)
 node scripts/verify-supply-chain.mjs --root <dir>          # contra uma cópia (é o que os testes fazem)
 pnpm test:scripts                                          # testes do script (node:test), em diretórios temporários
@@ -336,7 +338,9 @@ Preenchida na O0-IN-01.2. Pacote `@escritorio/desktop` (`apps/desktop`). Donos: 
 | `pnpm dev` | `turbo run dev`: sobe o `next dev` (127.0.0.1:3417) **e** a tarefa `dev` do desktop, que compila main/preload em watch, espera o renderer responder e abre o Electron com `ESCRITORIO_RENDERER_URL=http://127.0.0.1:3417`. Mudou `src/main` ou `src/preload` → rebuild e o Electron reinicia sozinho; mudou `apps/web` → HMR do Next. Fechar a janela encerra o Electron e a tarefa do desktop (o Next continua); `Ctrl+C` encerra tudo. |
 | `pnpm start:desktop` | `pnpm build` + abre o app em **modo produção** (`app://escritorio/`), sem empacotar. |
 | `pnpm --filter @escritorio/desktop start` | Só abre o modo produção (exige `apps/web/out` e `apps/desktop/dist` já construídos). Remove `ESCRITORIO_RENDERER_URL` do ambiente. |
-| `pnpm smoke` | `pnpm build` + smoke de produção com Playwright (`_electron`). **Janela sempre oculta** (`ESCRITORIO_TEST_HIDE_WINDOW=1`, §12.6), mas sobe um Electron de verdade: **fora do `pnpm verify`**. |
+| `pnpm smoke` | `pnpm build` + smoke do **app real** em modo produção com Playwright (`_electron`): preload, ingestor, controle e host do SDK (§12.6). **Janela sempre oculta** (`ESCRITORIO_TEST_HIDE_WINDOW=1`) e **tudo isolado** numa pasta temporária (`ESCRITORIO_USER_DATA_DIR`, `LOCALAPPDATA`, `CLAUDE_CONFIG_DIR`, `ESCRITORIO_CLAUDE_SETTINGS_PATH`), mas sobe um Electron de verdade: **fora do `pnpm verify`**. |
+| `pnpm smoke:visible` (ou `ESCRITORIO_SMOKE_VISIBLE=1 pnpm smoke`) | Mesma execução e mesmo isolamento, mas com a janela **visível**; grava `docs/infra/evidencias/O2-IN-05-app-visivel.png`. Só rode com a máquina livre. `pnpm --filter @escritorio/desktop smoke --dry-run [--visible]` mostra o plano e o isolamento sem iniciar nada. |
+| `pnpm --filter @escritorio/desktop stage:hooks` | Monta `apps/desktop/release/resources/hooks/` para o empacotador (§12.8). Não compila nada. |
 | `pnpm --filter @escritorio/desktop smoke:dev` | Smoke do modo dev. Exige o `next dev` rodando (`pnpm --filter @escritorio/web dev`). |
 | `pnpm --filter @escritorio/desktop check:native` / `rebuild:native` | Módulos nativos (§11.6). |
 | `pnpm --filter @escritorio/desktop exec install-electron` | Baixa o binário do Electron antes do primeiro uso (ver 11.8). |
@@ -359,7 +363,7 @@ globais do Node, hidratação, nenhuma violação **aplicada** de CSP e a CSP de
 
 ### 11.2 Build (tsdown)
 
-> Atualizado na O2-IN-04.1: o build agora também gera `control-server.mjs`, o host do SDK, `dist/migrations/` e prepara o worker do ingestor. Entradas, saídas e decisões completas no **§12**; a tabela abaixo é a do desenho original (main e preload).
+> Atualizado na O2-IN-04.1 e na O2-IN-05.1: o build agora também gera `control-server.mjs`, o host do SDK, o worker do ingestor (entrada fixa), `dist/migrations/` e **confere os bundles** (`scripts/check-bundles.ts`: o preload só faz `require("electron")`, o worker só importa `node:*`, `better-sqlite3` e `./chunks/*`). Entradas, saídas e decisões completas no **§12**; a tabela abaixo é a do desenho original (main e preload).
 
 `apps/desktop/tsdown.config.ts` gera dois bundles com sourcemap:
 
@@ -497,6 +501,8 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 | `apps/desktop/dist/renderer-csp.json` | Manifesto de hashes da CSP (gerado no build) | ignorado (`dist/`) |
 | `apps/web/out/` | Export estático servido pelo `app://` | ignorado (`out/`) |
 | `apps/desktop/native/` | Cópias de módulos nativos para o Electron + `manifest.json` (só no caminho de exceção) | ignorado |
+| `apps/desktop/release/resources/hooks/` | Executáveis dos hooks + `manifest.json` para o empacotador (`stage:hooks`, §12.8) | ignorado (`release/`) |
+| `docs/infra/evidencias/O2-IN-05-*.{txt,png}` | Evidências da O2-IN-05.1 (smoke do app real, `check:native`, `verify --effective`) | versionado |
 | `apps/desktop/node_modules/electron/dist/` | Binário do Electron (baixado no primeiro uso) | ignorado |
 | `%APPDATA%\Escritorio`, `%APPDATA%\Escritorio-dev` | userData do Electron/Chromium (perfil, localStorage) em produção e dev. O banco **não** fica aqui: o ADR-009 (REC-15) o põe em `%LOCALAPPDATA%\Escritorio\` (lead-dados) | fora do repo |
 | `docs/infra/evidencias/O0-IN-01-desktop-*.png`, `O0-IN-01-pnpm-dev.txt`, `O0-IN-01-smoke-prod.txt` | Evidências da O0-IN-01.2 | versionado |
@@ -529,28 +535,31 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 - Ícone, NSIS, assinatura e `productName` "Escritório" no instalador (o `productName` do `package.json` é `Escritorio`, sem acento,
   e estável para o nome do userData).
 - ADR-009 (REC-20): aviso de fim de suporte do Electron embutido no build e rotina mensal de atualização/rebuild.
+- **O2-IN-05.1:** o que vai para o asar, para `asarUnpack` e para `extraResources` está na tabela do §12.9; o **AppUserModelID** `app.escritorio.desktop` (§12.10) tem de ser o `appId` do instalador; e o `install` dos hooks grava na pasta `<resources>\hooks`, que é só leitura em `Program Files`/MSIX: decisão pedida no §12.11.
 
-## 12. Build do desktop com os workers da onda 2 (O2-IN-04.1)
+## 12. Build do desktop com os workers da onda 2 (O2-IN-04.1 e O2-IN-05.1)
 
 Atualiza o §11.2 (que descreve só `main` e `preload`) e o §11.6 (a regra de `dependencies`). Donos: `tsdown.config.ts`, `scripts/**` e a documentação são da infra; os arquivos de entrada dos workers são de cada lead de backend.
 
 ### 12.1 Entradas e saídas (`pnpm --filter @escritorio/desktop build`)
 
-O `build` roda `tsdown && node scripts/csp-manifest.ts && node scripts/copy-migrations.ts` (cerca de 1 a 3 s). O `tsdown.config.ts` tem **três** configs, cada uma com o seu `outDir`, então o `clean: true` de uma nunca apaga a saída de outra.
+O `build` roda `tsdown && node scripts/check-bundles.ts && node scripts/csp-manifest.ts && node scripts/copy-migrations.ts` (cerca de 1 a 3 s). O `tsdown.config.ts` tem **três** configs, cada uma com o seu `outDir`, então o `clean: true` de uma nunca apaga a saída de outra.
 
 | Config | Entrada (fonte) | Saída | Quem a carrega |
 |---|---|---|---|
 | `main` | `src/main/index.ts` | `dist/main/index.mjs` | Electron (`main` do `package.json`) |
 | `main` | `src/main/control/host/utility-entry.ts` | `dist/main/control-server.mjs` | `utilityProcess.fork` em `control/index.ts` (`CONTROL_ENTRY_FILE`) |
-| `main` | **condicional**: primeiro arquivo que existir de `src/main/ingest/worker-entry.ts`, `src/main/ingest/worker/entry.ts`, `src/main/ingest/utility-entry.ts` | `dist/main/ingest-worker.mjs` | worker/utilityProcess do ingestor (O2-BE-03c); `workerPath` em `ingest/ports.ts` |
+| `main` | `src/main/ingest/worker/entry.ts` (**entrada fixa**: sem o arquivo o build falha) | `dist/main/ingest-worker.mjs` | `worker_thread` do ingestor (O2-BE-03c); `INGEST_WORKER_FILE` em `ipc/runtime-electron.ts` |
 | `main` (compartilhado) | código comum às entradas (zod, contratos, protocolo do pipe) | `dist/main/chunks/*.mjs` | `import` relativo das três saídas acima |
 | `session-host` | `src/session-host/worker/entry.ts` | `dist/session-host/index.mjs` | `defaultWorkerPath` em `session-host-bridge.ts` |
 | `preload` | `src/preload/index.ts` | `dist/preload/index.cjs` | `BrowserWindow` |
 | (script) | `apps/web/out/**/*.html` | `dist/renderer-csp.json` | protocolo `app://` |
+| (script) | os bundles acima | relatório `PASS`/`FAIL` por bundle (código de saída 1 se algum falhar) | `scripts/check-bundles.ts` (§12.1, lista de cada bundle em `scripts/lib/bundle-checks.ts`) |
 | (script) | `packages/db/src/migrations/**` | `dist/migrations/NNNN_name/{up,down}.sql` | consumidor do `@escritorio/db` (§12.3) |
 
 - As entradas de `dist/main` estão na **mesma** config porque `dist/main` é o `outDir` de todas: duas configs com o mesmo `outDir` e `clean: true` se apagariam. O custo é o `dist/main/chunks/` (o tsdown extrai o código comum); o `failOnWarn` não reclamou. **O empacotador deve incluir `dist/**` inteiro, não só `dist/main/index.mjs`.** O `utilityProcess.fork` lê o `.mjs` (e o chunk que ele importa) de dentro do `app.asar` normalmente.
 - Todas as configs de Node/Electron usam a mesma política de dependências: `electron`, os módulos nativos e o SDK ficam **fora** do bundle (`neverBundle`); só `@escritorio/*` (fonte TS, sempre embutido), `zod` e `drizzle-orm` podem ser embutidos (`onlyBundle`); qualquer outro pacote de `node_modules` embutido **quebra o build**. `drizzle-orm` entrou na allowlist nesta tarefa porque `@escritorio/db` o importa (JavaScript puro, ficha em `dependencias.md`); provado com um build de teste de um worker que importa `@escritorio/db`: `better-sqlite3` externo e nenhum outro pacote puxado.
+- **O que cada bundle ainda carrega (conferido no build, O2-IN-05.1):** `preload` = só `require("electron")` (a config `preload` tem `alwaysBundle: [/^@escritorio\//]`, como `nodeDeps`; sem isso o `dist/preload/index.cjs` mantinha `require("@escritorio/contracts")`, que um preload com sandbox não resolve, e nada era exposto ao renderer); `ingest-worker` = `node:*`, `better-sqlite3` e `./chunks/*` (o `drizzle-orm` e o `zod` ficam dentro dos chunks); `main` = o mesmo mais `electron`; `control-server` = `node:*` e chunks; `session-host` = `node:*` e `@anthropic-ai/claude-agent-sdk`. Um pacote solto a mais, um `import` que sai de `dist/main/chunks` ou um bundle ausente **quebra o build**. Testes: `src/main/bundle-checks.test.ts`.
 - O `import.meta.url` do `@escritorio/db` bundlado aponta para `dist/main/`, por isso `DEFAULT_MIGRATIONS_DIR` do pacote **não** serve no app (§12.3).
 
 ### 12.2 Host do SDK: `@anthropic-ai/claude-agent-sdk` fica externo
@@ -578,39 +587,71 @@ migrateUp(db, { migrationsDir: resolveMigrationsDir(app.getAppPath()) });
 - **Empacotado:** `app.getAppPath()` é `<instalação>/resources/app.asar`. Os `.sql` **não precisam de `asarUnpack`**: provado com um `app.asar` montado à mão, lido por (a) um `utilityProcess`, (b) o Electron como Node e (c) um main real; `existsSync`, `readdirSync({ withFileTypes })` e `readFileSync` funcionam e o `migrateUp` aplica as migrations de dentro do asar. (Não foi testado com o `electron-builder`: reconferir na O4.)
 - Testes: `src/main/migrations-copy.test.ts` (mesmos arquivos e hashes, cópia byte a byte, cópia anterior substituída, estrutura inválida recusada, adulteração detectada, convenção) e o próprio script, que falha o build se a cópia diferir.
 
-### 12.4 Worker do ingestor: entrada preparada
+### 12.4 Worker do ingestor: entrada fixa
 
-`src/main/ingest/` é do lead-backend #6. A entrada do worker já está no `tsdown.config.ts`; **o build não quebra enquanto o arquivo não existir** (`existsSync` na carga da config; a entrada só entra se achar o arquivo). Para o lead #6 só criar o arquivo:
+`src/main/ingest/` é do lead-backend #6. Até a O2-IN-05.1 a entrada era condicional (`INGEST_WORKER_CANDIDATES` + `existsSync`): sem o arquivo o build passava e o runtime caía em `mode: 'inline'` com um único aviso (`[runtime] ingest_worker_missing`), ou seja, o app rodava sem o worker em silêncio. Agora a entrada é **fixa** no `tsdown.config.ts` e o build falha se o arquivo sumir:
 
 | O quê | Valor |
 |---|---|
-| Arquivo de entrada (preferido) | `apps/desktop/src/main/ingest/worker-entry.ts` |
-| Alternativas aceitas (a primeira que existir vence) | `src/main/ingest/worker/entry.ts`, `src/main/ingest/utility-entry.ts` |
-| Saída | `apps/desktop/dist/main/ingest-worker.mjs` (ESM, mesmo diretório do `index.mjs`) |
-| Caminho em runtime | `path.join(import.meta.dirname, 'ingest-worker.mjs')` a partir de `dist/main/index.mjs` |
-| Pode importar | `@escritorio/*`, `zod`, `drizzle-orm`, `better-sqlite3` (externo) e módulos do Node. Outro pacote: acrescentar a `BUNDLED_PACKAGES` ou `NATIVE_MODULES` **conscientemente** no `tsdown.config.ts` |
-| Outro nome de arquivo | Acrescentar o caminho a `INGEST_WORKER_CANDIDATES` (uma linha) |
+| Arquivo de entrada | `apps/desktop/src/main/ingest/worker/entry.ts` |
+| Saída | `apps/desktop/dist/main/ingest-worker.mjs` (ESM, mesmo diretório do `index.mjs`; o código comum vai para `dist/main/chunks/`) |
+| Caminho em runtime | `path.join(import.meta.dirname, INGEST_WORKER_FILE)` em `ipc/runtime-electron.ts` (a constante é `ingest-worker.mjs`) |
+| Pode importar | `@escritorio/*`, `zod`, `drizzle-orm` (embutidos), `better-sqlite3` (externo) e módulos do Node. Outro pacote: acrescentar a `BUNDLED_PACKAGES` ou `NATIVE_MODULES` **conscientemente** no `tsdown.config.ts` |
+| O que o build confere | `scripts/check-bundles.ts`: o worker e os chunks que ele importa só carregam `node:*`, `better-sqlite3` e `./chunks/*` (hoje: `node:crypto`, `node:fs`, `node:fs/promises`, `node:path`, `node:url`, `node:worker_threads`, `node:zlib`) |
+| Se o arquivo mudar de nome | Mudar a linha `'ingest-worker'` do `tsdown.config.ts` (e o teste `bundle-checks.test.ts` confere que todo arquivo de entrada existe) |
 
-O `ingest/ports.ts` já prevê `mode: 'inline'` como reserva quando o bundle do worker não existe. Provado: um worker de teste que importa `@escritorio/db` foi construído por esta config e executado dentro do Electron (`ELECTRON_RUN_AS_NODE`), abrindo `:memory:` e aplicando as migrations de `dist/migrations` (`exit 0`).
+O `ingest/ports.ts` ainda tem `mode: 'inline'` como reserva (testes); o app real sobe com `worker` e o smoke (§12.6) prova isso: `ingest=live`, nenhum `[runtime] ingest_*` no log e o evento de um spool chega ao renderer e ao banco. Migrations: o worker recebe o caminho resolvido por `resolveMigrationsDir(app.getAppPath())` (§12.3).
 
 ### 12.5 Nativo (`better-sqlite3`) e banco dentro do Electron
 
 - `better-sqlite3` segue em `NATIVE_MODULES` (externo, `neverBundle`) e agora está em `dependencies` do `apps/desktop/package.json` (acrescentado pela O2-BE-03c junto com `@escritorio/db`). `drizzle-orm` **não** vai em `dependencies`: é embutido.
 - É Node-API (13.x): `rebuild:native` não compila nada (`=> shared`), só prova que o mesmo binário carrega no Node 24 (ABI 137) e no Electron 45 (ABI 150). O `check:native` e o `rebuild:native` agora **também abrem o banco real** (`@escritorio/db` + as migrations copiadas como o build copia) em dois modos, sem janela e com `windowsHide: true`: `electron-node` (`ELECTRON_RUN_AS_NODE=1`, o que um worker executa) e `electron-main` (processo main real do Electron, GPU desligada, `userData` numa pasta temporária, nenhuma `BrowserWindow`, encerra com `app.exit`). Cada modo abre `:memory:` e um arquivo, aplica as migrations, reabre somente leitura, desce a 0 e sobe de novo (os `down.sql` copiados).
+- **`worker_thread` dentro do Electron 45 (O2-IN-05.1, pedido O2-BE-03c §1.8):** o mesmo probe tem um último passo em que um `worker_thread` do próprio processo (`scripts/electron-db-worker.mjs`) abre um banco em arquivo com o `@escritorio/db`, aplica as migrations e grava uma linha, como o worker do ingestor faz no app; a thread principal reabre o arquivo somente leitura e confere a versão. Roda nos dois modos (`electron-node` e `electron-main`, este sem janela). Saída em `docs/infra/evidencias/O2-IN-05-check-native.txt`: `worker_thread #1 (process node, ABI 150) opened a file db, migrated to v1 and wrote 1 row(s)`.
 - O mesmo teste roda no Vitest: `src/main/electron-db.test.ts` (usa `scripts/lib/db-probe.ts`; só é pulado se o binário do Electron nunca foi baixado, para não baixar nada durante os testes).
 - Armadilha achada: um main **ESM** que ainda está avaliando (top-level `await`) **bloqueia o evento `ready`** do Electron (o processo fica pendurado). Por isso `scripts/electron-db-main.mjs` e o probe não usam `await` no nível do módulo. O `src/main/index.ts` já evita isso.
 - Sem `asarUnpack` para o `.node` o `better-sqlite3` não carrega empacotado: regra de `**/*.node` e `prebuilds/` já listada no §11.6 e §11.9. Só a plataforma `win32-x64` interessa.
 
-### 12.6 Smoke com a janela oculta
+### 12.6 Smoke do app real (janela oculta e isolado)
 
-`pnpm --filter @escritorio/desktop smoke` (e `pnpm smoke` na raiz) **nunca mostra janela**:
+`pnpm smoke` (ou `pnpm --filter @escritorio/desktop smoke`) sobe o app de verdade, em modo produção, e **nunca mostra janela** (`pnpm smoke:visible` é a exceção pedida, abaixo). Última execução: `docs/infra/evidencias/O2-IN-05-smoke-prod.txt`.
 
-1. O smoke inicia o app com `ESCRITORIO_TEST_HIDE_WINDOW=1` (`docs/infra/env.md`). `src/main/window.ts` cria a janela com `show: false`, não registra `ready-to-show` nem `did-fail-load` e desliga o `backgroundThrottling` (senão timers e frames do renderer oculto param). Honrada só se `!app.isPackaged`; empacotada, é ignorada e logada. Testes: `src/main/env.test.ts` (regra) e `src/main/window.test.ts` (nunca chama `show()`, nem em falha de carga).
-2. `BrowserWindow.isVisible()` e `isFocused()` precisam ser `false` para toda janela (check novo). O Playwright já inicia o processo com `windowsHide`.
-3. `LOCALAPPDATA` do app sob teste é uma pasta temporária (removida no fim): o canal de controle (estado, chave, logs) não toca `%LOCALAPPDATA%\Escritorio` do usuário. O `userData` do Chromium continua em `%APPDATA%\Escritorio` (o `app.getPath('appData')` vem do Windows, não da variável de ambiente), como no smoke original.
-4. `page.screenshot` do Playwright espera um quadro visível e estoura o tempo numa janela nunca exibida; o smoke usa `webContents.capturePage()` (renderiza fora da tela) e grava o mesmo PNG de antes.
-5. Checks novos: `dist/main/control-server.mjs`, `dist/session-host/index.mjs` e `dist/migrations/**` existem; nenhuma janela visível; o main **não** logou `[control] server down (control_entry_missing)`; o pipe `\\.\pipe\escritorio-ctl-<SID>` existe (o servidor só o cria ao subir: é o estado `up`); o `utilityProcess` `escritorio-control` aparece em `app.getAppMetrics()`; a pasta de controle foi criada no `LOCALAPPDATA` temporário. O main não expõe o estado do controle por fora (`src/main/control` não é nosso), então log + pipe + processo são a evidência; um getter de observação seria um pedido (`docs/techlead/pedidos/O2-IN-04.md`).
-6. Provado o contrário: com `control-server.mjs` removido, o smoke falha 4 checks (bundle ausente, log `server down (control_entry_missing)`, sem pipe, sem processo).
+**Isolamento** (uma pasta temporária por execução, removida no fim; `scripts/lib/smoke-sandbox.ts`):
+
+| Variável do app | Aponta para | Protege |
+|---|---|---|
+| `LOCALAPPDATA` | `<tmp>\localappdata` | `%LOCALAPPDATA%\Escritorio` (banco, spool, chave e estado do controle, transcripts, logs) |
+| `ESCRITORIO_USER_DATA_DIR` | `<tmp>\userData` | `%APPDATA%\Escritorio` (perfil do Chromium; o lock de instância única também sai de lá, então o smoke roda com o app instalado aberto) |
+| `CLAUDE_CONFIG_DIR` | `<tmp>\claude-config` (vazia) | `~/.claude`: o ingestor e os transcripts só **leem** `projects\` |
+| `ESCRITORIO_CLAUDE_SETTINGS_PATH` | `<tmp>\claude-settings\settings.json` (não existe) | o `settings.json` real: nenhum hook real é instalado ou alterado |
+
+`USERPROFILE`/`HOME` não são trocados (não é preciso: os dois caminhos acima já cobrem o que o app lê). **Prova** de que nada do usuário foi tocado: o smoke lista (nome, tamanho e data de modificação, nunca o conteúdo) `%APPDATA%\Escritorio*`, `%LOCALAPPDATA%\Escritorio` e o `settings.json` real antes de iniciar e de novo depois, e **falha** se qualquer entrada foi acrescentada, removida ou alterada (`entriesCompared`, `added`, `removed`, `changed` no log). Limite: uma instância real do app (ou do Claude Code) escrevendo nessas pastas durante os ~10 s do smoke apareceria como mudança.
+
+**O que a execução prova** (cada item com a evidência no log):
+
+| | Check |
+|---|---|
+| a | Preload: `window.escritorioShell.preload === 'escritorio'`; `window.escritorio` existe, congelado, com exatamente as chaves de `IPC_METHOD_NAMES` (46), todas funções, sem `ipcRenderer`/`send`/`invoke`/`on`; `dist/preload/index.cjs` só faz `require("electron")` |
+| b | Ingestor: nenhum `[runtime] ingest_worker_missing`/`ingest_start_failed`/`start_failed`/`ingest:*`; `getConnectionState().ingest === 'live'` (aguarda até 20 s; pode passar por `catching_up`); `escritorio.db` criado; **uma linha de spool** no formato do hook, escrita em `<tmp>\localappdata\Escritorio\spool\<dia>\<sessão>.jsonl`, chega ao renderer por `onEvents`, aparece em `listSessions()` e `lastEventAt` fica preenchido; depois de fechar o app, o banco aberto **somente leitura** (processo filho `scripts/read-smoke-db.mjs`) tem `schema_migrations` igual às migrations de `dist/migrations` e o evento gravado |
+| c | Controle: `[control] server up` **uma vez** e nenhum `server down`; pipe `\\.\pipe\escritorio-ctl-<SID>`; `utilityProcess` `escritorio-control`; `getConnectionState().controlServer === 'up'` |
+| d | Host do SDK, **sem chave e sem criar sessão** (a API da Anthropic nunca é chamada): nenhum `session_host_start_failed`/`[runtime] host_*`; `dist/session-host/index.mjs`; o SDK e o `claude.exe` de `@anthropic-ai/claude-agent-sdk-win32-x64` resolvem (297 MB); `getHostedSessionInfo(<id desconhecido>)` devolve `SESSION_NOT_FOUND` (e não `HOST_UNAVAILABLE`, que é o que o preload devolve quando o main ainda não registrou os handlers) e `getApiKeyStatus()` devolve `configured: false`. O `utilityProcess` do host **só existe sob demanda** (quando uma sessão hospedada é criada), então não aparece em `getAppMetrics`; o log do check diz isso |
+| e | Nenhuma linha `[runtime] ...` inesperada, durante a execução e incluindo o desligamento. Numa execução limpa e isolada **nenhuma** é esperada (`EXPECTED_RUNTIME_CODES` em `scripts/lib/smoke-log.ts` está vazio; acrescente um código ali, com o motivo, quando ele passar a ser esperado). Linhas `[control]` vistas: `server up` e, no desligamento, `server down (exit_0)` |
+| f | Janela oculta (`isVisible() === false` e sem foco) e `ESCRITORIO_TEST_HIDE_WINDOW` continuam valendo |
+
+Os checks anteriores (CSP, path traversal, DevTools, 404, `window.open`...) continuam. Três mudanças neles:
+
+- o `<title>` esperado é `Abajur` (`APP_NAME` de `apps/web/src/lib/i18n/index.ts`; a janela do Electron continua `Escritório`) e o `<h1>` só precisa ter texto;
+- **violações de CSP por `eval` bloqueado e capturado** são contadas e listadas, não derrubam o check de carregamento: hoje é só a sondagem de recurso do zod 4 (`Function("")` dentro de um `try`/`catch`, `allowsEval`), que gera 1 violação por carga (`evalProbesBlockedAndCaught: 1`). Qualquer outra violação ainda falha. A correção é do `apps/web` (`z.config({ jitless: true })` antes do primeiro schema: pedido em `docs/techlead/pedidos/O2-IN-05.md`);
+- o check do `eval("1")` deliberado agora só olha violações **posteriores** ao `eval` (antes ele achava qualquer violação de `eval` da carga e passaria mesmo com a CSP frouxa).
+
+**Como o smoke lê o log do main.** Os códigos `[runtime] ...` e a linha `[control] server up` são o que prova "sem falha" nos checks b, c, d e e, então o smoke precisa ver **todas** as linhas desde o primeiro byte. Um `app.process().stdout.on('data')` ligado depois do `launch()` do Playwright **perde as primeiras linhas** (o `launch` só devolve com o app já rodando, e `[runtime] ingest_worker_missing` sai logo no início): com o worker removido de `dist`, o smoke chegou a passar o check "sem falha do ingestor" por isso. Por isso o app sob teste é iniciado com `-r scripts/smoke-main-logger.cjs` (um script de teste, nunca do app), que copia tudo o que o main escreve em stdout/stderr para `<tmp>\main.log`; o smoke lê esse arquivo. `NODE_OPTIONS=--require` não serve: o Playwright o remove do ambiente do Electron.
+
+**Limites de tempo.** O smoke leva cerca de 10 a 40 s. O desligamento do app (`will-quit`, teto de 20 s no `runtime-electron.ts`) tem 30 s no smoke: passado isso o check "the app closed by itself" falha e o main é morto; a remoção da pasta temporária tem 20 s; e um vigia de 180 s mata o app e termina a execução com código 1. O processo sempre termina com `process.exit` explícito (um filho do Electron que sobrou mantinha pipes abertos e deixava o Node esperando por minutos). Se a pasta temporária não puder ser removida, ela fica em `%TEMP%\esc-smoke-*` e o check "temporary folder of the run removed" falha.
+
+**Contra-provas** (saídas em `docs/infra/evidencias/O2-IN-05-contra-provas.txt`): sem o `ingest-worker.mjs` o smoke falha 7 checks (bundle ausente, `[runtime] ingest_worker_missing`, runtime inesperado duas vezes, desligamento em mais de 30 s e a pasta temporária que o app ainda segura); com um `require("@escritorio/contracts")` na primeira linha do preload falha 12 (sem `window.escritorio`, sem IPC, sem ingestão). Observação para o lead-backend: sem o worker (modo `inline`) o ingestor funciona (`live`, o evento chega), mas o app **não desliga em 30 s**, apesar do teto de 20 s do `runtime-electron.ts`.
+
+**Modo visível** (`pnpm smoke:visible`): mesma execução e mesmo isolamento, sem `ESCRITORIO_TEST_HIDE_WINDOW`; a janela aparece, o check `f` passa a exigir `isVisible() === true` e o PNG vai para `docs/infra/evidencias/O2-IN-05-app-visivel.png` (o da execução oculta é `O2-IN-05-desktop-prod.png`; as imagens antigas ficam). `--dry-run` (também com `--visible`) imprime o plano e confere o isolamento sem iniciar o Electron.
+
+Regras que seguem valendo (O2-IN-04.1): `page.screenshot` do Playwright espera um quadro visível e estoura numa janela nunca exibida, então a captura usa `webContents.capturePage()`; `backgroundThrottling` é desligado na janela oculta; todos os filhos rodam com `windowsHide` (o Playwright já inicia o processo assim). Contra-prova da O2-IN-04.1: sem `control-server.mjs` o smoke falha.
 
 ### 12.7 Problemas comuns (acréscimo ao §11.8)
 
@@ -622,3 +663,67 @@ O `ingest/ports.ts` já prevê `mode: 'inline'` como reserva quando o bundle do 
 | `check:native` pendurado ou "the probe wrote no result" no modo `electron-main` | `await` no nível do módulo no main ESM (bloqueia `ready`) ou erro que abriria o diálogo de erro do Electron | `scripts/electron-db-main.mjs` captura as falhas; não use top-level await em entrada de main |
 | Smoke: `page.screenshot` com timeout | Janela oculta | Já tratado (`capturePage`); em outro script, use o mesmo caminho |
 | `ESCRITORIO_TEST_HIDE_WINDOW "x" is not allowed` | Valor diferente de `1`/`true`/`0`/`false` | Corrija o valor; o app encerra de propósito |
+| `ESCRITORIO_USER_DATA_DIR is not allowed: ...` | Valor relativo, UNC, com `..`, raiz de disco ou caractere inválido (o app encerra de propósito em vez de cair no perfil real) | Use um caminho absoluto local (`C:\...`); só vale fora do app empacotado (§12.10) |
+| `dist/preload/index.cjs` com `require("@escritorio/...")`, tela sem API (`window.escritorio` ausente) | O preload voltou a deixar um pacote interno de fora do bundle | `alwaysBundle` da config `preload`; o `check-bundles` já falha o build (§12.1) |
+| Build: `missing bundle dist/main/ingest-worker.mjs` ou erro de entrada não resolvida | Sumiu `src/main/ingest/worker/entry.ts` (ou foi renomeado) | Restaure o arquivo ou mude a entrada `'ingest-worker'` do `tsdown.config.ts` (§12.4) |
+| `stage:hooks failed (NOT_PRODUCTION_BUILD)` | Os exes em `target/release` são o build de teste (`build:native:test`, `test:native`, `bench:native` refazem os exes com `test-args`) | Rode os 3 comandos do §12.8, em ordem |
+| Smoke: "real ... untouched" falha | Outro processo (o app instalado, o Claude Code) gravou nas pastas observadas durante a execução, ou o app sob teste escapou do isolamento | Rode de novo sem o app aberto; se persistir, o log lista até 5 entradas diferentes: o caminho mostra quem escapou |
+
+### 12.8 Hooks para o empacotador (`stage:hooks`)
+
+O app empacotado procura os executáveis em `<process.resourcesPath>\hooks` (`PACKAGED_HOOKS_DIR_NAME` em `src/main/hooks-config/paths.ts`); sem empacotar, em `packages/hooks/native/target/release` (ou `ESCRITORIO_HOOKS_BIN_DIR`). A pasta que o empacotador copia para lá é **`apps/desktop/release/resources/hooks/`** (`release/` está no `.gitignore`), com exatamente:
+
+`escritorio-hook.exe`, `escritorio-hook-ctl.exe` e `manifest.json`. **Nunca** `escritorio-hook.json`: ele é por máquina e o `install` dos hooks o grava no app instalado.
+
+Ordem (cada passo é um comando; o `stage:hooks` **não compila nada**, só confere e copia):
+
+```powershell
+pnpm --filter @escritorio/hooks build:native                      # cargo release, SEM test-args (lento; -j 4)
+node packages/hooks/scripts/make-manifest.mjs packages/hooks/native/target/release <versão>
+pnpm --filter @escritorio/desktop stage:hooks                     # [--bin-dir <pasta>] para outra origem
+```
+
+O que o `stage:hooks` impõe (`scripts/lib/stage-hooks.ts`, testes em `src/main/stage-hooks.test.ts`); falha com a mensagem e os comandos exatos:
+
+| Checagem | Por quê |
+|---|---|
+| Os dois exes e o `manifest.json` existem em `<binDir>` | `FILES_MISSING` / `BIN_DIR_MISSING` |
+| **Os dois exes são o build de produção.** O binário de produção não compila o parser de argumentos de teste (SEC-020): não tem as strings `--spool-dir`, `--key-file`, `--pipe`, `--allow`, e tem as saídas `config-absent` e `config-ignored` (o `production_gate`). O build `test-args` tem as primeiras e não tem `config-absent`. O script lê os bytes (não executa nada). Sem nenhum dos dois grupos de marcas, recusa (`unknown`) | `NOT_PRODUCTION_BUILD`. Um exe de teste instalado como hook aceitaria `--pipe`/`--key-file` e abriria mão da garantia de que só o `escritorio-hook.json` configura o hook |
+| `verifyManifest` de `@escritorio/hooks` passa (SHA-256 e tamanho de cada exe) | `MANIFEST_MISMATCH`: o manifesto foi feito antes de os exes mudarem. **Refaça o `make-manifest` logo depois do `build:native`**, nunca depois de um `test:native`/`bench:native` |
+| O manifesto não lista `escritorio-hook.json` | `PER_MACHINE_CONFIG_LISTED`: uma execução sem empacotar do app gravou o arquivo em `target/release`; apague-o e refaça o `make-manifest` |
+| A pasta de destino só tem arquivos que este script grava | `DEST_NOT_EMPTY` |
+| A cópia passa nas mesmas checagens (manifesto e build de produção) | `STAGED_COPY_DIFFERS` (a cópia é removida) |
+
+Cuidado com o `target/release`: o `build:native:test`, o `test:native` e o `bench:native` **refazem os mesmos exes** com `test-args`. Por isso a pasta de produção pode ficar com exes de teste sem aviso; o `stage:hooks` recusa. Para não competir com quem roda os testes nativos, dá para compilar a produção em outra pasta (`cargo build --release --locked -j 4 --manifest-path packages/hooks/native/Cargo.toml --target-dir <pasta>`, uns 45 s) e usar `--bin-dir <pasta>\release` (foi assim que a O2-IN-05.1 provou o fluxo).
+
+### 12.9 O que vai para onde no empacotamento (asar × `asarUnpack` × `extraResources`)
+
+| Conteúdo | Origem | Destino no app instalado | Mecanismo | Por quê |
+|---|---|---|---|---|
+| Código do app: `dist/**` (`main/index.mjs`, `main/control-server.mjs`, `main/ingest-worker.mjs`, `main/chunks/*`, `preload/index.cjs`, `session-host/index.mjs`, `renderer-csp.json`, `migrations/**`) | `apps/desktop/dist` | dentro de `resources\app.asar` | asar (padrão) | O Electron, o `utilityProcess`, o `worker_thread` e o `readFileSync` leem de dentro do asar. As migrations (`.sql`) também (provado com um asar montado à mão, §12.3) |
+| Addons nativos: `**/*.node` (`better-sqlite3`, só `prebuilds/win32-x64.node` interessa) | `node_modules/better-sqlite3` | `resources\app.asar.unpacked\node_modules\...` | `asarUnpack` | Um `.node` não carrega de dentro do asar (O2-BE-03a §1; §12.5) |
+| O SDK e o `claude.exe`: `**/claude-agent-sdk-win32-x64/**` (e o pacote `@anthropic-ai/claude-agent-sdk`, que fica externo, §12.2) | `node_modules/@anthropic-ai` | `resources\app.asar.unpacked\node_modules\@anthropic-ai\...` | `asarUnpack` | O `claude.exe` não executa de dentro do asar; `toUnpackedPath` (`session-host/options.ts`) já troca `.asar` por `.asar.unpacked` |
+| Renderer (export estático) | `apps/web/out` | `resources\renderer` | `extraResources` | `resolveRendererRoot` (`paths.ts`): empacotado, `<resources>\renderer` |
+| Hooks nativos + manifesto | `apps/desktop/release/resources/hooks` (§12.8) | `resources\hooks` | `extraResources` | `PACKAGED_HOOKS_DIR_NAME` em `hooks-config/paths.ts` |
+
+Migrations: `resolveMigrationsDir(app.getAppPath())` = `resources\app.asar\dist\migrations`, **sem** `asarUnpack`. O `npmRebuild` deve ficar `false` (o `better-sqlite3` 13 é Node-API, §11.6). Só a plataforma `win32-x64` entra.
+
+### 12.10 Casca do main (O2-IN-05.1)
+
+Tudo em arquivos de infra da casca; o `src/main/index.ts` só os registra.
+
+| Item | Onde | Regra |
+|---|---|---|
+| **AppUserModelID** `app.escritorio.desktop` | `src/main/app-identity.ts` (`APP_USER_MODEL_ID`, `applyAppUserModelId`); chamado em `index.ts` antes de `app.whenReady()` | Só no Windows (`process.platform === 'win32'`), empacotado ou em dev. Dá nome e clique corretos às notificações do Windows e agrupa a barra de tarefas. **O instalador da O4 tem de registrar o mesmo id** (`appId` do electron-builder = AppUserModelID do atalho do NSIS): com outro id o app instalado e as notificações viram duas identidades. Nunca mude o id depois de uma versão publicada. Teste: `app-identity.test.ts` |
+| `second-instance` | `src/main/second-instance.ts` (`secondInstanceAction`, `handleSecondInstance`) | Janela oculta (não visível **e** não minimizada) = ignora: a janela de teste nunca vem à frente (pedido O2-IN-04 §3). Janela minimizada = restaura e foca (o `isVisible()` do Electron é `false` para janela minimizada no Windows, então `!isVisible()` sozinho deixaria o segundo lançamento sem efeito para quem minimizou o app). Visível = foca. Teste: `second-instance.test.ts` |
+| `[control] server up` | `src/main/control-up-log.ts` (`watchControlUp`); chamado em `index.ts` depois de `registerControl()` | Consulta `getControlApi()?.getState().server` (API pública: `starting`/`up`/`down`/`pipe_in_use`) logo e a cada 250 ms (`unref`), por no máximo 30 s, e loga **uma vez** `console.warn('[control] server up')` quando vira `up`; para sem logar em `down`/`pipe_in_use` (o dono do controle já loga o motivo) e no limite de tempo. Sem dados no log. **Alternativa melhor** (pedido O2-IN-04 §2, `docs/techlead/pedidos/O2-IN-05.md`): logar a mesma linha em `control/index.ts`, onde o aviso `server_up` é tratado, e apagar este arquivo. Teste (relógio injetado): `control-up-log.test.ts` |
+| `ESCRITORIO_USER_DATA_DIR` | `src/main/env.ts` (`resolveUserDataOverride`); usado em `index.ts`: `app.setPath('userData', override ?? resolveUserDataDir(...))` (`paths.ts` não foi alterado) | **Somente teste.** Caminho absoluto local (`C:\...`; sem UNC nem caminho de dispositivo, sem `..`, sem caractere de controle, `:` além da unidade, `<>"\|?*`, nem raiz de disco). Honrada só quando `!app.isPackaged`; empacotado, ignorada com aviso `[main] ... ignored in the packaged app`. Valor inválido **encerra o app com erro** (código 1), nunca cai no `%APPDATA%\Escritorio` real; a mensagem não repete o valor. Substitui o `ESCRITORIO_TEST_USER_DATA_DIR` do pedido O2-IN-04 §4. `scripts/lib/electron.ts` a remove do ambiente herdado (só o smoke a define). Testes: `env.test.ts`, `electron-env.test.ts` |
+
+### 12.11 Pendências e decisões para a O4
+
+1. **Pasta de hooks somente leitura (decisão pedida, não resolvida aqui).** O `install` dos hooks (`@escritorio/hooks`) grava `escritorio-hook.json` em `<binDir>` e **atualiza o `manifest.json`** da mesma pasta (`updateManifestEntry`); a verificação posterior relê os dois. No app empacotado `binDir` é `<resources>\hooks`. Em `C:\Program Files` (instalação por máquina) e em MSIX essa pasta é somente leitura para o usuário: o `install` falharia. Opções a decidir: (a) instalação **por usuário** (`%LOCALAPPDATA%\Programs\Escritorio`, gravável; é o padrão de um NSIS `perMachine: false` e o caminho que o README dos hooks já cita); (b) os hooks serem **copiados na primeira execução** para uma pasta do usuário (`%LOCALAPPDATA%\Escritorio\hooks`) e o app apontar `binDir` para lá (muda `resolveHooksLocation`, do lead-backend; o manifesto copiado precisa de nova verificação); (c) separar o `escritorio-hook.json` dos exes (muda `@escritorio/hooks`). A recomendação da infra é (a), por não mexer em código e por o `allowed_server_images` já apontar para o exe instalado.
+2. **AppUserModelID** do instalador = `app.escritorio.desktop` (§12.10).
+3. **`asarUnpack` e `extraResources`** conforme a tabela do §12.9; `npmRebuild: false`.
+4. **Fuses × Playwright** (§11.9): o smoke continua no app sem empacotar.
+5. **Licença do SDK** (proprietária, §12.2): revisar a redistribuição no instalador.
+6. **Ordem do pipeline de release:** `pnpm build` → `build:native` (produção) → `make-manifest` → `stage:hooks` → electron-builder. O `stage:hooks` é o que impede um exe de teste de chegar ao instalador.

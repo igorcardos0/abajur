@@ -1,5 +1,5 @@
-// Runs scripts/electron-db-probe.mjs inside Electron and returns its result. Used by `check:native` and by the
-// Vitest test src/main/electron-db.test.ts. Every child runs with `windowsHide: true`, and neither mode creates a
+// Runs scripts/electron-db-probe.mjs inside Electron and returns its result (including the `worker_thread` step, see
+// scripts/electron-db-worker.mjs). Used by `check:native` and by the Vitest test src/main/electron-db.test.ts. Every child runs with `windowsHide: true`, and neither mode creates a
 // window (see the header of the probe).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -10,6 +10,21 @@ import path from 'node:path';
 import { electronExecutable } from './electron.ts';
 
 export type DbProbeMode = 'electron-node' | 'electron-main';
+
+/** The database opened from a `worker_thread` of the same process (the way the ingestor worker runs in the app). */
+export interface DbProbeWorkerThreadReport {
+  readonly threadId: number;
+  /** `process.type` seen inside the thread (`browser`, `worker` or `node`, whatever the runtime reports). */
+  readonly processType: string;
+  readonly abi: string;
+  readonly electron: string | null;
+  readonly version: number;
+  /** Version read by the main thread when it reopened the worker's file read-only. */
+  readonly reopenedVersion: number;
+  readonly journalMode: string;
+  readonly sqliteVersion: string;
+  readonly writtenRows: number;
+}
 
 export interface DbProbeReport {
   readonly runtime: string;
@@ -26,6 +41,7 @@ export interface DbProbeReport {
   readonly roundTripVersion: number;
   readonly tables: number;
   readonly journalMode: string;
+  readonly workerThread: DbProbeWorkerThreadReport;
 }
 
 export interface DbProbeResult {

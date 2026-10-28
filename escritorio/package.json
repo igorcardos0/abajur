@@ -14,11 +14,13 @@
     "test": "node scripts/no-telemetry.mjs turbo run test",
     "build": "node scripts/no-telemetry.mjs turbo run build",
     "format": "prettier --write .",
-    "verify": "pnpm run verify:supply-chain && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify": "node scripts/verify-supply-chain.mjs --effective && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "verify:supply-chain": "node scripts/verify-supply-chain.mjs",
+    "verify:supply-chain:effective": "node scripts/verify-supply-chain.mjs --effective",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "start:desktop": "pnpm run build && pnpm --filter @escritorio/desktop start",
-    "smoke": "pnpm run build && pnpm --filter @escritorio/desktop smoke"
+    "smoke": "pnpm run build && pnpm --filter @escritorio/desktop smoke",
+    "smoke:visible": "pnpm run build && pnpm --filter @escritorio/desktop smoke:visible"
   },
   "devDependencies": {
     "@escritorio/config": "workspace:*",

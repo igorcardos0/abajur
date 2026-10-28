@@ -66,98 +66,94 @@ quê, por quê e a proposta. O techlead consolida e repassa.
 
   O `max_sequences` do contrato muda de "teto" para "quantas sequências são reescaneadas"; acima dele, mascara-se.
 
-## SEC-004b — lead-backend #8 (Rust, `escritorio-redact`): recorte sem isenção, reivindicação e cauda através do marcador
+## SEC-004b — lead-backend #8 (Rust, `escritorio-redact`): recorte sem isenção, valor só de marcadores e cauda através do marcador
 Origem:
-- revisão do commit 5764dcb (achado MÉDIO), corrigida na O1-BE-02a-CORR-01 (1.1.1);
-- revisão do commit 80f3b6d (achado **ALTO**: a reivindicação suprimia casamentos), corrigida na O1-BE-02a-CORR-02
-  (**1.1.2**, esta versão).
 
-Relatórios: `docs/techlead/relatorios/O1-BE-02a-CORR-0{1,2}-lead-backend.md`. Esta seção **substitui o item 1 da
-P1**. **Porte a 1.1.2 diretamente; a 1.1.1 está superada.**
+| Revisão do commit | Achado | Correção | Versão |
+|---|---|---|---|
+| 5764dcb | MÉDIO | O1-BE-02a-CORR-01 | 1.1.1 |
+| 80f3b6d | ALTO: a reivindicação suprimia casamentos | CORR-02 | 1.1.2 |
+| 443923f | MÉDIO: o `keep` mapeado de visões que tiram caracteres | CORR-03 | **1.1.3** |
 
-- **Identificação:** `rules.json` com `catalog_version` **1.1.2** (só essa linha mudou desde a 1.1.0; nenhuma regra
-  mudou). `REDACT_VERSION = 1.1.2+97b495baa81a`. sha256 do arquivo em disco
-  `335169e550fc2e302beea9f5ba1d47d604a29e818c67b907be8884150d4219f1`.
-- **Princípio:** a passada é **função pura do texto**. Nada depende de qual passada ou chamada criou um marcador. O
-  hook mascara e o ingestor mascara de novo, e SR-056 exige `redact(redact(x)) === redact(x)`. Na dúvida,
-  mascara-se (decisão do techlead: segurança antes de preservação).
+Relatórios: `docs/techlead/relatorios/O1-BE-02a-CORR-0{1,2,3}-lead-backend.md`. Esta seção **substitui o item 1 da
+P1**. **Porte a 1.1.3 diretamente**; as versões 1.1.1 e 1.1.2 estão superadas, e o `keep` e o estado
+"reivindicado" **não existem mais**.
+
+- **Identificação:**
+  - `rules.json`: `catalog_version` **1.1.3**. Só essa linha mudou desde a 1.1.0; nenhuma regra mudou.
+  - `REDACT_VERSION = 1.1.3+3a6a25388daa`.
+  - sha256 do arquivo em disco: `1425669a4b7ba7268e1a50cf147fbecede84bba5a3f491d117f7ed40992735df`.
+- **Princípio:** a passada é **função pura do texto**. Nada depende de qual passada, chamada ou visão criou ou achou
+  um marcador. Fora os marcadores, nenhum contexto é preservado dentro de um valor recortado. Na dúvida, mascara-se.
 
 ### Regra exata (posições em unidades UTF-16 do texto original da passada)
 **Definições**
-- `CLOSERS` = espaço, tab, CR, LF e `,` `;` `.` `:` `)` `]` `}` `>` `'` `"` (igual à 1.1.0).
-- Marcador protegido: achado por `markerRe` no início da passada. Começa **livre** e pode ser **reivindicado**.
-  - Os dois estados são "marcador": nunca são reescritos na saída e nunca crescem nem são substituídos (`grows`).
-  - Um reivindicado guarda `keep = [k0, k1)`, que pode ser vazio (ver o item 1).
+- `KEPT` = espaço, tab, CR, LF e `,` `;` `.` `:` `)` `]` `}` `>` `'` `"` `@`. É o conjunto `CLOSERS` da 1.1.0
+  **mais o `@`**.
+- **Marcador protegido:** achado por `markerRe` no início da passada. Nunca é reescrito na saída e nunca cresce nem é
+  substituído (`grows`). Ele tem um estado só.
 - `freePieces(a, b, M)`, com `M` = trechos que se sobrepõem a `[a, b)` em ordem de início:
   - `at = a`;
   - para cada `m`, o pedaço `[at, min(m.start, b))`, e depois `at = max(at, m.end)`;
   - por fim, o pedaço `[at, b)`.
 
-  Ficam só os pedaços não vazios que **não** são feitos só de `CLOSERS`.
+  Ficam só os pedaços não vazios que **não** são feitos só de `KEPT`.
 
-1. **Reivindicação (passo 4, no filtro `free`, antes dos pós-filtros).** Vale para cada casamento da regra `R` na
-   visão `V`. O grupo de máscara mapeia para `r = [a, b)`; o casamento **inteiro** (`m.index` até
-   `m.index + m[0].length`) mapeia para `w`.
-   - Nenhum trecho aceito se sobrepõe a `r` → segue (pós-filtros e `accept`).
-   - Seja `M` a lista dos sobrepostos. Se **todos** são marcadores, livres ou reivindicados:
-     - se `freePieces(a, b, M)` é vazio:
-       - os **livres** de `M` passam a reivindicados, com `keep = [b, w.end)` quando `w` mapeia e `w.end > b`, e
-         sem `keep` no caso contrário. `markerClaimed` soma o número de livres;
-       - guarda-se uma âncora `(V, fim do grupo na visão, R.marker_type)` para o passo 5, mesmo que nenhum marcador
-         fosse livre;
-       - o casamento é descartado. Ele não mascara nada, mas **não impede nenhum outro**;
-     - senão, segue para os pós-filtros e o `accept`, que recorta (item 2).
-   - Senão, segue só se cada sobreposto for um marcador ou um trecho da mesma regra em outra visão. Caso contrário,
+**Regras**
+1. **Valor só de marcadores (passo 4, no filtro `free`, antes dos pós-filtros).** Para cada casamento da regra `R`
+   na visão `V`, com o grupo de máscara mapeado para `[a, b)` no original:
+   - nenhum trecho aceito se sobrepõe → segue, como antes;
+   - **todos** os sobrepostos `M` são marcadores e `freePieces(a, b, M)` é vazio → `markerClaimed += |M|`. Guarda-se
+     a âncora `(V, fim do grupo na visão, R.marker_type)` para o passo 5 e o casamento é descartado. Ele não muda
+     o estado de nenhum marcador;
+   - todos são marcadores, com pedaço livre → segue para os pós-filtros e o `accept`, que recorta (regra 2);
+   - senão, segue só se cada sobreposto for um marcador ou um trecho da mesma regra em outra visão. Caso contrário,
      o casamento é descartado.
-   - Só casamentos de regra reivindicam.
-2. **Recorte (todo `accept`).** Se a máscara não entra e **todos** os sobrepostos são marcadores, livres ou
-   reivindicados:
-   - calcula-se `P = freePieces(span.start, span.end, M)`;
-   - de `P` subtraem-se os intervalos `keep` dos reivindicados de `M`, partindo os pedaços nas bordas;
-   - descartam-se os resultados vazios ou feitos só de `CLOSERS`;
-   - cada resultado restante vira um trecho próprio, do mesmo tipo e da mesma regra, em ordem. Cada um soma 1 em
-     `markerClipped` e é registrado como detecção crua, sem cauda, quando a visão crua é o texto da passada.
-3. **Cauda através do marcador (`jwt`/`header`, fora da passada final de JSON).** A ordem é esta:
-   - depois do `extend` da SEC-018, registra-se a detecção principal;
-   - em seguida, com `pos` = fim da cauda, repete-se enquanto um **marcador** (livre ou reivindicado; o `keep` não
-     se aplica aqui) começar exatamente em `pos`:
-     - `to` = `m.end` avançado sobre `[A-Za-z0-9+/=_.~-]`, parando na primeira posição coberta;
-     - `to == m.end` → `pos = m.end` e repete;
-     - `[m.end, to)` só de `CLOSERS` → o pedaço fica; se outro marcador começa em `to`, `pos = to` e repete, senão
-       para;
-     - senão `[m.end, to)` vira trecho (`markerClipped++`, detecção crua sem cauda) e `pos = to`.
+2. **Recorte (todo `accept`).** Se a máscara não entra e **todos** os sobrepostos são marcadores, cada pedaço de
+   `freePieces(span.start, span.end, M)` vira um trecho próprio, do mesmo tipo e da mesma regra, em ordem:
+   - cada pedaço soma 1 em `markerClipped`;
+   - cada pedaço é registrado como detecção crua, sem cauda, quando a visão crua é o texto da passada;
+   - não há outra isenção.
+3. **Cauda através do marcador** (`jwt`/`header`, fora da passada final de JSON). Primeiro vem o `extend` da
+   SEC-018 e o registro da detecção principal. Depois, com `pos` = fim da cauda, repete-se enquanto um marcador
+   começar exatamente em `pos`:
+   - `to` = `m.end` avançado sobre `[A-Za-z0-9+/=_.~-]`, parando na primeira posição coberta;
+   - `to == m.end` → `pos = m.end` e repete;
+   - `[m.end, to)` só de `KEPT` (na prática, `.`) → fica; se outro marcador começa em `to`, `pos = to` e repete,
+     senão para;
+   - senão `[m.end, to)` vira trecho (`markerClipped++`, detecção crua sem cauda) e `pos = to`.
 4. **Continuação (passo 5).** Primeiro as âncoras, em ordem de criação; depois as detecções, com a lista crescendo
    durante a iteração.
 
-**Mudanças em relação à 1.1.1:**
-- no item 1, a reivindicação não descarta mais os casamentos sobre marcadores reivindicados (antes iam para
-  "descarta");
-- `keep` e a subtração no item 2 são novos;
-- no item 3, a cauda cruza também os marcadores reivindicados.
+**Diferenças em relação à 1.1.2:**
+- saíram o `keep`, a subtração de intervalos e o estado "reivindicado";
+- o `@` entrou em `KEPT`;
+- o filtro `free` não recebe mais o casamento inteiro.
 
 ### Vetores
-- `packages/core/src/redact/__fixtures__/conformidade.jsonl`: **316 casos**, `meta.redact_version`
-  `1.1.2+97b495baa81a`.
-  - Mudaram de saída os casos `github_token:pos:1`, `borda:sec004_contexto_url` e `borda:sec004b_url_proprio`: o
-    `@host/caminho` depois de `x-access-token:[REDACTED:senha]` vira `@[REDACTED:segredo]`.
-  - Entraram 6 casos novos `borda:sec004b_aninhado_*`: `url`, `url_usuario`, `json`, `xml`, `header` e `token`.
-  - Os 17 `sec004b_*` da 1.1.1 continuam.
-- `regressao.jsonl`: P-R023 a P-R032, todos positivos (`marcador_forjado`). O N-R007 da 1.1.1 **saiu**: o host deixou
-  de ser preservado.
-- Diferença 1.1.1 → 1.1.2 sobre as 483 entradas de corpus, regressão e conformidade: **7 casos**. São os 3 vetores
-  acima, o P-010 do corpus (mesmo formato `x-access-token`) e os 3 positivos novos.
+- `packages/core/src/redact/__fixtures__/conformidade.jsonl`: **320 casos**, com `meta.redact_version`
+  `1.1.3+3a6a25388daa`.
+- Entraram 4 casos novos: `borda:sec004b_sem_keep_percent`, `_sem_keep_nfkc`, `_sem_keep_zero_width` e
+  `_arroba_sozinho`.
+- Mudaram em relação à 1.1.2 os casos `x-access-token`: `github_token:pos:1`, `borda:sec004_contexto_url` e
+  `borda:sec004b_url_proprio`. Eles passam de `@[REDACTED:segredo]` para `[REDACTED:segredo]`.
+- Mudaram também os `borda:sec004b_aninhado_*` (`url`, `url_usuario`, `json`, `xml`), que agora têm um marcador a
+  menos.
+- `regressao.jsonl`: P-R023 a P-R034, todos positivos. P-R033 é a visão percent; P-R034 é o NFKC `＠`.
+- Diferença 1.1.2 → 1.1.3 sobre 495 entradas: 17 casos, todos de SEC-004b, mais o P-010.
 - Exemplos rápidos, com entrada → saída:
-  - `password=https://u:[REDACTED:x]@S` →
-    `password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo][REDACTED:segredo]`. Na 1.ª passada fica
-    `…[REDACTED:x]@[REDACTED:segredo]`; na 2.ª, o `@` deixa de estar no `keep` de alguém e também é mascarado;
+  - `password=https://u:[REDACTED:x]@S` → `password=[REDACTED:segredo][REDACTED:x][REDACTED:segredo]`;
+  - `{"secret":"postgres://u:[REDACTED:x]%40S"}` → `{"secret":"[REDACTED:segredo][REDACTED:x][REDACTED:segredo]"}`;
+  - `password=[REDACTED:x]@[REDACTED:y]` → sem mudança (o `@` sozinho fica);
   - `git clone https://x-access-token:[REDACTED:senha]@github.example.test/o/r.git` →
-    `git clone https://x-access-token:[REDACTED:senha]@[REDACTED:segredo]`;
+    `git clone https://x-access-token:[REDACTED:senha][REDACTED:segredo]`;
   - `curl -u admin:[REDACTED:x]@host.example.test` e `git clone https://ci:<token>@github…` → o host fica, porque
     não há regra mais larga por cima.
 
 ### Risco residual (vale para os dois motores)
-- Um marcador forjado que corta um token **antes** do mínimo da regra de formato (`ghp_` + 10 caracteres +
-  marcador, ou `Bearer` com menos de 8 caracteres antes do marcador) faz a regra não casar. Nesse caso o token só é
-  pego por contexto: atribuição, palavra-chave ou entropia.
-- Ficam em claro só os `CLOSERS` e o `keep`, que é o delimitador final do casamento que reivindicou (`@`, aspa). Um
-  segredo partido caractere a caractere entre marcadores forjados vaza no máximo esses caracteres.
+- Um marcador forjado que corta um token **antes** do mínimo da regra de formato faz a regra não casar. Nesse caso
+  o token só é pego por contexto.
+- Ficam em claro só os pedaços feitos de `KEPT`. Um segredo partido caractere a caractere entre marcadores forjados
+  vaza no máximo esses caracteres.
+- Parâmetros de formatação ANSI com `;` (`ESC[38;5;196m`) na borda de um valor ficam fora do casamento, com ou sem
+  marcador. Isso é formatação, não SEC-004b.

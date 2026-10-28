@@ -1,0 +1,35 @@
+PASS SR-145 pnpm-workspace.yaml — lido e interpretado sem construções ambíguas
+PASS SR-145 grafia das chaves — todas as chaves da política com a grafia canônica
+PASS SR-145 chaves de topo (allowlist) — 14 chaves, todas revisadas
+PASS SR-145 strictDepBuilds — true (true)
+PASS SR-145 dangerouslyAllowAllBuilds — ausente (ausente ou false)
+PASS SR-145 minimumReleaseAge — 4320 (inteiro >= 4320)
+PASS SR-145 minimumReleaseAgeIgnoreMissingTime — false (false)
+PASS SR-145 minimumReleaseAgeStrict — ausente (ausente ou true)
+PASS SR-145 trustPolicy — "no-downgrade" ('no-downgrade')
+PASS SR-145 trustPolicyIgnoreAfter — ausente (ausente (ignora a trust policy por idade))
+PASS SR-145 trustLockfile — false (false)
+PASS SR-145 blockExoticSubdeps — true (true)
+PASS SR-145 registry — ausente (ausente ou https://registry.npmjs.org/)
+PASS SR-145 registries — ausente (ausente (sem registro por escopo))
+PASS SR-145/SC-17 skills.dirs — lista vazia
+PASS SR-145 packages (globs do workspace) — apps/*, packages/*, tests/e2e, tests/perf; tests/fixtures fora do workspace
+PASS SR-145 allowBuilds — 1 entrada(s), todas justificadas no runbook §8.3
+PASS SR-145 permissions — ausente: nenhuma permissão além do allowBuilds
+PASS SR-145 overrides — ausente
+PASS SR-145 catalog (versões exatas) — 40 entrada(s) de catálogo, todas por versão exata
+PASS SR-145 trustPolicyExclude — 2 exceção(ões) por versão exata, todas com ID TP-NN no runbook §8.2
+PASS SR-145 minimumReleaseAgeExclude — nenhuma exceção
+PASS SR-145 mecanismos de instalação — nenhum mecanismo (pnpmfile, globalPnpmfile, packageExtensions, patchedDependencies, configDependencies, overrides, auditConfig, permissions) declarado
+PASS SR-145 variáveis de ambiente — nenhuma variável npm_config_*/pnpm_config_* enfraquece a política
+PASS SR-145 .npmrc — ausente
+PASS SR-145 pnpmfile — nenhum pnpmfile na raiz
+PASS SR-145 configuração aninhada — nenhum pnpm-workspace/.npmrc/pnpmfile fora da raiz além de tests/fixtures/spike/observe-sea/pnpm-workspace.yaml (WS-01), tests/fixtures/spike/sdk/pnpm-workspace.yaml (WS-02), com a mesma política
+PASS SR-145 pnpm no package.json — 13 package.json sem chave de política no campo pnpm
+PASS SC-06 lockfile — 1036 pacotes, todos do registro com integrity; 0 tarball/git/URL
+PASS SR-145 packageManager/devEngines — pnpm@12.11.2 (runbook §1) no packageManager, sem download por devEngines
+PASS SR-146 package.json — 13 package.json; toda dependência @escritorio/* usa workspace:
+PASS SR-146 lockfile — toda dependência @escritorio/* dos importers resolve para link: local
+PASS SR-147 fichas — 54 dependências diretas externas, todas com ficha em docs/infra/dependencias.md
+PASS SR-145 política efetiva (pnpm config list) — pnpm 12.11.2: raiz e 12 pacote(s) com a política efetiva do runbook §8
+verify:supply-chain: 34 checagens, todas PASS (raiz: C:\Users\igord\Desktop\AGENTES\escritorio)

@@ -1,0 +1,41 @@
+stage:hooks com os exes de PRODUCAO (compilados em outra pasta: cargo build --release --locked -j 4 --target-dir <scratch>, 45 s; o target/release compartilhado tem os exes de teste e nao foi tocado)
+
+$ node packages/hooks/scripts/make-manifest.mjs <scratch>/cargo-prod/release 0.1.0
+manifest written to <scratch>/cargo-prod/release (escritorio-hook.exe, escritorio-hook-ctl.exe)
+
+$ pnpm --filter @escritorio/desktop stage:hooks -- --bin-dir <scratch>/cargo-prod/release
+Hooks staged for the packager (manifest version 0.1.0):
+  from C:\Users\igord\AppData\Local\Temp\claude\C--Users-igord-Desktop-AGENTES\5113c7d8-1c77-4ca6-85c3-79f482003985\scratchpad\cargo-prod\release
+  to   C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop\release\resources\hooks
+  escritorio-hook.exe  1907712 bytes  (production build)
+  escritorio-hook-ctl.exe  277504 bytes  (production build)
+  manifest.json  398 bytes
+Manifest verified against the staged files. escritorio-hook.json was not copied (the install writes it).
+exit code: 0
+
+$ ls apps/desktop/release/resources/hooks
+escritorio-hook-ctl.exe
+escritorio-hook.exe
+manifest.json
+
+$ type apps/desktop/release/resources/hooks/manifest.json
+{
+  "schema_version": 1,
+  "version": "0.1.0",
+  "created_at": "2026-10-28T09:00:00.275Z",
+  "files": {
+    "escritorio-hook.exe": {
+      "sha256": "2d15be175a8addb65a07ccbf186e0a52173e2e08706c8545f9e23e5e402e04d3",
+      "bytes": 1907712
+    },
+    "escritorio-hook-ctl.exe": {
+      "sha256": "2896f190d6dd12931e7aff096e0fcc9036d1748e40de677e89ab700b9f2a5355",
+      "bytes": 277504
+    }
+  }
+}
+
+escritorio-hook.json copiado? nao
+
+$ escritorio-hook.exe version (exe staged, so imprime a versao; nao e um hook)
+{"name":"escritorio-hook","version":"0.1.0","redact_version":"1.1.0+5b6167a21da1","rules_source":"core"}

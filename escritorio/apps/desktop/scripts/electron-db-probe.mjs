@@ -5,6 +5,9 @@
 //     hardware acceleration off, userData in a temp folder, and exits with app.exit().
 // Inputs (environment): PROBE_MIGRATIONS_DIR (copied migrations), PROBE_WORKDIR (temp folder for the file
 // database), PROBE_OUT (file that receives the JSON result). Exit code 0 only if every step passed.
+// Last step (O2-IN-05.1, O2-BE-03c §1.8): a `worker_thread` of the same process (scripts/electron-db-worker.mjs) opens
+// a database file, applies the migrations and writes to it, the way the ingestor worker does in the app; the main
+// thread then reopens that file read-only. The result is `report.workerThread`.
 //
 // The sources of packages/db are loaded by relative path: the desktop does not depend on @escritorio/db yet.
 // Plain JavaScript (.mjs) on purpose: the TypeScript project of scripts/ must not type-check packages/db with its
@@ -12,6 +15,7 @@
 // result is `DbProbeReport` in scripts/lib/db-probe.ts.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 import {
   currentVersion,
@@ -31,7 +35,36 @@ function processType() {
   return process.type ?? 'node';
 }
 
-function runProbe() {
+/** Runs scripts/electron-db-worker.mjs as a worker_thread and returns what it posted. */
+function runWorkerThread(file, migrationsDir) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./electron-db-worker.mjs', import.meta.url), {
+      workerData: { file, migrationsDir },
+    });
+    const timer = setTimeout(() => {
+      void worker.terminate();
+      reject(new Error('the database worker_thread did not answer in 30 s'));
+    }, 30_000);
+    let message;
+    worker.once('message', (value) => {
+      message = value;
+    });
+    worker.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    worker.once('exit', (code) => {
+      clearTimeout(timer);
+      if (message === undefined)
+        reject(new Error(`the database worker_thread exited (${String(code)}) without a result`));
+      else if (message.ok !== true)
+        reject(new Error(`database worker_thread: ${String(message.error)}`));
+      else resolve(message);
+    });
+  });
+}
+
+async function runProbe() {
   const migrationsDir = requiredEnv('PROBE_MIGRATIONS_DIR');
   const workdir = requiredEnv('PROBE_WORKDIR');
   mkdirSync(workdir, { recursive: true });
@@ -91,11 +124,24 @@ function runProbe() {
     again.close();
   }
 
+  // 3. worker_thread: another thread of this process opens its own file database, migrates and writes.
+  const workerFile = path.join(workdir, 'worker.db');
+  const worker = await runWorkerThread(workerFile, migrationsDir);
+  const afterWorker = openDatabase({ path: workerFile, readonly: true });
+  let workerReopenedVersion;
+  try {
+    workerReopenedVersion = currentVersion(afterWorker);
+  } finally {
+    afterWorker.close();
+  }
+
   for (const [label, value] of [
     ['memory', memoryVersion],
     ['file', fileVersion],
     ['read-only reopen', reopenedReadOnlyVersion],
     ['down/up round trip', roundTripVersion],
+    ['worker_thread', worker.version],
+    ['main thread reopening the worker file', workerReopenedVersion],
   ]) {
     if (value !== latest) {
       throw new Error(`${label}: version ${String(value)}, expected ${String(latest)}`);
@@ -103,6 +149,11 @@ function runProbe() {
   }
   if (journalMode !== 'wal') throw new Error(`journal_mode is "${journalMode}", expected wal`);
   if (tables < 2) throw new Error(`only ${String(tables)} tables after the migrations`);
+  if (worker.isMainThread !== false)
+    throw new Error('the database ran on the main thread, not in a worker_thread');
+  if (worker.journalMode !== 'wal')
+    throw new Error(`worker_thread journal_mode is "${worker.journalMode}", expected wal`);
+  if (worker.writtenRows < 1) throw new Error('the worker_thread wrote no row');
 
   const electron = process.versions.electron ?? null;
   return {
@@ -120,12 +171,23 @@ function runProbe() {
     roundTripVersion,
     tables,
     journalMode,
+    workerThread: {
+      threadId: worker.threadId,
+      processType: worker.processType,
+      abi: worker.abi,
+      electron: worker.electron,
+      version: worker.version,
+      reopenedVersion: workerReopenedVersion,
+      journalMode: worker.journalMode,
+      sqliteVersion: worker.sqliteVersion,
+      writtenRows: worker.writtenRows,
+    },
   };
 }
 
-function execute() {
+async function execute() {
   try {
-    return { ok: true, report: runProbe() };
+    return { ok: true, report: await runProbe() };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
@@ -146,12 +208,13 @@ if (processType() === 'browser') {
     app.setPath('userData', path.join(requiredEnv('PROBE_WORKDIR'), 'userData'));
     app.setPath('sessionData', path.join(requiredEnv('PROBE_WORKDIR'), 'sessionData'));
     await app.whenReady();
-    const result = execute();
+    const result = await execute();
     writeResult(result);
     app.exit(result.ok ? 0 : 1);
   });
 } else {
-  const result = execute();
-  writeResult(result);
-  process.exitCode = result.ok ? 0 : 1;
+  void execute().then((result) => {
+    writeResult(result);
+    process.exitCode = result.ok ? 0 : 1;
+  });
 }
