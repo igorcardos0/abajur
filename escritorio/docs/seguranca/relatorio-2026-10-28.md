@@ -147,6 +147,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: `sqlite.pragma('trusted_schema = OFF')` na abertura.
 - Teste de regressão sugerido: `pragma('trusted_schema') === 0`.
 - Status: ABERTO (SR-124 NAO_ATENDIDO, DB-03/DB-09 ALTA: **bloqueia**)
+- Correção (O3-CORR-1, commit pendente): `packages/db/src/client.ts` roda `PRAGMA trusted_schema = OFF` em toda conexão (escrita, leitura e `:memory:`). Testes em `packages/db/src/hardening.test.ts`: `every connection (memory, file, read-only) runs with trusted_schema = 0` (falha com o pragma em `ON`), varredura de `sql.raw`/`loadExtension` nos fontes e corpus de injeção em `tool`/`target`/`payload`.
 
 ### SEC-041 — `ingestBatch` aceita `NormalizedEvent` cru (COD-G03)
 - Severidade: BAIXA — CVSS 2,5 | CWE-693
@@ -157,6 +158,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: `readonly RedactedEvent[]` e `isRedacted` com falha fechada.
 - Teste de regressão sugerido: `@ts-expect-error` com o evento cru.
 - Status: ABERTO (SR-129 e SR-051, RX-24 ALTA: **bloqueia**)
+- Correção (O3-CORR-1, commit pendente): `ingestBatch` recebe `readonly RedactedEvent[]` (`@escritorio/core`) e recusa em tempo de execução, antes de escrever, qualquer evento que `isRedacted` não reconheça (`IngestError` `NOT_REDACTED`, mensagem só com o índice). Testes em `hardening.test.ts` (`SR-129`): `@ts-expect-error` com o evento cru, evento forçado por cast, cópia por spread e mensagem sem conteúdo. Depende do lead-backend ajustar os tipos do engine (pedido `docs/techlead/pedidos/O3-CORR-1-dados.md`).
 
 ### SEC-042 — Tripwire de segredos nos adaptadores do renderer ausente (COD-G04)
 - Severidade: BAIXA — CVSS 2,5 | CWE-693
@@ -196,6 +198,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: a dos SR-126, SR-127 e SR-128.
 - Teste de regressão sugerido: os testes da coluna "Verificação" desses SR.
 - Status: ABERTO (ameaças MEDIA e BAIXA: não bloqueia)
+- Correção (O3-CORR-1, commit pendente): SR-126: teto de 1 MiB no payload gravado (marcador `_truncated` + `original_bytes`), `diskSpaceLevel` (`ok`/`low` < 2 GiB/`critical` < 500 MiB) e `ingestBatch({ metadataOnly })`. SR-127: `quick_check` na abertura (`INTEGRITY_CHECK_FAILED`, arquivo intacto) e backup verificado antes de migration (máx. 3; `BACKUP_FAILED`), removido por `deleteProject`. SR-128: migration `0002_audit_append_only` (triggers; `UPDATE` e `DELETE` direto de `user_actions` falham). Testes: blocos `SR-126`, `SR-127` e `SR-128` de `hardening.test.ts`. Falta o main chamar `diskSpaceLevel` e tratar os erros novos (pedido ao lead-backend).
 
 ### SEC-046 — Estado de sessão hospedada aceita evento de spool (COD-G09)
 - Severidade: BAIXA — CVSS 2,5 | CWE-345
@@ -206,6 +209,7 @@ Detalhe completo (cenário, reprodução, correção e teste) nos `achados.md` d
 - Correção recomendada: em sessão hospedada, só `source ∈ {sdk, app}` muda estado; o restante fica marcado `unconfirmed`.
 - Teste de regressão sugerido: o do SR-049.
 - Status: ABERTO (SR-049)
+- Correção (O3-CORR-1, commit pendente): `ingestBatch` só deixa `sdk`/`app` mudarem o `status` de uma sessão hospedada (já era ou virou no lote), em qualquer ordem; o evento de spool é gravado com sua `source`, que é a marca de não confirmado. Testes: bloco `SR-049` de `hardening.test.ts`.
 
 ### SEC-047 — `verifyDepsBeforeRun` não validado no gate de supply chain (INF-G04)
 - Severidade: BAIXA — CVSS 3,4 | CWE-1188

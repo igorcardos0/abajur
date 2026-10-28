@@ -17,6 +17,7 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { dedupKey, type NormalizedEvent } from '@escritorio/contracts';
 import { openDatabase } from '../src/client.ts';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { ingestBatch } from '../src/ingest/index.ts';
 import { RepoError } from '../src/repos/errors.ts';
 import { readTimelinePage } from '../src/repos/timeline.ts';
@@ -212,7 +213,7 @@ async function runOnce(data: Dataset, batchSize: number, withReader: boolean): P
   const cpu0 = process.threadCpuUsage();
   let batches = 0;
   for (let i = 0; i < data.stream.length; i += batchSize) {
-    const batch = data.stream.slice(i, i + batchSize);
+    const batch = data.stream.slice(i, i + batchSize).map((e) => trustRedacted(e, 'fixture'));
     const t = performance.now();
     const r = ingestBatch(db, batch, options);
     const end = performance.now();

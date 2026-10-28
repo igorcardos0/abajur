@@ -148,6 +148,8 @@ describe('checkIntegrity: each check fires on the defect it looks for', () => {
   });
 
   it('user_actions rows and user_action events out of step', () => {
+    // Simulated damage: the append-only trigger (SR-128) is what normally forbids this delete.
+    db.sqlite.exec('DROP TRIGGER trg_user_actions_no_direct_delete');
     db.sqlite.prepare('DELETE FROM user_actions WHERE seq = ?').run(firstSeq('user_action'));
     db.sqlite
       .prepare(

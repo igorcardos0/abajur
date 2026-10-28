@@ -1,8 +1,7 @@
 import { ProjectSummarySchema, SessionSummarySchema, dedupKey } from '@escritorio/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
-import { BASE_TS, counterIds, makeEvent, must, sessionId } from '../ingest/test-utils.ts';
+import { ingestTrusted as ingestBatch, BASE_TS, counterIds, makeEvent, must, sessionId } from '../ingest/test-utils.ts';
 import { cloneSession, readFixtureEvents } from '../test-support.ts';
 import { RepoError } from './errors.ts';
 import { getProject, listProjects } from './projects.ts';

@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createUuidV7Generator, type NormalizedEvent } from '@escritorio/contracts';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { openDatabase, type EscritorioDb } from '../client.ts';
+import { ingestBatch, type IngestOptions, type IngestResult } from './ingest-batch.ts';
 
 /*
  * Test support for ingest/repos/reprocess (not exported by the package): event factories, a deterministic id
@@ -162,4 +164,20 @@ export function shuffled<T>(items: readonly T[], seed: number): T[] {
 export function must<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error('expected a value, got undefined');
   return value;
+}
+
+/**
+ * `ingestBatch` for tests and fixtures: events built by the factories above are marked as already masked
+ * (`trustRedacted(..., 'fixture')`). Production code never does this; it gets `RedactedEvent` from `redact`.
+ */
+export function ingestTrusted(
+  db: EscritorioDb,
+  events: readonly NormalizedEvent[],
+  options?: IngestOptions,
+): IngestResult {
+  return ingestBatch(
+    db,
+    events.map((e) => trustRedacted(e, 'fixture')),
+    options,
+  );
 }

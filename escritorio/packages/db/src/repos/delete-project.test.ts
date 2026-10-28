@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
 import {
+  ingestTrusted as ingestBatch,
   PROJECT_DIR,
   counterIds,
   fileContains,

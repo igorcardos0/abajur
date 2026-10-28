@@ -3,8 +3,9 @@ import { dedupKey, type NormalizedEvent } from '@escritorio/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
 import { cloneSession, readFixtureEvents } from '../test-support.ts';
-import { IngestError, ingestBatch } from './index.ts';
+import { IngestError } from './index.ts';
 import {
+  ingestTrusted as ingestBatch,
   BASE_TS,
   PROJECT_DIR,
   countRows,

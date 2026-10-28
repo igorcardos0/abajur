@@ -28,6 +28,28 @@ export const PAYLOAD_COMPRESS_THRESHOLD = 128;
 /** Decompressed size above which a stored payload is treated as corrupt (zip-bomb guard). */
 export const PAYLOAD_MAX_BYTES = 64 * 1024 * 1024;
 
+/**
+ * Largest payload (UTF-8 bytes of the JSON) stored for one event (SR-126, DB-05). A bigger one is replaced by a
+ * marker object {@link truncatedPayload}: the event itself (kind, target, usage) is kept.
+ */
+export const PAYLOAD_STORE_MAX_BYTES = 1024 * 1024;
+/** Characters of the (already masked) JSON kept in the marker of a truncated payload. */
+export const TRUNCATED_HEAD_CHARS = 4096;
+
+/** What is stored instead of a payload above {@link PAYLOAD_STORE_MAX_BYTES}. */
+export function truncatedPayload(json: string, originalBytes: number): JsonObject {
+  return {
+    _truncated: true,
+    original_bytes: originalBytes,
+    head: json.slice(0, TRUNCATED_HEAD_CHARS),
+  };
+}
+
+/** What is stored when the disk is nearly full (SR-126): the fact that there was a payload, nothing of it. */
+export function metadataOnlyPayload(originalBytes: number): JsonObject {
+  return { _metadata_only: true, original_bytes: originalBytes };
+}
+
 export type PayloadCodecErrorCode =
   'UNKNOWN_ENC' | 'CORRUPT_DATA' | 'PAYLOAD_TOO_LARGE' | 'INVALID_JSON' | 'NOT_AN_OBJECT';
 
@@ -52,6 +74,11 @@ export interface EncodePayloadOptions {
   readonly dictionary?: boolean;
   /** Override of {@link PAYLOAD_COMPRESS_THRESHOLD} (bytes of JSON). */
   readonly threshold?: number;
+  /**
+   * Replace a JSON larger than this many bytes by {@link truncatedPayload}. Set by the ingestion to
+   * {@link PAYLOAD_STORE_MAX_BYTES} (SR-126); not set for snapshots, whose state must be stored whole.
+   */
+  readonly maxBytes?: number;
 }
 
 /**
@@ -62,7 +89,11 @@ export function encodePayload(
   payload: JsonObject,
   options: EncodePayloadOptions = {},
 ): EncodedPayload {
-  const json = Buffer.from(JSON.stringify(payload), 'utf8');
+  const text = JSON.stringify(payload);
+  let json = Buffer.from(text, 'utf8');
+  if (options.maxBytes !== undefined && json.length > options.maxBytes) {
+    json = Buffer.from(JSON.stringify(truncatedPayload(text, json.length)), 'utf8');
+  }
   if (json.length < (options.threshold ?? PAYLOAD_COMPRESS_THRESHOLD)) {
     return { enc: PAYLOAD_ENC_JSON, data: json };
   }

@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import type { EscritorioDb } from '../client.ts';
+import { removeBackups } from '../backup.ts';
 import { clearIngestCaches } from '../ingest/state.ts';
 import { withSecureDelete } from '../ingest/secure-delete.ts';
 import { RepoError } from './errors.ts';
@@ -19,7 +20,7 @@ import { prepared } from './event-reader.ts';
  *     (cascade: agents, snapshots, aggregates, tasks, waves);
  *  4. the project row;
  *  5. `PRAGMA incremental_vacuum` (or a full `VACUUM`) and `wal_checkpoint(TRUNCATE)`: the file shrinks and the
- *     old text is not left in the `-wal` either.
+ *     old text is not left in the `-wal` either; the backups made before migrations (`<db>.bak-v*`) are removed.
  * Interrupted half way (crash, error), the project still exists and calling it again finishes the job.
  */
 
@@ -196,6 +197,8 @@ export function deleteProject(
 
       runVacuum(db, vacuum);
       report('vacuum');
+      // The copies made before migrations (SR-127) hold the deleted project too (SR-125, DB-08).
+      if (db.path !== ':memory:' && db.path !== '') removeBackups(db.path);
       const walTruncated = truncateWal(db);
       report('checkpoint');
 

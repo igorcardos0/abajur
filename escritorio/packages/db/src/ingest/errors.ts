@@ -13,6 +13,8 @@ export type IngestErrorCode =
   | 'NESTED_TRANSACTION'
   /** Read-only handle. */
   | 'READ_ONLY'
+  /** The event at `index` is not a `RedactedEvent` verified by `@escritorio/core` (SR-129, SEC-041): nothing was written. */
+  | 'NOT_REDACTED'
   /** Any other SQLite failure (disk full, I/O, corruption): the batch was rolled back; see `sqliteCode`. */
   | 'FAILED';
 

@@ -1,8 +1,7 @@
 import { ReplaySnapshotSchema, type JsonObject, type NormalizedEvent } from '@escritorio/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
-import { counterIds, makeEvent, mulberry32, must, sessionId } from '../ingest/test-utils.ts';
+import { ingestTrusted as ingestBatch, counterIds, makeEvent, mulberry32, must, sessionId } from '../ingest/test-utils.ts';
 import { readFixtureEvents } from '../test-support.ts';
 import { RepoError } from './errors.ts';
 import {

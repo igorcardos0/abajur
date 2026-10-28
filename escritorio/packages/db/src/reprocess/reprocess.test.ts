@@ -1,8 +1,8 @@
 import type { JsonObject, JsonValue } from '@escritorio/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
 import {
+  ingestTrusted as ingestBatch,
   counterIds,
   digestDb,
   fileContains,

@@ -17,6 +17,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import type { JsonObject, NormalizedEvent } from '@escritorio/contracts';
 import { openDatabase, type EscritorioDb } from '../src/client.ts';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { ingestBatch } from '../src/ingest/index.ts';
 import { loadReplay } from '../src/repos/replay.ts';
 import { getSnapshotAtOrBefore, readEventsAfter, saveSnapshot } from '../src/repos/snapshots.ts';
@@ -103,7 +104,13 @@ function build(scale: number, force: boolean, schemaVersion: number): Dataset {
   const db = openDatabase({ path });
   const first = Date.parse(defined(base[0]).ts);
   const options = { newId: () => '01900000-0000-7000-8000-000000000001', now: () => first };
-  for (let i = 0; i < base.length; i += 500) ingestBatch(db, base.slice(i, i + 500), options);
+  for (let i = 0; i < base.length; i += 500) {
+    ingestBatch(
+      db,
+      base.slice(i, i + 500).map((e) => trustRedacted(e, 'fixture')),
+      options,
+    );
+  }
   const sessionId = defined(base[0]).session_id;
 
   const rows = db.sqlite

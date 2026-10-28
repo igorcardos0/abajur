@@ -52,6 +52,7 @@ sequenceDiagram
 
 | Garantia | Como | Provada por (`ingest-batch.test.ts`) |
 |---|---|---|
+| **Só evento mascarado (SR-129, SEC-041)** | o parâmetro é `readonly RedactedEvent[]` de `@escritorio/core`: um `NormalizedEvent` cru não compila. Em tempo de execução, `isRedacted` (registro do `core`) é conferido para o lote inteiro **antes** de abrir a transação; um evento sem marca dá `IngestError('NOT_REDACTED')` com o índice, sem escrever nada e sem conteúdo na mensagem. Testes e bancos usam `trustRedacted(e, 'fixture')`. | `hardening.test.ts`: `SR-129` |
 | **Idempotência** | `INSERT ... ON CONFLICT DO NOTHING` nas duas únicas (`event_id`, `dedup_key`). O mesmo lote 2x, 5x ou em pedaços que se sobrepõem deixa o banco idêntico (digest de todas as tabelas). | `the same batch 2x and 5x ...`, `overlapping batches ...` |
 | **Deduplicação entre origens (REC-07)** | `dedupKey(e)` do contrato: `PreToolUse` do hook e `tool_start` do SDK/transcript do mesmo `tool_use_id` valem um evento; `usage` por `message_id`; `agent_start` hook + `task_started` SDK; `session_start` do SDK repetido a cada turno. **O primeiro que chega vale**; o resto é contado (`duplicate_event_id` quando o mesmo evento foi reenviado, `duplicate_dedup_key` quando é outra origem do mesmo fato). | `deduplication across sources`, fixtures |
 | **Atomicidade** | um lote = uma transação `BEGIN IMMEDIATE`. Qualquer erro desfaz o lote inteiro e vira `IngestError` com `index` do evento culpado; nunca fica transação aberta nem cache sujo. | `a poison event ... rolls the whole batch back` |
@@ -70,6 +71,7 @@ sequenceDiagram
 | `agents.first_ms`, `last_ms` | `min` / `max` por agente; `agents.agent_type` = primeiro valor que aparece (`COALESCE`); thread principal = `agent_id ''` |
 | `sessions.first_prompt` | o `prompt` **mais antigo por `(ts, chegada)`** da thread principal cujo `payload.prompt` é texto não vazio, cortado em **200 caracteres** (pontos de código, sem partir par substituto). Um prompt que chega depois mas é mais antigo substitui (releitura das linhas do banco). Prompt de subagente, vazio ou não texto é ignorado. |
 | `origin` | vira `hosted` se algum evento tem `source: 'sdk'` ou é `user_action create_session`; nunca volta a `external` |
+| `status` (sessão hospedada) | **SR-049 / SEC-046:** numa sessão `hosted` (já era, ou virou neste lote) só eventos com `source` `sdk` ou `app` movem o `status`. Um `session_end` do spool que cite o `session_id` de uma sessão hospedada é gravado (a marca de "não confirmado" é o próprio `events.source`), mas não muda o estado. Vale em qualquer ordem dentro do lote ou entre lotes. |
 | `status` | `session_start → active`, `session_end → ended`, `user_action stop_session` com `outcome applied → stopped`; nada mais muda o status (`idle`, `waiting_user`, `stopping` são do app, `setSessionLiveState`). Entre os eventos de status do lote vale o de maior `ts`; e só vale se não for **mais antigo** que o último evento que a sessão já tinha (um `session_start` atrasado não ressuscita uma sessão encerrada). |
 | `agg_state` | `'dirty'` |
 | `replay_snapshots` | apaga os da sessão com `anchor_ts_ms >` (menor `ts` inserido na sessão neste lote) — ver §3 |
@@ -150,8 +152,9 @@ Passos: `secure_delete = ON` na conexão (restaurado); `wal_checkpoint(TRUNCATE)
 // Worker de ingestão: UM handle por thread (o handle não atravessa threads).
 const db = openDatabase({ path });          // WAL, synchronous NORMAL, migrações
 const options = { validate: false };        // o evento já foi validado e mascarado antes
+// Disco: const { level } = diskSpaceLevel(path); 'low' avisa a UI; 'critical' => { ...options, metadataOnly: true } e notifica (SR-126)
 
-function flush(batch: NormalizedEvent[]): void {
+function flush(batch: readonly RedactedEvent[]): void {   // SR-129: o tipo é de @escritorio/core; evento cru não compila
   try {
     const r = ingestBatch(db, batch, options);
     // r.inserted_event_ids = o que é novo (transmita só estes para a UI);
@@ -162,6 +165,7 @@ function flush(batch: NormalizedEvent[]): void {
     switch (e.code) {
       case 'BUSY': /* esperar e repetir o mesmo lote (nada foi escrito) */ break;
       case 'REJECTED_EVENT': /* evento envenenado: bisseccione por e.index, ponha o culpado em quarentena */ break;
+      case 'NOT_REDACTED': /* bug do chamador: evento sem passar pelo redact. Nada foi escrito; não repita o lote */ break;
       case 'INVALID_EVENT': /* só com validate: true; mesmo tratamento */ break;
       default: /* FAILED: pare, alerte (disco cheio, I/O), não avance o checkpoint */
     }

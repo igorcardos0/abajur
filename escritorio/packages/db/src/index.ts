@@ -3,7 +3,9 @@
  * Docs: docs/dados/{modelo,ingestao,metricas,qualidade}.md. Every function is synchronous and takes the
  * handle ({@link EscritorioDb}) as its first parameter; the app owns the path of the file.
  */
+export * from './backup.ts';
 export * from './client.ts';
+export * from './disk.ts';
 export * from './migrate.ts';
 export * from './mapping.ts';
 export * from './payload-codec.ts';

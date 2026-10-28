@@ -3,7 +3,7 @@ import type { EscritorioDb } from '../client.ts';
 import { recomputeFirstPrompt, truncateChars } from '../ingest/refs.ts';
 import { withSecureDelete } from '../ingest/secure-delete.ts';
 import { handleState } from '../ingest/state.ts';
-import { decodePayload, encodePayload } from '../payload-codec.ts';
+import { PAYLOAD_STORE_MAX_BYTES, decodePayload, encodePayload } from '../payload-codec.ts';
 import { runVacuum, truncateWal, type VacuumMode } from '../repos/delete-project.ts';
 import { RepoError } from '../repos/errors.ts';
 import { prepared } from '../repos/event-reader.ts';
@@ -348,7 +348,7 @@ export function reprocessRedaction(db: EscritorioDb, options: ReprocessOptions):
                 continue;
               }
               if (d.payload !== null) {
-                const encoded = encodePayload(d.payload);
+                const encoded = encodePayload(d.payload, { maxBytes: PAYLOAD_STORE_MAX_BYTES });
                 updPayload.run(encoded.enc, encoded.data, d.row.seq);
               }
               if (d.changedTarget || d.changedPayload) {

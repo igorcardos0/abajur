@@ -1,8 +1,7 @@
 import { NormalizedEventSchema, type NormalizedEvent } from '@escritorio/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
-import { BASE_TS, counterIds, eventId, makeEvent, must, sessionId } from '../ingest/test-utils.ts';
+import { ingestTrusted as ingestBatch, BASE_TS, counterIds, eventId, makeEvent, must, sessionId } from '../ingest/test-utils.ts';
 import { readFixtureEvents } from '../test-support.ts';
 import { decodeCursor, encodeCursor, pageLimit } from './cursor.ts';
 import { RepoError } from './errors.ts';

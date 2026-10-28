@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
 import { handleState } from '../ingest/state.ts';
-import { counterIds, must } from '../ingest/test-utils.ts';
+import { ingestTrusted as ingestBatch, counterIds, must } from '../ingest/test-utils.ts';
 import { cloneSession, readFixtureEvents } from '../test-support.ts';
 import { buildEventsSql, sessionContext, type EventQuery } from './event-reader.ts';
 import { SESSION_SELECT } from './sessions.ts';

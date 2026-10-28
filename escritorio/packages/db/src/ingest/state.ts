@@ -89,7 +89,7 @@ function prepareAll(sqlite: Database.Database): IngestStatements {
     ),
     selSession: p('SELECT id, project_ref FROM sessions WHERE session_id = ?'),
     selSessionState: p(
-      'SELECT last_event_ms, first_prompt IS NULL AS no_prompt FROM sessions WHERE id = ?',
+      "SELECT last_event_ms, first_prompt IS NULL AS no_prompt, origin = 'hosted' AS was_hosted FROM sessions WHERE id = ?",
     ),
     insSession: p(
       `INSERT INTO sessions (session_id, project_ref, origin, status, started_ms, last_event_ms, created_ms)

@@ -19,6 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { dedupKey } from '@escritorio/contracts';
 import { openDatabase } from '../src/client.ts';
+import { trustRedacted } from '@escritorio/core/trusted';
 import { ingestBatch } from '../src/ingest/index.ts';
 import {
   OUT_DIR,
@@ -147,7 +148,7 @@ function main(): void {
     const uuids = seededUuids(seedNumber * 1000 + copy);
     const events = cloneRun(base, length, seededSessionId(seedNumber, copy), copy * shift, uuids);
     for (let i = 0; i < events.length; i += BATCH) {
-      const batch = events.slice(i, i + BATCH);
+      const batch = events.slice(i, i + BATCH).map((e) => trustRedacted(e, 'fixture'));
       const r = ingestBatch(db, batch, options);
       stored += r.inserted;
       dropped += r.duplicate_dedup_key + r.duplicate_event_id;

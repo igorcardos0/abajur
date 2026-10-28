@@ -1,8 +1,7 @@
 import type { NormalizedEvent } from '@escritorio/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase } from '../client.ts';
-import { ingestBatch } from '../ingest/index.ts';
-import { counterIds, must } from '../ingest/test-utils.ts';
+import { ingestTrusted as ingestBatch, counterIds, must } from '../ingest/test-utils.ts';
 import { readFixtureEvents } from '../test-support.ts';
 import { RepoError } from './errors.ts';
 import { loadReplay } from './replay.ts';

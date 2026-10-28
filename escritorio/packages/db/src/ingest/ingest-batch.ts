@@ -1,7 +1,9 @@
 import { NormalizedEventSchema, uuidv7, type NormalizedEvent } from '@escritorio/contracts';
+import type { RedactedEvent } from '@escritorio/core';
+import { isRedacted } from '@escritorio/core/trusted';
 import type { EscritorioDb } from '../client.ts';
 import { MappingError, agentColumnOf, agentRefOf, toEventRow } from '../mapping.ts';
-import { encodePayload } from '../payload-codec.ts';
+import { PAYLOAD_STORE_MAX_BYTES, encodePayload, metadataOnlyPayload } from '../payload-codec.ts';
 import {
   IngestError,
   constraintNameOf,
@@ -27,7 +29,8 @@ import {
 } from './state.ts';
 
 /*
- * ingestBatch: `NormalizedEvent[]` -> database, one transaction per batch (BEGIN IMMEDIATE).
+ * ingestBatch: `RedactedEvent[]` -> database (SR-129: a raw `NormalizedEvent` does not compile and, if cast, is
+ * refused at runtime with NOT_REDACTED before anything is written), one transaction per batch (BEGIN IMMEDIATE).
  * Semantics are written down in docs/dados/ingestao.md; the short version:
  *  - idempotent: ON CONFLICT DO NOTHING on `event_id` and on `dedup_key`; the first event to arrive wins;
  *  - atomic: any failure rolls the whole batch back and surfaces as an IngestError (`index` = offending event);
@@ -42,6 +45,11 @@ export interface IngestOptions {
   readonly newId?: () => string;
   /** Clock for `created_ms` columns. Default `Date.now`. */
   readonly now?: () => number;
+  /**
+   * Disk nearly full (`diskSpaceLevel(...).level === 'critical'`, SR-126): store the events but not their payloads
+   * (a marker with the original size instead) nor the first-prompt text. Default `false`.
+   */
+  readonly metadataOnly?: boolean;
 }
 
 export interface IngestResult {
@@ -93,6 +101,8 @@ interface SessionBatch {
   readonly prevLast: number;
   /** `first_prompt IS NULL` before this batch. */
   readonly noPrompt: boolean;
+  /** The session was already hosted (`origin = 'hosted'`) before this batch. */
+  readonly wasHosted: boolean;
   readonly agents: Map<string, AgentBatch>;
   inserted: number;
   minTs: number;
@@ -100,6 +110,9 @@ interface SessionBatch {
   hosted: boolean;
   status: string | null;
   statusTs: number;
+  /** Same as `status`, but only from events of a source that may confirm state (`sdk`, `app`): SEC-046. */
+  trustedStatus: string | null;
+  trustedStatusTs: number;
   prompt: PromptCandidate | null;
 }
 
@@ -115,6 +128,18 @@ function statusOf(event: NormalizedEvent): string | null {
     return 'stopped';
   }
   return null;
+}
+
+/** Fail-closed runtime half of SR-129: every event must be registered by `@escritorio/core` as masked. */
+function requireRedacted(events: readonly unknown[]): void {
+  for (let index = 0; index < events.length; index += 1) {
+    if (isRedacted(events[index])) continue;
+    throw new IngestError(
+      'NOT_REDACTED',
+      `event at index ${String(index)} was not masked by redact (RedactedEvent required); nothing was written`,
+      { index },
+    );
+  }
 }
 
 function validateAll(events: readonly NormalizedEvent[]): void {
@@ -161,7 +186,7 @@ function openSession(
     }
   }
   if (ref !== undefined) {
-    const prev = stmts.selSessionState.get(ref.id) as { last_event_ms: number; no_prompt: number };
+    const prev = stmts.selSessionState.get(ref.id) as { last_event_ms: number; no_prompt: number; was_hosted: number };
     return {
       sessionId: event.session_id,
       ref: ref.id,
@@ -170,6 +195,7 @@ function openSession(
       createdProjectRef: null,
       prevLast: prev.last_event_ms,
       noPrompt: prev.no_prompt === 1,
+      wasHosted: prev.was_hosted === 1,
       agents: new Map(),
       inserted: 0,
       minTs: Number.POSITIVE_INFINITY,
@@ -177,6 +203,8 @@ function openSession(
       hosted: false,
       status: null,
       statusTs: Number.NEGATIVE_INFINITY,
+      trustedStatus: null,
+      trustedStatusTs: Number.NEGATIVE_INFINITY,
       prompt: null,
     };
   }
@@ -202,6 +230,7 @@ function openSession(
     createdProjectRef: project.created ? project.id : null,
     prevLast: -1,
     noPrompt: true,
+    wasHosted: false,
     agents: new Map(),
     inserted: 0,
     minTs: Number.POSITIVE_INFINITY,
@@ -209,6 +238,8 @@ function openSession(
     hosted: false,
     status: null,
     statusTs: Number.NEGATIVE_INFINITY,
+    trustedStatus: null,
+    trustedStatusTs: Number.NEGATIVE_INFINITY,
     prompt: null,
   };
 }
@@ -222,7 +253,7 @@ interface Counters {
 
 function runBatch(
   state: HandleState,
-  events: readonly NormalizedEvent[],
+  events: readonly RedactedEvent[],
   options: IngestOptions,
 ): IngestResult {
   const stmts = state.stmts;
@@ -319,7 +350,13 @@ function runBatch(
       }
 
       const seq = result.lastInsertRowid;
-      const encoded = encodePayload(mapping.payload);
+      const metadataOnly = options.metadataOnly === true;
+      const encoded = encodePayload(
+        metadataOnly
+          ? metadataOnlyPayload(Buffer.byteLength(JSON.stringify(mapping.payload), 'utf8'))
+          : mapping.payload,
+        { maxBytes: PAYLOAD_STORE_MAX_BYTES },
+      );
       stmts.insPayload.run(seq, encoded.enc, encoded.data);
       const ua = mapping.userAction;
       if (ua !== null) {
@@ -345,7 +382,11 @@ function runBatch(
         sb.status = status;
         sb.statusTs = ts;
       }
-      if (event.kind === 'prompt' && agentColumnOf(event.agent_id) === '') {
+      if (status !== null && (event.source === 'sdk' || event.source === 'app') && ts >= sb.trustedStatusTs) {
+        sb.trustedStatus = status;
+        sb.trustedStatusTs = ts;
+      }
+      if (!metadataOnly && event.kind === 'prompt' && agentColumnOf(event.agent_id) === '') {
         const text = promptTextOf(event.payload);
         if (text !== null && (sb.prompt === null || ts < sb.prompt.ts)) sb.prompt = { ts, text };
       }
@@ -397,14 +438,19 @@ function runBatch(
         counters.snapshotsInvalidated += dropped;
       }
       // A status event counts only when it is not older than what the session already knows.
-      const applyStatus = sb.status !== null && (sb.created || sb.statusTs >= sb.prevLast);
+      // SEC-046 / SR-049: in a hosted session only `sdk` and `app` events move the status; what the spool (or the
+      // control http) says about it is kept as events (`source`) but never decides the state.
+      const hostedNow = sb.wasHosted || sb.hosted;
+      const status = hostedNow ? sb.trustedStatus : sb.status;
+      const statusTs = hostedNow ? sb.trustedStatusTs : sb.statusTs;
+      const applyStatus = status !== null && (sb.created || statusTs >= sb.prevLast);
       stmts.updSession.run({
         id: sb.ref,
         created: sb.created ? 1 : 0,
         count: sb.inserted,
         min_ts: sb.minTs,
         max_ts: sb.maxTs,
-        status: applyStatus ? sb.status : null,
+        status: applyStatus ? status : null,
         hosted: sb.hosted ? 1 : 0,
         first_prompt: sb.prompt?.text ?? null,
       });
@@ -487,15 +533,16 @@ function stillOpen(sqlite: { readonly inTransaction: boolean }): boolean {
  * events (idempotent), with overlapping batches, or after a crash: duplicates are counted, never an error.
  *
  * Throws {@link IngestError} (and leaves nothing written, no transaction open) when:
- * `validate` finds an invalid event, an event cannot be mapped or violates a CHECK (poison event: the caller can
+ * an event is not a verified `RedactedEvent` (`NOT_REDACTED`), `validate` finds an invalid event, an event cannot be mapped or violates a CHECK (poison event: the caller can
  * bisect on `error.index`), the write lock is not obtained within `busy_timeout` (`BUSY`), or SQLite fails.
  */
 export function ingestBatch(
   db: EscritorioDb,
-  events: readonly NormalizedEvent[],
+  events: readonly RedactedEvent[],
   options: IngestOptions = {},
 ): IngestResult {
   if (db.readOnly) throw new IngestError('READ_ONLY', 'cannot ingest through a read-only handle');
+  requireRedacted(events);
   if (options.validate === true) validateAll(events);
   if (events.length === 0) {
     return {

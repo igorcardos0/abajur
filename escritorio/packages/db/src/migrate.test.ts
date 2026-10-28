@@ -378,7 +378,7 @@ describe('existing database file', () => {
     const file = join(work, 'b.db');
     const a = new Database(file);
     const b = new Database(file);
-    expect(migrateUp(a).versions).toEqual([1]);
+    expect(migrateUp(a).versions).toEqual(loadMigrationFiles().map((f) => f.version));
     expect(migrateUp(b).versions).toEqual([]);
     a.close();
     b.close();

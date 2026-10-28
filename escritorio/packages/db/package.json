@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@escritorio/contracts": "workspace:*",
+    "@escritorio/core": "workspace:*",
     "better-sqlite3": "catalog:",
     "drizzle-orm": "catalog:"
   }
