@@ -141,3 +141,21 @@ Decisões do techlead (o usuário revisa):
 - **Riscos aceitos (decididos pelo techlead).**
   - C-20 (contagem da pausa some ao trocar de aba) fica para a próxima.
   - O `prettier --check` da raiz já falhava no HEAD em 101 arquivos que não foram tocados. Só os arquivos alterados foram formatados.
+
+### R29: instalador (2026-10-29, 05:24)
+- Gerado pelo `pnpm dist` a partir do HEAD `bd9d2e8` (árvore limpa, `headDirty: false`), em 851 s. O cargo recompilou os hooks com a negação nova do Parar.
+- Release: `apps/desktop/release/release/Abajur-Setup-0.1.0.exe`, 200 924 826 bytes, sha256 `29690904df0c782ee6ad09fd84d94d39bc10123c071171c16e6754315bf3ee7e`.
+- Teste (não distribuir): `apps/desktop/release/test/Abajur-Teste-Setup-0.1.0.exe`, 200 888 437 bytes, sha256 `a305177a90fa80e409aa159e682841ec725fdd07cc1e147df357a8398932ee96`.
+- Checagens:
+  - fuses 7/7 PASS nos dois sabores;
+  - `build-stamp check` OK (HEAD `bd9d2e8316`, fontes `768ca79e1f80`);
+  - o `escritorio-hook-ctl.exe` staged tem a mensagem nova, e a "via Escritório" sumiu.
+- **Não rodado:** o `smoke-installed`.
+  - O sabor de teste precisa do pipe de controle, que está com o Abajur de produção aberto do usuário.
+  - O sabor release é recusado por regra quando já há uma instalação real.
+  - Fica para a janela com o app fechado.
+- Incidente registrado: o `turbo run test` da raiz rodou também o pacote `@escritorio/e2e` por 28 min, contra o `dist` antigo e com o app de produção aberto.
+  - 171 passaram e 24 falharam (build velho e pipe ocupado).
+  - Conferido: o app do usuário seguiu aberto, e o `.abajur` real não ganhou arquivo de teste.
+  - As 4 imagens de referência visual que o E2E criou foram apagadas, sem commit.
+  - Lição na memória: usar `--filter=!@escritorio/e2e`.
