@@ -9,10 +9,12 @@ import {
   useMemo,
   useRef,
   useState,
+  Suspense,
   type ReactNode,
 } from 'react';
 
 import { ToastDock } from '@/components/feedback/toast';
+import { TeamChat } from '@/components/team-chat/team-chat';
 import { t } from '@/lib/i18n';
 import { usePrefs } from '@/lib/prefs';
 import { cycleRegion, useShortcut } from '@/lib/shortcuts';
@@ -150,6 +152,10 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
           </div>
         </div>
       </div>
+      {/* "Conversa do time": floats at the bottom right on every screen (it reads the route's session id). */}
+      <Suspense fallback={null}>
+        <TeamChat overview={overview} />
+      </Suspense>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </ShellActionsContext.Provider>
   );

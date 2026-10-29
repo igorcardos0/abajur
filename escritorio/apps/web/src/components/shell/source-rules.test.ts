@@ -26,6 +26,7 @@ const OWNED = [
   'components/building',
   'components/office',
   'components/replay',
+  'components/team-chat',
   'lib/prefs',
   'lib/format',
   'lib/shortcuts',

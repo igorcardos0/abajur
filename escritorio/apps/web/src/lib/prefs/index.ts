@@ -31,6 +31,8 @@ export interface UiPrefs {
    * that it starts collapsed (the user can still open it).
    */
   readonly agentGuideSeen: boolean;
+  /** "Conversa do time" (2026-10-29): the floating chat of the agents is open (otherwise only its button shows). */
+  readonly teamChatOpen: boolean;
 }
 
 export const DEFAULT_PREFS: UiPrefs = {
@@ -47,6 +49,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   buildingProject: 'all',
   historyPeriod: 30,
   agentGuideSeen: false,
+  teamChatOpen: true,
 };
 
 export const PREFS_STORAGE_KEY = 'escritorio.ui-prefs.v1';
@@ -72,6 +75,7 @@ const VALIDATORS: Validators = {
   buildingProject: (v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64,
   historyPeriod: oneOf<7 | 30 | 'all'>(7, 30, 'all'),
   agentGuideSeen: isBool,
+  teamChatOpen: isBool,
 };
 
 function merge(base: UiPrefs, source: Readonly<Record<string, unknown>>): UiPrefs {

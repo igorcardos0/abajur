@@ -134,6 +134,26 @@ export const ipcModuleMock = {
       };
     }, [method]);
   },
+  // Paged reads (the "Conversa do time" in the shell): the answer set with `setQuery` is the whole list, already complete.
+  useIpcPages: (method: string, input: unknown) => {
+    if (input !== null) ipcState.calls.push({ method, input });
+    const responder = input === null ? undefined : ipcState.responses.get(method);
+    const state: QueryState<unknown> =
+      responder === undefined
+        ? LOADING
+        : typeof responder === 'function'
+          ? responder(input)
+          : responder;
+    const base = { truncated: false, refetch: ipcState.refetch };
+    if (state.status === 'ready') {
+      const data = state.data as { readonly items?: readonly unknown[] };
+      return { ...base, status: 'ready', items: data.items ?? [], complete: true, problem: null };
+    }
+    if (state.status === 'error') {
+      return { ...base, status: 'error', items: [], complete: true, problem: state.problem };
+    }
+    return { ...base, status: 'loading', items: [], complete: false, problem: null };
+  },
   useConnectionState: () => ipcState.connection,
   useIpcLink: (): IpcLink => ipcState.link,
   isFixtureAdapter: (): boolean => ipcState.fixtureAdapter,

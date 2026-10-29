@@ -50,3 +50,18 @@
 :root[data-motion='reduce'] .motion-safe-anim {
   animation: none;
 }
+
+/* "Conversa do time": floats at the bottom right of the window and steps left of the agent panel while the panel is open,
+   so it never covers the panel's message box (USO-02: an overlay never covers an action button). */
+[data-team-chat] {
+  right: var(--esc-space-gutter-page-compact);
+  bottom: var(--esc-space-gutter-page-compact);
+}
+body:has([data-region='panel']) [data-team-chat] {
+  right: calc(var(--esc-panel-width-standard) + var(--esc-space-gutter-page-compact));
+}
+@media (width >= 100rem) {
+  body:has([data-region='panel']) [data-team-chat] {
+    right: calc(var(--esc-panel-width-wide) + var(--esc-space-gutter-page-compact));
+  }
+}

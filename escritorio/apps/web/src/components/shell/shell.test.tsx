@@ -32,6 +32,7 @@ let pathname = '/';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
   usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 beforeEach(() => {
