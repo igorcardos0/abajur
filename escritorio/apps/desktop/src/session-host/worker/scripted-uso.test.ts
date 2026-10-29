@@ -92,7 +92,7 @@ function toolResults(port: MemoryPort): Map<string, string> {
 }
 
 describe('scripted SDK + host: the session rules of USO-05', () => {
-  it('Write approved for the session covers the next Write in the folder, not .git; wc:* covers wc again', async () => {
+  it('Write approved for the session covers the next Write in the folder, not .git; an exact command rule covers only the identical command', async () => {
     const file = (name: string) => `${FAKE_CWD}\\${name}`;
     const script = parseTestSdkScript({
       version: 1,
@@ -125,16 +125,18 @@ describe('scripted SDK + host: the session rules of USO-05', () => {
           input: { command: 'wc ola.txt' },
         },
         {
+          // The same command as toolu_b1: the exact session rule covers it (no card).
           type: 'permission',
           toolUseId: 'toolu_b2',
           toolName: 'Bash',
-          input: { command: 'wc ola2.txt' },
+          input: { command: 'wc ola.txt' },
         },
         {
+          // A different command (an option added): the exact rule does NOT cover it — no prefix rule anymore.
           type: 'permission',
           toolUseId: 'toolu_b3',
           toolName: 'Bash',
-          input: { command: 'wc -c ola2.txt' },
+          input: { command: 'wc -c ola.txt' },
         },
         { type: 'result', text: 'pronto' },
       ],
@@ -160,15 +162,29 @@ describe('scripted SDK + host: the session rules of USO-05', () => {
 
     await until(() => cards(port).length === 3);
     const b1 = cards(port)[2];
-    expect(b1?.sessionRule).toMatchObject({
-      ruleContent: 'wc:*',
-      scope: 'command_prefix',
-      target: 'wc',
+    expect(b1?.toolUseId).toBe('toolu_b1');
+    expect(b1?.sessionRule).toEqual({
+      toolName: 'Bash',
+      ruleContent: 'wc ola.txt',
+      scope: 'command',
+      target: 'wc ola.txt',
     });
     await deliver(port, answer(b1, 'allow_session'));
-    // `wc ola2.txt` is covered; `wc -c ola2.txt` is covered by the prefix too (it starts with "wc ").
+    // The exact rule covers the identical command (toolu_b2, no card), but NOT a different one (toolu_b3, `-c` added):
+    // there is no prefix rule, so `wc -c ola.txt` asks again (USO-05-CORR, hole #1 closed).
+    await until(() => cards(port).length === 4);
+    const b3 = cards(port)[3];
+    expect(b3?.toolUseId).toBe('toolu_b3');
+    expect(toolResults(port).get('toolu_b2')).toBe('Permitido pela regra da sessão (roteiro).');
+    expect(b3?.sessionRule).toEqual({
+      toolName: 'Bash',
+      ruleContent: 'wc -c ola.txt',
+      scope: 'command',
+      target: 'wc -c ola.txt',
+    });
+    await deliver(port, answer(b3, 'allow_once'));
     await until(() => toolResults(port).has('toolu_b3'));
-    expect(cards(port)).toHaveLength(3);
+    expect(cards(port)).toHaveLength(4);
   });
 });
 

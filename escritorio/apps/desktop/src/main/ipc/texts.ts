@@ -129,7 +129,9 @@ export interface ConfirmText {
 }
 
 /**
- * USO-05: what the two new kinds of rule cover, in words (the rule itself, `Edit(//c/.../**)` or `wc:*`, is shown too).
+ * USO-05: what an `edit_folder` rule covers, in words (the rule itself, `Edit(//c/.../**)`, is shown too). A `command`
+ * rule (USO-05-CORR: always the exact command, no prefix rules anymore) needs no extra line: the "Regra: <comando>"
+ * line already says exactly what will run, and it only ever re-runs that identical command.
  * Not in the confirmacoes.md catalog yet: request to design (report).
  */
 function c1Coverage(scope: string | undefined, target: string | undefined): string {
@@ -139,9 +141,6 @@ function c1Coverage(scope: string | undefined, target: string | undefined): stri
       `Vale para criar e editar arquivos em ${pathText(target)} e nas subpastas. Arquivos sensíveis (.git, ` +
       '.claude, .vscode e outros) continuam pedindo.\n'
     );
-  }
-  if (scope === 'command_prefix') {
-    return `Vale para todo comando que começa com "${cutEnd(clean(target), 100)}", com qualquer argumento.\n`;
   }
   return '';
 }

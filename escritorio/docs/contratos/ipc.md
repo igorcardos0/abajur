@@ -24,9 +24,10 @@
   - **`AUTH_REQUIRED`** (401, "O Claude Code não está conectado"), problema novo do catálogo (USO-08): o host encerra a
     sessão hospedada quando o CLI diz que não tem login (ou recusa a chave), em `status.error` e em
     `session_end.payload.error_code` (ver `eventos.md`). O `detail` diz o que fazer (`claude` + `/login`, ou a Chave da API).
-  - **`SESSION_RULE_SCOPES`** ganha `command_prefix` (todo comando que começa com `target`; regra `<prefixo>:*`) e
-    `edit_folder` (criar e editar arquivos dentro da pasta da sessão `target`; regra `Edit(<pasta>/**)`). Um renderer que
-    não conhece o escopo lê as palavras de `toolName` + `ruleContent` (o de hoje já faz isso).
+  - **`SESSION_RULE_SCOPES`** ganha `edit_folder` (criar e editar arquivos dentro da pasta da sessão `target`; regra
+    `Edit(<pasta>/**)`). **USO-05-CORR (revisão de segurança)**: não há escopo `command_prefix` — o host nunca oferece
+    regra de prefixo de comando, só o comando exato (`command`). Um renderer que não conhece o escopo lê as palavras de
+    `toolName` + `ruleContent` (o de hoje já faz isso).
   - **`ProjectFolderInspection.otherSettings`** (opcional, até 100 itens de `{ file, name, value }`, USO-06): as chaves
     documentadas que só guardam dados (`model`, `language`, `outputStyle`...) com texto, mascaradas. Deixaram de ir em
     `hooks`.
@@ -220,19 +221,21 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
   envia `updatedPermissions` nem `suggestions`** (SR-093).
 - `PendingInteraction` = `{ requestId, toolUseId, sessionId, agentId, kind: permission|question, toolName, input (mascarado),
   inputSha256, questions?, title?, decisionReason?, sessionRule?, createdAt, expiresAt }`; `sessionRule` = `{ toolName,
-  ruleContent?, scope? (v1.4: command|domain|read_file|read_folder; USO-05: command_prefix|edit_folder), target? (v1.4)
+  ruleContent?, scope? (v1.4: command|domain|read_file|read_folder; USO-05: edit_folder; USO-05-CORR removeu command_prefix), target? (v1.4)
   }`, presente só quando o cartão oferece "aprovar para a sessão" (sem ele, o renderer não mostra o botão). Regras
   montadas pelo host:
-  - **Bash/PowerShell (USO-05, com a decisão de segurança da mesma noite)**: comando simples (uma chamada, sem `;`, `&`,
-    `|`, `<`, `>`, `$`, crase, parênteses, chaves, colchetes, `*`, `?`, `!`, `#`, `^`, quebra de linha, caractere
-    invisível ou bidi, aspas abertas; no PowerShell também `@` e as aspas e travessões tipográficos) de um programa **só de
-    leitura** da lista explícita (`ls`, `cat`, `head`, `tail`, `wc`, `od`, `cmp`, `diff`, `grep`, `stat`, `Get-ChildItem`,
-    `Get-Content`, `Test-Path`... `READ_ONLY_PROGRAMS` em `session-host/command-rules.ts`) **sem nenhuma opção** (nenhuma
-    palavra começa com `-`) → o prefixo do programa, `wc:*` (`command_prefix`). Qualquer outro comando simples → o
-    comando **exato** (`command`): `git` (pager, `--output=`, drivers), quem roda código do projeto (`npm run`, `cargo
-    test`, `go test`, `make`, `pytest`, `vitest`...), um programa da lista com opção. Comando composto, metacaractere ou
-    programa perigoso (`rm`, `del`, `format`, `curl`, `wget`, `powershell`, `node`, `python`, `sed`, `find`, `Remove-Item`,
-    `iex`, `Start-Process`... `DANGEROUS_PROGRAMS`) → sem regra.
+  - **Bash/PowerShell (USO-05 + USO-05-CORR, revisão de segurança)**: só o comando **exato** (`command`), nunca prefixo, e
+    **só** (allowlist fechada, default-deny) para um programa de leitura pura: `ls`, `cat`, `head`, `tail`, `wc`, `stat`,
+    `pwd`, `echo`, `which`, `file`, `du`, `df`, `tree`, `grep`; `Get-Content`, `Get-ChildItem`, `Test-Path`,
+    `Get-Location`, `Get-Item`, `Select-String`, `Measure-Object` e seus aliases; `find` sem `-exec`/`-delete`/`-fprint*`,
+    `rg` sem `--pre`; `git` só nos subcomandos de leitura `status`/`log`/`diff`/`show`/`branch`/`rev-parse` e sem
+    `-c`/`--output`/`--ext-diff`/`--textconv`/`-C`/`--git-dir`... (`command-rules.ts`). **Sem regra** para todo o resto:
+    qualquer programa fora da lista (runners `npm`/`pnpm`/`cargo`/`pytest`..., interpretadores, `pip`, `uvx`, `conda`,
+    `pre-commit`...), `git` com subcomando de escrita ou flag proibida, comando composto ou com metacaractere (`;`, `&`,
+    `|`, `<`, `>`, `$`, crase, parênteses, chaves, colchetes, `*`, `?`, `!`, `#`, `^`, quebra de linha, invisível/bidi,
+    aspas abertas; no PowerShell também `@` e as aspas/travessões tipográficos), ou programa chamado por caminho/aspas/
+    atribuição. Um prefixo deixaria a chamada seguinte alcançar outro caminho (UNC, dispositivo, provider `HKLM:`/`Env:`/
+    `Cert:`) ou uma opção de pager/exec; por isso só o comando exato, e só da allowlist.
   - WebFetch = `domain:<host>`; Read = o arquivo exato, `Read(//c/...)`; Glob/Grep com `path` = a pasta, `Read(//c/.../**)`
     (só leitura).
   - **Write/Edit/MultiEdit/NotebookEdit (USO-05)**: arquivo estritamente dentro da pasta da sessão → `Edit(<pasta>/**)`

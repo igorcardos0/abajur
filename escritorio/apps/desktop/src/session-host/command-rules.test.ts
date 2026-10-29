@@ -1,108 +1,148 @@
-// USO-05 with the security decision of 2026-10-28: the prefix rule only for read-only programs called with no option;
-// the exact command for every other simple command; nothing for a compound command or a dangerous program. One
-// negative test per vector the review named (argument injection into a prefix: `git` with pager/`--output=`/drivers,
-// programs that run code of the project, test runners, `rg --pre`, `sort -o`...).
+// USO-05-CORR (2026-10-28, security review): a closed ALLOWLIST, default-deny. "Aprovar para esta sessão" is offered,
+// always with the EXACT command (no prefix rules), ONLY for a pure-read program on the allowlist (and `git` only for a
+// read-only subcommand without a flag that runs code). Every other command gets only "aprovar só desta vez".
+// The review's named breaches (python3.12, pip, ipython, jupyter, uvx, pipx, conda, pre-commit, `git -c core.pager=…`)
+// must each give `undefined`; the allowed commands must give the exact rule.
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildCommandSessionRule,
-  commandRuleCovers,
-  DANGEROUS_PROGRAMS,
-  READ_ONLY_PROGRAMS,
-  splitWords,
-} from './command-rules.ts';
+import { buildCommandSessionRule, commandRuleCovers, splitWords } from './command-rules.ts';
 
-const prefix = (toolName: 'Bash' | 'PowerShell', word: string) => ({
-  rule: { toolName, ruleContent: `${word}:*` },
-  scope: 'command_prefix',
-  target: word,
-});
 const exact = (toolName: 'Bash' | 'PowerShell', command: string) => ({
   rule: { toolName, ruleContent: command },
   scope: 'command',
   target: command,
 });
 
-describe('prefix: read-only program, no option', () => {
+describe('allowlist: a pure-read program gets the exact command', () => {
   it.each([
-    ['Bash', 'wc ola.txt', 'wc'],
-    ['Bash', 'od ola.txt', 'od'],
-    ['Bash', 'cmp ola.txt ola2.txt', 'cmp'],
-    ['Bash', 'cat "C:/Users/igord/abajur-qa-teste/ola.txt"', 'cat'],
-    ['Bash', 'ls', 'ls'],
-    ['Bash', 'head notas.md', 'head'],
-    ['Bash', 'grep TODO src/app.ts', 'grep'],
-    ['PowerShell', 'Test-Path "C:\\Users\\igord\\abajur-qa-teste\\ola.txt"', 'Test-Path'],
-    ['PowerShell', 'Get-ChildItem C:\\Users\\igord\\abajur-qa-teste', 'Get-ChildItem'],
-    ['PowerShell', 'Get-Content .\\ola.txt', 'Get-Content'],
-    // An alias of an allowlisted cmdlet keeps its own spelling in the rule (the CLI folds aliases when it matches).
-    ['PowerShell', 'gci .', 'gci'],
-  ] as const)('%s %s -> %s:*', (tool, command, word) => {
-    expect(buildCommandSessionRule(tool, command)).toEqual(prefix(tool, word));
+    // Bash pure readers, with and without options (none can execute a file or write a re-runnable one).
+    ['Bash', 'ls'],
+    ['Bash', 'ls -la'],
+    ['Bash', 'cat "C:/Users/igord/abajur-qa-teste/ola.txt"'],
+    ['Bash', 'head notas.md'],
+    ['Bash', 'tail -n 5 log.txt'],
+    ['Bash', 'wc ola.txt'],
+    ['Bash', 'wc --files0-from=lista.txt'],
+    ['Bash', 'stat ola.txt'],
+    ['Bash', 'pwd'],
+    ['Bash', 'echo oi'],
+    ['Bash', 'which node'],
+    ['Bash', 'file relatorio.bin'],
+    ['Bash', 'du -sh .'],
+    ['Bash', 'df -h'],
+    ['Bash', 'tree -L 2'],
+    ['Bash', 'grep -r TODO .'],
+    // Bash readers reading a UNC/device path: the EXACT command only, never a prefix — a later call cannot reuse it.
+    ['Bash', 'cat //server/share/secret.txt'],
+    ['Bash', 'head //./pipe/segredo'],
+    // find and rg, without their exec options.
+    ['Bash', 'find . -type f'],
+    ['Bash', 'find . -name foo.ts'],
+    ['Bash', 'rg TODO'],
+    ['Bash', 'rg -i TODO src'],
+    // git read-only subcommands.
+    ['Bash', 'git status'],
+    ['Bash', 'git log --oneline'],
+    ['Bash', 'git diff'],
+    ['Bash', 'git diff HEAD~1 HEAD'],
+    ['Bash', 'git show HEAD'],
+    ['Bash', 'git rev-parse --show-toplevel'],
+    ['Bash', 'git branch'],
+    ['Bash', 'git branch -a'],
+    ['Bash', 'git --no-pager log'],
+    // PowerShell read cmdlets, their aliases, and a provider path pinned to the exact command.
+    ['PowerShell', 'Get-Content .\\ola.txt'],
+    ['PowerShell', 'Get-ChildItem C:\\Users\\igord\\abajur-qa-teste'],
+    ['PowerShell', 'Test-Path "C:\\Users\\igord\\ola.txt"'],
+    ['PowerShell', 'Get-Location'],
+    ['PowerShell', 'Get-Item .'],
+    ['PowerShell', 'Select-String -Path README.md -Pattern TODO'],
+    ['PowerShell', 'Measure-Object'],
+    ['PowerShell', 'gci .'],
+    ['PowerShell', 'cat .\\ola.txt'],
+    ['PowerShell', 'Get-Content HKLM:\\SOFTWARE\\Microsoft'],
+    ['PowerShell', 'Get-Content Env:\\USERPROFILE'],
+    ['PowerShell', 'git status'],
+  ] as const)('%s %s', (tool, command) => {
+    const offer = buildCommandSessionRule(tool, command);
+    expect(offer).toEqual(exact(tool, command));
+    // The security point: the scope is the exact command and the rule content is not a `<prefix>:*`.
+    expect(offer?.rule.ruleContent?.endsWith(':*')).toBe(false);
   });
 });
 
-describe('exact command: any option, or a program that is not read-only', () => {
+describe('the review named breaches get no session rule (hole #3: the denylist was incomplete)', () => {
   it.each([
-    // An option anywhere after an allowlisted program.
-    ['Bash', 'ls -la'],
-    ['Bash', 'wc --files0-from=lista.txt'],
-    ['Bash', 'grep -r TODO .'],
-    ['Bash', 'tail -n 5 log.txt'],
-    ['PowerShell', 'Get-ChildItem -Force'],
-    ['PowerShell', 'Get-Content ola.txt -Raw'],
-    ['PowerShell', 'Select-String -Path *.md -Pattern x'.replace('*', 'a')],
-    // git: pager, --output=, external diff/textconv drivers -> never a prefix, whatever the subcommand.
-    ['Bash', 'git status'],
-    ['Bash', 'git log'],
-    ['Bash', 'git diff'],
-    ['Bash', 'git show HEAD'],
-    ['Bash', 'git grep TODO'],
-    ['Bash', 'git log --output=C:/Users/igord/.bashrc'],
-    ['Bash', 'git diff --ext-diff'],
-    ['Bash', 'git grep --open-files-in-pager=calc.exe x'],
-    ['Bash', 'git show --textconv HEAD:x'],
+    ['Bash', 'python3.12 script.py'],
+    ['Bash', 'pip install requests'],
+    ['Bash', 'ipython'],
+    ['Bash', 'jupyter notebook'],
+    ['Bash', 'uvx ruff'],
+    ['Bash', 'pipx run black'],
+    ['Bash', 'conda activate base'],
+    ['Bash', 'pre-commit run'],
     ['Bash', 'git -c core.pager=calc.exe log'],
-    // Programs that run code of the project (scripts, tests, builds): only the exact command.
+    ['PowerShell', 'python3.12 script.py'],
+  ] as const)('%s %s -> no rule', (tool, command) => {
+    expect(buildCommandSessionRule(tool, command)).toBeUndefined();
+  });
+});
+
+describe('default-deny: everything off the allowlist gets no session rule', () => {
+  it.each([
+    // Programs that run code of the project (runners): off the allowlist, so no rule.
     ['Bash', 'npm run test'],
     ['Bash', 'npm test'],
-    ['Bash', 'pnpm test'],
     ['Bash', 'pnpm --filter @escritorio/desktop test'],
-    ['Bash', 'yarn lint'],
-    ['Bash', 'cargo run'],
-    ['Bash', 'cargo test'],
-    ['Bash', 'go run .'],
-    ['Bash', 'go test ./...'.replace('...', 'pkg')],
-    ['Bash', 'make'],
+    ['Bash', 'yarn build'],
     ['Bash', 'make test'],
-    ['Bash', 'pytest'],
+    ['Bash', 'pytest -k smoke'],
+    ['Bash', 'cargo test'],
+    ['Bash', 'go test ./pkg'],
     ['Bash', 'vitest run'],
     ['Bash', 'jest'],
     ['Bash', 'dotnet test'],
     ['Bash', 'tsc --noEmit'],
-    // Read tools that are NOT on the list (an option runs a program or writes a file).
-    ['Bash', 'rg TODO'],
-    ['Bash', 'rg --pre calc.exe TODO'],
-    ['Bash', 'sort nomes.txt'],
-    ['Bash', 'sort -o saida.txt nomes.txt'],
-    ['Bash', 'uniq a.txt b.txt'],
-    ['Bash', 'xxd a.bin b.txt'],
-    ['Bash', 'tree -o saida.txt'],
-    ['Bash', 'file -C -m magic'],
-    ['Bash', 'date'],
-    // `echo` would be the writer of a later `> arquivo`: exact only.
-    ['Bash', 'echo oi'],
-    ['PowerShell', 'Write-Output oi'],
-  ] as const)('%s %s', (tool, command) => {
-    expect(buildCommandSessionRule(tool, command)).toEqual(exact(tool, command));
-  });
-});
-
-describe('no rule at all', () => {
-  it.each([
-    // Compound commands and shell metacharacters.
-    ['Bash', 'wc ola.txt && rm -rf ~'],
-    ['Bash', 'wc ola.txt; rm -rf ~'],
+    ['Bash', 'eslint .'],
+    ['PowerShell', 'npm run test'],
+    // git: a write subcommand, a branch write, or a flag that runs code / relocates output.
+    ['Bash', 'git commit -m x'],
+    ['Bash', 'git push'],
+    ['Bash', 'git checkout main'],
+    ['Bash', 'git branch newbranch'],
+    ['Bash', 'git branch -d old'],
+    ['Bash', 'git branch -m old new'],
+    ['Bash', 'git -C /tmp status'],
+    ['Bash', 'git log --output=saida.txt'],
+    ['Bash', 'git diff --ext-diff'],
+    ['Bash', 'git show --textconv HEAD:x'],
+    ['Bash', 'git --git-dir=/other/.git log'],
+    ['Bash', 'git --exec-path=/tmp log'],
+    // find and rg with an option that runs a program or deletes.
+    ['Bash', 'find . -delete'],
+    ['Bash', 'find . -execdir rm .'],
+    ['Bash', 'find . -fprintf out x'],
+    ['Bash', 'rg --pre calc.exe TODO file'],
+    ['Bash', 'rg --hostname-bin /x TODO'],
+    // Dangerous programs are simply not on the allowlist.
+    ['Bash', 'rm -rf dist'],
+    ['Bash', 'curl https://exemplo.com'],
+    ['Bash', 'wget https://exemplo.com'],
+    ['Bash', 'node -e x'],
+    ['Bash', 'python script.py'],
+    ['Bash', 'bash -c x'],
+    ['Bash', 'cp a b'],
+    ['Bash', 'mv a b'],
+    ['Bash', 'ssh host'],
+    ['Bash', 'docker run imagem'],
+    ['PowerShell', 'Remove-Item x'],
+    ['PowerShell', 'rm x'],
+    ['PowerShell', 'Invoke-WebRequest https://exemplo.com'],
+    ['PowerShell', 'Start-Process calc.exe'],
+    ['PowerShell', 'Set-Content x y'],
+    // Compound commands and shell metacharacters (chaining, redirection, substitution).
+    ['Bash', 'cat a && rm -rf ~'],
+    ['Bash', 'cat a; rm -rf ~'],
     ['Bash', 'cat a | sh'],
     ['Bash', 'cat a > b'],
     ['Bash', 'cat a >> ~/.bashrc'],
@@ -111,121 +151,34 @@ describe('no rule at all', () => {
     ['Bash', 'wc `rm -rf ~`'],
     ['Bash', 'wc ${HOME}'],
     ['Bash', 'ls *.md'],
-    ['Bash', 'ls a?'],
-    ['Bash', 'ls [ab]'],
     ['Bash', 'ls {a,b}'],
-    ['Bash', 'ls !x'],
-    ['Bash', 'wc ola.txt # comentário'],
-    ['Bash', 'wc ola.txt &'],
-    ['Bash', 'wc ola.txt\nrm -rf ~'],
-    ['Bash', 'wc ola.txt\r\nrm -rf ~'],
+    ['Bash', 'cat a # comentário'],
+    ['Bash', 'cat a\nrm -rf ~'],
     ['Bash', 'cat "aberto'],
-    ['Bash', "cat 'aberto"],
     ['Bash', 'cat termina\\'],
     ['PowerShell', 'Get-Content a | Set-Content b'],
     ['PowerShell', 'Get-ChildItem; Remove-Item x'],
     ['PowerShell', 'Get-ChildItem @args'],
     ['PowerShell', 'Get-Content $env:USERPROFILE\\x'],
     ['PowerShell', 'Get-ChildItem \u2013Recurse'],
-    ['PowerShell', 'Get-Content \u201Ca;b\u201D'],
-    ['PowerShell', '& calc.exe'],
-    ['PowerShell', '. .\\script.ps1'],
     // Invisible and bidi characters.
-    ['Bash', 'wc ola\u202E.txt'],
-    ['Bash', 'wc ola\u200B.txt'],
-    ['Bash', 'wc ola\u2028.txt'],
-    // Dangerous programs, also as PowerShell aliases and with an .exe suffix.
-    ['Bash', 'rm -rf dist'],
-    ['Bash', 'rm arquivo.txt'],
-    ['Bash', 'del x'],
-    ['Bash', 'format C:'],
-    ['Bash', 'curl https://exemplo.com'],
-    ['Bash', 'curl.exe https://exemplo.com'],
-    ['Bash', 'wget https://exemplo.com'],
-    ['Bash', 'powershell -enc ZQBjAGgAbwA='],
-    ['Bash', 'pwsh -c x'],
-    ['Bash', 'bash -c x'],
-    ['Bash', 'cmd /c x'],
-    ['Bash', 'node -e x'],
-    ['Bash', 'python script.py'],
-    ['Bash', 'npx qualquer-coisa'],
-    ['Bash', 'sed -i s/a/b/ x'],
-    ['Bash', 'awk x'],
-    ['Bash', 'find . -delete'],
-    ['Bash', 'xargs rm'],
-    ['Bash', 'env X=1 ls'],
-    ['Bash', 'sudo ls'],
-    ['Bash', 'cp a b'],
-    ['Bash', 'mv a b'],
-    ['Bash', 'tee saida.txt'],
-    ['Bash', 'tar xf a.tar'],
-    ['Bash', 'ssh host'],
-    ['Bash', 'docker run imagem'],
-    ['Bash', 'kubectl apply x'],
-    ['PowerShell', 'iex x'],
-    ['PowerShell', 'Invoke-Expression x'],
-    ['PowerShell', 'Start-Process calc.exe'],
-    ['PowerShell', 'saps calc.exe'],
-    ['PowerShell', 'Remove-Item x'],
-    ['PowerShell', 'ri x'],
-    ['PowerShell', 'rm x'],
-    ['PowerShell', 'Set-Content x y'],
-    ['PowerShell', 'Invoke-WebRequest https://exemplo.com'],
-    ['PowerShell', 'iwr https://exemplo.com'],
-    ['PowerShell', 'New-Object x'],
-    ['PowerShell', 'Add-Type x'],
-    // A program called by a path, a quoted program, an assignment.
-    ['Bash', './gradlew test'],
-    ['Bash', 'C:/tools/x.exe'],
-    ['Bash', '"wc" ola.txt'],
-    ['Bash', 'A=1 wc ola.txt'],
+    ['Bash', 'cat ola\u202E.txt'],
+    ['Bash', 'cat ola\u200B.txt'],
+    // A program called by a path, a quoted program, an assignment — could be an agent-planted binary.
+    ['Bash', './cat ola.txt'],
+    ['Bash', 'C:/tools/cat.exe ola.txt'],
+    ['Bash', '"cat" ola.txt'],
+    ['Bash', 'A=1 cat ola.txt'],
     // Empty / not a string / too long.
     ['Bash', '   '],
     ['Bash', 'x'.repeat(4_097)],
-  ] as const)('%s %j', (tool, command) => {
+  ] as const)('%s %j -> no rule', (tool, command) => {
     expect(buildCommandSessionRule(tool, command)).toBeUndefined();
   });
 
   it('not a string', () => {
     expect(buildCommandSessionRule('Bash', 1)).toBeUndefined();
     expect(buildCommandSessionRule('Bash', undefined)).toBeUndefined();
-  });
-});
-
-describe('the lists', () => {
-  it('no program is both read-only and dangerous', () => {
-    for (const program of READ_ONLY_PROGRAMS)
-      expect(DANGEROUS_PROGRAMS.has(program), program).toBe(false);
-  });
-
-  it('the read-only list has no program with an exec, pager or output-file option', () => {
-    for (const program of [
-      'git',
-      'rg',
-      'sort',
-      'uniq',
-      'xxd',
-      'tree',
-      'file',
-      'date',
-      'find',
-      'sed',
-      'awk',
-      'less',
-      'more',
-      'echo',
-      'write-output',
-      'npm',
-      'pnpm',
-      'yarn',
-      'cargo',
-      'go',
-      'make',
-      'pytest',
-      'vitest',
-    ]) {
-      expect(READ_ONLY_PROGRAMS.has(program), program).toBe(false);
-    }
   });
 });
 
@@ -254,15 +207,17 @@ describe('splitWords', () => {
   });
 });
 
-describe('commandRuleCovers (the scripted SDK)', () => {
-  it('a prefix covers the program alone or followed by a space; an exact rule only itself', () => {
-    expect(commandRuleCovers('Bash', 'wc:*', 'wc ola2.txt')).toBe(true);
-    expect(commandRuleCovers('Bash', 'wc:*', 'wc')).toBe(true);
-    expect(commandRuleCovers('Bash', 'wc:*', 'wcx ola.txt')).toBe(false);
-    expect(commandRuleCovers('Bash', 'wc:*', 'wc ola.txt && rm -rf ~')).toBe(false);
-    expect(commandRuleCovers('Bash', 'npm test', 'npm test')).toBe(true);
-    expect(commandRuleCovers('Bash', 'npm test', 'npm test --watch')).toBe(false);
+describe('commandRuleCovers (the scripted SDK): exact match only, no prefix', () => {
+  it('only the identical simple command matches; a compound command never does', () => {
+    expect(commandRuleCovers('Bash', 'wc ola.txt', 'wc ola.txt')).toBe(true);
+    expect(commandRuleCovers('Bash', 'wc ola.txt', 'wc ola2.txt')).toBe(false);
+    expect(commandRuleCovers('Bash', 'wc ola.txt', 'wc -c ola.txt')).toBe(false);
+    expect(commandRuleCovers('Bash', 'git status', 'git status')).toBe(true);
+    expect(commandRuleCovers('Bash', 'git status', 'git status -s')).toBe(false);
+    // Extra spaces are normalized; a compound command is never covered.
+    expect(commandRuleCovers('Bash', 'git  status', 'git status')).toBe(true);
+    expect(commandRuleCovers('Bash', 'cat ola.txt', 'cat ola.txt && rm -rf ~')).toBe(false);
     // PowerShell folds case.
-    expect(commandRuleCovers('PowerShell', 'Test-Path:*', 'test-path x')).toBe(true);
+    expect(commandRuleCovers('PowerShell', 'Test-Path x', 'test-path x')).toBe(true);
   });
 });

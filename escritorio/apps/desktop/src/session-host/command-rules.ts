@@ -1,30 +1,31 @@
-// "Aprovar para esta sessão" of a command (USO-05, 2026-10-28, with the security decision of the same night). Before,
-// the rule was always the EXACT command, which never repeats (14 cards to create one file in the QA's real session).
+// "Aprovar para esta sessão" of a Bash/PowerShell command. Security decision of 2026-10-28 (USO-05-CORR), hardened the
+// same night after the review found the first fix still leaky:
+//   - the original prefix rule `prog:*` escaped through the argument (a later call could reach a UNC path, a device
+//     path, or a PowerShell provider `HKLM:`/`Env:`/`Cert:`);
+//   - an exact rule for a program that runs code of the project, together with `Edit(<folder>/**)`, is arbitrary code
+//     execution (edit the `package.json` script / `Makefile` / `*.config.*` the runner reads, then run the command);
+//   - a DENYLIST of "dangerous" programs can never be complete: `python3.12`, `pip`, `ipython`, `jupyter`, `uvx`,
+//     `pipx`, `conda`, `pre-commit`, `git -c core.pager=... log` and endless others slip through.
 //
-// Now, for a simple command (one call, no shell metacharacter):
-//   - a program of READ_ONLY_PROGRAMS called with NO option (no word after the program starts with `-`) gets the PREFIX
-//     of the program: `Bash(wc:*)`, `PowerShell(Test-Path:*)`. Those programs only read and print: none has an option
-//     that runs a program, opens a pager or writes a file (that is what put them on the list), so the prefix cannot be
-//     turned into running or writing something by the arguments of a later call;
-//   - any other simple command gets the EXACT command (as before): programs that run code of the project
-//     (`npm run test`, `cargo test`, `go test`, `make`, `pytest`, `vitest`...), `git` (pager, `--output=`, external diff
-//     and textconv drivers), an allowlisted program with an option (`ls -la`), a program called by a path;
-//   - nothing at all for a compound command or one with a metacharacter (`;`, `&`, `|`, `<`, `>`, `$`, a backtick,
-//     parentheses, braces, brackets, `*`, `?`, `!`, `#`, `^`, a line break, a control/bidi/zero-width character, an
-//     unbalanced quote; in PowerShell also `@` and the typographic quotes and dashes it reads as quotes and dashes), and
-//     for a program of DANGEROUS_PROGRAMS (removes, moves or overwrites files, downloads, runs code or another shell,
-//     changes the system, raises privileges): only "aprovar só desta vez" and "negar".
-// In doubt, the exact command. The CLI matches `<prefix>:*` as "the command is the prefix, or the prefix and a space
-// and more", and a compound command never matches a prefix rule as a whole (each part is checked on its own); read in
-// the bundled CLI 2.1.310 (`LM`/`ZKt` for Bash, `vt` for PowerShell, which also folds case and aliases).
+// Decision (closed ALLOWLIST, default-deny): "Aprovar para esta sessão" is offered — always with the EXACT command, no
+// prefix rules — ONLY when the program is a pure reader on the small allowlist below (and, for `git`, a read-only
+// subcommand with no flag that runs code or relocates output). For everything else, only "aprovar só desta vez". An
+// exact rule never generalizes: it re-runs only that identical command, so it cannot be turned into a read of another
+// path or into running an edited file. A compound command or one with a shell metacharacter is refused outright.
+//
+// The program name is normalized before the lookup: lower case, no path (a program written with a path or quotes is
+// refused — it could be an agent-planted binary named like an allowlisted one), no `.exe`/`.cmd`/`.bat`/`.ps1` suffix;
+// PowerShell aliases of the allowlisted cmdlets are folded. The CLI matches an exact allow rule only against the
+// identical simple command (read in the bundled CLI 2.1.310: `LM`/`ZKt` for Bash, `vt` for PowerShell).
 import type { PermissionRuleValue } from '@anthropic-ai/claude-agent-sdk';
 
-export type CommandRuleScope = 'command' | 'command_prefix';
+/** The only session-rule scope a command can get: the exact command (no prefix rules). */
+export type CommandRuleScope = 'command';
 
 export interface CommandSessionRule {
   readonly rule: PermissionRuleValue;
   readonly scope: CommandRuleScope;
-  /** What the card shows: the prefix (`wc`) or the exact command. */
+  /** What the card shows: the exact command. */
   readonly target: string;
 }
 
@@ -32,7 +33,7 @@ export type ShellTool = 'Bash' | 'PowerShell';
 
 const MAX_COMMAND_LENGTH = 4_096;
 
-/** Characters that make a command more than one plain call, in both shells. */
+/** Characters that make a command more than one plain call, in both shells (chaining, redirection, substitution...). */
 const COMMON_FORBIDDEN = new Set([
   ';',
   '&',
@@ -75,361 +76,112 @@ function isInvisible(cp: number): boolean {
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
 
 /**
- * Programs that only read and print, and have no option that runs a program, opens a pager or writes a file. Bash names
- * (Git Bash / WSL) and PowerShell cmdlets, lower case, without the `.exe` suffix; PowerShell aliases are folded first.
- * Left out on purpose: `sort` (`-o`), `uniq` and `xxd` (output file argument), `tree` (`-o`), `file` (`-C` writes),
- * `date` (`-s`), `rg` (`--pre` runs a program), `find`, `sed`, `awk`, pagers, every `git` subcommand, and `echo` /
- * `Write-Output` (the usual writer of a later `> arquivo`; the CLI still asks for its sensitive targets).
+ * Pure-read Bash programs: they only read and print, and have NO option that runs a program or writes a file that could
+ * then be run, so they are safe with any arguments. `find`, `rg` and `git` are NOT here — they have exec options or
+ * subcommands and are gated separately below.
  */
-export const READ_ONLY_PROGRAMS: ReadonlySet<string> = new Set([
-  // Bash
+const READ_PROGRAMS_BASH: ReadonlySet<string> = new Set([
   'ls',
   'cat',
   'head',
   'tail',
   'wc',
-  'od',
-  'cmp',
-  'diff',
-  'grep',
   'stat',
   'pwd',
-  'basename',
-  'dirname',
-  'realpath',
+  'echo',
   'which',
-  'cut',
-  'tr',
-  'nl',
-  'sha256sum',
-  'sha1sum',
-  'md5sum',
+  'file',
   'du',
   'df',
-  'whoami',
-  // PowerShell (after the alias fold)
-  'get-childitem',
-  'get-content',
-  'test-path',
-  'get-item',
-  'resolve-path',
-  'split-path',
-  'join-path',
-  'get-location',
-  'measure-object',
-  'select-string',
-  'get-filehash',
-  'format-hex',
-  'compare-object',
+  'tree',
+  'grep',
 ]);
 
-/** PowerShell aliases of the allowlisted cmdlets (`Get-Alias`). In Bash these names are the Bash programs. */
-const POWERSHELL_READ_ALIASES: ReadonlyMap<string, string> = new Map([
-  ['ls', 'get-childitem'],
-  ['dir', 'get-childitem'],
+/** Pure-read PowerShell cmdlets (same property), lower case. Aliases are folded to these first. */
+const READ_CMDLETS_PS: ReadonlySet<string> = new Set([
+  'get-content',
+  'get-childitem',
+  'test-path',
+  'get-location',
+  'get-item',
+  'select-string',
+  'measure-object',
+]);
+
+/** PowerShell aliases of the allowlisted cmdlets (`Get-Alias`), folded before the lookup. */
+const PS_READ_ALIASES: ReadonlyMap<string, string> = new Map([
   ['gci', 'get-childitem'],
+  ['dir', 'get-childitem'],
+  ['ls', 'get-childitem'],
+  ['gc', 'get-content'],
   ['cat', 'get-content'],
   ['type', 'get-content'],
-  ['gc', 'get-content'],
   ['gi', 'get-item'],
-  ['rvpa', 'resolve-path'],
-  ['pwd', 'get-location'],
   ['gl', 'get-location'],
-  ['measure', 'measure-object'],
+  ['pwd', 'get-location'],
   ['sls', 'select-string'],
-  ['fhx', 'format-hex'],
-  ['compare', 'compare-object'],
-  ['diff', 'compare-object'],
+  ['measure', 'measure-object'],
+]);
+
+/** `git` read-only subcommands. `branch` is read-only only without a name or a write flag (see {@link gitAllowed}). */
+const GIT_READ_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  'status',
+  'log',
+  'diff',
+  'show',
+  'branch',
+  'rev-parse',
 ]);
 
 /**
- * Programs that never get a session rule, not even the exact command: they remove, move or overwrite files, download,
- * open a network channel, run code or another shell or program, change the system or the permissions, or raise
- * privileges. Lower case, without the `.exe`/`.cmd`/`.bat`/`.com`/`.ps1` suffix; PowerShell aliases are folded first.
+ * `git` flags that run code, relocate the repository or redirect output — refused anywhere in the command (`-c
+ * core.pager=calc log`, `--output=`, external diff/textconv drivers, `-C <path>`, `--git-dir`...).
  */
-export const DANGEROUS_PROGRAMS: ReadonlySet<string> = new Set([
-  // remove / move / overwrite / permissions
-  'rm',
-  'rmdir',
-  'unlink',
-  'shred',
-  'del',
-  'erase',
-  'rd',
-  'deltree',
-  'format',
-  'mkfs',
-  'fdisk',
-  'diskpart',
-  'dd',
-  'mv',
-  'move',
-  'cp',
-  'copy',
-  'xcopy',
-  'robocopy',
-  'ln',
-  'mklink',
-  'install',
-  'tee',
-  'truncate',
-  'ren',
-  'rename',
-  'chmod',
-  'chown',
-  'chgrp',
-  'chattr',
-  'attrib',
-  'icacls',
-  'cacls',
-  'takeown',
-  'cipher',
-  'fsutil',
-  'vssadmin',
-  'remove-item',
-  'move-item',
-  'copy-item',
-  'rename-item',
-  'new-item',
-  'set-content',
-  'add-content',
-  'clear-content',
-  'out-file',
-  'tee-object',
-  'export-csv',
-  'export-clixml',
-  'set-acl',
-  'set-itemproperty',
-  'new-itemproperty',
-  'remove-itemproperty',
-  'clear-item',
-  'format-volume',
-  'clear-disk',
-  'initialize-disk',
-  'remove-partition',
-  // archives (extract over anything, or run a program: tar --to-command, zip -TT)
-  'tar',
-  'zip',
-  'unzip',
-  '7z',
-  '7za',
-  'expand-archive',
-  'compress-archive',
-  // network
-  'curl',
-  'wget',
-  'invoke-webrequest',
-  'invoke-restmethod',
-  'start-bitstransfer',
-  'bitsadmin',
-  'certutil',
-  'nc',
-  'ncat',
-  'netcat',
-  'socat',
-  'telnet',
-  'ssh',
-  'scp',
-  'sftp',
-  'ftp',
-  'tftp',
-  'rsync',
-  'net',
-  'netsh',
-  // shells, interpreters and launchers (any code)
-  'bash',
-  'sh',
-  'zsh',
-  'dash',
-  'ksh',
-  'fish',
-  'csh',
-  'tcsh',
-  'cmd',
-  'powershell',
-  'pwsh',
-  'powershell_ise',
-  'wsl',
-  'python',
-  'python3',
-  'py',
-  'pythonw',
-  'node',
-  'nodejs',
-  'deno',
-  'bun',
-  'bunx',
-  'npx',
-  'pnpx',
-  'ruby',
-  'irb',
-  'perl',
-  'php',
-  'lua',
-  'luajit',
-  'java',
-  'jshell',
-  'rscript',
-  'julia',
-  'osascript',
-  'wscript',
-  'cscript',
-  'mshta',
-  'rundll32',
-  'regsvr32',
-  'msiexec',
-  'installutil',
-  'regasm',
-  'regsvcs',
-  'msbuild',
-  'forfiles',
-  'pcalua',
-  'eval',
-  'exec',
-  'source',
-  'builtin',
-  'command',
-  'alias',
-  'trap',
-  'enable',
-  'env',
-  'xargs',
-  'nohup',
-  'timeout',
-  'time',
-  'nice',
-  'watch',
-  'strace',
-  'ltrace',
-  'gdb',
-  'chroot',
-  'sudo',
-  'su',
-  'doas',
-  'runas',
-  'gsudo',
-  'start',
-  'call',
-  'explorer',
-  'open',
-  'xdg-open',
-  'invoke-expression',
-  'invoke-command',
-  'invoke-item',
-  'start-process',
-  'start-job',
-  'start-threadjob',
-  'invoke-wmimethod',
-  'invoke-cimmethod',
-  'new-object',
-  'add-type',
-  'import-module',
-  'install-module',
-  'install-package',
-  'foreach-object',
-  'where-object',
-  'set-alias',
-  'new-alias',
-  'set-variable',
-  'remove-variable',
-  'enter-pssession',
-  'new-pssession',
-  'enable-psremoting',
-  // text tools that run commands or write (sed `e`/`-i`, awk `system()`, find `-exec`/`-delete`) and pagers/editors
-  'sed',
-  'awk',
-  'gawk',
-  'mawk',
-  'nawk',
-  'find',
-  'vim',
-  'vi',
-  'nvim',
-  'emacs',
-  'less',
-  'more',
-  'man',
-  // system, services, processes, scheduled tasks, registry
-  'reg',
-  'regedit',
-  'schtasks',
-  'at',
-  'crontab',
-  'sc',
-  'systemctl',
-  'service',
-  'bcdedit',
-  'wmic',
-  'wevtutil',
-  'kill',
-  'killall',
-  'pkill',
-  'taskkill',
-  'stop-process',
-  'shutdown',
-  'reboot',
-  'halt',
-  'poweroff',
-  'stop-computer',
-  'restart-computer',
-  'set-executionpolicy',
-  'register-scheduledtask',
-  'new-service',
-  'set-service',
-  'start-service',
-  'stop-service',
-  'restart-service',
-  // infrastructure and clouds (side effects outside this computer)
-  'docker',
-  'podman',
-  'kubectl',
-  'helm',
-  'terraform',
-  'tofu',
-  'az',
-  'aws',
-  'gcloud',
-  'gh',
-  'heroku',
-  'vercel',
-  'netlify',
-  'firebase',
-  'flyctl',
-  'fly',
+const GIT_FORBIDDEN_FLAGS: ReadonlySet<string> = new Set([
+  '-c',
+  '-C',
+  '-o',
+  '--exec-path',
+  '--output',
+  '--ext-diff',
+  '--textconv',
+  '--git-dir',
+  '--work-tree',
+  '--config-env',
 ]);
+/** The `=` forms of the long forbidden flags (`--output=x`). */
+const GIT_FORBIDDEN_FLAG_PREFIXES: readonly string[] = [
+  '--output=',
+  '--exec-path=',
+  '--git-dir=',
+  '--work-tree=',
+  '--config-env=',
+];
 
-/** PowerShell aliases of the dangerous cmdlets (`Get-Alias`), folded before the check. */
-const POWERSHELL_DANGEROUS_ALIASES: ReadonlyMap<string, string> = new Map([
-  ['ri', 'remove-item'],
-  ['mi', 'move-item'],
-  ['cpi', 'copy-item'],
-  ['rni', 'rename-item'],
-  ['ni', 'new-item'],
-  ['ac', 'add-content'],
-  ['clc', 'clear-content'],
-  ['cli', 'clear-item'],
-  ['sp', 'set-itemproperty'],
-  ['rp', 'remove-itemproperty'],
-  ['iwr', 'invoke-webrequest'],
-  ['irm', 'invoke-restmethod'],
-  ['iex', 'invoke-expression'],
-  ['icm', 'invoke-command'],
-  ['ii', 'invoke-item'],
-  ['saps', 'start-process'],
-  ['sajb', 'start-job'],
-  ['spps', 'stop-process'],
-  ['ipmo', 'import-module'],
-  ['foreach', 'foreach-object'],
-  ['where', 'where-object'],
-  ['sal', 'set-alias'],
-  ['nal', 'new-alias'],
-  ['sv', 'set-variable'],
-  ['set', 'set-variable'],
-  ['rv', 'remove-variable'],
-  ['etsn', 'enter-pssession'],
-  ['nsn', 'new-pssession'],
-  ['epcsv', 'export-csv'],
+/** `git branch` flags that create, move, delete or copy a branch, or change upstream (writes). */
+const GIT_BRANCH_WRITE_FLAGS: ReadonlySet<string> = new Set([
+  '-d',
+  '-D',
+  '--delete',
+  '-m',
+  '-M',
+  '--move',
+  '-c',
+  '-C',
+  '--copy',
+  '-f',
+  '--force',
+  '-u',
+  '--set-upstream-to',
+  '--unset-upstream',
+  '--set-upstream',
+  '--edit-description',
+  '-t',
+  '--track',
+  '--no-track',
+  '--create-reflog',
 ]);
+const GIT_BRANCH_WRITE_FLAG_PREFIXES: readonly string[] = ['--set-upstream-to=', '--track='];
 
 /** Lower-case program name without the Windows executable suffix. */
 function programKey(word: string): string {
@@ -520,22 +272,70 @@ export function splitWords(command: string, shell: ShellTool): Token[] | undefin
   return tokens;
 }
 
-/** The program folded for the lists: PowerShell aliases resolved to their cmdlet. */
-function canonicalProgram(
-  shell: ShellTool,
-  word: string,
-): { readonly key: string; readonly folded: string } {
-  const key = programKey(word);
-  if (shell !== 'PowerShell') return { key, folded: key };
-  return {
-    key,
-    folded: POWERSHELL_READ_ALIASES.get(key) ?? POWERSHELL_DANGEROUS_ALIASES.get(key) ?? key,
-  };
+/** `find` is a reader only without an option that runs a program or writes a file (`-exec`, `-delete`, `-fprint*`...). */
+function findAllowed(rest: readonly Token[]): boolean {
+  for (const { text } of rest) {
+    const t = text.toLowerCase();
+    if (t === '-exec' || t === '-execdir' || t === '-ok' || t === '-okdir' || t === '-delete') {
+      return false;
+    }
+    if (t.startsWith('-fprint')) return false;
+  }
+  return true;
+}
+
+/** `rg` is a reader only without `--pre`/`--pre-glob`/`--hostname-bin`, which run a program per file (like find -exec). */
+function rgAllowed(rest: readonly Token[]): boolean {
+  for (const { text } of rest) {
+    if (text.startsWith('--pre') || text.startsWith('--hostname-bin')) return false;
+  }
+  return true;
 }
 
 /**
- * The rule of "aprovar para a sessão" for a Bash/PowerShell command (see the header), or `undefined` when none is
- * offered.
+ * `git` is allowed only for a read-only subcommand (`status`, `log`, `diff`, `show`, `rev-parse`, or `branch` with no
+ * name and no write flag), and only when no token is a flag that runs code or relocates output/the repository.
+ */
+function gitAllowed(rest: readonly Token[]): boolean {
+  let subcommand: string | undefined;
+  let subcommandIndex = -1;
+  for (let i = 0; i < rest.length; i += 1) {
+    const text = rest[i]?.text ?? '';
+    if (GIT_FORBIDDEN_FLAGS.has(text)) return false;
+    if (GIT_FORBIDDEN_FLAG_PREFIXES.some((prefix) => text.startsWith(prefix))) return false;
+    if (subcommand === undefined && !text.startsWith('-')) {
+      subcommand = text.toLowerCase();
+      subcommandIndex = i;
+    }
+  }
+  if (subcommand === undefined || !GIT_READ_SUBCOMMANDS.has(subcommand)) return false;
+  if (subcommand === 'branch') {
+    // Only the listing form: no branch name (a positional) and no flag that writes.
+    for (let i = subcommandIndex + 1; i < rest.length; i += 1) {
+      const text = rest[i]?.text ?? '';
+      if (!text.startsWith('-')) return false;
+      if (GIT_BRANCH_WRITE_FLAGS.has(text)) return false;
+      if (GIT_BRANCH_WRITE_FLAG_PREFIXES.some((prefix) => text.startsWith(prefix))) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether `<program> <rest>` is a pure-read command the allowlist permits a session rule for. */
+function isAllowedReadCommand(shell: ShellTool, key: string, rest: readonly Token[]): boolean {
+  if (key === 'git') return gitAllowed(rest);
+  if (key === 'find') return findAllowed(rest);
+  if (key === 'rg') return rgAllowed(rest);
+  if (shell === 'Bash') return READ_PROGRAMS_BASH.has(key);
+  const folded = PS_READ_ALIASES.get(key) ?? key;
+  return READ_CMDLETS_PS.has(folded);
+}
+
+/**
+ * The rule of "aprovar para a sessão" for a Bash/PowerShell command (see the header): the EXACT command, and only when
+ * the program is on the pure-read allowlist. `undefined` for anything else (default-deny): a program off the allowlist,
+ * a gated reader with a dangerous option, `git` with a write subcommand or a forbidden flag, a compound command or a
+ * metacharacter, a program called by a path, a quoted or assigned program.
  */
 export function buildCommandSessionRule(
   toolName: ShellTool,
@@ -550,27 +350,19 @@ export function buildCommandSessionRule(
   if (words === undefined || first === undefined) return undefined;
   // The program must be a plain word: a quoted or escaped name, a path or an assignment (`A=1 x`) is not judged.
   if (!first.plain || !WORD.test(first.text)) return undefined;
-  const { key, folded } = canonicalProgram(toolName, first.text);
-  if (DANGEROUS_PROGRAMS.has(folded) || DANGEROUS_PROGRAMS.has(key)) return undefined;
-  const exact: CommandSessionRule = {
+  const key = programKey(first.text);
+  if (!isAllowedReadCommand(toolName, key, words.slice(1))) return undefined;
+  return {
     rule: { toolName, ruleContent: trimmed },
     scope: 'command',
     target: trimmed,
   };
-  if (!READ_ONLY_PROGRAMS.has(folded)) return exact;
-  // An option anywhere after the program (`ls -la`, `Get-ChildItem -Force`, `wc --files0-from=x`): exact command.
-  if (words.slice(1).some((word) => word.text.startsWith('-'))) return exact;
-  return {
-    rule: { toolName, ruleContent: `${first.text}:*` },
-    scope: 'command_prefix',
-    target: first.text,
-  };
 }
 
 /**
- * Whether a command rule (`<prefix>:*` or an exact command) covers `command` the way the CLI matches an allow rule of a
- * simple command (used by the scripted SDK of the tests). A command with a metacharacter is never covered here: the
- * CLI checks each of its parts.
+ * Whether an exact command rule covers `command` the way the CLI matches an allow rule of a simple command (used by the
+ * scripted SDK of the tests). Only the identical simple command matches (the host emits only exact rules); a command
+ * with a metacharacter is never covered, because the CLI checks each of its parts.
  */
 export function commandRuleCovers(
   toolName: ShellTool,
@@ -584,9 +376,5 @@ export function commandRuleCovers(
     const spaced = s.replace(/[ \t]+/g, ' ').trim();
     return toolName === 'PowerShell' ? spaced.toLowerCase() : spaced;
   };
-  const prefix = /^(.+):\*$/.exec(ruleContent)?.[1];
-  if (prefix === undefined) return norm(ruleContent) === norm(trimmed);
-  const p = norm(prefix);
-  const c = norm(trimmed);
-  return c === p || c.startsWith(`${p} `);
+  return norm(ruleContent) === norm(trimmed);
 }

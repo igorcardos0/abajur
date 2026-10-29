@@ -23,9 +23,9 @@ import { MetricsV1Schema } from './metrics-v1.ts';
  * `PendingInteraction.sessionRule.scope` and `.target` (optional, hosted-perms). USO-01 (2026-10-28) adds, without
  * changing the number (a parallel task may also bump it; the techlead picks the label), `HooksStatus.failures`
  * (optional) and the `hooks_dir_unsafe` issue. USO-03..11 (2026-10-28, lead-backend #2) also add, without changing the
- * number, the `AUTH_REQUIRED` problem, the session rule scopes `command_prefix` and `edit_folder`, the optional
- * `ProjectFolderInspection.otherSettings`, and raise the answer limit to 20 every 10 s per session (USO-11). All
- * compatible: new enum values and optional fields only.
+ * number, the `AUTH_REQUIRED` problem, the session rule scope `edit_folder` (USO-05-CORR dropped the `command_prefix`
+ * scope added the same day, after the security review), the optional `ProjectFolderInspection.otherSettings`, and raise
+ * the answer limit to 20 every 10 s per session (USO-11). All compatible: new enum values and optional fields only.
  */
 export const IPC_CONTRACT_VERSION = '1.4';
 
@@ -373,18 +373,18 @@ export const QuestionSchema = z.strictObject({
  * v1.4 (hosted-perms): what "aprovar para a sessão" covers, for the card text. `command` = this exact command (Bash,
  * PowerShell); `domain` = this domain (WebFetch); `read_file` = reading this file only; `read_folder` = reading this
  * folder and what is inside it. Reads never become a write rule.
- * USO-05 (compatible additions): `command_prefix` = every command that starts with `target` (the prefix of a simple
- * command: the program, or the program and its subcommand, e.g. `npm run test`; the rule is `<prefix>:*`);
- * `edit_folder` = creating and editing files inside the session folder `target` and its subfolders (the rule is
- * `Edit(<folder>/**)`; the CLI still asks for its sensitive files: `.git`, `.claude`, `.vscode`...). A renderer that does
- * not know a scope reads the words from `toolName` and `ruleContent`.
+ * USO-05: `edit_folder` = creating and editing files inside the session folder `target` and its subfolders (the rule is
+ * `Edit(<folder>/**)`; the CLI still asks for its sensitive files: `.git`, `.claude`, `.vscode`...).
+ * USO-05-CORR (2026-10-28, after the security review): there is NO `command_prefix` scope. The host never offers a
+ * prefix command rule — a prefix let a later call reach another path (a UNC share, a device path, a `HKLM:`/`Env:`/
+ * `Cert:` provider) or a pager/exec option — only the exact command (`command`), which cannot be generalized. A renderer
+ * that does not know a scope reads the words from `toolName` and `ruleContent`.
  */
 export const SESSION_RULE_SCOPES = [
   'command',
   'domain',
   'read_file',
   'read_folder',
-  'command_prefix',
   'edit_folder',
 ] as const;
 export type SessionRuleScope = (typeof SESSION_RULE_SCOPES)[number];

@@ -215,9 +215,12 @@ set ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS=5000
   modo, aplica de novo uma vez. O aviso do CLI no stderr vira só o código `cli_permission_mode_forced` no log.
 - **USO-04, prompts**: cada texto entregue ao SDK (prompt inicial e mensagens) vira evento `prompt` (`normalizeSdkUserPrompt`),
   pelo pipeline com redact, logo depois do `session_start`.
-- **USO-05, regras de sessão**: `command-rules.ts` (Bash/PowerShell: prefixo só para programa da lista só de leitura sem
-  opção; comando exato para o resto; nada para composto, metacaractere ou programa perigoso) e `edit-rules.ts`
-  (Write/Edit: `Edit(<pasta da sessão>/**)`, só dentro da pasta, nunca nos lugares sensíveis do CLI).
+- **USO-05 + USO-05-CORR (revisão de segurança), regras de sessão**: `command-rules.ts` (Bash/PowerShell: **só o comando
+  exato**, nunca prefixo, e **só** para programa de leitura pura de uma allowlist fechada — `ls`/`cat`/`wc`/`grep`...,
+  `Get-Content`/`Get-ChildItem`/`Test-Path`..., `find` sem `-exec`, `rg` sem `--pre`, `git` nos subcomandos de leitura
+  sem flag que roda código; default-deny para todo o resto, inclusive runners e interpretadores) e `edit-rules.ts`
+  (Write/Edit: `Edit(<pasta da sessão>/**)`, só dentro da pasta, nunca nos lugares sensíveis do CLI; segura porque nenhum
+  comando que executa código ganha regra de sessão).
 - **USO-08, sem login**: `error: "authentication_failed"` numa mensagem do assistente encerra a sessão com `AUTH_REQUIRED`
   (`status.error` e `session_end.payload.error_code`); nada do CLI depois disso vai ao pipeline.
 - **USO-09, pausar/retomar/parar**: `worker/tool-gate.ts`, aplicado pelo callback `PreToolUse` do SDK (todo tool, timeout
@@ -226,7 +229,7 @@ set ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS=5000
   `project_settings_loaded`).
 - **C-18**: `tool_start` do SDK com `payload.tool_input`; o resultado da chamada `Agent` ganha `spawned_agent_id` quando o
   `agent_start` do subagente chega (`worker/event-pipeline.ts`).
-- O SDK de roteiro reproduz as regras novas (prefixo, exato, `Edit(<pasta>/**)` exceto os lugares sensíveis), chama os
+- O SDK de roteiro reproduz as regras (comando exato, `Edit(<pasta>/**)` exceto os lugares sensíveis), chama os
   `PreToolUse` de `options.hooks` antes de toda ferramenta e aplica `setPermissionMode` (o `init` seguinte informa o modo).
 
 ## Decisões desta rodada

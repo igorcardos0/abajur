@@ -243,8 +243,9 @@ describe('permission cards', () => {
       { type: 'setMode', mode: 'bypassPermissions', destination: 'projectSettings' },
       { type: 'addDirectories', directories: ['C:\\'], destination: 'session' },
     ];
-    // `node` runs any code: no rule at all now (USO-05); a simple command of another program gets the exact command.
-    const input = { command: 'pnpm test --run' };
+    // The host ignores the hostile `suggestions` and builds its own rule from the request: a pure-read command (`git
+    // status`) gets the EXACT command (USO-05-CORR); a runner like `pnpm test` would get no rule at all.
+    const input = { command: 'git status' };
     const { result } = ask('Bash', input, { suggestions: hostile });
     await vi.waitFor(() => {
       expect(cards()).toHaveLength(1);
@@ -253,9 +254,9 @@ describe('permission cards', () => {
     if (card === undefined) throw new Error('no card');
     expect(card.sessionRule).toEqual({
       toolName: 'Bash',
-      ruleContent: 'pnpm test --run',
+      ruleContent: 'git status',
       scope: 'command',
-      target: 'pnpm test --run',
+      target: 'git status',
     });
     broker.answerPermission(permission(card, 'allow_session'));
     const r = await result;
@@ -265,7 +266,7 @@ describe('permission cards', () => {
       updatedPermissions: [
         {
           type: 'addRules',
-          rules: [{ toolName: 'Bash', ruleContent: 'pnpm test --run' }],
+          rules: [{ toolName: 'Bash', ruleContent: 'git status' }],
           behavior: 'allow',
           destination: 'session',
         },
@@ -606,20 +607,27 @@ describe('robustness', () => {
 describe('buildSessionRule', () => {
   it.each([
     [
+      // A read program gets the EXACT command, trimmed (USO-05-CORR: no prefix rules anymore).
       'Bash',
-      { command: ' npm test ' },
-      { rule: { toolName: 'Bash', ruleContent: 'npm test' }, scope: 'command', target: 'npm test' },
+      { command: ' wc ola.txt ' },
+      {
+        rule: { toolName: 'Bash', ruleContent: 'wc ola.txt' },
+        scope: 'command',
+        target: 'wc ola.txt',
+      },
     ],
     [
-      // A read-only cmdlet with no option gets its prefix (USO-05).
+      // A read-only cmdlet gets the exact command too (USO-05-CORR).
       'PowerShell',
       { command: 'Get-ChildItem' },
       {
-        rule: { toolName: 'PowerShell', ruleContent: 'Get-ChildItem:*' },
-        scope: 'command_prefix',
+        rule: { toolName: 'PowerShell', ruleContent: 'Get-ChildItem' },
+        scope: 'command',
         target: 'Get-ChildItem',
       },
     ],
+    // A program off the read allowlist (a runner) gets no rule (USO-05-CORR, default-deny).
+    ['Bash', { command: 'npm test' }, undefined],
     ['Bash', { command: 'rm -rf *' }, undefined],
     ['Bash', { command: 'echo a\necho b' }, undefined],
     ['Bash', { command: '   ' }, undefined],

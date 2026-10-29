@@ -152,9 +152,11 @@ describe('session rule scopes of USO-05', () => {
     expiresAt: '2026-10-28T22:00:00.000Z',
   } as const;
 
-  it('accepts edit_folder (Write/Edit) and command_prefix (Bash/PowerShell)', () => {
+  it('accepts edit_folder (Write/Edit) and the exact command scope; rejects the dropped command_prefix', () => {
     expect(SessionRuleScopeSchema.safeParse('edit_folder').success).toBe(true);
-    expect(SessionRuleScopeSchema.safeParse('command_prefix').success).toBe(true);
+    expect(SessionRuleScopeSchema.safeParse('command').success).toBe(true);
+    // USO-05-CORR (security review): there are no prefix command rules anymore, so the scope is rejected.
+    expect(SessionRuleScopeSchema.safeParse('command_prefix').success).toBe(false);
     const edit = {
       ...card,
       sessionRule: {
@@ -165,19 +167,19 @@ describe('session rule scopes of USO-05', () => {
       },
     };
     expect(PendingInteractionSchema.safeParse(edit).success).toBe(true);
-    const prefix = {
+    const command = {
       ...card,
       toolName: 'Bash',
-      input: { command: 'npm run test -- --watch=false' },
+      input: { command: 'wc relatorio.txt' },
       sessionRule: {
         toolName: 'Bash',
-        ruleContent: 'npm run test:*',
-        scope: 'command_prefix',
-        target: 'npm run test',
+        ruleContent: 'wc relatorio.txt',
+        scope: 'command',
+        target: 'wc relatorio.txt',
       },
     };
-    expect(PendingInteractionSchema.safeParse(prefix).success).toBe(true);
-    expect(IPC_CONTRACT.onInteractionRequest.payload.safeParse(prefix).success).toBe(true);
+    expect(PendingInteractionSchema.safeParse(command).success).toBe(true);
+    expect(IPC_CONTRACT.onInteractionRequest.payload.safeParse(command).success).toBe(true);
   });
 });
 

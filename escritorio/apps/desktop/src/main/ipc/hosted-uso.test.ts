@@ -306,8 +306,8 @@ describe('USO-06: the native C4 dialog lists the data settings apart', () => {
   });
 });
 
-describe('USO-05: the native C1 says what the new rules cover', () => {
-  it('edit_folder: the folder and that the sensitive files still ask; command_prefix: any argument', async () => {
+describe('USO-05: the native C1 says what the rules cover', () => {
+  it('edit_folder names the folder and the sensitive caveat; a command rule shows only the exact command', async () => {
     h = setup();
     h.host.sessions.push(hostedInfo());
     const card = emitInteraction(h, {
@@ -334,16 +334,18 @@ describe('USO-05: the native C1 says what the new rules cover', () => {
       'Vale para criar e editar arquivos em C:\\Users\\tester\\loja e nas subpastas.',
     );
     expect(detail).toContain('continuam pedindo');
-    expect(
-      c1AllowSession({
-        tool: 'Bash',
-        rule: 'Bash(wc:*)',
-        project: 'loja',
-        scope: 'command_prefix',
-        target: 'wc',
-      }).detail,
-    ).toContain('Vale para todo comando que começa com "wc", com qualquer argumento.');
-    // A v1.4 rule (no scope) keeps the old text.
+    // USO-05-CORR: a command rule is always the exact command (no prefix rules anymore), so the C1 shows it verbatim in
+    // the "Regra" line and adds no coverage line.
+    const command = c1AllowSession({
+      tool: 'Bash',
+      rule: 'Bash(wc ola.txt)',
+      project: 'loja',
+      scope: 'command',
+      target: 'wc ola.txt',
+    }).detail;
+    expect(command).toContain('Regra: Bash(wc ola.txt)');
+    expect(command).not.toContain('Vale para');
+    // A v1.4 rule (no scope) also keeps no coverage line.
     expect(
       c1AllowSession({ tool: 'Read', rule: 'Read(//c/x)', project: 'loja' }).detail,
     ).not.toContain('Vale para');

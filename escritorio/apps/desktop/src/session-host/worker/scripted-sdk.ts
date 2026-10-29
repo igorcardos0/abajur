@@ -6,7 +6,7 @@
 // and not bundled): it pulls the streaming input eagerly, emits `system/init`, assistant messages (text and
 // `tool_use`), `user` tool results and `result`; calls `canUseTool` for `AskUserQuestion`, `ExitPlanMode` and any
 // other tool, and waits for the decision; applies a session rule returned by "aprovar para a sessão" (rule C1: the
-// same call is not asked again: an exact command, a command prefix `x:*`, a `Read` rule, an `Edit(<pasta>/**)` rule
+// same call is not asked again: an exact command, a `Read` rule, an `Edit(<pasta>/**)` rule
 // except for the places the CLI keeps protected) and the `Read(...)` rules of `options.allowedTools` (the team folders:
 // a covered Read/Glob/Grep is not asked); calls the `PreToolUse` hooks of `options.hooks` before every tool (USO-09:
 // the host's tool gate holds or denies a paused/stopped agent there); answers `interrupt()` with a receipt (with

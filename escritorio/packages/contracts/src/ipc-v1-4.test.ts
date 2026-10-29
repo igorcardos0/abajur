@@ -41,15 +41,16 @@ describe('PendingInteraction.sessionRule (v1.4)', () => {
     expect(IPC_CONTRACT_VERSION).toBe('1.4');
   });
 
-  it('lists exactly the four scopes of v1.4 and the two of USO-05, in this order', () => {
+  it('lists the four scopes of v1.4 and edit_folder (USO-05); command_prefix was dropped by USO-05-CORR', () => {
     expect([...SESSION_RULE_SCOPES]).toEqual([
       'command',
       'domain',
       'read_file',
       'read_folder',
-      'command_prefix',
       'edit_folder',
     ]);
+    // USO-05-CORR (security review): the host never offers a prefix command rule, so the scope no longer exists.
+    expect([...SESSION_RULE_SCOPES]).not.toContain('command_prefix');
   });
 
   it('a v1.3 card (no scope, no target) and a card without a rule stay valid', () => {
@@ -71,7 +72,8 @@ describe('PendingInteraction.sessionRule (v1.4)', () => {
   });
 
   it('rejects an unknown scope, an extra field and a target over 4,096 characters', () => {
-    for (const bad of ['write', 'read', 'READ_FILE', '', 1]) {
+    // `command_prefix` is rejected now (USO-05-CORR dropped it); the host emits only the exact `command`.
+    for (const bad of ['write', 'read', 'READ_FILE', 'command_prefix', '', 1]) {
       expect(SessionRuleScopeSchema.safeParse(bad).success, String(bad)).toBe(false);
     }
     const extra = { ...readCard, sessionRule: { ...readCard.sessionRule, destination: 'session' } };
