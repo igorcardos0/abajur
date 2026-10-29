@@ -298,14 +298,14 @@ describe('control state (L-06)', () => {
   it('getControlState output', () => {
     const s = IPC_CONTRACT.getControlState.output;
     const target = { agentId: 'a7ef54b8dcf846b4e', state: 'stopped', pausedUntil: null, queued: 0 };
-    expect(s.safeParse({ maxPauseMs: 565_000, targets: [target] }).success).toBe(true);
+    // R29: `sessionStoppedAt` is always sent (null when the session is not stopped as a whole).
+    const base = { maxPauseMs: 565_000, sessionStoppedAt: null };
+    expect(s.safeParse({ ...base, targets: [target] }).success).toBe(true);
+    expect(s.safeParse({ ...base, targets: [{ ...target, state: 'halted' }] }).success).toBe(false);
+    expect(s.safeParse({ ...base, maxPauseMs: 0, targets: [] }).success).toBe(false);
     expect(
-      s.safeParse({ maxPauseMs: 565_000, targets: [{ ...target, state: 'halted' }] }).success,
+      s.safeParse({ ...base, maxPauseMs: 1, targets: [{ ...target, queued: -1 }] }).success,
     ).toBe(false);
-    expect(s.safeParse({ maxPauseMs: 0, targets: [] }).success).toBe(false);
-    expect(s.safeParse({ maxPauseMs: 1, targets: [{ ...target, queued: -1 }] }).success).toBe(
-      false,
-    );
     expect(IPC_CONTRACT.getControlState.input.safeParse({ sessionId: SESSION }).success).toBe(true);
     expect(IPC_CONTRACT.getControlState.input.safeParse({}).success).toBe(false);
   });

@@ -35,6 +35,33 @@ export const EVENT_KINDS = [
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
+/**
+ * R29 (2026-10-29): a session hosted by the app runs the user's own Claude Code hooks too (`settingSources ["user"]`),
+ * so the main thread's lifecycle reaches the app twice: from the SDK stream and from the hooks spool. The SDK owns
+ * these kinds in a hosted session; the hooks keep what only they see (the tools of the depth-2 subagents). The
+ * database hides the hook copies when reading a hosted session and the main does not push them live.
+ */
+export const HOSTED_HOOK_DUPLICATE_KINDS = [
+  'session_start',
+  'prompt',
+  'stop',
+  'permission_request',
+  'notification',
+  'question',
+  'session_end',
+] as const;
+
+/** The hook copy of a main-thread lifecycle event (only meaningful for a hosted session). */
+export function isHostedHookDuplicate(event: {
+  readonly source: string;
+  readonly kind: string;
+}): boolean {
+  return (
+    event.source === 'hook' &&
+    (HOSTED_HOOK_DUPLICATE_KINDS as readonly string[]).includes(event.kind)
+  );
+}
+
 /** Actions the user performs through the app (RF-21), carried by `kind: "user_action"` (`source: "app"`). */
 export const USER_ACTIONS = [
   'message',

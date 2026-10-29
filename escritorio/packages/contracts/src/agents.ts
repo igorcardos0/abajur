@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Catalog of the 33 agents of the team (source: ~/.claude/time-dev/PROTOCOLO.md §1). Names match the
+ * Catalog of the 41 agents of the team (source: ~/.claude/time-dev/PROTOCOLO.md §1). Names match the
  * `agent_type` reported by Claude Code: confirmed in the SDK `system/init` `agents` list (spike g1,
  * tests/fixtures/spike/payloads/sdk/system-init-g1-user.json) — plain names, no plugin prefix.
  */
@@ -15,6 +15,8 @@ export const AGENT_AREAS = [
   'qa',
   'seguranca',
   'mobile',
+  'video',
+  'social',
 ] as const;
 export type AgentArea = (typeof AGENT_AREAS)[number];
 
@@ -46,6 +48,8 @@ const LEAD_LABELS: Record<LeadArea, string> = {
   qa: 'Lead de QA',
   seguranca: 'Lead de Segurança',
   mobile: 'Lead de Mobile',
+  video: 'Lead de Vídeo',
+  social: 'Lead de Mídia Social',
 };
 
 const SUBS: Record<LeadArea, readonly (readonly [name: string, label: string])[]> = {
@@ -89,6 +93,16 @@ const SUBS: Record<LeadArea, readonly (readonly [name: string, label: string])[]
     ['mobile-dados-offline', 'Dados Offline'],
     ['mobile-release-eas', 'Release (EAS)'],
   ],
+  video: [
+    ['video-editor', 'Editor e Roteirista'],
+    ['video-finalizador', 'Finalizador (FFmpeg)'],
+    ['video-motion-designer', 'Motion Designer'],
+  ],
+  social: [
+    ['social-estrategista', 'Estrategista de Conteúdo'],
+    ['social-redator', 'Redator de Posts'],
+    ['social-designer', 'Designer de Posts'],
+  ],
 };
 
 function buildCatalog(): readonly AgentEntry[] {
@@ -112,7 +126,7 @@ function buildCatalog(): readonly AgentEntry[] {
   return Object.freeze(entries.map((e) => Object.freeze(e)));
 }
 
-/** The 33 team agents, in hierarchy order (techlead, then each lead followed by its subs). */
+/** The 41 team agents, in hierarchy order (techlead, then each lead followed by its subs). */
 export const AGENT_CATALOG: readonly AgentEntry[] = buildCatalog();
 
 const BY_NAME: ReadonlyMap<string, AgentEntry> = new Map(AGENT_CATALOG.map((e) => [e.name, e]));
@@ -150,8 +164,12 @@ export interface VisitorAgent {
 
 export type ResolvedAgent = TeamAgent | VisitorAgent;
 
+/**
+ * `main` is the main thread of a session the user started in the Claude Code chat without the /techlead: it shows
+ * up as "Claude Códigos", the in-house joke name the user picked on 2026-10-29.
+ */
 const VISITOR_LABELS: Record<VisitorReason, string> = {
-  main: 'Agente principal',
+  main: 'Claude Códigos',
   internal: 'Agente interno',
   builtin: 'Visitante',
   plugin: 'Visitante (plugin)',

@@ -12,12 +12,14 @@ const TEAM = {
   'lead-qa': ['qa-unit-integracao', 'qa-e2e-visual-a11y', 'qa-performance-carga'],
   'lead-seguranca': ['seguranca-codigo', 'seguranca-auth-dados', 'seguranca-infra-supplychain'],
   'lead-mobile': ['mobile-app', 'mobile-dados-offline', 'mobile-release-eas'],
+  'lead-video': ['video-editor', 'video-finalizador', 'video-motion-designer'],
+  'lead-social': ['social-estrategista', 'social-redator', 'social-designer'],
 } as const;
 
 describe('AGENT_CATALOG', () => {
-  it('has the 33 agents of PROTOCOLO §1 with valid entries', () => {
-    expect(AGENT_CATALOG).toHaveLength(33);
-    expect(new Set(AGENT_CATALOG.map((a) => a.name)).size).toBe(33);
+  it('has the 41 agents of PROTOCOLO §1 with valid entries', () => {
+    expect(AGENT_CATALOG).toHaveLength(41);
+    expect(new Set(AGENT_CATALOG.map((a) => a.name)).size).toBe(41);
     for (const entry of AGENT_CATALOG) expect(AgentEntrySchema.parse(entry)).toEqual(entry);
   });
 
@@ -41,8 +43,8 @@ describe('AGENT_CATALOG', () => {
         expect(resolveAgent(sub)).toMatchObject({ kind: 'team', role: 'sub', lead, area });
       }
     }
-    expect(AGENT_CATALOG.filter((a) => a.role === 'lead')).toHaveLength(8);
-    expect(AGENT_CATALOG.filter((a) => a.role === 'sub')).toHaveLength(24);
+    expect(AGENT_CATALOG.filter((a) => a.role === 'lead')).toHaveLength(10);
+    expect(AGENT_CATALOG.filter((a) => a.role === 'sub')).toHaveLength(30);
   });
 
   it('has short PT-BR labels', () => {
@@ -66,8 +68,27 @@ describe('AGENT_CATALOG', () => {
         'utf8',
       ),
     ) as { agents: string[] };
+    // The spike predates the video and social media sectors (2026-10-29): every team agent it saw is in the
+    // catalog, and the catalog only adds the eight agents of those two sectors on top of it.
     const team = init.agents.filter((name) => isTeamAgent(name));
-    expect(team.sort()).toEqual(AGENT_CATALOG.map((a) => a.name).sort());
+    const added = AGENT_CATALOG.filter((a) => a.area === 'video' || a.area === 'social').map(
+      (a) => a.name,
+    );
+    expect(team.sort()).toEqual(
+      AGENT_CATALOG.map((a) => a.name)
+        .filter((name) => !added.includes(name))
+        .sort(),
+    );
+    expect(added).toEqual([
+      'lead-video',
+      'video-editor',
+      'video-finalizador',
+      'video-motion-designer',
+      'lead-social',
+      'social-estrategista',
+      'social-redator',
+      'social-designer',
+    ]);
   });
 });
 

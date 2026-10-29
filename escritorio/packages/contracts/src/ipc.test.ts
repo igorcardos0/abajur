@@ -188,11 +188,13 @@ const SAMPLES: Record<InvokeMethodName, { input: unknown; output: unknown }> = {
   resumeAgent: { input: { sessionId: SESSION, agentId: null }, output: { status: 'running' } },
   stopAgent: { input: { sessionId: SESSION, agentId: null }, output: { outcome: 'cancelled' } },
   stopSession: { input: { sessionId: SESSION }, output: { outcome: 'stopping' } },
+  resumeSession: { input: { sessionId: SESSION }, output: { outcome: 'resumed' } },
   getControlState: {
     input: { sessionId: SESSION },
     output: {
       maxPauseMs: 565_000,
       targets: [{ agentId: null, state: 'paused', pausedUntil: TS, queued: 2 }],
+      sessionStoppedAt: null,
     },
   },
   inspectProjectFolder: {

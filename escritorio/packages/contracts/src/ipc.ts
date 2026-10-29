@@ -26,6 +26,8 @@ import { MetricsV1Schema } from './metrics-v1.ts';
  * number, the `AUTH_REQUIRED` problem, the session rule scope `edit_folder` (USO-05-CORR dropped the `command_prefix`
  * scope added the same day, after the security review), the optional `ProjectFolderInspection.otherSettings`, and raise
  * the answer limit to 20 every 10 s per session (USO-11). All compatible: new enum values and optional fields only.
+ * R29 (2026-10-29, lead-backend) adds, without changing the number: `createHostedSession.projectKind` / `videoFormat` /
+ * `videoSource` (optional), the method `resumeSession` and `getControlState.sessionStoppedAt` (always sent).
  */
 export const IPC_CONTRACT_VERSION = '1.4';
 
@@ -208,6 +210,56 @@ export const HostedPermissionModeSchema = z.enum(HOSTED_PERMISSION_MODES);
 export type HostedPermissionMode = z.infer<typeof HostedPermissionModeSchema>;
 
 export const AccessModeSchema = z.enum(['claude-login', 'api-key']);
+
+/**
+ * R29 (2026-10-29): type of project picked in "Novo projeto" (`createHostedSession.projectKind`, optional). The main
+ * builds the initial prompt with the label: `/techlead [Tipo: <rótulo>] <descrição>`; for `video`,
+ * `/techlead [Tipo: Vídeo · Formato: <rótulo> · Ponto de partida: <rótulo>] <descrição>`. The labels are part of the
+ * contract (the renderer may show the same text).
+ */
+export const PROJECT_KINDS = [
+  'app',
+  'site',
+  'sistema-web',
+  'sistema-windows',
+  'design',
+  'video',
+  'social',
+  'outro',
+] as const;
+export const ProjectKindSchema = z.enum(PROJECT_KINDS);
+export type ProjectKind = z.infer<typeof ProjectKindSchema>;
+export const PROJECT_KIND_LABELS: Readonly<Record<ProjectKind, string>> = Object.freeze({
+  app: 'Aplicativo (iOS/Android)',
+  site: 'Site ou landing page',
+  'sistema-web': 'Sistema web',
+  'sistema-windows': 'Sistema para Windows',
+  design: 'Design ou marca',
+  video: 'Vídeo',
+  social: 'Mídia social (posts e cronograma)',
+  outro: 'Outro',
+});
+
+/** R29: format of a `video` project (required with `projectKind: "video"`, refused with any other kind). */
+export const VIDEO_FORMATS = ['reels', 'feed', 'stories', 'shorts', 'youtube'] as const;
+export const VideoFormatSchema = z.enum(VIDEO_FORMATS);
+export type VideoFormat = z.infer<typeof VideoFormatSchema>;
+export const VIDEO_FORMAT_LABELS: Readonly<Record<VideoFormat, string>> = Object.freeze({
+  reels: 'Reels (Instagram, 9:16)',
+  feed: 'Feed do Instagram (4:5)',
+  stories: 'Stories (9:16)',
+  shorts: 'Shorts (YouTube, 9:16)',
+  youtube: 'YouTube (16:9)',
+});
+
+/** R29: starting point of a `video` project (same rule as {@link VIDEO_FORMATS}). */
+export const VIDEO_SOURCES = ['bruto', 'prompt'] as const;
+export const VideoSourceSchema = z.enum(VIDEO_SOURCES);
+export type VideoSource = z.infer<typeof VideoSourceSchema>;
+export const VIDEO_SOURCE_LABELS: Readonly<Record<VideoSource, string>> = Object.freeze({
+  bruto: 'vídeo bruto na pasta do projeto',
+  prompt: 'do zero, por prompt',
+});
 
 export const ProjectSummarySchema = z.strictObject({
   projectId: ProjectIdSchema,
@@ -563,7 +615,11 @@ export const NotificationPayloadSchema = z.strictObject({
   sessionId: SessionIdSchema,
   title: text(200),
   body: text(500),
-  /** v1.2 (L-12): the Windows notification played its own sound (the UI then stays silent). */
+  /**
+   * v1.2 (L-12): the Windows notification played its own sound (the UI then stays silent). R29 (B9, 2026-10-29): every
+   * Windows notification of the app is silent, so the main always sends `false`; the type stays boolean for old
+   * producers.
+   */
   systemSound: z.boolean().optional(),
   createdAt: Timestamp,
 });
@@ -977,12 +1033,29 @@ export const IPC_CONTRACT = {
     nativeConfirmation: 'always',
     rateLimit: CONTROL_LIMIT,
   }),
+  /**
+   * R29 (2026-10-29): pair of `stopSession` for an EXTERNAL session stopped as a whole: lifts the stop, so its agents
+   * may use tools again (a target stopped on its own with `stopAgent` stays stopped). `not_stopped` when the session has
+   * no such stop (also a hosted session: its stop ends it). The main also lifts it by itself when the user sends a new
+   * prompt in that session (the human is in charge).
+   */
+  resumeSession: invoke({
+    input: z.strictObject({ sessionId: SessionIdSchema }),
+    output: z.discriminatedUnion('outcome', [
+      z.strictObject({ outcome: z.literal('resumed') }),
+      z.strictObject({ outcome: z.literal('not_stopped') }),
+    ]),
+    nativeConfirmation: 'never',
+    rateLimit: CONTROL_LIMIT,
+  }),
   /** v1.2 (L-06): pause/stop state of the targets of a session, for the UI after a reload. */
   getControlState: invoke({
     input: z.strictObject({ sessionId: SessionIdSchema }),
     output: z.strictObject({
       maxPauseMs: z.int().positive(),
       targets: list(ControlTargetStateSchema),
+      /** R29: when the whole session was stopped (`stopSession` of an external session); `null` when it is not. */
+      sessionStoppedAt: Timestamp.nullable(),
     }),
     nativeConfirmation: 'never',
     rateLimit: null,
@@ -1015,15 +1088,35 @@ export const IPC_CONTRACT = {
     rateLimit: null,
   }),
   createHostedSession: invoke({
-    input: z.strictObject({
-      folderToken: uuidV7,
-      access: AccessModeSchema,
-      permissionMode: HostedPermissionModeSchema,
-      /** Initial description for /techlead. */
-      description: AgentMessageTextSchema,
-      /** settingSources ["user","project"] + project MCP (SR-090). Default false = ["user"] + strictMcpConfig. */
-      loadProjectSettings: z.boolean(),
-    }),
+    input: z
+      .strictObject({
+        folderToken: uuidV7,
+        access: AccessModeSchema,
+        permissionMode: HostedPermissionModeSchema,
+        /** Initial description for /techlead. */
+        description: AgentMessageTextSchema,
+        /** settingSources ["user","project"] + project MCP (SR-090). Default false = ["user"] + strictMcpConfig. */
+        loadProjectSettings: z.boolean(),
+        /**
+         * R29: type of project. Absent = the prompt of before (`/techlead <descrição>`). The main builds the prompt with
+         * the label ({@link PROJECT_KIND_LABELS}); `MAX_MESSAGE_CHARS` applies to the built prompt.
+         */
+        projectKind: ProjectKindSchema.optional(),
+        /** R29: required when `projectKind` is `video`, refused otherwise. */
+        videoFormat: VideoFormatSchema.optional(),
+        /** R29: required when `projectKind` is `video`, refused otherwise. */
+        videoSource: VideoSourceSchema.optional(),
+      })
+      .superRefine((value, ctx) => {
+        const video = value.projectKind === 'video';
+        for (const key of ['videoFormat', 'videoSource'] as const) {
+          if (video && value[key] === undefined) {
+            ctx.addIssue({ code: 'custom', path: [key], message: 'required for a video project' });
+          } else if (!video && value[key] !== undefined) {
+            ctx.addIssue({ code: 'custom', path: [key], message: 'only for a video project' });
+          }
+        }
+      }),
     output: z.discriminatedUnion('outcome', [
       z.strictObject({
         outcome: z.literal('created'),
