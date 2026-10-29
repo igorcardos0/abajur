@@ -51,6 +51,7 @@ function opts(appExePath = prodExe(), controlEnabled = true) {
     backupDir: e.backupDir,
     binDir: e.binDir,
     dataDir: e.dataDir,
+    hooksDir: e.hooksDir,
     appExePath,
     controlEnabled,
     now: tickingClock(),
@@ -60,7 +61,13 @@ function opts(appExePath = prodExe(), controlEnabled = true) {
 
 function statusOpts(controlEnabled = true) {
   const e = env();
-  return { settingsPath: e.settingsPath, binDir: e.binDir, dataDir: e.dataDir, controlEnabled };
+  return {
+    settingsPath: e.settingsPath,
+    binDir: e.binDir,
+    dataDir: e.dataDir,
+    hooksDir: e.hooksDir,
+    controlEnabled,
+  };
 }
 
 const configPath = (): string => join(env().binDir, HOOK_CONFIG_FILE);
@@ -117,7 +124,7 @@ describe('install writes escritorio-hook.json and records it in the manifest', (
 
     const result = await install(opts());
     expect(await readJson(configPath())).toEqual(
-      buildHookConfig({ binDir: e.binDir, dataDir: e.dataDir, appExePath: prodExe() }),
+      buildHookConfig({ binDir: e.binDir, hooksDir: e.hooksDir, appExePath: prodExe() }),
     );
     expect((await readJson(configPath())).allowed_server_images).toEqual([prodExe()]);
 
@@ -150,6 +157,7 @@ describe('install writes escritorio-hook.json and records it in the manifest', (
     expect(config.max_wait_ms).toBe(30000);
 
     await rm(e.dataDir, { recursive: true });
+    await rm(e.hooksDir, { recursive: true });
     await rm(configPath());
     await writeFile(e.settingsPath, '{"model":"m"}');
     for (const bad of [{ pipeName: '..\\evil' }, { maxWaitMs: 570_001 }]) {
@@ -160,6 +168,7 @@ describe('install writes escritorio-hook.json and records it in the manifest', (
     expect(await readFile(e.settingsPath, 'utf8')).toBe('{"model":"m"}');
     await expect(stat(configPath())).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(stat(e.dataDir)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(e.hooksDir)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('tampering with allowed_server_images afterwards: instalado_corrompido and coherent warnings', async () => {
@@ -432,7 +441,7 @@ describe('readHookConfig / parseHookConfig mirror config.rs', () => {
   it('accepts what buildHookConfig produces, at the edges of every range', () => {
     const config = buildHookConfig({
       binDir: 'C:\\Programs\\Escritorio\\resources\\hooks',
-      dataDir: 'C:\\Users\\Ana\\AppData\\Local\\Escritorio',
+      hooksDir: 'C:\\Users\\Ana\\.abajur',
       appExePath: 'C:\\Programs\\Escritorio\\Escritorio.exe',
     });
     expect(parseHookConfig(enc(`${JSON.stringify(config, null, 2)}\n`))).toEqual(config);

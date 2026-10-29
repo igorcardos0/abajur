@@ -123,7 +123,9 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
 
   return (
     <ShellActionsContext.Provider value={actions}>
-      <div className="flex h-screen min-w-(--esc-layout-window-min-width) flex-col bg-surface-app text-fg-primary">
+      {/* C-11: the minimum width of the layout never exceeds the window. At 1024 px of window the content area is a few px
+          narrower (the frame), and a fixed 64rem made the page scroll sideways and cut the buttons of the top bar. */}
+      <div className="flex h-screen min-w-[min(var(--esc-layout-window-min-width),100vw)] flex-col bg-surface-app text-fg-primary">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-(--esc-z-tooltip) focus:rounded-control focus:bg-surface-raised focus:px-3 focus:py-2"

@@ -5,11 +5,12 @@
 //
 // Main -> host: commands, each with a `cmdId` the host answers with an `ack`.
 // Host -> main: `ready`, `ack`, `started`, `status`, `event`, `interaction`, `interaction_resolved`,
-//               `message_status`, `log`, `fatal`, `exited`.
+//               `message_status`, `control_released`, `log`, `fatal`, `exited`.
 // Reference tables: src/session-host/README.md.
 import {
   AccessModeSchema,
   AgentMessageTextSchema,
+  AgentRefSchema,
   HostedPermissionModeSchema,
   InteractionResolvedSchema,
   IPC_CONTRACT,
@@ -29,10 +30,7 @@ import {
 import { z } from 'zod';
 
 import { fromZodError, validationFailed } from './errors.ts';
-import {
-  checkForbiddenModeField,
-  validatePermissionMode,
-} from './permission-mode.ts';
+import { checkForbiddenModeField, validatePermissionMode } from './permission-mode.ts';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -159,6 +157,15 @@ export const SetPermissionModeInputSchema = z.strictObject({
   mode: HostedPermissionModeSchema,
   permissiveConfirmedByMain: z.boolean().optional(),
 });
+/** USO-09: longest pause of a hosted agent (the same as the control channel's `MAX_PAUSE_MS`, SR-037). */
+export const HOSTED_PAUSE_MAX_MS = 565_000;
+/** USO-09: pause one agent of the session (`agentId: null` = the main thread) at its next tool call. */
+export const PauseAgentInputSchema = z.strictObject({
+  agentId: AgentRefSchema,
+  /** Default: the longest pause. */
+  durationMs: z.int().min(1).max(HOSTED_PAUSE_MAX_MS).optional(),
+});
+export const AgentInputSchema = z.strictObject({ agentId: AgentRefSchema });
 
 const command = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
   z.strictObject({ v: V, type: z.literal(type), cmdId: CmdIdSchema, ...shape });
@@ -169,7 +176,10 @@ export const SendCommandSchema = command('send', {
   ...SendInputSchema.shape,
 });
 export const InterruptCommandSchema = command('interrupt', InterruptInputSchema.shape);
-export const AnswerQuestionCommandSchema = command('answer_question', AnswerQuestionInputSchema.shape);
+export const AnswerQuestionCommandSchema = command(
+  'answer_question',
+  AnswerQuestionInputSchema.shape,
+);
 export const AnswerPermissionCommandSchema = command(
   'answer_permission',
   answerPermissionShape,
@@ -179,6 +189,9 @@ export const SetPermissionModeCommandSchema = command(
   SetPermissionModeInputSchema.shape,
 );
 export const StopCommandSchema = command('stop', {});
+export const PauseAgentCommandSchema = command('pause_agent', PauseAgentInputSchema.shape);
+export const ResumeAgentCommandSchema = command('resume_agent', AgentInputSchema.shape);
+export const StopAgentCommandSchema = command('stop_agent', AgentInputSchema.shape);
 
 export const CommandSchema = z.discriminatedUnion('type', [
   StartCommandSchema,
@@ -188,6 +201,9 @@ export const CommandSchema = z.discriminatedUnion('type', [
   AnswerPermissionCommandSchema,
   SetPermissionModeCommandSchema,
   StopCommandSchema,
+  PauseAgentCommandSchema,
+  ResumeAgentCommandSchema,
+  StopAgentCommandSchema,
 ]);
 
 export type StartCommand = z.output<typeof StartCommandSchema>;
@@ -197,6 +213,9 @@ export type AnswerQuestionCommand = z.output<typeof AnswerQuestionCommandSchema>
 export type AnswerPermissionCommand = z.output<typeof AnswerPermissionCommandSchema>;
 export type SetPermissionModeCommand = z.output<typeof SetPermissionModeCommandSchema>;
 export type StopCommand = z.output<typeof StopCommandSchema>;
+export type PauseAgentCommand = z.output<typeof PauseAgentCommandSchema>;
+export type ResumeAgentCommand = z.output<typeof ResumeAgentCommandSchema>;
+export type StopAgentCommand = z.output<typeof StopAgentCommandSchema>;
 export type Command = z.output<typeof CommandSchema>;
 export type CommandType = Command['type'];
 export type CommandOf<T extends CommandType> = Extract<Command, { type: T }>;
@@ -244,6 +263,17 @@ export const AckDataSchemas = {
   answer_permission: z.strictObject({ outcome: z.literal('applied') }),
   set_permission_mode: z.strictObject({ mode: HostedPermissionModeSchema }),
   stop: z.strictObject({ outcome: z.enum(['stopping', 'stopped']) }),
+  pause_agent: z.strictObject({
+    status: z.literal('paused'),
+    maxPauseMs: z.int().positive().max(HOSTED_PAUSE_MAX_MS),
+    expiresAt: z.iso.datetime({ offset: false, local: false }),
+  }),
+  resume_agent: z.strictObject({ status: z.literal('running'), wasPaused: z.boolean() }),
+  stop_agent: z.strictObject({
+    outcome: z.literal('stopped'),
+    /** Pending cards and held calls of the agent denied by the stop. */
+    denied: z.int().nonnegative(),
+  }),
 } as const satisfies Record<CommandType, z.ZodType>;
 export type AckData<T extends CommandType> = z.output<(typeof AckDataSchemas)[T]>;
 
@@ -338,6 +368,15 @@ export const MessageStatusMessageSchema = z.strictObject({
   status: MessageStatusPayloadSchema,
 });
 
+/** USO-09: the pause of one agent ran out and the host let it go on (resume and stop are answered by their acks). */
+export const ControlReleasedMessageSchema = z.strictObject({
+  v: V,
+  type: z.literal('control_released'),
+  agentId: AgentRefSchema,
+  reason: z.literal('pause_expired'),
+  at: z.iso.datetime({ offset: false, local: false }),
+});
+
 export const LogMessageSchema = z.strictObject({
   v: V,
   type: z.literal('log'),
@@ -370,6 +409,7 @@ export const HostMessageSchema = z.discriminatedUnion('type', [
   InteractionMessageSchema,
   InteractionResolvedMessageSchema,
   MessageStatusMessageSchema,
+  ControlReleasedMessageSchema,
   LogMessageSchema,
   FatalMessageSchema,
   ExitedMessageSchema,
@@ -384,6 +424,7 @@ export type EventMessage = z.output<typeof EventMessageSchema>;
 export type InteractionMessage = z.output<typeof InteractionMessageSchema>;
 export type InteractionResolvedMessage = z.output<typeof InteractionResolvedMessageSchema>;
 export type MessageStatusMessage = z.output<typeof MessageStatusMessageSchema>;
+export type ControlReleasedMessage = z.output<typeof ControlReleasedMessageSchema>;
 export type LogMessage = z.output<typeof LogMessageSchema>;
 export type FatalMessage = z.output<typeof FatalMessageSchema>;
 export type ExitedMessage = z.output<typeof ExitedMessageSchema>;

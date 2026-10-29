@@ -1,4 +1,5 @@
-// SR-012: protected DACL on the data folders (`%LOCALAPPDATA%\Escritorio`, `spool`, `secrets`) and a check at every
+// SR-012: protected DACL on the data folders (`%LOCALAPPDATA%\Escritorio`, `spool`, `secrets`, and since USO-01 the
+// hooks folder `%USERPROFILE%\.abajur` with its spool) and a check at every
 // opening (HK-06, KS-03, DB-01). The Node `mode` proves nothing on Windows, so this reads and writes the real DACL with
 // `icacls.exe` (absolute path under System32, hidden window, timeout, no shell).
 //
@@ -169,7 +170,8 @@ export async function protectDataDir(
 
 // ------------------------------------------------------------------------------------------ policy + findings
 
-export type DataDirRole = 'root' | 'spool' | 'secrets';
+/** `hooks` (USO-01): `%USERPROFILE%\.abajur`, where the native hooks write (spool) and read (control key). */
+export type DataDirRole = 'root' | 'spool' | 'secrets' | 'hooks';
 
 export interface DataDirTarget {
   readonly role: DataDirRole;

@@ -26,15 +26,18 @@ import {
 
 import { createUuidV7Generator, ipcChannel } from '@escritorio/contracts';
 
+import { attachCloseGuard } from '../close-guard.ts';
 import { getControlApi, resolveControlDataDir } from '../control/index.ts';
 import { resolveHideWindow, type RendererTarget } from '../env.ts';
 import { resolveHooksLocation } from '../hooks-config/index.ts';
+import { resolveHooksDataPaths, type HooksDataPaths } from '../hooks-data.ts';
 import { resolveMigrationsDir } from '../migrations-dir.ts';
 import type { NotificationFactoryLike } from '../notifications/index.ts';
 import { initSessionHostBridge } from '../session-host-bridge.ts';
 import { createIpcGate, type IpcGate } from './ipc-gate.ts';
 import { INVOKE_METHODS } from './register.ts';
 import { startRuntime, type Runtime } from './runtime.ts';
+import { APP_DISPLAY_NAME, CANCEL_LABEL, c13CloseWithSessions } from './texts.ts';
 
 /** Ceiling of the whole shutdown (host 15 s and ingestor 15 s each have their own limit inside). */
 export const SHUTDOWN_LIMIT_MS = 20_000;
@@ -166,6 +169,15 @@ export function registerRuntime(input: {
     gate?.fail();
     return;
   }
+  // USO-01: `%USERPROFILE%\.abajur` (spool and key of the hooks) and `%LOCALAPPDATA%\Packages` (MSIX import).
+  let hooksData: HooksDataPaths;
+  try {
+    hooksData = resolveHooksDataPaths(process.env);
+  } catch {
+    warn('hooks_dir_invalid');
+    gate?.fail();
+    return;
+  }
   const { window } = input;
   const getMainWindow = (): BrowserWindow | null => (window.isDestroyed() ? null : window);
   const hidden = (() => {
@@ -210,6 +222,8 @@ export function registerRuntime(input: {
 
   const started: Promise<Runtime | undefined> = startRuntime<BrowserWindow>({
     dataDir,
+    hooksDir: hooksData.hooksDir,
+    ...(hooksData.packagesDir === undefined ? {} : { packagesDir: hooksData.packagesDir }),
     ...(migrations === undefined ? {} : { migrationsDir: migrations }),
     ingestMode: workerExists ? 'worker' : 'inline',
     workerPath,
@@ -250,6 +264,38 @@ export function registerRuntime(input: {
       return undefined;
     },
   );
+
+  // USO-03: closing the window with a hosted session in progress asks first (native confirmation, close-guard.ts).
+  let runtime: Runtime | undefined;
+  void started.then((r) => {
+    runtime = r;
+  });
+  attachCloseGuard({
+    window,
+    app,
+    activeHostedSessions: () =>
+      runtime
+        ?.sessionHost()
+        ?.list()
+        .filter((s) => s.state === 'running' || s.state === 'stopping').length ?? 0,
+    confirmClose: async (count) => {
+      if (window.isDestroyed()) return true;
+      const text = c13CloseWithSessions({ count });
+      // `dialog` is read at the moment of use (the E2E stub replaces its methods).
+      const { response } = await dialog.showMessageBox(window, {
+        type: text.type,
+        title: APP_DISPLAY_NAME,
+        message: text.message,
+        detail: text.detail,
+        buttons: [text.action, CANCEL_LABEL],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      return response === 0;
+    },
+    warn,
+  });
 
   let phase: 'running' | 'stopping' | 'done' = 'running';
   app.on('will-quit', (event) => {

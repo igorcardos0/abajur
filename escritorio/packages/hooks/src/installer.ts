@@ -7,12 +7,21 @@ import { errnoCode, HooksInstallError, isHooksInstallError } from './errors.ts';
 import { realFs, sha256Hex, type FsOps } from './fs-ops.ts';
 import { buildHooksPlan, type HookPlanEntry } from './hooks-block.ts';
 import {
+  ensureHooksDirs,
+  hooksDirsOf,
+  inspectHooksDirs,
+  type HooksDirsInspection,
+} from './hooks-dirs.ts';
+import {
   buildHookConfig,
   HOOK_CONFIG_FILE,
   inspectControl,
+  inspectHookConfigPaths,
   writeHookConfig,
   type ControlInspection,
+  type HookConfigPathsState,
 } from './hook-config.ts';
+import { archiveHookFailures } from './hook-diag.ts';
 import { jsonEqual, stableStringify, type JsonObject } from './json.ts';
 import { maskHandler } from './mask.ts';
 import {
@@ -62,7 +71,13 @@ export interface InstallOptions extends InternalOptions {
   readonly settingsPath: string;
   readonly backupDir: string;
   readonly binDir: string;
+  /** `%LOCALAPPDATA%\Escritorio`: data of the app (backups, logs, the old spool). Only the app reads it. */
   readonly dataDir: string;
+  /**
+   * USO-01: `%USERPROFILE%\.abajur` (`resolveHooksDataDir`), where the hooks write the spool and read the control key
+   * (`hooks-dirs.ts`); `escritorio-hook.json` points at it. A temporary folder in tests. No default.
+   */
+  readonly hooksDir: string;
   readonly controlEnabled: boolean;
   /**
    * Absolute path of the executable that serves the control pipe: in production the app itself (the Electron
@@ -104,6 +119,38 @@ export interface VerifyOptions {
 
 export interface StatusOptions extends VerifyOptions {
   readonly dataDir: string;
+  /** USO-01: `%USERPROFILE%\.abajur` (see {@link InstallOptions.hooksDir}). */
+  readonly hooksDir: string;
+}
+
+/** `reconcileHookConfig` takes the options of `install`, without the backup (it never writes `settings.json`). */
+export type ReconcileOptions = Omit<InstallOptions, 'backupDir' | 'now'>;
+
+/**
+ * USO-01: what `reconcileHookConfig` did (same values as `HooksReconcileOutcome` of apps/desktop
+ * `hooks-config/ports.ts`).
+ * - `not_installed`: no entry of ours in `settings.json` (nothing is written);
+ * - `up_to_date`: `escritorio-hook.json` already points at `<hooksDir>`;
+ * - `rewritten`: it was missing, invalid or pointed elsewhere, and was written again (with its manifest entry);
+ * - `binaries_unverified`: the executables do not match their manifest: nothing written;
+ * - `hooks_dir_unsafe`: `<hooksDir>` (or a folder in it) is a reparse point: nothing written;
+ * - `settings_unreadable`: `settings.json` cannot be parsed: nothing written.
+ */
+export type HooksReconcileOutcome =
+  | 'not_installed'
+  | 'up_to_date'
+  | 'rewritten'
+  | 'binaries_unverified'
+  | 'hooks_dir_unsafe'
+  | 'settings_unreadable';
+
+/** The state of `escritorio-hook.json` that `reconcileHookConfig` replaced (only codes; for the app's log). */
+export type HookConfigPreviousState = Exclude<HookConfigPathsState, 'current'>;
+
+export interface ReconcileResult {
+  readonly outcome: HooksReconcileOutcome;
+  /** Only with `rewritten`. */
+  readonly previous?: HookConfigPreviousState;
 }
 
 export type SettingsVerification = 'ok' | 'missing' | 'outdated' | 'partial';
@@ -126,13 +173,19 @@ export type InstallState =
 export interface StatusResult {
   readonly state: InstallState;
   /**
-   * Why installed hooks would not run: `disableAllHooks`, `allowManagedHooksOnly`, `spool_ausente`, and
+   * Why installed hooks would not run: `disableAllHooks`, `allowManagedHooksOnly`, `spool_ausente` (USO-01: the spool
+   * of `<hooksDir>`), `hooks_dir_unsafe` (USO-01: `<hooksDir>` or a folder in it is a junction / symbolic link), and
    * `controle_sem_imagem` (control enabled but no server image configured: the control hook stays silent).
    */
   readonly inactiveReasons: string[];
   readonly settingsPath: string;
   readonly binDir: string;
+  /** The folders of `<dataDir>` (backups, logs, old spool). */
   readonly dataDirsOk: boolean;
+  /** USO-01: `<hooksDir>` and its three folders exist as real directories. */
+  readonly hooksDirsOk: boolean;
+  /** USO-01: whether `escritorio-hook.json` points the hooks at `<hooksDir>` (see `inspectHookConfigPaths`). */
+  readonly hookConfig: HookConfigPathsState;
   readonly controlEnabled: boolean;
   readonly control: ControlStatus;
 }
@@ -392,11 +445,17 @@ async function transact(params: TransactParams): Promise<TransactResult> {
 // ---------------------------------------------------------------------------------------------------------------
 // Public operations
 
+/** What `escritorio-hook.json` is made of (install and reconcile). */
+type ConfigTarget = Pick<
+  InstallOptions,
+  'binDir' | 'hooksDir' | 'appExePath' | 'pipeName' | 'maxWaitMs'
+>;
+
 /** Options of `writeHookConfig`/`buildHookConfig` taken from the install options. */
-function hookConfigOptions(options: InstallOptions) {
+function hookConfigOptions(options: ConfigTarget) {
   return {
     binDir: options.binDir,
-    dataDir: options.dataDir,
+    hooksDir: options.hooksDir,
     appExePath: options.appExePath,
     ...(options.pipeName === undefined ? {} : { pipeName: options.pipeName }),
     ...(options.maxWaitMs === undefined ? {} : { maxWaitMs: options.maxWaitMs }),
@@ -439,7 +498,7 @@ async function restoreHookConfig(
  * manifest and the file on disk still agree.
  */
 async function writeControlConfig(
-  options: InstallOptions,
+  options: ConfigTarget,
   fs: FsOps,
   withManifest: boolean,
 ): Promise<void> {
@@ -456,14 +515,23 @@ async function writeControlConfig(
   assertManifestOk(await verifyManifest({ binDir: options.binDir, fs }), options.binDir);
 }
 
+/** The diagnostic folder of the hooks; archiving never throws. */
+async function archiveFailures(hooksDir: string): Promise<void> {
+  await archiveHookFailures({ diagDir: hooksDirsOf(hooksDir).diag });
+}
+
 /**
  * Order (nothing in `settings.json` is touched when an earlier step fails):
  * 1. the binaries match the manifest (its entry of `escritorio-hook.json` may differ: it is about to be rewritten);
- * 2. the data folders exist and are writable;
- * 3. `escritorio-hook.json` is written with `allowed_server_images: [appExePath]`;
+ * 2. USO-01: the folders of the hooks (`<hooksDir>`: root, spool, control, diag) exist, are real directories (no
+ *    junction / symbolic link: `HOOKS_DIR_UNSAFE`) and the spool is writable; then the data folders of the app;
+ * 3. `escritorio-hook.json` is written with `spool_dir`/`key_file` in `<hooksDir>` and
+ *    `allowed_server_images: [appExePath]`;
  * 4. its entry in `manifest.json` is updated (nothing else in the manifest changes);
  * 5. the whole manifest verifies;
- * 6. our entries are merged into `settings.json`.
+ * 6. our entries are merged into `settings.json`;
+ * 7. USO-01: the failures recorded by the hooks are archived (`<hooksDir>\diag\<hook>.resolved.jsonl`): the user just
+ *    fixed their cause.
  * `skipManifest` skips 1, 4 and 5.
  */
 export async function install(options: InstallOptions): Promise<InstallResult> {
@@ -471,6 +539,7 @@ export async function install(options: InstallOptions): Promise<InstallResult> {
   assertAbsolutePath('backupDir', options.backupDir);
   assertAbsolutePath('binDir', options.binDir);
   assertAbsolutePath('dataDir', options.dataDir);
+  assertAbsolutePath('hooksDir', options.hooksDir);
   assertAbsolutePath('appExePath', options.appExePath);
   // Validates pipeName and maxWaitMs before anything is written.
   buildHookConfig(hookConfigOptions(options));
@@ -483,7 +552,8 @@ export async function install(options: InstallOptions): Promise<InstallResult> {
       options.binDir,
     );
   }
-  // Before any hook can run: the MSIX virtualisation of Claude Desktop needs the real folders to exist.
+  // Before any hook can run. USO-01: the hooks write to `<hooksDir>` (the profile, which MSIX does not virtualise).
+  await ensureHooksDirs({ hooksDir: options.hooksDir, fs });
   await ensureDataDirs({ dataDir: options.dataDir, fs });
   await writeControlConfig(options, fs, withManifest);
 
@@ -494,14 +564,76 @@ export async function install(options: InstallOptions): Promise<InstallResult> {
     compute: (parsed) => mergeInstall(parsed.value, plan),
     expected: plan,
   });
+  await archiveFailures(options.hooksDir);
   const status = await getStatus({
     settingsPath: options.settingsPath,
     binDir: options.binDir,
     dataDir: options.dataDir,
+    hooksDir: options.hooksDir,
     controlEnabled: options.controlEnabled,
     fs,
   });
   return { ...result, status };
+}
+
+/**
+ * USO-01: puts `escritorio-hook.json` back in place at start-up when our hooks are in `settings.json` and the file is
+ * missing (an update of the app removes `resources\hooks\escritorio-hook.json`, USO-12), invalid, or points at other
+ * folders than `<hooksDir>` (the `%LOCALAPPDATA%\Escritorio` of the versions before USO-01). Never writes
+ * `settings.json`, never creates a backup, never asks: the hooks were installed by the user already.
+ *
+ * 1. `settings.json` is read (unparsable → `settings_unreadable`); no entry of ours → `not_installed`;
+ * 2. the configuration already points at `<hooksDir>` → `up_to_date` (a different image list does not count: that is
+ *    still "outdated" for the screen, the user's action);
+ * 3. the binaries match their manifest, ignoring the entry of the configuration (else `binaries_unverified`);
+ * 4. `ensureHooksDirs` (a reparse point → `hooks_dir_unsafe`);
+ * 5. the configuration is written like `install` writes it (file, manifest entry, whole manifest verified; with
+ *    `skipManifest` only the file) → `rewritten` with the state it replaced, and the failures are archived.
+ * Unexpected errors propagate (the desktop turns them into a problem).
+ */
+export async function reconcileHookConfig(options: ReconcileOptions): Promise<ReconcileResult> {
+  assertAbsolutePath('settingsPath', options.settingsPath);
+  assertAbsolutePath('binDir', options.binDir);
+  assertAbsolutePath('dataDir', options.dataDir);
+  assertAbsolutePath('hooksDir', options.hooksDir);
+  assertAbsolutePath('appExePath', options.appExePath);
+  buildHookConfig(hookConfigOptions(options));
+  const fs = options.fs ?? realFs;
+  const withManifest = options.skipManifest !== true;
+
+  let parsed: ParsedSettings;
+  try {
+    parsed = readParsed(await readSnapshot(options.settingsPath, fs), options.settingsPath);
+  } catch (error) {
+    if (isHooksInstallError(error) && error.code.startsWith('SETTINGS_')) {
+      return { outcome: 'settings_unreadable' };
+    }
+    throw error;
+  }
+  if (collectOurEntries(parsed.value).length === 0) return { outcome: 'not_installed' };
+
+  const previous = await inspectHookConfigPaths(options.binDir, options.hooksDir, fs);
+  if (previous === 'current') return { outcome: 'up_to_date' };
+
+  if (withManifest) {
+    const binaries = await verifyManifest({
+      binDir: options.binDir,
+      fs,
+      ignore: [HOOK_CONFIG_FILE],
+    });
+    if (!binaries.ok) return { outcome: 'binaries_unverified' };
+  }
+  try {
+    await ensureHooksDirs({ hooksDir: options.hooksDir, fs });
+  } catch (error) {
+    if (isHooksInstallError(error) && error.code === 'HOOKS_DIR_UNSAFE') {
+      return { outcome: 'hooks_dir_unsafe' };
+    }
+    throw error;
+  }
+  await writeControlConfig(options, fs, withManifest);
+  await archiveFailures(options.hooksDir);
+  return { outcome: 'rewritten', previous };
 }
 
 export async function uninstall(options: UninstallOptions): Promise<UninstallResult> {
@@ -588,28 +720,56 @@ function controlWithoutImage(controlEnabled: boolean, control: ControlStatus): b
   return controlEnabled && !control.configured;
 }
 
+/** The reasons that do not depend on `settings.json`, in their fixed order. */
+function folderReasons(hooksDirs: HooksDirsInspection): string[] {
+  const reasons: string[] = [];
+  if (!hooksDirs.spoolExists) reasons.push('spool_ausente');
+  if (hooksDirs.unsafe) reasons.push('hooks_dir_unsafe');
+  return reasons;
+}
+
 function inactiveReasonsOf(
   parsed: ParsedSettings,
-  spoolExists: boolean,
+  hooksDirs: HooksDirsInspection,
   controlInactive: boolean,
 ): string[] {
   const reasons: string[] = [];
   if (parsed.value.disableAllHooks === true) reasons.push('disableAllHooks');
   if (parsed.value.allowManagedHooksOnly === true) reasons.push('allowManagedHooksOnly');
-  if (!spoolExists) reasons.push('spool_ausente');
+  reasons.push(...folderReasons(hooksDirs));
   if (controlInactive) reasons.push('controle_sem_imagem');
   return reasons;
+}
+
+/** `inspectHooksDirs`, with a folder that cannot even be inspected (access denied...) reported as absent. */
+async function inspectHooksDirsSafe(hooksDir: string): Promise<HooksDirsInspection> {
+  try {
+    return await inspectHooksDirs(hooksDir);
+  } catch {
+    return {
+      ok: false,
+      unsafe: false,
+      rootExists: false,
+      spoolExists: false,
+      controlExists: false,
+      diagExists: false,
+    };
+  }
 }
 
 async function getStatus(options: StatusOptions): Promise<StatusResult> {
   const fs = options.fs ?? realFs;
   const dirs = await inspectDataDirs(options.dataDir, fs);
+  const hooksDirs = await inspectHooksDirsSafe(options.hooksDir);
   const control = await inspectControl(options.binDir, fs);
+  const hookConfig = await inspectHookConfigPaths(options.binDir, options.hooksDir, fs);
   const controlInactive = controlWithoutImage(options.controlEnabled, control);
   const base = {
     settingsPath: options.settingsPath,
     binDir: options.binDir,
     dataDirsOk: dirs.ok,
+    hooksDirsOk: hooksDirs.ok,
+    hookConfig,
     controlEnabled: options.controlEnabled,
     control,
   };
@@ -625,7 +785,7 @@ async function getStatus(options: StatusOptions): Promise<StatusResult> {
         state: 'instalado_corrompido',
         inactiveReasons: [
           `settings_invalido:${error.code}`,
-          ...(dirs.spoolExists ? [] : ['spool_ausente']),
+          ...folderReasons(hooksDirs),
           ...(controlInactive ? ['controle_sem_imagem'] : []),
         ],
       };
@@ -635,7 +795,7 @@ async function getStatus(options: StatusOptions): Promise<StatusResult> {
 
   const plan = buildHooksPlan({ binDir: options.binDir, controlEnabled: options.controlEnabled });
   const settings = classify(parsed, plan);
-  const inactiveReasons = inactiveReasonsOf(parsed, dirs.spoolExists, controlInactive);
+  const inactiveReasons = inactiveReasonsOf(parsed, hooksDirs, controlInactive);
   if (settings === 'missing') return { ...base, state: 'ausente', inactiveReasons };
 
   const manifest = await verifyManifest({ binDir: options.binDir, fs });
@@ -657,5 +817,6 @@ export async function status(options: StatusOptions): Promise<StatusResult> {
   assertAbsolutePath('settingsPath', options.settingsPath);
   assertAbsolutePath('binDir', options.binDir);
   assertAbsolutePath('dataDir', options.dataDir);
+  assertAbsolutePath('hooksDir', options.hooksDir);
   return getStatus(options);
 }

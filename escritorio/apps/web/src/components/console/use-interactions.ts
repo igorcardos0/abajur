@@ -1,13 +1,19 @@
 'use client';
 
-import type { Problem } from '@escritorio/contracts';
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import type { NormalizedEvent, Problem } from '@escritorio/contracts';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import { useToast } from '@/components/feedback/toast';
 import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery, useIpcSubscription } from '@/lib/ipc';
 
+import {
+  HISTORY_KINDS,
+  buildHistory,
+  sameRequest,
+  type HistoryNote,
+} from './history-model';
 import type { PendingInteraction, Resolution, ThreadInteraction } from './interaction-model';
 
 // The pending requests of one hosted session (docs/design/ux/console-sessao.md sections 4 and 7 to 9): the list read from
@@ -23,6 +29,8 @@ type Action =
       readonly interactions: readonly PendingInteraction[];
       readonly nowMs: number;
     }
+  /** USO-13: the requests of the timeline, in their final state. A real request (pending list, push) wins over them. */
+  | { readonly type: 'history'; readonly items: readonly ThreadInteraction[] }
   | { readonly type: 'resolve'; readonly requestId: string; readonly resolution: Resolution }
   | {
       readonly type: 'remote';
@@ -49,6 +57,18 @@ export function threadReducer(state: ThreadState, action: Action): ThreadState {
       const known = new Set(state.items.map((item) => item.interaction.requestId));
       const fresh = action.interactions.filter((i) => !known.has(i.requestId));
       if (fresh.length === 0) return state;
+      // A request that the timeline already showed (it was recorded before it reached this window) is the same card: the real
+      // one takes its place, so it can be answered.
+      let kept = state.items;
+      for (const interaction of fresh) {
+        const twin = kept.find(
+          (item) =>
+            item.historic === true &&
+            item.resolution === null &&
+            sameRequest(interaction, item.interaction),
+        );
+        if (twin !== undefined) kept = kept.filter((item) => item !== twin);
+      }
       const added: ThreadInteraction[] = fresh.map((interaction) => ({
         interaction,
         resolution: null,
@@ -56,7 +76,24 @@ export function threadReducer(state: ThreadState, action: Action): ThreadState {
         epoch: 0,
         changed: false,
       }));
-      return { items: [...state.items, ...added].sort(byCreation) };
+      return { items: [...kept, ...added].sort(byCreation) };
+    }
+    case 'history': {
+      const known = new Set(state.items.map((item) => item.interaction.requestId));
+      // Each real card covers at most one request of the timeline.
+      const real = state.items.filter((item) => item.historic !== true);
+      const taken = new Set<ThreadInteraction>();
+      const fresh = action.items.filter((candidate) => {
+        if (known.has(candidate.interaction.requestId)) return false;
+        const twin = real.find(
+          (item) => !taken.has(item) && sameRequest(item.interaction, candidate.interaction),
+        );
+        if (twin === undefined) return true;
+        taken.add(twin);
+        return false;
+      });
+      if (fresh.length === 0) return state;
+      return { items: [...state.items, ...fresh].sort(byCreation) };
     }
     case 'resolve':
       return {
@@ -134,6 +171,8 @@ export interface Interactions {
   readonly status: 'loading' | 'ready' | 'error';
   readonly problem: Problem | null;
   readonly items: readonly ThreadInteraction[];
+  /** USO-13: one note per message the user sent in the past (the words are not kept anywhere). */
+  readonly notes: readonly HistoryNote[];
   readonly refetch: () => void;
   readonly answerPermission: (
     item: ThreadInteraction,
@@ -145,6 +184,10 @@ export interface Interactions {
     annotations: Record<string, { notes: string }>,
   ) => Promise<AnswerResult>;
 }
+
+const HISTORY_PAGE_SIZE = 200;
+/** 20 pages of 200: 4,000 requests and actions, far above what one session holds. */
+const HISTORY_MAX_PAGES = 20;
 
 export function useInteractions(sessionId: string): Interactions {
   const api = useEscritorio();
@@ -159,6 +202,43 @@ export function useInteractions(sessionId: string): Interactions {
   useEffect(() => {
     if (fetched !== null) dispatch({ type: 'add', interactions: fetched, nowMs: Date.now() });
   }, [fetched]);
+
+  // USO-13: the past of the session, from the timeline, read once the pending ones are in (so a request still open is the real
+  // card and not a copy). Paginated; the live requests go on through the subscriptions above.
+  const [notes, setNotes] = useState<readonly HistoryNote[]>([]);
+  const historyRead = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (fetched === null || historyRead.current) return;
+    historyRead.current = true;
+    void (async () => {
+      const events: NormalizedEvent[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < HISTORY_MAX_PAGES; page += 1) {
+        const result = await api.getSessionTimeline({
+          sessionId,
+          kinds: [...HISTORY_KINDS],
+          limit: HISTORY_PAGE_SIZE,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        if (!mounted.current) return;
+        // Without the past the console still works with what is pending and what comes live.
+        if (!result.ok) break;
+        events.push(...result.data.items);
+        if (result.data.nextCursor === null) break;
+        cursor = result.data.nextCursor;
+      }
+      const history = buildHistory(events);
+      dispatch({ type: 'history', items: history.items });
+      setNotes(history.notes);
+    })();
+  }, [api, sessionId, fetched]);
 
   useIpcSubscription('onInteractionRequest', (interaction) => {
     if (interaction.sessionId === sessionId) {
@@ -353,6 +433,7 @@ export function useInteractions(sessionId: string): Interactions {
     status: query.status === 'ready' ? 'ready' : query.status === 'error' ? 'error' : 'loading',
     problem: query.status === 'error' ? query.problem : null,
     items: state.items,
+    notes,
     refetch: query.status === 'ready' || query.status === 'error' ? query.refetch : () => undefined,
     answerPermission,
     answerQuestion,

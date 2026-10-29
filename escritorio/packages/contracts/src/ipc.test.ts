@@ -370,7 +370,7 @@ describe('IPC_CONTRACT table (SR-073)', () => {
       expect(IPC_CONTRACT[n].rateLimit).toEqual({ max: 30, windowMs: 60_000, per: 'app' });
     }
     for (const n of ['answerPermission', 'answerQuestion'] as const) {
-      expect(IPC_CONTRACT[n].rateLimit).toEqual({ max: 5, windowMs: 10_000, per: 'session' });
+      expect(IPC_CONTRACT[n].rateLimit).toEqual({ max: 20, windowMs: 10_000, per: 'session' });
     }
     expect(IPC_CONTRACT.installHooks.rateLimit).toEqual({ concurrency: 1 });
   });

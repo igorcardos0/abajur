@@ -85,6 +85,9 @@ channel.on('message', (raw: unknown) => {
       engine = createEngine(
         {
           dataDir: message.dataDir,
+          // USO-01: present only when the main accepted the hooks folder (the engine checks it again at start).
+          ...(message.hooksDir === undefined ? {} : { hooksDir: message.hooksDir }),
+          ...(message.packagesDir === undefined ? {} : { packagesDir: message.packagesDir }),
           databasePath: message.databasePath,
           ...(message.migrationsDir === undefined ? {} : { migrationsDir: message.migrationsDir }),
           quarantine: message.quarantine,

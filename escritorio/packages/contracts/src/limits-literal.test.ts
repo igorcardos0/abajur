@@ -13,9 +13,19 @@ describe('numeric rules of the IPC contract, by literal', () => {
     expect(IPC_CONTRACT.listProjects.input.safeParse({ limit: 201 }).success).toBe(false);
   });
 
-  it('5 answers every 10 s per session; 10 messages a minute per agent; 30 control actions a minute', () => {
-    expect(IPC_CONTRACT.answerQuestion.rateLimit).toEqual({ max: 5, windowMs: 10_000, per: 'session' });
-    expect(IPC_CONTRACT.answerPermission.rateLimit).toEqual({ max: 5, windowMs: 10_000, per: 'session' });
+  it('20 answers every 10 s per session (USO-11); 10 messages a minute per agent; 30 control actions a minute', () => {
+    expect(IPC_CONTRACT.answerQuestion.rateLimit).toEqual({
+      max: 20,
+      windowMs: 10_000,
+      per: 'session',
+    });
+    expect(IPC_CONTRACT.answerPermission.rateLimit).toEqual({
+      max: 20,
+      windowMs: 10_000,
+      per: 'session',
+    });
+    // Both answers share ONE window (the same limit object): 20 in total, not 20 of each.
+    expect(IPC_CONTRACT.answerQuestion.rateLimit).toBe(IPC_CONTRACT.answerPermission.rateLimit);
     expect(IPC_CONTRACT.sendMessage.rateLimit).toEqual({ max: 10, windowMs: 60_000, per: 'agent' });
     expect(IPC_CONTRACT.pauseAgent.rateLimit).toEqual({ max: 30, windowMs: 60_000, per: 'app' });
   });

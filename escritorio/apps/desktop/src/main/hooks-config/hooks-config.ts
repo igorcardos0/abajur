@@ -17,6 +17,14 @@
 //   runs (config, manifest entry, merge, its own post-write verification). Without a usable copy (packaged: the app's
 //   copy IS the installed one; or the copy is tampered too) the answer is `HOOKS_BINARIES_TAMPERED` (412), before the
 //   dialog when it comes from `preview`; never `CONFLICT`.
+// - USO-01: the hooks write to `hooksDir` (`%USERPROFILE%\.abajur`, outside the AppData that the MSIX package of Claude
+//   Desktop virtualises). `status` also reads the diagnostic files of the hooks (`<hooksDir>\diag`) into `failures`
+//   (reason only; the raw code goes to the diagnostics once) and reports `hooks_dir_unsafe`. `reconcile` (called once at
+//   start-up by the runtime) rewrites `escritorio-hook.json` when it is missing, invalid or points at the old folders,
+//   without touching `settings.json`, and logs what it did (codes only) in `<dataDir>\logs\hooks.jsonl`.
+// - USO-12: the update of the app removes `resources\hooks\escritorio-hook.json`. A mismatch of the manifest about that
+//   file is never an "executable" issue: a missing configuration or one with the old folders is `outdated` (the screen
+//   offers "Atualizar"); a configuration with the right folders but another hash stays `broken` (integrity).
 // Errors become problems by code, without paths (problems.ts). Diagnostics: stable codes only.
 import { copyFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,20 +32,27 @@ import path from 'node:path';
 import {
   HOOK_CONFIG_FILE,
   dryRun,
+  hooksDirsOf,
   install,
+  readHookFailures,
+  reconcileHookConfig,
   status as hooksStatus,
   uninstall,
   verify,
   verifyManifest,
   type DryRunEntry,
+  type HookFailureSummary,
   type InstallState,
+  type ManifestMismatch,
   type ManifestMismatchReason,
   type ManifestVerification,
   type StatusResult,
 } from '@escritorio/hooks';
 import { problem, type Problem, type Result } from '@escritorio/contracts';
 
+import { appendHooksLog } from './hooks-log.ts';
 import type {
+  HookFailureView,
   HooksConfig,
   HooksIssue,
   HooksPreview,
@@ -61,8 +76,14 @@ export interface HooksConfigOptions {
    * `binDir`. Absent or equal to `binDir` = nothing to repair from (`HOOKS_BINARIES_TAMPERED`).
    */
   readonly sourceDir?: string;
-  /** `%LOCALAPPDATA%\Escritorio`: spool and control key (written to `escritorio-hook.json`). */
+  /** `%LOCALAPPDATA%\Escritorio`: backups and logs of the app (and the spool of the versions before USO-01). */
   readonly dataDir: string;
+  /**
+   * USO-01: `%USERPROFILE%\.abajur` (`resolveHooksDataDir`), where the hooks write the spool, read the control key and
+   * record their failures; written to `escritorio-hook.json`. The runtime always passes it. Absent = `dataDir` (only
+   * for the older unit tests).
+   */
+  readonly hooksDir?: string;
   /** Default `<dataDir>\backups`. */
   readonly backupDir?: string;
   /** The exe that serves the control pipe: `process.execPath` (the app; `electron.exe` in development). */
@@ -141,14 +162,21 @@ function sameImage(a: string, b: string): boolean {
   return path.win32.normalize(a).toLowerCase() === path.win32.normalize(b).toLowerCase();
 }
 
+/** USO-12: a mismatch about `escritorio-hook.json` is about the configuration, never about an executable. */
+function isConfigMismatch(mismatch: ManifestMismatch): boolean {
+  return mismatch.file.toLowerCase() === HOOK_CONFIG_FILE;
+}
+
 function issuesOf(status: StatusResult, manifest: ManifestVerification | null): HooksIssue[] {
   const issues = new Set<HooksIssue>();
   for (const reason of status.inactiveReasons) {
     if (reason === 'disableAllHooks') issues.add('disable_all_hooks');
     else if (reason === 'allowManagedHooksOnly') issues.add('allow_managed_hooks_only');
     else if (reason.startsWith('settings_invalido:')) issues.add('settings_unreadable');
+    else if (reason === 'hooks_dir_unsafe') issues.add('hooks_dir_unsafe');
   }
   for (const mismatch of manifest?.mismatches ?? []) {
+    if (isConfigMismatch(mismatch)) continue;
     if (mismatch.reason === 'file_missing' || mismatch.reason === 'manifest_missing') {
       issues.add('executable_missing');
     } else {
@@ -158,10 +186,33 @@ function issuesOf(status: StatusResult, manifest: ManifestVerification | null): 
   return [...issues];
 }
 
+/**
+ * USO-12: the package says `instalado_corrompido` because only `escritorio-hook.json` differs from the manifest, and
+ * the file is missing, invalid or points at other folders: that is a configuration to rewrite ("Atualizar"), not a
+ * tampered installation. A settings file that cannot be parsed is never this case.
+ */
+function onlyConfigOutdated(status: StatusResult, manifest: ManifestVerification | null): boolean {
+  if (status.state !== 'instalado_corrompido' || status.hookConfig === 'current') return false;
+  if (status.inactiveReasons.some((r) => r.startsWith('settings_invalido:'))) return false;
+  const mismatches = manifest?.mismatches ?? [];
+  return mismatches.length > 0 && mismatches.every(isConfigMismatch);
+}
+
+function failureView(summary: HookFailureSummary): HookFailureView {
+  return {
+    hook: summary.hook,
+    reason: summary.reason,
+    since: summary.since,
+    lastAt: summary.lastAt,
+    count: Math.min(summary.count, 1_000_000),
+  };
+}
+
 export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
   const controlEnabled = options.controlEnabled ?? true;
   const packaged = options.packaged ?? false;
   const backupDir = options.backupDir ?? path.join(options.dataDir, 'backups');
+  const hooksDir = options.hooksDir ?? options.dataDir;
   const reported = new Set<string>();
   const sink =
     options.warn ??
@@ -275,8 +326,15 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
     return null;
   }
 
+  /** USO-01: failures recorded by the hooks; the raw code goes to the diagnostics once, never to the UI. */
+  async function readFailures(): Promise<HookFailureView[]> {
+    const summaries = await readHookFailures({ diagDir: hooksDirsOf(hooksDir).diag });
+    for (const s of summaries) warnOnce(`hook_failure:${s.hook}:${s.code}`);
+    return summaries.map(failureView);
+  }
+
   async function readStatus(): Promise<HooksStatusView> {
-    const status = await hooksStatus({ ...base, dataDir: options.dataDir });
+    const status = await hooksStatus({ ...base, dataDir: options.dataDir, hooksDir });
     let manifest: ManifestVerification | null;
     try {
       manifest = (await verify(base)).manifest;
@@ -285,8 +343,12 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
       manifest = await verifyManifest({ binDir: options.binDir }).catch(() => null);
     }
     let state = STATE_OF[status.state];
+    if (onlyConfigOutdated(status, manifest)) state = 'outdated';
     const images = status.control.allowedServerImages;
-    if (
+    if (state === 'installed' && status.hookConfig !== 'current') {
+      // USO-01/USO-12: the hooks would not write where the app reads (or would not run at all): "Atualizar" rewrites it.
+      state = 'outdated';
+    } else if (
       controlEnabled &&
       state === 'installed' &&
       !images.some((i) => sameImage(i, options.appExePath))
@@ -295,15 +357,21 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
       state = 'outdated';
       warnOnce('control_image_mismatch');
     }
+    if (status.hookConfig !== 'current' && state !== 'not_installed') {
+      warnOnce(`hook_config_${status.hookConfig}`);
+    }
     if (status.control.warnings.includes('image_dev_electron'))
       warnOnce('control_image_dev_electron');
     if (status.control.warnings.includes('image_not_found')) warnOnce('control_image_not_found');
     if (status.inactiveReasons.includes('spool_ausente')) warnOnce('spool_missing');
+    if (status.inactiveReasons.includes('hooks_dir_unsafe')) warnOnce('hooks_dir_unsafe');
     const version = manifest?.manifest?.version ?? null;
+    const failures = await readFailures();
     return {
       state,
       version: version !== null && version.length <= 64 ? version : null,
       issues: issuesOf(status, manifest),
+      ...(failures.length > 0 ? { failures } : {}),
     };
   }
 
@@ -361,6 +429,7 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
           backupDir,
           binDir: options.binDir,
           dataDir: options.dataDir,
+          hooksDir,
           controlEnabled,
           appExePath: options.appExePath,
           ...(options.skipManifest === undefined ? {} : { skipManifest: options.skipManifest }),
@@ -375,6 +444,35 @@ export function createHooksConfig(options: HooksConfigOptions): HooksConfig {
         };
       } catch (error) {
         return failure('install', error);
+      }
+    },
+
+    async reconcile() {
+      try {
+        const r = await reconcileHookConfig({
+          settingsPath: options.settingsPath,
+          binDir: options.binDir,
+          dataDir: options.dataDir,
+          hooksDir,
+          controlEnabled,
+          appExePath: options.appExePath,
+          ...(options.skipManifest === undefined ? {} : { skipManifest: options.skipManifest }),
+        });
+        warnOnce(`reconcile:${r.outcome}`);
+        if (r.outcome !== 'not_installed' && r.outcome !== 'up_to_date') {
+          await appendHooksLog(
+            options.dataDir,
+            {
+              event: 'hooks_config_reconcile',
+              outcome: r.outcome,
+              ...(r.previous === undefined ? {} : { previous: r.previous }),
+            },
+            options.now,
+          );
+        }
+        return { ok: true, data: { outcome: r.outcome } };
+      } catch (error) {
+        return failure('reconcile', error);
       }
     },
 

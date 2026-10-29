@@ -6,14 +6,19 @@
 //! - [`stdin`]: leitura limitada do stdin (cabeça + cauda);
 //! - [`fields`]: validação dos campos estruturais (SR-064) e varredura de campos em payload grande;
 //! - [`time`]: horário UTC, data do spool e UUIDv7;
-//! - [`config`]: `escritorio-hook.json` ao lado do executável + argumentos de teste.
+//! - [`config`]: `escritorio-hook.json` ao lado do executável + argumentos de teste;
+//! - [`diag`]: diagnóstico dos hooks (USO-01): falhas gravadas só com metadados em `<pasta>\diag\<hook>.jsonl`.
 //!
 //! Regra do crate: nada escreve em stdout/stderr fora de [`run::trace`]; nenhuma função lê variáveis de ambiente além de
-//! `LOCALAPPDATA` (em [`config`]) e `CLAUDE_PROJECT_DIR` (em [`project_dir`]) (SR-001).
+//! `LOCALAPPDATA` (em [`config`], só para os padrões de `spool_dir`/`key_file`), `CLAUDE_PROJECT_DIR` (em
+//! [`project_dir`]) e `USERPROFILE` (em [`diag::dirs`], **só no binário de produção** e só para a pasta de reserva do
+//! diagnóstico, `%USERPROFILE%\.abajur\diag`; o binário com `test-args` nunca a lê) (SR-001). Nenhum valor dessas
+//! variáveis vai para o diagnóstico.
 #![cfg(windows)]
 
 pub mod config;
 pub mod crypto;
+pub mod diag;
 pub mod fields;
 pub mod run;
 pub mod stdin;

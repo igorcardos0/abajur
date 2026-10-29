@@ -4,11 +4,16 @@ import { atomicWriteFile } from './atomic-write.ts';
 import { errnoCode, HooksInstallError } from './errors.ts';
 import { realFs, type FsOps } from './fs-ops.ts';
 import { CTL_MAX_WAIT_MS, CTL_TIMEOUT_MARGIN_MS, CTL_TIMEOUT_SECONDS } from './hooks-block.ts';
+import { hooksDirsOf } from './hooks-dirs.ts';
 import { parseJson, type JsonNode } from './json.ts';
-import { assertAbsolutePath, isAbsolutePath, joinPath } from './paths.ts';
+import { assertAbsolutePath, isAbsolutePath } from './paths.ts';
 
 /**
  * `escritorio-hook.json`: the configuration the native hooks read, written next to them (`<binDir>`).
+ *
+ * USO-01: `spool_dir` and `key_file` point at `<hooksDir>` (`%USERPROFILE%\.abajur\spool` and
+ * `%USERPROFILE%\.abajur\control\ctl.key`, see `hooks-dirs.ts`), outside the AppData that the MSIX package of Claude
+ * Desktop virtualises. The schema of the file did not change (a new key would make an older hook ignore the whole file).
  *
  * The app creates the control key (`ctl.key`, O2); this module only records where it is. The file is covered by the
  * integrity manifest (see `manifest.ts`): `install` writes it and then updates its entry in `manifest.json`
@@ -37,8 +42,11 @@ export interface HookConfig {
 export interface WriteHookConfigOptions {
   /** Folder of the hook executables (absolute). The file is written here. */
   readonly binDir: string;
-  /** App data folder; the spool and the key live under it. */
-  readonly dataDir: string;
+  /**
+   * USO-01: folder of the hooks, `%USERPROFILE%\.abajur` in production (`resolveHooksDataDir`), a temporary folder in
+   * tests. `spool_dir = <hooksDir>\spool`, `key_file = <hooksDir>\control\ctl.key` ({@link expectedHookPaths}).
+   */
+  readonly hooksDir: string;
   /** Absolute path of the app executable that serves the control pipe (the only accepted server image). */
   readonly appExePath: string;
   readonly pipeName?: string;
@@ -47,10 +55,19 @@ export interface WriteHookConfigOptions {
   readonly fs?: FsOps;
 }
 
+/** `spool_dir` and `key_file` the app writes for `hooksDir`. */
+export function expectedHookPaths(hooksDir: string): {
+  readonly spool_dir: string;
+  readonly key_file: string;
+} {
+  const dirs = hooksDirsOf(hooksDir);
+  return { spool_dir: dirs.spool, key_file: dirs.keyFile };
+}
+
 /** The object written to disk (also useful for snapshots). */
 export function buildHookConfig(options: Omit<WriteHookConfigOptions, 'fs'>): HookConfig {
   assertAbsolutePath('binDir', options.binDir);
-  assertAbsolutePath('dataDir', options.dataDir);
+  assertAbsolutePath('hooksDir', options.hooksDir);
   assertAbsolutePath('appExePath', options.appExePath);
   const pipeName = options.pipeName ?? DEFAULT_PIPE_NAME;
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(pipeName)) {
@@ -66,10 +83,11 @@ export function buildHookConfig(options: Omit<WriteHookConfigOptions, 'fs'>): Ho
       `maxWaitMs must be an integer in 1..${String(CTL_MAX_WAIT_MS)} (hook timeout ${String(CTL_TIMEOUT_SECONDS)} s minus ${String(CTL_TIMEOUT_MARGIN_MS / 1000)} s)`,
     );
   }
+  const paths = expectedHookPaths(options.hooksDir);
   return {
     schema_version: 1,
-    spool_dir: joinPath(options.dataDir, 'spool'),
-    key_file: joinPath(options.dataDir, KEY_FILE_NAME),
+    spool_dir: paths.spool_dir,
+    key_file: paths.key_file,
     pipe_name: pipeName,
     allowed_server_images: [options.appExePath],
     connect_ms: 20,
@@ -230,6 +248,39 @@ export async function readHookConfig(
   }
   const config = parseHookConfig(bytes);
   return config === null ? { ok: false, reason: 'invalid' } : { ok: true, config };
+}
+
+/**
+ * USO-01: does `escritorio-hook.json` point the hooks at `<hooksDir>`?
+ * - `current`: valid, `spool_dir` and `key_file` equal to {@link expectedHookPaths} (case-insensitive, `win32.normalize`);
+ * - `missing`: no file (an update of the app removes it: the NSIS installer replaces `resources\hooks`);
+ * - `invalid`: the hooks would ignore the whole file;
+ * - `stale_paths`: valid, but another folder (the `%LOCALAPPDATA%\Escritorio` of the versions before USO-01) or a key
+ *   left to the defaults of the hooks.
+ * The list of server images does not count here (a different image is "outdated", the user's action).
+ */
+export type HookConfigPathsState = 'current' | 'missing' | 'invalid' | 'stale_paths';
+
+function samePath(a: string, b: string): boolean {
+  return win32.normalize(a).toLowerCase() === win32.normalize(b).toLowerCase();
+}
+
+/** Reads `<binDir>\escritorio-hook.json` (writes nothing; never throws for a missing or broken file). */
+export async function inspectHookConfigPaths(
+  binDir: string,
+  hooksDir: string,
+  fs: FsOps = realFs,
+): Promise<HookConfigPathsState> {
+  const read = await readHookConfig(binDir, fs);
+  if (!read.ok) return read.reason;
+  const expected = expectedHookPaths(hooksDir);
+  const { spool_dir: spool, key_file: key } = read.config;
+  return spool !== undefined &&
+    key !== undefined &&
+    samePath(spool, expected.spool_dir) &&
+    samePath(key, expected.key_file)
+    ? 'current'
+    : 'stale_paths';
 }
 
 // ---------------------------------------------------------------------------------------------------------------

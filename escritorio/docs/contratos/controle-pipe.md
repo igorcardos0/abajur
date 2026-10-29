@@ -1,4 +1,4 @@
-# Contrato do canal de controle por named pipe (v0.3)
+# Contrato do canal de controle por named pipe (v0.4)
 
 ## Changelog
 
@@ -7,6 +7,7 @@
 | 0.1 | 2026-10-27 | backend-async-integracoes (O0-BE-01.1) | Proposta inicial, validada pelo protótipo `tests/fixtures/spike/native-ctl` e pelo servidor de teste `tests/fixtures/spike/hooks/ctl-server.mjs` |
 | 0.2 | 2026-10-28 | backend-api (O2-BE-03c.1) | Ajustes da implementação (pedido `docs/techlead/pedidos/O1-BE-02b.md` §1): dois executáveis (`escritorio-hook.exe` observe e `escritorio-hook-ctl.exe` ctl), parâmetros do cliente em `escritorio-hook.json` ao lado do exe, nome do pipe derivado do SID em runtime, `max_wait_ms` padrão 570 000 e `additionalContext` medido em unidades UTF-16 |
 | 0.3 | 2026-10-28 | lead-backend #6 (O2-BE-03c, pedido `docs/techlead/pedidos/O1-BE-02b.md` §5) | Revisão de segurança antecipada do cliente (SEC-007, 008, 015, 016, 019–021, 023): processo servidor aberto uma vez, com integridade ≥ Medium, fora de AppContainer e PID reconferido (§4); dono e DACL da `ctl.key` conferidos antes do HELLO (§4); `truncated: true` só com os pares de nível 1 e o servidor aplica o estado mais restritivo da sessão (§5); `additionalContext` sem `Cf` bidi/largura zero e resposta com chave repetida recusada (§5); códigos novos (§7); requisitos do servidor real (§3) |
+| 0.4 | 2026-10-28 | backend-async-integracoes (USO-01.1) | Protocolo igual. A chave e o spool saem do AppData (virtualizado pelo MSIX do Claude Desktop): `key_file` = `%USERPROFILE%\.abajur\control\ctl.key` (§2, §4); os códigos de falha passam a ser gravados no diagnóstico dos hooks conforme a política (§7); a lição do MSIX estava errada e foi corrigida (§8 item 2) |
 
 Partes: **cliente** = `escritorio-hook-ctl.exe ctl` (`packages/hooks/native`, O1), chamado pelo hook `PreToolUse` síncrono;
 **servidor** = servidor de controle do app (`utilityProcess`, O2, REC-02). Decisões de origem: ADR-009 (REC-01, REC-03, REC-04),
@@ -59,6 +60,11 @@ O de **controle** (síncrono, `PreToolUse`):
   `allowed_server_images` vazio (padrão) = o `ctl` não autentica nenhum servidor e fica em silêncio (pedido O2-BE-03b §3: o
   instalador grava o caminho do exe do app empacotado e regrava a cada atualização). O instalador valida
   `max_wait_ms ≤ timeout − 30 000`. No spike os parâmetros vieram por `args` (`--pipe`, `--allow`, `--key-file`, `--max-wait-ms`).
+- USO-01 (v0.4): o app grava sempre `spool_dir` = `%USERPROFILE%\.abajur\spool` e `key_file` =
+  `%USERPROFILE%\.abajur\control\ctl.key` (o esquema do arquivo **não mudou**: uma chave nova faria um binário antigo ignorar o
+  arquivo inteiro). Os padrões compilados (`%LOCALAPPDATA%\Escritorio\spool` e `…\ctl.key`) só valem para o build de teste e
+  para um config parcial. Quando os hooks estão no `settings.json` e o arquivo sumiu (a atualização do app o apaga), é
+  inválido ou aponta para outras pastas, o app o regrava no arranque (`reconcileHookConfig`), sem tocar no `settings.json`.
 
 ## 3. Nome do pipe e servidor
 
@@ -97,7 +103,10 @@ AppContainer, senão o cliente recusa; (c) a imagem do servidor (o exe do app; e
 `allowed_server_images`, que o instalador grava com o `appExePath` obrigatório de `install()`.
 
 Chave: 32 bytes aleatórios num arquivo com ACL só do usuário (sem herança), criado pelo app na instalação, fora do pacote MSIX
-(ver §8). No spike: `%LOCALAPPDATA%\Escritorio-spike\ctl.key`, criado pelo servidor de teste com
+(ver §8). **Local (v0.4, USO-01): `%USERPROFILE%\.abajur\control\ctl.key`** (+ `ctl.key.sealed`, a cópia protegida do app);
+a pasta `.abajur` e as três subpastas não podem ser junction/link simbólico (`HOOKS_DIR_UNSAFE`). Antes ficava em
+`%LOCALAPPDATA%\Escritorio\ctl.key`, onde uma cópia velha na área privada do pacote MSIX encobria a real (o hook lia uma chave
+que não era a do app: `server-hmac-mismatch`). No spike: `%LOCALAPPDATA%\Escritorio-spike\ctl.key`, criado pelo servidor de teste com
 `icacls <arquivo> /inheritance:r /grant:r <usuário>:F`. Com processo elevado, o dono do pipe pode ser `BUILTIN\Administrators`
 (não testado: o spike rodou sem elevação) — a O2 decide se aceita esse SID no passo 2.
 
@@ -172,16 +181,40 @@ teste e sai em silêncio), `server-process`, `server-pid-changed`, `server-appco
 Todos terminam com código 0. Em produção, o cliente pode gravar só o código (sem payload) num log com ACL do usuário, se a O1 quiser
 telemetria local.
 
+**v0.4 (USO-01): os códigos são gravados no diagnóstico dos hooks** (`<pai do spool_dir>\diag\ctl.jsonl`, com o config do app
+`%USERPROFILE%\.abajur\diag\ctl.jsonl`; formato, rotação e leitura em `docs/contratos/eventos.md`, "Diagnóstico dos hooks"),
+uma linha só com metadados (`ts`, `hook`, `code`, `version`) por execução que falhou, conforme a política:
+- **falha** (grava): `config-absent`, `config-ignored`, `pipe-name-invalid`, `self-sid`, `key-unreadable`,
+  `key-owner-mismatch`, `key-acl-weak`, `key-security-query`, `owner-mismatch`, `server-image-not-allowed`,
+  `server-token-sid-mismatch`, `server-appcontainer`, `server-integrity-low`, `server-hmac-mismatch`,
+  `response-hmac-mismatch`, `rng`, `hmac`, `panic`;
+- **sucesso** (arquiva as falhas em `ctl.resolved.jsonl`): `action-none`, `emitted-deny`, `emitted-message`;
+- **neutro** (não toca o disco): todo o resto, inclusive `pipe-absent`, `pipe-busy`, `deadline` e `parent-exited` (o app
+  fechado ou uma pausa cortada não são falhas).
+O diagnóstico liga logo depois da leitura do config e antes do portão de produção (para o `config-absent` também ser
+gravado). Invariantes do §1 inalterados: stdout vazio, código 0, stderr só com `--trace`. O app mostra as falhas na tela de
+Hooks com o motivo (`key_mismatch`, `key_unreadable`, `server_refused`, `config_missing`, …), nunca com o código cru.
+
 ## 8. Lições do spike que entram no contrato
 
 1. **Latência:** o custo do cliente é 2–4 ms (p95 medido dentro do processo), mas **criar qualquer processo** nesta máquina custa
    p95 ≈ 43 ms fora do pacote do Claude Desktop e ≈ 57 ms dentro dele (Defender em tempo real ativo). As metas de p95 ≤ 20 ms /
    ≤ 10 ms do RNF-01 não são atingíveis por **nenhum** hook `command` aqui; o cliente soma ~5 ms ao piso. Proposta ao techlead:
    medir o RNF-01 como acréscimo sobre o piso de criação de processo da máquina (≤ 10 ms p95) e registrar o piso no diagnóstico.
-2. **MSIX:** sessões iniciadas pelo Claude Desktop rodam os hooks dentro do pacote MSIX dele. Arquivos criados em pastas de
-   `%LOCALAPPDATA%` que **não existem de verdade** vão para `Packages\Claude_<id>\LocalCache\Local\…` e o Escritório não os vê.
-   O app deve criar `%LOCALAPPDATA%\Escritorio\` (spool, chave) **antes**, fora do pacote: aí as gravações vão para o lugar real
-   (provado). Pipes não são afetados.
+2. **MSIX (corrigido na v0.4, USO-01):** sessões iniciadas pelo Claude Desktop rodam os hooks com o `AppData` **virtualizado**
+   pelo pacote MSIX dele (mesmo sem identidade de pacote: `GetCurrentPackageFullName` = 15700 num processo filho, medido).
+   A lição do spike ("criar `%LOCALAPPDATA%\Escritorio\` antes, fora do pacote, e as gravações vão para o lugar real") só
+   vale enquanto a **cópia privada** do pacote não tem a mesma pasta. Medido pelo lead (USO-01, binário de produção, shell
+   virtualizado desta sessão): pasta só no AppData real → o hook grava no real; pasta nova no `%LOCALAPPDATA%` → ela e o
+   arquivo nascem em `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Local\…` e o `spool_dir` canônico também cai lá (o hook
+   grava sem saber, `observed`); pasta no real **e** na cópia privada → a cópia privada encobre a real: o arquivo novo nasce
+   nela com 0 byte, o caminho final não bate com o `spool_dir` canônico (o real) e a checagem SEC-016 recusa
+   (`spool-reparse`) — exatamente o USO-01. Basta um processo dentro do pacote tocar o caminho uma vez para a cópia privada
+   existir para sempre (na máquina do usuário, as execuções de desenvolvimento do próprio app dentro de sessões do Claude
+   Desktop criaram `LocalCache\Local\Escritorio`, com uma `ctl.key` e um `escritorio.db` velhos que **encobrem** os reais).
+   Por isso spool, chave e diagnóstico ficam em **`%USERPROFILE%\.abajur\`**, que o MSIX não virtualiza em nenhum desses
+   casos (medido: o arquivo fica no perfil real). O banco e o resto dos dados do app (só o app os lê) continuam em
+   `%LOCALAPPDATA%\Escritorio`. Pipes não são afetados.
 3. **Mensagem entregue não é mensagem obedecida:** o `additionalContext` chega só ao agente alvo, como bloco de sistema
    `PreToolUse:<ferramenta> hook additional context: …` logo após o resultado da ferramenta. Sem a regra de canal (REC-12) no prompt
    do agente, o haiku tratou o texto como injeção e ignorou; com a regra e texto natural, obedeceu. O rótulo + ID + regra do

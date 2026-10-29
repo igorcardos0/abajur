@@ -15,6 +15,7 @@ import {
   snapshotRealLocations,
 } from '../../scripts/lib/smoke-sandbox.ts';
 import { resolveHooksLocation } from './hooks-config/paths.ts';
+import { resolveHooksDataPaths } from './hooks-data.ts';
 
 describe('smoke sandbox', () => {
   it('creates one unique folder per run with every path inside it', async () => {
@@ -26,6 +27,7 @@ describe('smoke sandbox', () => {
       for (const dir of [
         a.localAppData,
         a.dataDir,
+        a.home,
         a.userDataDir,
         a.claudeConfigDir,
         path.dirname(a.settingsPath),
@@ -35,6 +37,9 @@ describe('smoke sandbox', () => {
       }
       expect(existsSync(a.localAppData)).toBe(true);
       expect(existsSync(a.claudeConfigDir)).toBe(true);
+      // USO-01: the profile of the app exists (empty), its `.abajur` is created by the app itself.
+      expect(existsSync(a.home)).toBe(true);
+      expect(existsSync(path.join(a.home, '.abajur'))).toBe(false);
       // The settings file itself must not exist: the app creates it only if it installs hooks (it must not).
       expect(existsSync(a.settingsPath)).toBe(false);
     } finally {
@@ -53,10 +58,16 @@ describe('smoke sandbox', () => {
         'ESCRITORIO_CLAUDE_SETTINGS_PATH',
         'ESCRITORIO_USER_DATA_DIR',
         'LOCALAPPDATA',
+        'USERPROFILE',
       ]);
       for (const value of Object.values(env)) {
         expect(path.relative(sandbox.root, value).startsWith('..'), value).toBe(false);
       }
+      // USO-01: the hooks folder the app resolves with this environment is inside the sandbox, never the real profile.
+      const hooksData = resolveHooksDataPaths(env);
+      expect(hooksData.hooksDir).toBe(path.win32.join(sandbox.home, '.abajur'));
+      expect(hooksData.packagesDir).toBe(path.win32.join(sandbox.localAppData, 'Packages'));
+      expect(path.relative(sandbox.root, hooksData.hooksDir).startsWith('..')).toBe(false);
       // The hooks location the app resolves with this environment is the temporary settings file, not ~/.claude.
       const location = resolveHooksLocation({
         env,

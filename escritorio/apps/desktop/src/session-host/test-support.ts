@@ -364,6 +364,9 @@ export function validCommands(): Record<Command['type'], Record<string, unknown>
     },
     set_permission_mode: { ...base, type: 'set_permission_mode', mode: 'plan' },
     stop: { ...base, type: 'stop' },
+    pause_agent: { ...base, type: 'pause_agent', agentId: null },
+    resume_agent: { ...base, type: 'resume_agent', agentId: 'a1b2c3d4e5f60718' },
+    stop_agent: { ...base, type: 'stop_agent', agentId: 'a1b2c3d4e5f60718' },
   };
 }
 
@@ -447,6 +450,13 @@ export function validHostMessages(): Record<HostMessage['type'], Record<string, 
         status: 'delivered',
         updatedAt: '2026-10-28T12:00:01.000Z',
       },
+    },
+    control_released: {
+      v: 1,
+      type: 'control_released',
+      agentId: null,
+      reason: 'pause_expired',
+      at: '2026-10-28T12:09:25.000Z',
     },
     log: {
       v: 1,

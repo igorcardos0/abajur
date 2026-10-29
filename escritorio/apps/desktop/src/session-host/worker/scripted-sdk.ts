@@ -6,9 +6,12 @@
 // and not bundled): it pulls the streaming input eagerly, emits `system/init`, assistant messages (text and
 // `tool_use`), `user` tool results and `result`; calls `canUseTool` for `AskUserQuestion`, `ExitPlanMode` and any
 // other tool, and waits for the decision; applies a session rule returned by "aprovar para a sessão" (rule C1: the
-// same call is not asked again) and the `Read(...)` rules of `options.allowedTools` (the team folders: a covered
-// Read/Glob/Grep is not asked); answers `interrupt()` with a receipt (with `cancel_queued` it drops what it had not
-// started); ends its stream when the input ends (the CLI exits on stdin EOF), on `close()` and on the abort signal.
+// same call is not asked again: an exact command, a command prefix `x:*`, a `Read` rule, an `Edit(<pasta>/**)` rule
+// except for the places the CLI keeps protected) and the `Read(...)` rules of `options.allowedTools` (the team folders:
+// a covered Read/Glob/Grep is not asked); calls the `PreToolUse` hooks of `options.hooks` before every tool (USO-09:
+// the host's tool gate holds or denies a paused/stopped agent there); answers `interrupt()` with a receipt (with
+// `cancel_queued` it drops what it had not started); applies `setPermissionMode` (the next `system/init` reports it);
+// ends its stream when the input ends (the CLI exits on stdin EOF), on `close()` and on the abort signal.
 //
 // It NEVER runs a tool: an approved `Bash` only produces a tool result saying so. The script file is read by the host
 // process, read-only, at most 256 KiB, UTF-8 JSON, validated with a strict schema; any problem makes `query()` throw a
@@ -25,6 +28,8 @@ import type {
 import { SESSION_ID_PATTERN, TOOL_NAME_PATTERN } from '@escritorio/contracts';
 import { z } from 'zod';
 
+import { commandRuleCovers } from '../command-rules.ts';
+import { EDIT_RULE_TOOL, editPathOf, editRuleCovers } from '../edit-rules.ts';
 import { TestSdkAttachSchema } from '../protocol.ts';
 import { READ_RULE_TOOL, readPathOf, readRuleContentOf, readRuleCovers } from '../read-rules.ts';
 import { CANCEL_QUEUED_CAPABILITY, type QueryFn, type QueryLike } from './sdk-adapter.ts';
@@ -251,9 +256,6 @@ function ruleContentOf(
   toolName: string,
   input: Readonly<Record<string, unknown>>,
 ): string | undefined {
-  if (toolName === 'Bash' || toolName === 'PowerShell') {
-    return typeof input.command === 'string' ? input.command.trim() : undefined;
-  }
   if (toolName === 'WebFetch' && typeof input.url === 'string') {
     try {
       return `domain:${new URL(input.url).hostname}`;
@@ -577,12 +579,24 @@ export class ScriptedQuery implements QueryLike {
         return this.takeInterrupt() ? 'interrupted' : 'ok';
       }
       case 'question': {
-        const result = await this.ask('AskUserQuestion', step.toolUseId, {
+        const questionInput = {
           questions: step.questions.map((q) => ({
             ...q,
             options: q.options.map((o) => ({ ...o })),
           })),
-        });
+        };
+        const hooked = await this.preToolUse('AskUserQuestion', step.toolUseId, questionInput);
+        if (this.ended()) return 'end';
+        if (hooked !== null) {
+          this.emitAssistant([
+            { type: 'tool_use', id: step.toolUseId, name: 'AskUserQuestion', input: questionInput },
+          ]);
+          this.emitToolResult(step.toolUseId, hooked, true);
+          if (this.takeInterrupt()) return 'interrupted';
+          this.emitText(step.afterDeny);
+          return 'ok';
+        }
+        const result = await this.ask('AskUserQuestion', step.toolUseId, questionInput);
         const allowed = result.behavior === 'allow';
         this.emitToolResult(
           step.toolUseId,
@@ -596,6 +610,17 @@ export class ScriptedQuery implements QueryLike {
       case 'plan': {
         for (let round = 0; round <= MAX_PLAN_REPEATS; round += 1) {
           const toolUseId = round === 0 ? step.toolUseId : `${step.toolUseId}_r${String(round)}`;
+          const hooked = await this.preToolUse('ExitPlanMode', toolUseId, { plan: step.plan });
+          if (this.ended()) return 'end';
+          if (hooked !== null) {
+            this.emitAssistant([
+              { type: 'tool_use', id: toolUseId, name: 'ExitPlanMode', input: { plan: step.plan } },
+            ]);
+            this.emitToolResult(toolUseId, hooked, true);
+            if (this.takeInterrupt()) return 'interrupted';
+            this.emitText(step.afterDeny);
+            return 'ok';
+          }
           const result = await this.ask('ExitPlanMode', toolUseId, { plan: step.plan });
           const allowed = result.behavior === 'allow';
           this.emitToolResult(
@@ -611,6 +636,18 @@ export class ScriptedQuery implements QueryLike {
       }
       case 'permission': {
         const input = { ...step.input };
+        // USO-09: the PreToolUse hooks run before the permission check, for every tool (the CLI's order).
+        const hooked = await this.preToolUse(step.toolName, step.toolUseId, input);
+        if (this.ended()) return 'end';
+        if (hooked !== null) {
+          this.emitAssistant([
+            { type: 'tool_use', id: step.toolUseId, name: step.toolName, input },
+          ]);
+          this.emitToolResult(step.toolUseId, hooked, true);
+          if (this.takeInterrupt()) return 'interrupted';
+          this.emitText(step.afterDeny);
+          return 'ok';
+        }
         if (this.allowedBySessionRule(step.toolName, input)) {
           // Rule C1: the CLI does not ask again for a call the session rule covers.
           this.emitAssistant([
@@ -657,6 +694,24 @@ export class ScriptedQuery implements QueryLike {
       ];
       return contents.some((c) => c !== undefined && readRuleCovers(c, readPath));
     }
+    const editPath = editPathOf(toolName, input);
+    if (editPath !== undefined) {
+      // Write / Edit / MultiEdit / NotebookEdit: an `Edit(<pasta>/**)` rule, except where the CLI asks anyway.
+      return this.rules.some(
+        (rule) =>
+          rule.toolName === EDIT_RULE_TOOL &&
+          rule.ruleContent !== undefined &&
+          editRuleCovers(rule.ruleContent, editPath),
+      );
+    }
+    if (toolName === 'Bash' || toolName === 'PowerShell') {
+      return this.rules.some(
+        (rule) =>
+          rule.toolName === toolName &&
+          rule.ruleContent !== undefined &&
+          commandRuleCovers(toolName, rule.ruleContent, input.command),
+      );
+    }
     const content = ruleContentOf(toolName, input);
     return this.rules.some(
       (rule) =>
@@ -674,6 +729,55 @@ export class ScriptedQuery implements QueryLike {
         this.rules.push({ toolName: rule.toolName, ruleContent: rule.ruleContent });
       }
     }
+  }
+
+  /**
+   * Runs the `PreToolUse` hooks of `options.hooks` like the CLI (USO-09). Returns the reason of a `deny`, or `null` when
+   * the call goes on. Never throws (a failing hook is ignored, as the CLI does with a non-blocking error).
+   */
+  private async preToolUse(
+    toolName: string,
+    toolUseId: string,
+    input: Record<string, unknown>,
+  ): Promise<string | null> {
+    const matchers = this.options.hooks?.PreToolUse ?? [];
+    for (const matcher of matchers) {
+      for (const hook of matcher.hooks) {
+        const controller = new AbortController();
+        this.current = controller;
+        try {
+          const output = (await hook(
+            {
+              hook_event_name: 'PreToolUse',
+              session_id: this.sessionId,
+              transcript_path: '',
+              cwd: this.options.cwd ?? '',
+              tool_name: toolName,
+              tool_input: structuredClone(input),
+              tool_use_id: toolUseId,
+            },
+            toolUseId,
+            { signal: controller.signal },
+          )) as {
+            hookSpecificOutput?: {
+              permissionDecision?: unknown;
+              permissionDecisionReason?: unknown;
+            };
+          };
+          const specific = output.hookSpecificOutput;
+          if (specific?.permissionDecision === 'deny') {
+            return typeof specific.permissionDecisionReason === 'string'
+              ? specific.permissionDecisionReason
+              : DENIED;
+          }
+        } catch {
+          // A failing hook does not block the tool.
+        } finally {
+          if (this.current === controller) this.current = undefined;
+        }
+      }
+    }
+    return null;
   }
 
   /** Emits the `tool_use` and asks the host, like the CLI's permission prompt. Never throws. */

@@ -179,8 +179,25 @@ export interface IngestService {
 }
 
 export interface IngestServiceOptions {
-  /** `%LOCALAPPDATA%\Escritorio` (or a temporary folder in tests). The spool is `<dataDir>\spool`. */
+  /**
+   * `%LOCALAPPDATA%\Escritorio` (or a temporary folder in tests): database, checkpoints, quarantine. Without `hooksDir`
+   * the spool is `<dataDir>\spool`.
+   */
   readonly dataDir: string;
+  /**
+   * USO-01: `%USERPROFILE%\.abajur`, where the native hooks write now (`<hooksDir>\spool`, outside the AppData that
+   * MSIX virtualises). When set, `<hooksDir>\spool` is the main spool and `<dataDir>\spool` (the folder of the versions
+   * before USO-01) is still read, and cleaned, with the checkpoint keys it always had (no key prefix), so nothing left
+   * there is lost or read twice. The hooks folder must be a real directory (no junction/symbolic link, SEC-016): when it
+   * is not, it is not read and the code `hooks_dir_unsafe` is reported. Absent (tests) = `<dataDir>\spool` only.
+   */
+  readonly hooksDir?: string;
+  /**
+   * USO-01: `%LOCALAPPDATA%\Packages`. A spool a hook left inside an MSIX package before USO-01
+   * (`<packagesDir>\<package>\LocalCache\Local\Escritorio\spool`) is imported: read like any spool, never renamed nor
+   * deleted (it is another app's storage), its checkpoints keep it from being read twice. Absent = no import.
+   */
+  readonly packagesDir?: string;
   /** SQLite file, e.g. `<dataDir>\escritorio.db`. */
   readonly databasePath: string;
   /** Folder of `packages/db/migrations/*.sql` (the bundle copies it; see the request to infra). */

@@ -5,6 +5,39 @@
 | 1.4 | 2026-10-28 | lead-backend (hosted-perms) | `packages/contracts/src/ipc.ts` (`IPC_CONTRACT`, `IPC_CONTRACT_VERSION`, `EscritorioApi`, `SESSION_RULE_SCOPES`), `metrics-v1.ts` (`MetricsV1Schema`) |
 
 ## Changelog
+- **1.4 + USO-01/USO-12 (2026-10-28, lead-backend, pasta dos hooks fora do AppData)** — mudança **compatível**, sem mudar
+  o número (`IPC_CONTRACT_VERSION` continua `'1.4'`; o techlead escolhe o rótulo junto com a entrada abaixo). Só saídas:
+  - **`HooksStatus.failures`** (opcional, até 2 itens, `HookFailureSchema`): os hooks que estão falhando agora, lidos dos
+    arquivos de diagnóstico que os próprios hooks gravam em `%USERPROFILE%\.abajur\diag` (só metadados; formato em
+    `eventos.md`, "Diagnóstico dos hooks"). Cada item: `hook` (`observe` = eventos; `ctl` = controle), `reason`
+    (`HOOK_FAILURE_REASONS`: `config_missing`, `config_invalid`, `spool_redirected`, `spool_unwritable`, `spool_full`,
+    `key_mismatch`, `key_unreadable`, `server_refused`, `internal`), `since` e `lastAt` (ISO UTC) e `count`. Ausente ou
+    vazio = nenhuma falha desde o último sucesso. O código cru do hook nunca vai para a tela.
+  - **issue `hooks_dir_unsafe`**: `%USERPROFILE%\.abajur` (ou uma pasta dele) é junction/link simbólico; o app não usa.
+  - **Só comportamento do main**: o `escritorio-hook.json` aponta `spool_dir`/`key_file` para `%USERPROFILE%\.abajur`;
+    `getHooksStatus` diz `outdated` quando ele falta, é inválido ou aponta para as pastas antigas do AppData (mesmo com o
+    manifesto íntegro); no arranque o main o reescreve sozinho quando os hooks estão no `settings.json` (USO-12), sem
+    tocar no `settings.json` e registrando só o código em `<dataDir>\logs\hooks.jsonl`.
+- **1.4 + bugs de uso (2026-10-28, lead-backend #2, USO-03 a USO-11, C-14, C-17, C-18)** — mudança **compatível**, sem
+  mudar o número (`IPC_CONTRACT_VERSION` continua `'1.4'`; uma tarefa paralela também acrescentou campos, e o techlead
+  escolhe o rótulo). Só acréscimos e um limite maior:
+  - **`AUTH_REQUIRED`** (401, "O Claude Code não está conectado"), problema novo do catálogo (USO-08): o host encerra a
+    sessão hospedada quando o CLI diz que não tem login (ou recusa a chave), em `status.error` e em
+    `session_end.payload.error_code` (ver `eventos.md`). O `detail` diz o que fazer (`claude` + `/login`, ou a Chave da API).
+  - **`SESSION_RULE_SCOPES`** ganha `command_prefix` (todo comando que começa com `target`; regra `<prefixo>:*`) e
+    `edit_folder` (criar e editar arquivos dentro da pasta da sessão `target`; regra `Edit(<pasta>/**)`). Um renderer que
+    não conhece o escopo lê as palavras de `toolName` + `ruleContent` (o de hoje já faz isso).
+  - **`ProjectFolderInspection.otherSettings`** (opcional, até 100 itens de `{ file, name, value }`, USO-06): as chaves
+    documentadas que só guardam dados (`model`, `language`, `outputStyle`...) com texto, mascaradas. Deixaram de ir em
+    `hooks`.
+  - **Limite das respostas a cartões**: `answerQuestion` + `answerPermission` = **20 a cada 10 s por sessão** (antes 5;
+    USO-11: pegava um humano aprovando vários seguidos). A trava de 700 ms por cartão, a janela em foco e a confirmação
+    nativa do `allow_session` continuam.
+  - **Só comportamento do main/host** (sem mudança de schema): `pauseAgent`/`resumeAgent`/`stopAgent` de sessão
+    hospedada vão ao host (USO-09); `getHostedSessionInfo` de sessão hospedada encerrada, depois de reabrir o app, vem dos
+    eventos dela (C-17); fechar a janela com sessão hospedada em andamento pede confirmação nativa (USO-03); regras de
+    sessão de Bash/PowerShell e de Write/Edit (USO-05); o modo pedido vale desde o primeiro prompt (USO-10). Detalhes em
+    "Comportamento do main".
 - **1.4 (2026-10-28, lead-backend, hosted-perms)** — mudança **compatível** (só acréscimos: dois campos opcionais numa
   saída; nenhuma entrada mudou; `answerPermission` intocado). Exporta `IPC_CONTRACT_VERSION = '1.4'`.
   - **`PendingInteraction.sessionRule.scope`** (opcional, `SESSION_RULE_SCOPES`): o que "aprovar para a sessão" cobre —
@@ -114,7 +147,7 @@
 - **SR-039**: limites de taxa no main, declarados por método (`rateLimit`), em janela deslizante em memória. Acima do
   limite → `RATE_LIMITED`; `concurrency: 1` com outra chamada em andamento → `OPERATION_IN_PROGRESS`. Métodos que declaram
   o **mesmo** objeto de limite dividem a janela ou a trava: `pauseAgent`/`resumeAgent`/`stopAgent`/`stopSession`/
-  `setSessionPermissionMode`/`interruptSession` (30/min no app), `answerQuestion`/`answerPermission` (5/10 s por sessão) e
+  `setSessionPermissionMode`/`interruptSession` (30/min no app), `answerQuestion`/`answerPermission` (20/10 s por sessão, USO-11) e
   todas as operações "1 por vez" (`pickProjectFolder`, `createHostedSession`, `installHooks`, `uninstallHooks`,
   `setApiKey`, `removeApiKey`, `deleteProject`) se excluem entre si. A janela conta a chamada já validada, antes do
   diálogo nativo. Além disso, **um diálogo nativo por vez**: com um aberto, outro pedido de confirmação ou o seletor de
@@ -172,10 +205,10 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 | `inspectProjectFolder` (v1.2) | `{ folderToken }` | pré-voo mascarado (ver "Pré-voo da pasta") | `NOT_FOUND` (token) | não | — |
 | `createHostedSession` | `{ folderToken, access: claude-login\|api-key, permissionMode, description (1–8.000), loadProjectSettings }` | `{ outcome: "created", hostedSessionId, sessionId \| null }` \| cancelado | `NOT_FOUND` (token), `API_KEY_NOT_CONFIGURED`, `PERMISSION_MODE_NOT_ALLOWED`, `FOLDER_NOT_ALLOWED` | **condicional**: `acceptEdits`/`auto` ou `loadProjectSettings: true` (lista o pré-voo do SR-090) | 1 por vez |
 | `setSessionPermissionMode` | `{ sessionId, mode }` | `{ outcome: "applied", mode }` \| cancelado | `SESSION_NOT_FOUND`, `SESSION_NOT_ACTIVE` | **condicional**: toda elevação (SR-092), na ordem `plan` < `dontAsk` < `default` < `acceptEdits` < `auto` | 30/min |
-| `getHostedSessionInfo` (v1.2) | `{ sessionId }` | `{ hostedSessionId, access, permissionMode, projectSettingsLoaded, state: running\|stopping\|ended, startedAt }` | `SESSION_NOT_FOUND` | não | — |
+| `getHostedSessionInfo` (v1.2) | `{ sessionId }` | `{ hostedSessionId, access, permissionMode, projectSettingsLoaded, state: running\|stopping\|ended, startedAt }` (C-17: também de sessão encerrada depois de reabrir o app, `state: "ended"`) | `SESSION_NOT_FOUND` | não | — |
 | `interruptSession` (v1.2) | `{ sessionId }` | `{ outcome: "interrupted" }` (interrompe o turno, não encerra) | `SESSION_NOT_FOUND`, `SESSION_NOT_ACTIVE` | não | 30/min |
-| `answerQuestion` | `{ sessionId, requestId, toolUseId, inputSha256, answers: { pergunta: rótulo } (1–4), annotations? }` | `{ outcome: "answered" }` | `REQUEST_NOT_FOUND`, `REQUEST_EXPIRED`, `REQUEST_ALREADY_ANSWERED`, `INPUT_HASH_MISMATCH`, `WINDOW_NOT_FOCUSED`, `CARD_TOO_RECENT` | não | 5/10 s por sessão |
-| `answerPermission` | `{ sessionId, requestId, toolUseId, inputSha256, decision: allow_once\|deny\|allow_session, message? }` | `{ outcome: applied\|cancelled }` | idem `answerQuestion` | **condicional**: `allow_session` (mostra a regra) | 5/10 s por sessão |
+| `answerQuestion` | `{ sessionId, requestId, toolUseId, inputSha256, answers: { pergunta: rótulo } (1–4), annotations? }` | `{ outcome: "answered" }` | `REQUEST_NOT_FOUND`, `REQUEST_EXPIRED`, `REQUEST_ALREADY_ANSWERED`, `INPUT_HASH_MISMATCH`, `WINDOW_NOT_FOCUSED`, `CARD_TOO_RECENT` | não | 20/10 s por sessão (compartilhado) |
+| `answerPermission` | `{ sessionId, requestId, toolUseId, inputSha256, decision: allow_once\|deny\|allow_session, message? }` | `{ outcome: applied\|cancelled }` | idem `answerQuestion` | **condicional**: `allow_session` (mostra a regra) | 20/10 s por sessão (compartilhado) |
 
 - `permissionMode` ∈ `default` (padrão), `acceptEdits`, `plan`, `dontAsk`, `auto` (`HOSTED_PERMISSION_MODES`); permissivos =
   `acceptEdits`, `auto` (`PERMISSIVE_PERMISSION_MODES`).
@@ -187,15 +220,32 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
   envia `updatedPermissions` nem `suggestions`** (SR-093).
 - `PendingInteraction` = `{ requestId, toolUseId, sessionId, agentId, kind: permission|question, toolName, input (mascarado),
   inputSha256, questions?, title?, decisionReason?, sessionRule?, createdAt, expiresAt }`; `sessionRule` = `{ toolName,
-  ruleContent?, scope? (v1.4: command|domain|read_file|read_folder), target? (v1.4) }`, presente só quando o cartão oferece
-  "aprovar para a sessão" (sem ele, o renderer não mostra o botão). Regras montadas pelo host: Bash/PowerShell = o comando
-  exato; WebFetch = `domain:<host>`; Read = o arquivo exato, `Read(//c/...)`; Glob/Grep com `path` = a pasta,
-  `Read(//c/.../**)` (só leitura). Edit/Write e demais ferramentas: sem regra.
+  ruleContent?, scope? (v1.4: command|domain|read_file|read_folder; USO-05: command_prefix|edit_folder), target? (v1.4)
+  }`, presente só quando o cartão oferece "aprovar para a sessão" (sem ele, o renderer não mostra o botão). Regras
+  montadas pelo host:
+  - **Bash/PowerShell (USO-05, com a decisão de segurança da mesma noite)**: comando simples (uma chamada, sem `;`, `&`,
+    `|`, `<`, `>`, `$`, crase, parênteses, chaves, colchetes, `*`, `?`, `!`, `#`, `^`, quebra de linha, caractere
+    invisível ou bidi, aspas abertas; no PowerShell também `@` e as aspas e travessões tipográficos) de um programa **só de
+    leitura** da lista explícita (`ls`, `cat`, `head`, `tail`, `wc`, `od`, `cmp`, `diff`, `grep`, `stat`, `Get-ChildItem`,
+    `Get-Content`, `Test-Path`... `READ_ONLY_PROGRAMS` em `session-host/command-rules.ts`) **sem nenhuma opção** (nenhuma
+    palavra começa com `-`) → o prefixo do programa, `wc:*` (`command_prefix`). Qualquer outro comando simples → o
+    comando **exato** (`command`): `git` (pager, `--output=`, drivers), quem roda código do projeto (`npm run`, `cargo
+    test`, `go test`, `make`, `pytest`, `vitest`...), um programa da lista com opção. Comando composto, metacaractere ou
+    programa perigoso (`rm`, `del`, `format`, `curl`, `wget`, `powershell`, `node`, `python`, `sed`, `find`, `Remove-Item`,
+    `iex`, `Start-Process`... `DANGEROUS_PROGRAMS`) → sem regra.
+  - WebFetch = `domain:<host>`; Read = o arquivo exato, `Read(//c/...)`; Glob/Grep com `path` = a pasta, `Read(//c/.../**)`
+    (só leitura).
+  - **Write/Edit/MultiEdit/NotebookEdit (USO-05)**: arquivo estritamente dentro da pasta da sessão → `Edit(<pasta>/**)`
+    (`edit_folder`), a pasta inteira; o CLI continua perguntando pelos lugares sensíveis dele mesmo com a regra (`.git`,
+    `.claude`, `.vscode`, `.idea`, `.husky`, `.cargo`, `.devcontainer`, `.yarn`, `.mvn`, `.config/git`, `.gitconfig`,
+    `.bashrc`, `.mcp.json`, `.npmrc`...), e para esses o cartão não oferece regra. Fora da pasta, nunca; pasta da sessão
+    que a regra não nomeia literalmente, que contém o perfil ou que fica na configuração do Claude ou no AppData, nunca.
+  - Demais ferramentas: sem regra.
 
 ### Configurações
 | Método | Entrada | Saída | Erros principais | Confirmação nativa | Limite |
 |---|---|---|---|---|---|
-| `getHooksStatus` | — | `{ state: installed\|not_installed\|outdated\|broken, version \| null, issues[] }` | — | não | — |
+| `getHooksStatus` | — | `{ state: installed\|not_installed\|outdated\|broken, version \| null, issues[], failures?: { hook, reason, since, lastAt, count }[] (USO-01) }` | — | não | — |
 | `installHooks` | — | `{ outcome: "installed", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS`, `HOOKS_BINARIES_MISSING` (v1.2), `HOOKS_BINARIES_TAMPERED` (v1.3), `CONFLICT` | **sim** (diff das nossas entradas) | 1 por vez |
 | `uninstallHooks` | — | `{ outcome: "uninstalled", backupCreated, backupFileName? }` \| cancelado | `OPERATION_IN_PROGRESS` | **sim** | 1 por vez |
 | `getApiKeyStatus` | — | `{ configured: boolean }` | — | não | — |
@@ -235,6 +285,14 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 
 ### Parar
 - `stopAgent` → canal de controle (`stop` com `confirmation: "native_dialog"`): os próximos passos do agente são negados.
+- **Sessão hospedada (USO-09)**: `pauseAgent`, `resumeAgent` e `stopAgent` vão ao **host** da sessão, não ao canal dos
+  hooks (que pode nem existir na sessão). O host segura o agente na próxima chamada de ferramenta, no mesmo ponto em que o
+  hook de controle segura uma sessão externa: o callback `PreToolUse` do SDK (registrado pelo host para toda ferramenta,
+  inclusive as que não pedem cartão) e o `canUseTool` esperam o fim da pausa (no máximo 565 s, e então libera sozinho:
+  `onControlNotice` `pause_auto_released` + `onControlState` `running`, como no canal dos hooks). `stopAgent` de
+  subagente nega o pedido pendente dele e todas as próximas chamadas, com "Parado pelo usuário via Abajur."; do agente
+  principal = interromper o turno e cancelar as mensagens na fila (ele não retoma sozinho; uma mensagem nova do usuário o
+  retoma). C7 continua obrigatório. Sessão hospedada que não está rodando → `SESSION_NOT_ACTIVE`.
 - `stopSession` hospedada → `sessionHost().api.stop` (REC-11: `interrupt` + fila cancelada + `close()`; `stopped` só depois do
   fim confirmado).
 - **L-20 — `stopSession` externa**: nega os próximos passos de **todos** os agentes da sessão: `stop` no agente principal e em
@@ -261,13 +319,31 @@ fim confirmado (antes disso `stopping`). Ver spike g4 (`tests/fixtures/spike/sdk
 - `setSessionPermissionMode` para um modo permissivo (`acceptEdits`/`auto`) repassa `permissiveConfirmedByMain: true`
   quando houve confirmação agora ou quando é uma descida a partir de um modo ainda mais permissivo já confirmado
   (`auto` → `acceptEdits`).
+- **Modo inicial (USO-10)**: com `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ligado (proteção de credenciais, mantida) o CLI força o
+  modo inicial para `default`. Para qualquer outro modo, o host segura o primeiro prompt, aplica o modo com
+  `setPermissionMode` (o caminho do "Mudar modo") e só então entrega o prompt; se o `system/init` ainda disser outro modo,
+  aplica de novo uma vez.
+- **Sem login (USO-08)**: a mensagem do CLI com `error: "authentication_failed"` (sem login, chave recusada) encerra a
+  sessão na hora: `status` `ended` com o problema `AUTH_REQUIRED` e `session_end` com `payload.error_code:
+  "AUTH_REQUIRED"`. Nada do CLI depois disso vira evento (o aviso em inglês nunca vira fala do TechLead).
+- **`getHostedSessionInfo` depois de reabrir o app (C-17)**: o host não conhece mais a sessão; o main lê o primeiro
+  `session_start` (`sdk`) dela, que traz `payload.host_session` (id da sessão hospedada, acesso, modo, configurações do
+  projeto), e a última troca de modo aplicada (`user_action` `set_permission_mode`, `applied`, `payload.to`), e responde
+  com `state: "ended"`. Sessão sem esse dado (de versão anterior, ou externa) → `SESSION_NOT_FOUND`, nunca um palpite.
+- **Fechar a janela (USO-03)**: com sessão hospedada em andamento (`running`/`stopping`), o X (e Alt+F4, a barra de
+  tarefas) pede a confirmação nativa C13 "Há uma sessão em andamento. Fechar vai encerrá-la." [Fechar] [Cancelar]
+  (Cancelar é o padrão). A UX não define bandeja. O `app.quit()` (instalador, desinstalador, testes) e o fim da sessão do
+  Windows não esperam a confirmação (`main/close-guard.ts`).
 
 ### Pré-voo da pasta (`inspectProjectFolder`, L-19, SR-090)
 Lê `.claude/settings.json`, `.claude/settings.local.json` e `.mcp.json` (até 1 MiB cada; link ou não-arquivo →
 `not_allowed`, sem ler) e lista os nomes em `.claude/agents/*.md`, `.claude/commands/*.md` e `.claude/skills/*/`. Devolve só:
 hooks (evento, `matcher` e comando **mascarados** pelo `redact` do core), servidores MCP (nome + tipo), regras `allow`
 (mascaradas), **nomes** das variáveis de `env` (nunca os valores), `defaultMode`, os nomes das extensões, e por arquivo o
-`status`, o tamanho e o SHA-256 dos bytes lidos. Cada lista tem no máximo 100 itens (`truncated: true` quando cortou).
+`status`, o tamanho e o SHA-256 dos bytes lidos. USO-06: as chaves documentadas que só guardam dados e têm texto
+(`model`, `language`...) vão em `otherSettings` (nome + valor mascarado), "Outras configurações" no diálogo C4, e não mais
+em `hooks` ("Hooks (rodam comandos)"); uma chave de dados que guarda `command`/`*Helper` em qualquer nível continua em
+`hooks`; chave desconhecida, valor grande demais para mostrar e lista cortada continuam reprovando o pré-voo. Cada lista tem no máximo 100 itens (`truncated: true` quando cortou).
 `settingsSha256` = SHA-256 do texto `"<relativePath>\n<sha256>\n"` de cada arquivo lido, na ordem acima; `null` sem arquivos.
 
 ### Configurações
@@ -428,6 +504,7 @@ O schema rejeita `detail`/`title`/`errors[].message` com caminho absoluto (`C:\�
 | `OPERATION_IN_PROGRESS` | 409 | Já existe uma operação em andamento |
 | `REQUEST_EXPIRED` | 410 | Pedido expirado ou cancelado |
 | `API_KEY_NOT_CONFIGURED` | 412 | Chave da API não configurada |
+| `AUTH_REQUIRED` (USO-08) | 401 | O Claude Code não está conectado |
 | `HOOKS_BINARIES_MISSING` (v1.2) | 412 | Programas dos hooks não encontrados |
 | `HOOKS_BINARIES_TAMPERED` (v1.3) | 412 | Os programas dos hooks foram alterados |
 | `PAYLOAD_TOO_LARGE` | 413 | Conteúdo grande demais |

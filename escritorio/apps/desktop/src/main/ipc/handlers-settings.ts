@@ -72,7 +72,24 @@ export function createSettingsHandlers(ctx: IpcContext): SettingsHandlers {
       const r = await deps.hooks.status();
       if (!r.ok) return r;
       ctx.setHooksState(r.data.state);
-      return ok({ state: r.data.state, version: r.data.version, issues: [...r.data.issues] });
+      // USO-01: the hooks that are failing now (only when there is one: an empty list is the same as none).
+      const failures = r.data.failures ?? [];
+      return ok({
+        state: r.data.state,
+        version: r.data.version,
+        issues: [...r.data.issues],
+        ...(failures.length === 0
+          ? {}
+          : {
+              failures: failures.map((f) => ({
+                hook: f.hook,
+                reason: f.reason,
+                since: f.since,
+                lastAt: f.lastAt,
+                count: f.count,
+              })),
+            }),
+      });
     },
 
     installHooks: () =>

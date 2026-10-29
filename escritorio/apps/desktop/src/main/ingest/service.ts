@@ -7,7 +7,7 @@ import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import { problem, toSafeJson, type Result, type Unsubscribe } from '@escritorio/contracts';
 import { z } from 'zod';
 import { trustRedacted } from '@escritorio/core/trusted';
-import { ensureDataDirs } from '@escritorio/hooks';
+import { ensureDataDirs, ensureHooksDirs } from '@escritorio/hooks';
 
 import {
   HANG_TIMEOUT_MS,
@@ -24,6 +24,7 @@ import {
 import {
   createEngine,
   dataAclTargets,
+  hooksDirFailureCode,
   type Engine,
   type EngineConfig,
   type EngineHost,
@@ -158,8 +159,10 @@ class Listeners {
  */
 class Confirmations {
   private acked = 0;
-  private readonly waiters: { readonly seq: number; readonly resolve: (stored: boolean) => void }[] =
-    [];
+  private readonly waiters: {
+    readonly seq: number;
+    readonly resolve: (stored: boolean) => void;
+  }[] = [];
 
   wait(seq: number): Promise<boolean> {
     if (seq <= this.acked) return Promise.resolve(true);
@@ -237,6 +240,9 @@ export class InlineIngestService implements IngestService {
     this.engine = createEngine(
       {
         dataDir: options.dataDir,
+        // USO-01: the inline engine checks the hooks folder itself (ensureHooksDirs) at start.
+        ...(options.hooksDir === undefined ? {} : { hooksDir: options.hooksDir }),
+        ...(options.packagesDir === undefined ? {} : { packagesDir: options.packagesDir }),
         databasePath: options.databasePath,
         ...(options.migrationsDir === undefined ? {} : { migrationsDir: options.migrationsDir }),
         ...(options.now === undefined ? {} : { now: options.now }),
@@ -400,6 +406,8 @@ export class WorkerIngestService implements IngestService {
   private stopWaiter: (() => void) | null = null;
   /** Last set of known secrets (SR-065), re-sent in every `init` so a restarted worker masks with them too. */
   private knownSecrets: KnownSecret[] = [];
+  /** USO-01: `options.hooksDir` once `ensureHooksDirs` accepted it (sent in every `init`); undefined otherwise. */
+  private hooksDir: string | undefined;
 
   private readonly options: IngestServiceOptions & { readonly workerPath: string };
 
@@ -432,8 +440,18 @@ export class WorkerIngestService implements IngestService {
     } catch {
       this.warn('data_dirs_failed');
     }
+    // USO-01: the hooks folder is checked here, before the spawn; one that is a junction/link (or fails) is simply not
+    // sent in `init`, so the worker reads `<dataDir>\spool` (the legacy root) and the imported spools only.
+    if (this.options.hooksDir !== undefined) {
+      try {
+        await ensureHooksDirs({ hooksDir: this.options.hooksDir });
+        this.hooksDir = this.options.hooksDir;
+      } catch (error) {
+        this.warn(hooksDirFailureCode(error));
+      }
+    }
     // SR-012, on this thread (the worker's engine gets no guard): protect/check the root and the spool. Never throws.
-    await this.dataAcl?.secure(dataAclTargets(this.options.dataDir), this.warn);
+    await this.dataAcl?.secure(dataAclTargets(this.options.dataDir, this.hooksDir), this.warn);
     this.lastTickAt = Date.now();
     this.watchdog = setInterval(() => {
       this.checkWorker();
@@ -486,6 +504,8 @@ export class WorkerIngestService implements IngestService {
       t: 'init',
       v: INGEST_PROTOCOL_VERSION,
       dataDir: this.options.dataDir,
+      ...(this.hooksDir === undefined ? {} : { hooksDir: this.hooksDir }),
+      ...(this.options.packagesDir === undefined ? {} : { packagesDir: this.options.packagesDir }),
       databasePath: this.options.databasePath,
       ...(this.options.migrationsDir === undefined
         ? {}
@@ -716,7 +736,9 @@ export class WorkerIngestService implements IngestService {
     readonly sessionId: string;
     readonly needsAttention: boolean;
   }): Promise<Result<{ readonly applied: boolean }>> {
-    return this.request('setNeedsAttention', input) as Promise<Result<{ readonly applied: boolean }>>;
+    return this.request('setNeedsAttention', input) as Promise<
+      Result<{ readonly applied: boolean }>
+    >;
   }
 
   clearHostedAttention(): Promise<Result<{ readonly cleared: number }>> {

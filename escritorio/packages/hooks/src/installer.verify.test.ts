@@ -287,6 +287,7 @@ describe('injected clock and status of a corrupted file', () => {
       settingsPath: e.settingsPath,
       binDir: e.binDir,
       dataDir: e.dataDir,
+      hooksDir: e.hooksDir,
       controlEnabled: true,
     });
     expect(result.state).toBe('instalado_corrompido');
@@ -308,6 +309,7 @@ describe('injected clock and status of a corrupted file', () => {
       settingsPath: e.settingsPath,
       binDir: e.binDir,
       dataDir: e.dataDir,
+      hooksDir: e.hooksDir,
       controlEnabled: false,
       fs,
     });

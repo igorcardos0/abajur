@@ -1,6 +1,9 @@
-//! Integração do `escritorio-hook observe`: lança o exe compilado com spool e `LOCALAPPDATA` temporários em
-//! `std::env::temp_dir()` (nunca `%LOCALAPPDATA%\Escritorio` real nem `~/.claude`). Em série (trava global): o teste do
-//! watchdog mede prazo e o de concorrência ocupa a máquina.
+//! Integração do `escritorio-hook observe`: lança o exe compilado com spool, `LOCALAPPDATA` e `USERPROFILE` temporários
+//! em `std::env::temp_dir()` (nunca `%LOCALAPPDATA%\Escritorio` real, `%USERPROFILE%\.abajur` real nem `~/.claude`). Em
+//! série (trava global): o teste do watchdog mede prazo e o de concorrência ocupa a máquina.
+//!
+//! "Silencioso" (nos nomes dos testes) significa stdout vazio e código 0; desde o USO-01 toda falha também deixa uma
+//! linha só com metadados em `<pai do spool>\diag\observe.jsonl` (`hook_common::diag`), conferida aqui.
 #![cfg(windows)]
 
 use std::collections::HashSet;
@@ -108,6 +111,8 @@ fn run_exe(exe: &str, args: &[String], input: &[u8], lad: &Path, env: &[(&str, &
     let mut cmd = Command::new(exe);
     cmd.args(args)
         .env("LOCALAPPDATA", lad)
+        // Nunca o perfil real (o binário com test-args nem lê a variável; o de produção usaria para o diagnóstico).
+        .env("USERPROFILE", lad.join("home"))
         .env_remove("CLAUDE_PROJECT_DIR")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -236,6 +241,50 @@ fn check_line(line: &str) -> Value {
         }
     }
     v
+}
+
+/// Linhas do diagnóstico `<dir>\<file>`, conferidas uma a uma contra o §5 do USO-01: exatamente as 5 chaves, nesta
+/// ordem, ≤ 512 bytes, `hook` = observe, código `[a-z0-9_-]` e a versão do binário. Prova que nada além de metadados
+/// (payload, caminho, ambiente, argumento) entra na linha.
+fn diag_lines(dir: &Path, file: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(dir.join(file)).unwrap_or_default();
+    assert!(text.is_empty() || text.ends_with('\n'), "{file} without final newline");
+    let mut codes = Vec::new();
+    for l in text.lines() {
+        assert!(l.len() < 512, "{l}");
+        let v: Value = serde_json::from_str(l).unwrap_or_else(|e| panic!("bad diag line {e}: {l}"));
+        let o = v.as_object().unwrap();
+        assert_eq!(o.len(), 5, "{l}");
+        let keys: Vec<&str> = o.keys().map(String::as_str).collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert_eq!(sorted, ["code", "hook", "schema_version", "ts", "version"]);
+        assert!(l.starts_with("{\"schema_version\":1,\"ts\":\""), "{l}");
+        assert!(l.contains("\",\"hook\":\"observe\",\"code\":\""), "{l}");
+        assert!(is_iso_utc_ms(o["ts"].as_str().unwrap()));
+        assert_eq!(o["version"], env!("CARGO_PKG_VERSION"));
+        let code = o["code"].as_str().unwrap();
+        assert!(
+            code.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'),
+            "{l}"
+        );
+        codes.push(code.to_string());
+    }
+    codes
+}
+
+/// Junction `link` → `target` (sem janela).
+fn junction(link: &Path, target: &Path) {
+    use std::os::windows::process::CommandExt;
+    let out = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .creation_flags(0x0800_0000)
+        .output()
+        .expect("mklink");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
 /// Valida com o zod do contrato quando as dependências estão instaladas (node + packages/contracts/node_modules).
@@ -454,6 +503,14 @@ fn spool_without_permission_is_silent() {
     drop(_undo);
     assert!(all_lines(&spool).is_empty());
     assert!(all_lines(&other).is_empty());
+    // USO-01: cada falha deixou sua linha no diagnóstico (`<pai do spool>\diag`), sem o canário do ambiente.
+    let codes = diag_lines(&t.path("diag"), "observe.jsonl");
+    assert_eq!(codes.len(), 2, "{codes:?}");
+    assert!(matches!(codes[0].as_str(), "spool-dir" | "spool-open"), "{codes:?}");
+    assert_eq!(codes[1], "spool-dir");
+    let raw = std::fs::read_to_string(t.path(r"diag\observe.jsonl")).unwrap();
+    // Nenhum caminho (nem uma barra invertida) e nenhum valor do ambiente.
+    assert!(!raw.contains(CANARY) && !raw.contains('\\'), "{raw}");
 }
 
 #[test]
@@ -497,7 +554,8 @@ fn unwritable_targets_are_silent() {
     assert!(o.trace_t() < 500, "t={}", o.trace_t());
     drop(lock);
     assert_eq!(std::fs::metadata(&target).unwrap().len(), 0);
-    // 4) unidade inexistente.
+    // 4) unidade inexistente: a pasta do diagnóstico (Q:\nao\existe\diag) também não existe; nada é gravado e o
+    // binário de teste não procura outra pasta (só a de `<pai do spool>`).
     run_exe(
         EXE,
         &args_for(&t, Path::new(r"Q:\nao\existe\spool")),
@@ -509,6 +567,12 @@ fn unwritable_targets_are_silent() {
     .eq(&0)
     .then_some(())
     .unwrap();
+    // USO-01: as três falhas acima (todas com o spool em `t.0`) estão no diagnóstico, na ordem.
+    assert_eq!(
+        diag_lines(&t.path("diag"), "observe.jsonl"),
+        ["spool-dir", "spool-open", "spool-open"]
+    );
+    assert!(!t.path(r"home").exists(), "the test binary never uses USERPROFILE");
 }
 
 #[test]
@@ -519,6 +583,7 @@ fn stdin_that_never_closes_hits_the_2s_watchdog() {
     let mut child = Command::new(EXE)
         .args(args_for(&t, &t.spool()))
         .env("LOCALAPPDATA", &t.0)
+        .env("USERPROFILE", t.path("home"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -542,6 +607,8 @@ fn stdin_that_never_closes_hits_the_2s_watchdog() {
     assert!((2000..2100).contains(&o.trace_t()));
     assert!(o.ms < 2600);
     assert!(all_lines(&t.spool()).is_empty());
+    // USO-01: o prazo do observe é falha (o evento se perdeu) e o watchdog a grava antes de encerrar.
+    assert_eq!(diag_lines(&t.path("diag"), "observe.jsonl"), ["deadline"]);
 }
 
 // ------------------------------------------------------------------------------------------------------- concorrência
@@ -643,36 +710,253 @@ fn environment_canary_never_reaches_spool_or_stderr() {
         assert!(!String::from_utf8_lossy(&b).contains(CANARY), "{f:?}");
     }
     assert!(spool_bytes > 0);
+    // USO-01: a falha 3 foi gravada no diagnóstico e o sucesso 4 a arquivou; a linha só tem metadados.
+    let diag = t.path("diag");
+    assert!(!diag.join("observe.jsonl").exists());
+    assert_eq!(diag_lines(&diag, "observe.resolved.jsonl"), ["spool-dir"]);
+    let raw = std::fs::read_to_string(diag.join("observe.resolved.jsonl")).unwrap();
+    for needle in [CANARY, "sk-ant", "\\", SESSION, "PreToolUse", "--spool-dir", "zzz"] {
+        assert!(!raw.contains(needle), "{needle} in {raw}");
+    }
 }
 
 // ------------------------------------------------------------------------------------------------- reparse points (SEC-016)
 
 #[test]
 fn spool_day_folder_that_is_a_junction_is_refused() {
-    use std::os::windows::process::CommandExt;
     let _g = serial();
     let t = Tmp::new("junction");
     let outside = t.path("outside");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::create_dir_all(t.spool()).unwrap();
     let day = t.spool().join(utc_now().date);
-    let out = Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(&day)
-        .arg(&outside)
-        .creation_flags(0x0800_0000)
-        .output()
-        .expect("mklink");
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    junction(&day, &outside);
     observe(&t, &payload("PreToolUse.main-bash.json"), &[]).ok("spool-reparse");
     assert!(
         std::fs::read_dir(&outside).unwrap().next().is_none(),
         "nothing may be written through the junction"
     );
-    // A junction removida (rmdir não segue), a pasta real do dia volta a funcionar.
+    // USO-01: a recusa não é mais silenciosa para o app.
+    let diag = t.path("diag");
+    assert_eq!(diag_lines(&diag, "observe.jsonl"), ["spool-reparse"]);
+    // A junction removida (rmdir não segue), a pasta real do dia volta a funcionar e o diagnóstico é arquivado.
     std::fs::remove_dir(&day).unwrap();
     observe(&t, &payload("PreToolUse.main-bash.json"), &[]).ok("observed");
     assert_eq!(all_lines(&t.spool()).len(), 1);
+    assert!(!diag.join("observe.jsonl").exists());
+    assert_eq!(diag_lines(&diag, "observe.resolved.jsonl"), ["spool-reparse"]);
+}
+
+// ------------------------------------------------------------------------------------------------ diagnóstico (USO-01)
+
+/// (a) O que o MSIX do Claude Desktop faz com o spool no AppData, simulado com uma junction: a pasta do dia de
+/// `<tmp>\AppData\Local\Escritorio\spool` leva a `<tmp>\Packages\Claude_x\LocalCache\Local\Escritorio\spool\<dia>`.
+/// Antes do USO-01 a linha sumia sem rastro; agora: `spool-reparse`, nada no destino e uma linha no diagnóstico ao lado
+/// do spool. (b) O mesmo hook com o layout novo (`<perfil>\.abajur\spool`) grava e arquiva o diagnóstico daquela pasta.
+#[test]
+fn virtualised_appdata_spool_is_refused_and_recorded_then_abajur_layout_works() {
+    let _g = serial();
+    let t = Tmp::new("msix-sim");
+    let lad = t.path(r"AppData\Local");
+    let home = t.path("home");
+    let old_spool = lad.join(r"Escritorio\spool");
+    let date = utc_now().date;
+    let private = t.path(r"Packages\Claude_x\LocalCache\Local\Escritorio\spool").join(&date);
+    std::fs::create_dir_all(&private).unwrap();
+    std::fs::create_dir_all(&old_spool).unwrap();
+    junction(&old_spool.join(&date), &private);
+    let env_home = home.to_string_lossy().into_owned();
+    let env = [("USERPROFILE", env_home.as_str())];
+    let input = payload("PostToolUse.sub-b-bash.json");
+    let o = run_exe(EXE, &args_for(&t, &old_spool), &input, &lad, &env);
+    o.ok("spool-reparse");
+    assert!(files_under(&t.path("Packages")).is_empty(), "nothing in the package copy");
+    let old_diag = lad.join(r"Escritorio\diag");
+    assert_eq!(diag_lines(&old_diag, "observe.jsonl"), ["spool-reparse"]);
+
+    // (b) Layout novo. Um diagnóstico ativo nessa pasta (o que um hook de produção sem config teria deixado) é
+    // arquivado pela primeira linha gravada; o da pasta antiga fica como está (o app não lê mais de lá).
+    let new_spool = home.join(r".abajur\spool");
+    let new_diag = home.join(r".abajur\diag");
+    std::fs::create_dir_all(&new_diag).unwrap();
+    let stale = "{\"schema_version\":1,\"ts\":\"2026-10-28T21:00:01.123Z\",\"hook\":\"observe\",\"code\":\"config-absent\",\"version\":\"0.1.0\"}\n";
+    std::fs::write(new_diag.join("observe.jsonl"), stale).unwrap();
+    let o = run_exe(EXE, &args_for(&t, &new_spool), &input, &lad, &env);
+    o.ok("observed");
+    assert_eq!(all_lines(&new_spool).len(), 1);
+    assert!(!new_diag.join("observe.jsonl").exists());
+    assert_eq!(diag_lines(&new_diag, "observe.resolved.jsonl"), ["config-absent"]);
+    assert_eq!(diag_lines(&old_diag, "observe.jsonl"), ["spool-reparse"]);
+}
+
+/// (c) falha → falha → sucesso: 2 linhas e depois tudo arquivado.
+#[test]
+fn failures_accumulate_until_the_next_success() {
+    let _g = serial();
+    let t = Tmp::new("cycle");
+    std::fs::write(t.spool(), b"spool is a file").unwrap();
+    let input = payload("PreToolUse.main-bash.json");
+    observe(&t, &input, &[]).ok("spool-dir");
+    observe(&t, &input, &[]).ok("spool-dir");
+    let diag = t.path("diag");
+    assert_eq!(diag_lines(&diag, "observe.jsonl"), ["spool-dir", "spool-dir"]);
+    assert!(!diag.join("observe.resolved.jsonl").exists());
+    std::fs::remove_file(t.spool()).unwrap();
+    observe(&t, &input, &[]).ok("observed");
+    assert!(!diag.join("observe.jsonl").exists());
+    assert_eq!(diag_lines(&diag, "observe.resolved.jsonl"), ["spool-dir", "spool-dir"]);
+    // Mais um sucesso não muda nada.
+    observe(&t, &input, &[]).ok("observed");
+    assert_eq!(diag_lines(&diag, "observe.resolved.jsonl").len(), 2);
+    assert_eq!(all_lines(&t.spool()).len(), 2);
+}
+
+/// (d) Uma pasta `diag` que é junction nunca é usada: nada é gravado através dela (nem arquivado), e o hook continua
+/// com stdout vazio e código 0.
+#[test]
+fn diag_folder_that_is_a_junction_is_never_used() {
+    let _g = serial();
+    let t = Tmp::new("diag-junction");
+    let outside = t.path("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    junction(&t.path("diag"), &outside);
+    std::fs::write(t.spool(), b"spool is a file").unwrap();
+    let input = payload("PreToolUse.main-bash.json");
+    observe(&t, &input, &[]).ok("spool-dir");
+    assert!(std::fs::read_dir(&outside).unwrap().next().is_none());
+    // Um ativo plantado do outro lado da junction não é arquivado por um sucesso.
+    let planted = "{\"schema_version\":1,\"ts\":\"2026-10-28T21:00:01.123Z\",\"hook\":\"observe\",\"code\":\"spool-dir\",\"version\":\"0.1.0\"}\n";
+    std::fs::write(outside.join("observe.jsonl"), planted).unwrap();
+    std::fs::remove_file(t.spool()).unwrap();
+    observe(&t, &input, &[]).ok("observed");
+    assert_eq!(std::fs::read_to_string(outside.join("observe.jsonl")).unwrap(), planted);
+    assert!(!outside.join("observe.resolved.jsonl").exists());
+    std::fs::remove_dir(t.path("diag")).unwrap();
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentPackageFullName(len: *mut u32, name: *mut u16) -> i32;
+    fn GetCurrentPackageFamilyName(len: *mut u32, name: *mut u16) -> i32;
+}
+
+/// `APPMODEL_ERROR_NO_PACKAGE`: o processo não está empacotado.
+const APPMODEL_ERROR_NO_PACKAGE: i32 = 15_700;
+
+fn package_name(f: unsafe extern "system" fn(*mut u32, *mut u16) -> i32) -> Result<String, i32> {
+    let mut buf = vec![0u16; 256];
+    let mut len = buf.len() as u32;
+    // SAFETY: buffer de `len` unidades; a API escreve o nome terminado em NUL e devolve o tamanho em `len`.
+    let rc = unsafe { f(&mut len, buf.as_mut_ptr()) };
+    if rc != 0 {
+        return Err(rc);
+    }
+    let n = (len as usize).saturating_sub(1).min(buf.len());
+    Ok(String::from_utf16_lossy(&buf[..n]))
+}
+
+/// Teste OPCIONAL e real da virtualização do MSIX (só com `ESCRITORIO_MSIX_PROBE=1` e `--ignored`): num processo
+/// empacotado, ou que herdou a virtualização do Claude Desktop (sem identidade de pacote: `GetCurrentPackageFullName`
+/// = 15700), o spool em `%LOCALAPPDATA%\<pasta nova>` vai para a cópia privada do pacote; em
+/// `%USERPROFILE%\.abajur-msix-probe-<pid>` ele fica no perfil real. Fora disso, os dois gravam no lugar pedido. Usa só
+/// pastas com o PID no nome, montadas aqui, e remove só elas.
+#[test]
+#[ignore = "real MSIX probe: set ESCRITORIO_MSIX_PROBE=1 and pass --ignored"]
+fn msix_virtualisation_probe() {
+    if std::env::var("ESCRITORIO_MSIX_PROBE").as_deref() != Ok("1") {
+        eprintln!("msix probe skipped (ESCRITORIO_MSIX_PROBE != 1)");
+        return;
+    }
+    let _g = serial();
+    let t = Tmp::new("msix-probe");
+    let pid = std::process::id();
+    let real_lad = PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA"));
+    let real_home = PathBuf::from(std::env::var_os("USERPROFILE").expect("USERPROFILE"));
+    assert!(real_lad.is_absolute() && real_home.is_absolute());
+    let lad_name = format!("escritorio-msix-probe-{pid}");
+    let lad_root = real_lad.join(&lad_name);
+    let home_root = real_home.join(format!(".abajur-msix-probe-{pid}"));
+    assert!(!lad_root.exists() && !home_root.exists(), "probe folders already exist");
+    let packaged = package_name(GetCurrentPackageFullName);
+    let family = package_name(GetCurrentPackageFamilyName);
+    eprintln!("evidence msix: full={packaged:?} family={family:?}");
+    if let Err(rc) = &packaged {
+        assert_eq!(*rc, APPMODEL_ERROR_NO_PACKAGE, "unexpected GetCurrentPackageFullName error");
+    }
+    let input = payload("PostToolUse.sub-b-bash.json");
+    // Ambiente do hook temporário; só o --spool-dir aponta para as pastas reais da sonda.
+    let lad_spool = lad_root.join("spool");
+    let home_spool = home_root.join("spool");
+    let a = run_exe(EXE, &args_for(&t, &lad_spool), &input, &t.0, &[]);
+    let b = run_exe(EXE, &args_for(&t, &home_spool), &input, &t.0, &[]);
+    // A cópia privada: a da família do pacote, ou (sem identidade de pacote, mas com a virtualização herdada) a de
+    // qualquer pacote onde a pasta da sonda apareceu.
+    let packages = real_lad.join("Packages");
+    let privates: Vec<PathBuf> = match &family {
+        Ok(f) => vec![packages.join(f).join(r"LocalCache\Local").join(&lad_name)],
+        Err(_) => std::fs::read_dir(&packages)
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.path().join(r"LocalCache\Local").join(&lad_name))
+                    .filter(|p| p.exists())
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    let private_files: Vec<PathBuf> = privates.iter().flat_map(|p| files_under(p)).collect();
+    let final_of = |spool: &Path| {
+        files_under(spool)
+            .first()
+            .and_then(|p| std::fs::File::open(p).ok())
+            .and_then(|f| hook_common::win::final_path(&f))
+            .map(|p| p.replace(&*real_home.to_string_lossy(), "%USERPROFILE%"))
+    };
+    let final_lad = final_of(&lad_spool);
+    let final_home = final_of(&home_spool);
+    eprintln!(
+        "evidence msix: appdata -> {} | profile -> {} | package copies: {} with {} file(s)",
+        a.stderr.trim(),
+        b.stderr.trim(),
+        privates.len(),
+        private_files.len(),
+    );
+    eprintln!("evidence msix: final path of the appdata spool file: {final_lad:?}");
+    eprintln!("evidence msix: final path of the profile spool file: {final_home:?}");
+    let lad_diag = diag_lines(&lad_root.join("diag"), "observe.jsonl");
+    eprintln!("evidence msix: appdata diag lines: {lad_diag:?}");
+    let home_lines = all_lines(&home_spool).len();
+    // Limpeza antes das asserções: só as pastas da sonda (caminhos literais montados acima).
+    let _ = std::fs::remove_dir_all(&lad_root);
+    for p in &privates {
+        let _ = std::fs::remove_dir_all(p);
+    }
+    let _ = std::fs::remove_dir_all(&home_root);
+    assert_eq!((a.code, a.stdout.len(), b.code, b.stdout.len()), (0, 0, 0, 0));
+    // O perfil nunca é virtualizado: é a razão do `.abajur` (USO-01).
+    b.ok("observed");
+    assert_eq!(home_lines, 1);
+    let home_final = final_home.unwrap_or_default().to_lowercase();
+    assert!(
+        home_final.contains(r"\.abajur-msix-probe-") && !home_final.contains(r"\packages\"),
+        "{home_final}"
+    );
+    let virtualised = !private_files.is_empty();
+    if packaged.is_ok() {
+        assert!(virtualised, "a packaged process should have its AppData virtualised");
+    }
+    if virtualised {
+        // Pasta NOVA no AppData: o `spool_dir` inteiro já nasce na cópia privada, então a checagem SEC-016 (que compara
+        // com o `spool_dir` canônico, também virtualizado) não vê diferença e o hook diz `observed` com a linha fora do
+        // alcance do app. Com a pasta real já existente (o caso do USO-01) a mesma escrita dá `spool-reparse`.
+        eprintln!(
+            "evidence msix: appdata write virtualised (package identity: {}), hook said: {}",
+            packaged.is_ok(),
+            a.stderr.trim()
+        );
+    } else {
+        a.ok("observed");
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------- rotação

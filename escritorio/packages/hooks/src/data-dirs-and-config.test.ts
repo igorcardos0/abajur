@@ -79,15 +79,15 @@ describe('writeHookConfig', () => {
   const app = 'C:\\Users\\Ana\\AppData\\Local\\Programs\\Escritorio\\Escritorio.exe';
   const win = {
     binDir: 'C:\\Users\\Ana\\AppData\\Local\\Programs\\Escritorio\\resources\\hooks',
-    dataDir: 'C:\\Users\\Ana\\AppData\\Local\\Escritorio',
+    hooksDir: 'C:\\Users\\Ana\\.abajur',
     appExePath: app,
   };
 
-  it('has the exact shape the native hook reads (snapshot)', () => {
+  it('has the exact shape the native hook reads (snapshot); USO-01: spool and key in <hooksDir>', () => {
     expect(buildHookConfig(win)).toEqual({
       schema_version: 1,
-      spool_dir: 'C:\\Users\\Ana\\AppData\\Local\\Escritorio\\spool',
-      key_file: 'C:\\Users\\Ana\\AppData\\Local\\Escritorio\\ctl.key',
+      spool_dir: 'C:\\Users\\Ana\\.abajur\\spool',
+      key_file: 'C:\\Users\\Ana\\.abajur\\control\\ctl.key',
       pipe_name: 'escritorio-ctl',
       allowed_server_images: [app],
       connect_ms: 20,
@@ -111,7 +111,7 @@ describe('writeHookConfig', () => {
     const before = await listNames(e.binDir);
     const path = await writeHookConfig({
       binDir: e.binDir,
-      dataDir: e.dataDir,
+      hooksDir: e.hooksDir,
       appExePath: join(e.root, 'Escritorio.exe'),
       pipeName: 'escritorio-ctl',
       maxWaitMs: 30_000,
@@ -119,6 +119,8 @@ describe('writeHookConfig', () => {
     expect(path).toBe(join(e.binDir, 'escritorio-hook.json'));
     const written = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
     expect(written.max_wait_ms).toBe(30000);
+    expect(written.spool_dir).toBe(join(e.hooksDir, 'spool'));
+    expect(written.key_file).toBe(join(e.hooksDir, 'control', 'ctl.key'));
     expect(written.allowed_server_images).toEqual([join(e.root, 'Escritorio.exe')]);
     expect(await listNames(e.binDir)).toEqual([...before, 'escritorio-hook.json'].sort());
   });
@@ -133,6 +135,11 @@ describe('writeHookConfig', () => {
   it('validates the pipe name and refuses relative paths', () => {
     expect(() => buildHookConfig({ ...win, pipeName: '..\\evil' })).toThrow(/pipeName/);
     expect(() => buildHookConfig({ ...win, appExePath: 'Escritorio.exe' })).toThrow(/absolute/);
-    expect(() => buildHookConfig({ ...win, dataDir: 'data' })).toThrow(/absolute/);
+    expect(() => buildHookConfig({ ...win, hooksDir: '.abajur' })).toThrow(/absolute/);
+    // No silent fallback to the old field: without hooksDir the config cannot be built.
+    const { hooksDir: _omitted, ...withoutHooksDir } = win;
+    expect(() =>
+      buildHookConfig(withoutHooksDir as unknown as Parameters<typeof buildHookConfig>[0]),
+    ).toThrow(/hooksDir/);
   });
 });

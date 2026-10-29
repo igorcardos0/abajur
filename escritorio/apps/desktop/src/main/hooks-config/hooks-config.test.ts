@@ -37,6 +37,8 @@ interface Fixture {
   readonly settingsPath: string;
   readonly binDir: string;
   readonly dataDir: string;
+  /** USO-01: `%USERPROFILE%\.abajur` of the test. */
+  readonly hooksDir: string;
   readonly appExe: string;
   readonly warnings: string[];
   options(over?: Partial<HooksConfigOptions>): HooksConfigOptions;
@@ -72,18 +74,21 @@ async function fixture(settings: unknown = USER_SETTINGS): Promise<Fixture> {
   fs.mkdirSync(path.dirname(appExe));
   fs.writeFileSync(appExe, 'app');
   const dataDir = path.join(root, 'local', 'Escritorio');
+  const hooksDir = path.join(root, 'home', '.abajur');
   const warnings: string[] = [];
   return {
     root,
     settingsPath,
     binDir,
     dataDir,
+    hooksDir,
     appExe,
     warnings,
     options: (over = {}) => ({
       settingsPath,
       binDir,
       dataDir,
+      hooksDir,
       appExePath: appExe,
       warn: (c) => warnings.push(c),
       ...over,
@@ -141,12 +146,15 @@ describe('HooksConfig', () => {
     expect(fs.existsSync(path.join(f.dataDir, 'backups', r.data.backupFileName ?? ''))).toBe(true);
     for (const sub of ['spool', 'backups', 'logs'])
       expect(fs.existsSync(path.join(f.dataDir, sub))).toBe(true);
+    // USO-01: the hooks write to <hooksDir> (outside the AppData that MSIX virtualises).
+    for (const sub of ['spool', 'control', 'diag'])
+      expect(fs.existsSync(path.join(f.hooksDir, sub))).toBe(true);
     const config = JSON.parse(fs.readFileSync(path.join(f.binDir, HOOK_CONFIG_FILE), 'utf8')) as {
       allowed_server_images: string[];
       spool_dir: string;
     };
     expect(config.allowed_server_images).toEqual([f.appExe]);
-    expect(config.spool_dir).toBe(path.join(f.dataDir, 'spool'));
+    expect(config.spool_dir).toBe(path.join(f.hooksDir, 'spool'));
     const after = readSettings(f.settingsPath);
     expect(after.theme).toBe('dark');
     expect(JSON.stringify(after)).toContain('C:\\\\tools\\\\audit.exe');

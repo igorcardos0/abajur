@@ -373,7 +373,7 @@ describe('AgentPanel: needs you', { timeout: 30_000 }, () => {
     await userEvent.click(
       within(aside).getByRole('button', { name: t('painel.action.open-console') }),
     );
-    expect(nav.push).toHaveBeenCalledWith(`/sessao/?id=${sessionId}&aba=console`);
+    expect(nav.push).toHaveBeenCalledWith(`/sessao/?id=${sessionId}&aba=console&foco=pedido`);
   });
 });
 

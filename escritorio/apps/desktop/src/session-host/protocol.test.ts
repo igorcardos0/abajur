@@ -66,16 +66,22 @@ describe('parseCommand: strictness', () => {
     expect(errorCode(result)).toBe('VALIDATION_FAILED');
   });
 
-  it.each(Object.entries(validCommands()))('rejects a wrong protocol version in %s', (_type, raw) => {
-    expect(errorCode(parseCommand({ ...raw, v: 2 }))).toBe('VALIDATION_FAILED');
-    expect(errorCode(parseCommand({ ...raw, v: '1' }))).toBe('VALIDATION_FAILED');
-  });
+  it.each(Object.entries(validCommands()))(
+    'rejects a wrong protocol version in %s',
+    (_type, raw) => {
+      expect(errorCode(parseCommand({ ...raw, v: 2 }))).toBe('VALIDATION_FAILED');
+      expect(errorCode(parseCommand({ ...raw, v: '1' }))).toBe('VALIDATION_FAILED');
+    },
+  );
 
-  it.each(Object.entries(validCommands()))('rejects a missing or malformed cmdId in %s', (_type, raw) => {
-    const { cmdId: _omit, ...withoutId } = raw;
-    expect(errorCode(parseCommand(withoutId))).toBe('VALIDATION_FAILED');
-    expect(errorCode(parseCommand({ ...raw, cmdId: 'not-a-uuid' }))).toBe('VALIDATION_FAILED');
-  });
+  it.each(Object.entries(validCommands()))(
+    'rejects a missing or malformed cmdId in %s',
+    (_type, raw) => {
+      const { cmdId: _omit, ...withoutId } = raw;
+      expect(errorCode(parseCommand(withoutId))).toBe('VALIDATION_FAILED');
+      expect(errorCode(parseCommand({ ...raw, cmdId: 'not-a-uuid' }))).toBe('VALIDATION_FAILED');
+    },
+  );
 
   it.each([
     ['null', null],
@@ -127,9 +133,9 @@ describe('parseCommand: strictness', () => {
 
   it('limits the size of send text and answers', () => {
     const commands = validCommands();
-    expect(
-      errorCode(parseCommand({ ...commands.send, text: 'a'.repeat(8001) })),
-    ).toBe('VALIDATION_FAILED');
+    expect(errorCode(parseCommand({ ...commands.send, text: 'a'.repeat(8001) }))).toBe(
+      'VALIDATION_FAILED',
+    );
     expect(
       errorCode(
         parseCommand({
@@ -149,9 +155,9 @@ describe('parseCommand: strictness', () => {
     expect(errorCode(parseCommand({ ...commands.answer_question, answers: {} }))).toBe(
       'VALIDATION_FAILED',
     );
-    expect(
-      errorCode(parseCommand({ ...commands.answer_question, inputSha256: 'XYZ' })),
-    ).toBe('VALIDATION_FAILED');
+    expect(errorCode(parseCommand({ ...commands.answer_question, inputSha256: 'XYZ' }))).toBe(
+      'VALIDATION_FAILED',
+    );
   });
 });
 
@@ -185,7 +191,9 @@ describe('parseCommand: permission mode (REC-10, SR-092)', () => {
       'VALIDATION_FAILED',
     );
     expect(
-      errorCode(parseCommand({ ...validCommands().set_permission_mode, mode: 'BYPASSPERMISSIONS' })),
+      errorCode(
+        parseCommand({ ...validCommands().set_permission_mode, mode: 'BYPASSPERMISSIONS' }),
+      ),
     ).toBe('VALIDATION_FAILED');
   });
 
@@ -198,9 +206,9 @@ describe('parseCommand: permission mode (REC-10, SR-092)', () => {
         parseCommand(validStartCommand({ permissionMode: mode, permissiveConfirmedByMain: false })),
       ),
     ).toBe('PERMISSION_MODE_NOT_ALLOWED');
-    expect(
-      errorCode(parseCommand({ ...validCommands().set_permission_mode, mode })),
-    ).toBe('PERMISSION_MODE_NOT_ALLOWED');
+    expect(errorCode(parseCommand({ ...validCommands().set_permission_mode, mode }))).toBe(
+      'PERMISSION_MODE_NOT_ALLOWED',
+    );
   });
 
   it.each(['acceptEdits', 'auto'])('accepts %s with the main confirmation', (mode) => {
@@ -250,7 +258,11 @@ describe('parseCommand: project settings (SR-090)', () => {
 
   it('refuses extra fields next to load: false', () => {
     expect(
-      errorCode(parseCommand(validStartCommand({ projectSettings: { load: false, confirmedByMain: true } }))),
+      errorCode(
+        parseCommand(
+          validStartCommand({ projectSettings: { load: false, confirmedByMain: true } }),
+        ),
+      ),
     ).toBe('VALIDATION_FAILED');
   });
 });
@@ -280,7 +292,9 @@ describe('parseCommand: access and API key (ADR-010)', () => {
   });
 
   it('accepts api-key with a key and claude-login without one', () => {
-    expect(parseCommand(validStartCommand({ access: 'api-key', apiKey: KEY_CANARY })).ok).toBe(true);
+    expect(parseCommand(validStartCommand({ access: 'api-key', apiKey: KEY_CANARY })).ok).toBe(
+      true,
+    );
     expect(parseCommand(validStartCommand({ access: 'claude-login' })).ok).toBe(true);
   });
 });
@@ -288,7 +302,9 @@ describe('parseCommand: access and API key (ADR-010)', () => {
 describe('parseCommand: answers (SR-077, SR-093)', () => {
   it('refuses allow_session without the main confirmation of the rule', () => {
     const base = validCommands().answer_permission;
-    expect(errorCode(parseCommand({ ...base, decision: 'allow_session' }))).toBe('VALIDATION_FAILED');
+    expect(errorCode(parseCommand({ ...base, decision: 'allow_session' }))).toBe(
+      'VALIDATION_FAILED',
+    );
     expect(
       errorCode(
         parseCommand({ ...base, decision: 'allow_session', sessionRuleConfirmedByMain: false }),
@@ -304,9 +320,9 @@ describe('parseCommand: answers (SR-077, SR-093)', () => {
     expect(errorCode(parseCommand({ ...base, updatedInput: { command: 'rm -rf /' } }))).toBe(
       'VALIDATION_FAILED',
     );
-    expect(
-      errorCode(parseCommand({ ...base, updatedPermissions: [{ type: 'addRules' }] })),
-    ).toBe('VALIDATION_FAILED');
+    expect(errorCode(parseCommand({ ...base, updatedPermissions: [{ type: 'addRules' }] }))).toBe(
+      'VALIDATION_FAILED',
+    );
   });
 });
 
@@ -348,7 +364,11 @@ describe('parseCommand: errors never echo what was received (SR-102)', () => {
     );
     fc.assert(
       fc.property(
-        fc.record({ v: fc.anything(), type: fc.constantFrom('start', 'send', 'stop'), cmdId: fc.anything() }),
+        fc.record({
+          v: fc.anything(),
+          type: fc.constantFrom('start', 'send', 'stop'),
+          cmdId: fc.anything(),
+        }),
         (raw) => {
           expect(() => parseCommand(raw)).not.toThrow();
         },
@@ -396,7 +416,8 @@ describe('parseStartInput', () => {
     const unconfirmed = parseStartInput(validStartInput({ permissionMode: 'auto' }));
     expect(!unconfirmed.ok && unconfirmed.error.code).toBe('PERMISSION_MODE_NOT_ALLOWED');
     expect(
-      parseStartInput(validStartInput({ permissionMode: 'auto', permissiveConfirmedByMain: true })).ok,
+      parseStartInput(validStartInput({ permissionMode: 'auto', permissiveConfirmedByMain: true }))
+        .ok,
     ).toBe(true);
     const unconfirmedSettings = parseStartInput(
       validStartInput({ projectSettings: { load: true, settingsSha256: 'b'.repeat(64) } }),
@@ -428,34 +449,49 @@ describe('parseHostMessage', () => {
 
   it('checks the ok/error/data consistency of an ack', () => {
     const base = { v: 1, type: 'ack', cmdId: SAMPLE_CMD_ID };
-    const error = { type: 'urn:escritorio:problem:internal-error', title: 'Erro interno', status: 500, code: 'INTERNAL_ERROR' };
+    const error = {
+      type: 'urn:escritorio:problem:internal-error',
+      title: 'Erro interno',
+      status: 500,
+      code: 'INTERNAL_ERROR',
+    };
     expect(parseHostMessage({ ...base, ok: true }).ok).toBe(true);
     expect(parseHostMessage({ ...base, ok: false, error }).ok).toBe(true);
     expect(parseHostMessage({ ...base, ok: false }).ok).toBe(false);
     expect(parseHostMessage({ ...base, ok: true, error }).ok).toBe(false);
     expect(parseHostMessage({ ...base, ok: false, error, data: {} }).ok).toBe(false);
-    expect(parseHostMessage({ ...base, ok: false, error: { ...error, code: 'NOPE' } }).ok).toBe(false);
+    expect(parseHostMessage({ ...base, ok: false, error: { ...error, code: 'NOPE' } }).ok).toBe(
+      false,
+    );
     expect(parseHostMessage({ ...base, cmdId: 'x', ok: true }).ok).toBe(false);
   });
 
   it('rejects an ack error that leaks a path or a stack frame', () => {
     const base = { v: 1, type: 'ack', cmdId: SAMPLE_CMD_ID, ok: false };
-    const problem = { type: 'urn:escritorio:problem:internal-error', title: 'Erro interno', status: 500, code: 'INTERNAL_ERROR' };
+    const problem = {
+      type: 'urn:escritorio:problem:internal-error',
+      title: 'Erro interno',
+      status: 500,
+      code: 'INTERNAL_ERROR',
+    };
     expect(
-      parseHostMessage({ ...base, error: { ...problem, detail: 'falhou em C:\\Users\\igord\\x.ts' } }).ok,
+      parseHostMessage({
+        ...base,
+        error: { ...problem, detail: 'falhou em C:\\Users\\igord\\x.ts' },
+      }).ok,
     ).toBe(false);
     expect(
-      parseHostMessage({ ...base, error: { ...problem, detail: 'Error\n    at foo (bar.js:1:1)' } }).ok,
+      parseHostMessage({ ...base, error: { ...problem, detail: 'Error\n    at foo (bar.js:1:1)' } })
+        .ok,
     ).toBe(false);
   });
 
   it('accepts only allowlisted fields in a log record (SR-102)', () => {
     const base = validHostMessages().log;
     for (const field of ['input', 'prompt', 'message', 'content', 'env', 'apiKey', 'text']) {
-      expect(
-        parseHostMessage({ ...base, fields: { code: 'X', [field]: 'value' } }).ok,
-        field,
-      ).toBe(false);
+      expect(parseHostMessage({ ...base, fields: { code: 'X', [field]: 'value' } }).ok, field).toBe(
+        false,
+      );
     }
     expect(parseHostMessage({ ...base, fields: { code: 'x'.repeat(201) } }).ok).toBe(false);
     expect(parseHostMessage({ ...base, event: 'Free Text With Spaces' }).ok).toBe(false);
@@ -465,7 +501,10 @@ describe('parseHostMessage', () => {
   it('rejects an invalid normalized event and an invalid interaction', () => {
     const messages = validHostMessages();
     expect(
-      parseHostMessage({ ...messages.event, event: { ...(messages.event.event as object), kind: 'nope' } }).ok,
+      parseHostMessage({
+        ...messages.event,
+        event: { ...(messages.event.event as object), kind: 'nope' },
+      }).ok,
     ).toBe(false);
     expect(
       parseHostMessage({
@@ -511,8 +550,12 @@ describe('ack payloads, attach and cmdId helpers', () => {
   it('validates the ack data of each command strictly', () => {
     expect(AckDataSchemas.stop.safeParse({ outcome: 'stopping' }).success).toBe(true);
     expect(AckDataSchemas.stop.safeParse({ outcome: 'stopping', extra: 1 }).success).toBe(false);
-    expect(AckDataSchemas.set_permission_mode.safeParse({ mode: 'bypassPermissions' }).success).toBe(false);
-    expect(AckDataSchemas.start.safeParse({ claudeExecutablePath: 'C:\\a\\claude.exe' }).success).toBe(false);
+    expect(
+      AckDataSchemas.set_permission_mode.safeParse({ mode: 'bypassPermissions' }).success,
+    ).toBe(false);
+    expect(
+      AckDataSchemas.start.safeParse({ claudeExecutablePath: 'C:\\a\\claude.exe' }).success,
+    ).toBe(false);
   });
 
   it('parses the attach message', () => {
@@ -546,7 +589,7 @@ describe('ack payloads, attach and cmdId helpers', () => {
     expect(extractCmdId('x')).toBeUndefined();
   });
 
-  it('keeps Command a closed union of exactly the seven commands', () => {
+  it('keeps Command a closed union of exactly the ten commands (pause/resume/stop of an agent: USO-09)', () => {
     const types: Command['type'][] = [
       'start',
       'send',
@@ -555,6 +598,9 @@ describe('ack payloads, attach and cmdId helpers', () => {
       'answer_permission',
       'set_permission_mode',
       'stop',
+      'pause_agent',
+      'resume_agent',
+      'stop_agent',
     ];
     expect(Object.keys(validCommands()).sort()).toEqual([...types].sort());
   });

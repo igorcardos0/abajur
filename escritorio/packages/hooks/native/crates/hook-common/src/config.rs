@@ -3,13 +3,18 @@
 //! Formato (estrito; qualquer chave desconhecida, tipo errado, valor fora da faixa ou `schema_version` ≠ 1 → o arquivo
 //! inteiro é ignorado e valem os padrões):
 //! ```json
-//! {"schema_version":1,"spool_dir":"C:\\…\\Escritorio\\spool","key_file":"C:\\…\\Escritorio\\ctl.key",
+//! {"schema_version":1,"spool_dir":"C:\\Users\\…\\.abajur\\spool","key_file":"C:\\Users\\…\\.abajur\\control\\ctl.key",
 //!  "pipe_name":"escritorio-ctl","allowed_server_images":["C:\\…\\Escritorio.exe"],
 //!  "connect_ms":20,"handshake_ms":100,"max_wait_ms":570000}
 //! ```
-//! Todas as chaves além de `schema_version` são opcionais. Padrões: `spool_dir` = `%LOCALAPPDATA%\Escritorio\spool`,
-//! `key_file` = `%LOCALAPPDATA%\Escritorio\ctl.key`, `pipe_name` = `escritorio-ctl`, `allowed_server_images` = `[]`
-//! (o `ctl` não autentica ninguém), 20 / 100 / 570.000 ms.
+//! O app (USO-01) grava sempre `spool_dir` e `key_file` explícitos em `%USERPROFILE%\.abajur` (fora do AppData que o
+//! MSIX do Claude Desktop virtualiza). **O esquema não muda** (nenhuma chave nova: um binário antigo recusaria o arquivo
+//! inteiro). Todas as chaves além de `schema_version` são opcionais. Padrões: `spool_dir` =
+//! `%LOCALAPPDATA%\Escritorio\spool`, `key_file` = `%LOCALAPPDATA%\Escritorio\ctl.key`, `pipe_name` = `escritorio-ctl`,
+//! `allowed_server_images` = `[]` (o `ctl` não autentica ninguém), 20 / 100 / 570.000 ms. Os padrões de
+//! `spool_dir`/`key_file` continuam derivados de `LOCALAPPDATA` de propósito: só valem para o build de teste e para um
+//! config parcial (o binário de produção sem config válido sai em [`production_gate`] e nunca chega a usá-los).
+//! `USERPROFILE` não é lido aqui (só em `diag`, no binário de produção).
 //!
 //! Argumentos (**só com a feature `test-args`**, para testes e bench; o instalador grava apenas
 //! `observe|ctl --escritorio-hook=v1`): `--config <arquivo>`, `--spool-dir`, `--pipe`, `--key-file`, `--allow <imagem>`

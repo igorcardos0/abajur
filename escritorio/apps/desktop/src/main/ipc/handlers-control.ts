@@ -6,6 +6,9 @@
 // `stopSession`: hosted -> `sessionHost().api.stop` (REC-11); external -> one `control().stopSession` (L-20: every next
 // step of the session is denied, whatever its agent, also agents that appear later), then `onControlState` `stopped`
 // for the main thread and every agent the database knows.
+// `pauseAgent` / `resumeAgent` / `stopAgent` (USO-09): a hosted session goes to its host (`pauseAgent`, `resumeAgent`,
+// `stopAgent` of the session host API: the tool gate of the session holds or denies the agent at its next tool call),
+// whatever the hooks; an external one goes to the control channel, as before.
 //
 // Trail (RF-21/SR-040): the control API records every command it receives; these handlers record what never reaches it
 // (control unavailable, a refused precondition, a cancelled dialog) and the whole hosted path (`note.delegated` marks
@@ -114,6 +117,25 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
   }
 
   async function pauseAgent(input: HandlerInput<'pauseAgent'>, note: AuditNote): Out<'pauseAgent'> {
+    const hosted = ctx.hostedSession(input.sessionId);
+    if (hosted !== undefined) {
+      note.payload.hosted = true;
+      const host = deps.sessionHost();
+      if (host === undefined) return hostUnavailable();
+      if (hosted.state !== 'running') return fail('SESSION_NOT_ACTIVE');
+      const r = await host.api.pauseAgent({
+        hostedSessionId: hosted.hostedSessionId,
+        agentId: input.agentId,
+      });
+      if (!r.ok) return r;
+      ctx.pusher.push('onControlState', {
+        sessionId: input.sessionId,
+        agentId: input.agentId,
+        state: 'paused',
+        pausedUntil: r.data.expiresAt,
+      });
+      return ok({ status: 'paused', maxPauseMs: r.data.maxPauseMs, expiresAt: r.data.expiresAt });
+    }
     const control = deps.control();
     if (control === undefined) return hostUnavailable();
     note.delegated = true;
@@ -137,6 +159,25 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
     input: HandlerInput<'resumeAgent'>,
     note: AuditNote,
   ): Out<'resumeAgent'> {
+    const hosted = ctx.hostedSession(input.sessionId);
+    if (hosted !== undefined) {
+      note.payload.hosted = true;
+      const host = deps.sessionHost();
+      if (host === undefined) return hostUnavailable();
+      if (hosted.state !== 'running') return fail('SESSION_NOT_ACTIVE');
+      const r = await host.api.resumeAgent({
+        hostedSessionId: hosted.hostedSessionId,
+        agentId: input.agentId,
+      });
+      if (!r.ok) return r;
+      ctx.pusher.push('onControlState', {
+        sessionId: input.sessionId,
+        agentId: input.agentId,
+        state: 'running',
+        pausedUntil: null,
+      });
+      return ok({ status: 'running' });
+    }
     const control = deps.control();
     if (control === undefined) return hostUnavailable();
     note.delegated = true;
@@ -153,11 +194,19 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
   }
 
   async function stopAgent(input: HandlerInput<'stopAgent'>, note: AuditNote): Out<'stopAgent'> {
-    const control = deps.control();
-    if (control === undefined) return hostUnavailable();
+    const hosted = ctx.hostedSession(input.sessionId);
+    const host = hosted === undefined ? undefined : deps.sessionHost();
+    const control = hosted === undefined ? deps.control() : undefined;
+    if (hosted !== undefined) {
+      note.payload.hosted = true;
+      if (host === undefined) return hostUnavailable();
+      if (hosted.state !== 'running') return fail('SESSION_NOT_ACTIVE');
+    } else if (control === undefined) {
+      return hostUnavailable();
+    }
     const text = c7StopAgent({
       agent: await ctx.agentLabel(input.sessionId, input.agentId),
-      hosted: ctx.hostedSession(input.sessionId) !== undefined,
+      hosted: hosted !== undefined,
       project: await ctx.projectLabel(input.sessionId),
       session: await ctx.sessionLabel(input.sessionId),
     });
@@ -165,6 +214,22 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
     if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
     note.confirmation = 'native_dialog';
     if (answer === 'cancelled') return ok(cancelled);
+    if (hosted !== undefined && host !== undefined) {
+      const r = await host.api.stopAgent({
+        hostedSessionId: hosted.hostedSessionId,
+        agentId: input.agentId,
+      });
+      if (!r.ok) return r;
+      note.payload.denied = r.data.denied;
+      ctx.pusher.push('onControlState', {
+        sessionId: input.sessionId,
+        agentId: input.agentId,
+        state: 'stopped',
+        pausedUntil: null,
+      });
+      return ok({ outcome: 'stopped' });
+    }
+    if (control === undefined) return hostUnavailable();
     note.delegated = true;
     const r = await control.stop({
       sessionId: input.sessionId,

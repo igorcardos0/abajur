@@ -13,7 +13,7 @@ mod protocol;
 use std::io::{Read, Write};
 
 use hook_common::win::{self, OwnedHandle};
-use hook_common::{config, crypto, run, stdin};
+use hook_common::{config, crypto, diag, run, stdin};
 use windows_sys::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
     INVALID_HANDLE_VALUE,
@@ -48,6 +48,9 @@ fn ctl(args: &[String]) -> ! {
     run::arm(STDIN_MS);
     run::start_watchdog(true);
     let cfg = config::load(args);
+    // USO-01: o diagnóstico liga antes do portão, para o `config-absent` também ser gravado. Política do ctl em
+    // `hook_common::diag::outcome` (handshake completo arquiva; servidor ausente, ocupado ou prazo não gravam nada).
+    run::set_diag(diag::Hook::Ctl, diag::dirs(&cfg), env!("CARGO_PKG_VERSION"));
     // SEC-020: em produção, sem `escritorio-hook.json` válido ao lado do exe, o cliente não conecta a nada.
     if let Some(code) = config::production_gate(&cfg) {
         run::silent(code);

@@ -3,9 +3,15 @@
 //! - [`init`] registra o nome do binário, liga `--trace` e instala o gancho de pânico (pânico → `silent("panic")`, sem a
 //!   mensagem do pânico, que pode conter dados do payload);
 //! - [`trace`] é o **único** ponto que escreve em stderr, e só com `--trace`: `<binário>: <código> t=<ms>ms peak_ws_kb=<kb>`;
-//! - [`start_watchdog`] encerra o processo no prazo armado por [`arm`] e, se pedido, assim que o processo pai morrer.
+//! - [`start_watchdog`] encerra o processo no prazo armado por [`arm`] e, se pedido, assim que o processo pai morrer;
+//! - [`set_diag`] (USO-01, chamado logo depois do `config::load`) liga o diagnóstico: a partir daí [`silent`] e a
+//!   saída do watchdog aplicam a política de [`crate::diag::outcome`] ao código (falha → uma linha só com metadados em
+//!   `<pasta>\<hook>.jsonl`; sucesso → arquiva as falhas ativas). Antes de ligado, nada toca o disco (`usage`,
+//!   `version`). Uma única vez por processo: um pânico durante a gravação, ou o watchdog disparando no meio dela, não
+//!   grava de novo.
 
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -19,9 +25,20 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_SYNCHRONIZE, TerminateProcess, WaitForSingleObject,
 };
 
+use crate::diag;
 use crate::win::OwnedHandle;
 
 static TRACE: AtomicBool = AtomicBool::new(false);
+/// Diagnóstico ligado por [`set_diag`].
+static DIAG: OnceLock<DiagState> = OnceLock::new();
+/// O diagnóstico já foi acionado nesta execução (por [`silent`] ou pelo watchdog).
+static DIAG_TAKEN: AtomicBool = AtomicBool::new(false);
+
+struct DiagState {
+    hook: diag::Hook,
+    dirs: Vec<PathBuf>,
+    version: &'static str,
+}
 static NAME: OnceLock<&'static str> = OnceLock::new();
 static START: OnceLock<Instant> = OnceLock::new();
 /// Prazo absoluto (ms desde o início do processo) vigiado pelo watchdog. `u64::MAX` = desarmado.
@@ -73,17 +90,40 @@ pub fn trace(code: &str) {
     }
 }
 
-/// Saída normal do fluxo principal: registra o código (com `--trace`) e sai com 0. stdout nunca recebe nada aqui.
+/// Liga o diagnóstico (USO-01): `dirs` vem de [`diag::dirs`] e `version` é o `CARGO_PKG_VERSION` do binário. Só a
+/// primeira chamada vale.
+pub fn set_diag(hook: diag::Hook, dirs: Vec<PathBuf>, version: &'static str) {
+    let _ = DIAG.set(DiagState {
+        hook,
+        dirs,
+        version,
+    });
+}
+
+/// Aplica a política do diagnóstico ao código de saída, uma vez por processo. Nunca escreve em stdout/stderr.
+fn diag_report(code: &str) {
+    let Some(d) = DIAG.get() else { return };
+    if DIAG_TAKEN.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    diag::report(d.hook, &d.dirs, code, d.version);
+}
+
+/// Saída normal do fluxo principal: registra o código (com `--trace`), aplica o diagnóstico e sai com 0. stdout nunca
+/// recebe nada aqui.
 pub fn silent(code: &str) -> ! {
     trace(code);
+    diag_report(code);
     let _ = std::io::stdout().flush();
     std::process::exit(0);
 }
 
 /// Saída do watchdog: `TerminateProcess` em vez de `ExitProcess`, para não depender de travas que a thread principal
-/// possa estar segurando (heap, loader, stdin) no momento do corte.
+/// possa estar segurando (heap, loader, stdin) no momento do corte. O diagnóstico é aplicado antes (prazo do observe =
+/// falha; prazo e pai morto do ctl = neutros), a não ser que a thread principal já o tenha acionado.
 fn terminate(code: &str) -> ! {
     trace(code);
+    diag_report(code);
     // SAFETY: encerra o próprio processo com código 0.
     unsafe {
         TerminateProcess(GetCurrentProcess(), 0);

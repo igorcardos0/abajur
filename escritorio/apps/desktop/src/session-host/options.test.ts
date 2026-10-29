@@ -89,7 +89,9 @@ describe('buildQueryOptions', () => {
 
   it('loads project settings only when told so: ["user","project"] and not strict', () => {
     const options = build(
-      config({ projectSettings: { load: true, confirmedByMain: true, settingsSha256: 'b'.repeat(64) } }),
+      config({
+        projectSettings: { load: true, confirmedByMain: true, settingsSha256: 'b'.repeat(64) },
+      }),
     );
     expect(options.settingSources).toEqual(['user', 'project']);
     expect(options.strictMcpConfig).toBe(false);
@@ -152,13 +154,19 @@ describe('buildQueryOptions', () => {
 
   it('refuses an executable that is not an absolute .exe', () => {
     for (const p of ['claude.exe', 'C:\\x\\cli.js', '\\\\srv\\s\\claude.exe', 'C:\\x\\claude']) {
-      const result = buildQueryOptions(config(), deps({ executable: { path: p, source: 'custom' } }));
+      const result = buildQueryOptions(
+        config(),
+        deps({ executable: { path: p, source: 'custom' } }),
+      );
       expect(!result.ok && result.error.code).toBe('HOST_UNAVAILABLE');
     }
   });
 
   it('reports inconsistent access/key as an internal error without the key', () => {
-    const result = buildQueryOptions(config({ access: 'claude-login', apiKey: KEY_CANARY }), deps());
+    const result = buildQueryOptions(
+      config({ access: 'claude-login', apiKey: KEY_CANARY }),
+      deps(),
+    );
     expect(!result.ok && result.error.code).toBe('INTERNAL_ERROR');
     expect(JSON.stringify(result)).not.toContain('CANARIO');
   });
@@ -175,6 +183,7 @@ describe('describeQueryOptions (SR-052: no env in what is serialised)', () => {
       persistSession: true,
       hasEnv: true,
       allowedTools: 2,
+      hooks: '',
       pathToClaudeCodeExecutable: EXE,
       model: 'haiku',
     });
@@ -263,7 +272,10 @@ describe('resolveClaudeExecutable (SR-097)', () => {
     ['deep inside the folder', 'C:\\Users\\igord\\Projetos\\sandbox\\bin\\x\\claude.exe'],
     ['inside the folder in other case', 'c:\\users\\IGORD\\projetos\\SANDBOX\\claude.exe'],
     ['inside the folder with forward slashes', 'C:/Users/igord/Projetos/sandbox/claude.exe'],
-    ['inside the folder through ..', 'C:\\Users\\igord\\Projetos\\sandbox\\..\\sandbox\\claude.exe'],
+    [
+      'inside the folder through ..',
+      'C:\\Users\\igord\\Projetos\\sandbox\\..\\sandbox\\claude.exe',
+    ],
   ])('rejects an executable %s', (_label, exe) => {
     const result = resolveClaudeExecutable({
       cwd: CWD,
@@ -349,13 +361,16 @@ describe('resolveClaudeExecutable (SR-097)', () => {
 });
 
 describe('toUnpackedPath (O4: the binary lives outside the asar)', () => {
-  const inAsar = 'C:\\Program Files\\Abajur\\resources\\app.asar\\node_modules\\sdk-win32-x64\\claude.exe';
+  const inAsar =
+    'C:\\Program Files\\Abajur\\resources\\app.asar\\node_modules\\sdk-win32-x64\\claude.exe';
   const unpacked =
     'C:\\Program Files\\Abajur\\resources\\app.asar.unpacked\\node_modules\\sdk-win32-x64\\claude.exe';
 
   it('points at the unpacked copy when it exists', () => {
     expect(toUnpackedPath(inAsar, (f) => f === unpacked)).toBe(unpacked);
-    expect(toUnpackedPath(inAsar.replaceAll('\\', '/'), () => true)).toBe(unpacked.replaceAll('\\', '/'));
+    expect(toUnpackedPath(inAsar.replaceAll('\\', '/'), () => true)).toBe(
+      unpacked.replaceAll('\\', '/'),
+    );
   });
 
   it('leaves the path alone when there is no unpacked copy or no asar', () => {
@@ -398,10 +413,33 @@ describe('validatePermissionMode', () => {
     expect(validatePermissionMode('default', { confirmed: false, current: 'plan' }).ok).toBe(false);
     expect(validatePermissionMode('default', { confirmed: true, current: 'plan' }).ok).toBe(true);
     expect(validatePermissionMode('plan', { confirmed: false, current: 'default' }).ok).toBe(true);
-    expect(validatePermissionMode('dontAsk', { confirmed: false, current: 'default' }).ok).toBe(true);
-    expect(validatePermissionMode('default', { confirmed: false, current: 'default' }).ok).toBe(true);
+    expect(validatePermissionMode('dontAsk', { confirmed: false, current: 'default' }).ok).toBe(
+      true,
+    );
+    expect(validatePermissionMode('default', { confirmed: false, current: 'default' }).ok).toBe(
+      true,
+    );
     expect(isPermissionElevation('default', 'auto')).toBe(true);
     expect(isPermissionElevation('auto', 'acceptEdits')).toBe(false);
     expect(isPermissionElevation('acceptEdits', 'acceptEdits')).toBe(false);
+  });
+});
+
+describe('PreToolUse of the host (USO-09: pause and stop of hosted agents)', () => {
+  it('without the callback there are no SDK hooks', () => {
+    expect(build(config()).hooks).toBeUndefined();
+  });
+
+  it('registers ONE PreToolUse callback for every tool, with a timeout above the longest pause', () => {
+    const preToolUse = () => Promise.resolve({});
+    const options = build(config(), deps({ preToolUse }));
+    expect(Object.keys(options.hooks ?? {})).toEqual(['PreToolUse']);
+    const matchers = options.hooks?.PreToolUse ?? [];
+    expect(matchers).toHaveLength(1);
+    expect(matchers[0]?.matcher).toBeUndefined();
+    expect(matchers[0]?.hooks).toEqual([preToolUse]);
+    // 600 s, like the control hook of the external sessions: a pause (565 s at most) never hits it.
+    expect(matchers[0]?.timeout).toBe(600);
+    expect(describeQueryOptions(options).hooks).toBe('PreToolUse');
   });
 });

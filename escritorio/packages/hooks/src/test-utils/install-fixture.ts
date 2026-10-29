@@ -26,6 +26,7 @@ export interface InstallFixture {
     backupDir: string;
     binDir: string;
     dataDir: string;
+    hooksDir: string;
     appExePath: string;
     controlEnabled: boolean;
     now: () => Date;
@@ -52,6 +53,7 @@ export function useInstallFixture(): InstallFixture {
         backupDir: e.backupDir,
         binDir: e.binDir,
         dataDir: e.dataDir,
+        hooksDir: e.hooksDir,
         appExePath: appExe(),
         controlEnabled,
         now: tickingClock(),

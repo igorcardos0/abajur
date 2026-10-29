@@ -310,6 +310,24 @@ pub fn final_path(f: &std::fs::File) -> Option<String> {
     }
 }
 
+/// Atributos do arquivo ou pasta em `p` sem abrir nada (`GetFileAttributesW`; um link não é seguido: os atributos são
+/// os do próprio link). `None` = não existe ou não deu para consultar. Usado no caminho feliz do diagnóstico (USO-01):
+/// uma consulta de atributo por arquivo, nenhum handle.
+pub fn attributes(p: &std::path::Path) -> Option<u32> {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileAttributesW, INVALID_FILE_ATTRIBUTES};
+    let w: Vec<u16> = p
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    if w[..w.len() - 1].contains(&0) {
+        return None;
+    }
+    // SAFETY: caminho UTF-16 terminado em NUL, sem NUL no meio.
+    let a = unsafe { GetFileAttributesW(w.as_ptr()) };
+    (a != INVALID_FILE_ATTRIBUTES).then_some(a)
+}
+
 /// Cabeçalho do SID coerente com o tamanho do buffer (revisão 1, ≤ 15 subautoridades, 8 + 4·n bytes), antes de
 /// entregar o ponteiro a qualquer API.
 fn sid_bytes_plausible(b: &[u8]) -> bool {

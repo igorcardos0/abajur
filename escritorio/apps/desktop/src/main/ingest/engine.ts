@@ -8,6 +8,11 @@
 // atomically after that. A crash anywhere re-reads lines that may already be stored; `ingestBatch` drops them by
 // `event_id`/`dedupKey` and reports only the really new ones, which are the only ones broadcast (`onIngested`) and
 // the only ones that end targets (`onTargetEnded`).
+//
+// USO-01: the spool may have several roots (spool-roots.ts): `<hooksDir>\spool` (prefix `abajur/`), `<dataDir>\spool`
+// (no prefix, as before) and, read only, the spools left inside MSIX packages (prefix `msix-<package>/`). One checkpoint
+// file for all of them; the prefix keeps the keys apart. Every file goes through `verifyInside(<its root>, file)` and the
+// same pipeline whatever its root.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +39,7 @@ import {
   type IngestResult,
   type RedactFn,
 } from '@escritorio/db';
-import { ensureDataDirs } from '@escritorio/hooks';
+import { ensureDataDirs, ensureHooksDirs, isHooksInstallError } from '@escritorio/hooks';
 
 import type { DataAclGuard, DataDirTarget } from '../secrets/data-acl.ts';
 
@@ -49,6 +54,7 @@ import {
   CLEANUP_IDLE_MS,
   DISK_CHECK_EVERY_MS,
   IDLE_JOB_DELAY_MS,
+  IMPORT_SCAN_EVERY_MS,
   INGEST_DIR_NAME,
   MAX_LINE_BYTES,
   QUARANTINE_FILE_NAME,
@@ -84,6 +90,13 @@ import {
   verifyInside,
   type SpoolFileRef,
 } from './spool-files.ts';
+import {
+  MAX_SPOOL_KEY_LENGTH,
+  discoverImportRoots,
+  legacyRoot,
+  mainRoot,
+  type SpoolRoot,
+} from './spool-roots.ts';
 
 /** A byte range of a spool file that was in a batch when the worker had to be killed (watchdog). */
 export interface QuarantineRange {
@@ -110,6 +123,8 @@ export interface EngineTuning {
   readonly submitQueueMax: number;
   /** SR-126: spacing of the free-disk reads. */
   readonly diskCheckEveryMs: number;
+  /** USO-01: spacing of the scans of the spools imported from MSIX packages (spool-roots.ts). */
+  readonly importScanEveryMs: number;
 }
 
 const DEFAULT_TUNING: EngineTuning = {
@@ -127,10 +142,19 @@ const DEFAULT_TUNING: EngineTuning = {
   retryMaxMs: RETRY_MAX_MS,
   submitQueueMax: SUBMIT_QUEUE_MAX,
   diskCheckEveryMs: DISK_CHECK_EVERY_MS,
+  importScanEveryMs: IMPORT_SCAN_EVERY_MS,
 };
 
 export interface EngineConfig {
   readonly dataDir: string;
+  /**
+   * USO-01 (`IngestServiceOptions.hooksDir`): `<hooksDir>\spool` is the main spool, `<dataDir>\spool` stays as the
+   * legacy one (spool-roots.ts). Checked with `ensureHooksDirs` at start: a reparse point or a failure leaves it out
+   * (`hooks_dir_unsafe` / `hooks_dir_failed`). Absent = `<dataDir>\spool` only.
+   */
+  readonly hooksDir?: string;
+  /** USO-01 (`IngestServiceOptions.packagesDir`): the spools left in MSIX packages are imported, read only. */
+  readonly packagesDir?: string;
   readonly databasePath: string;
   readonly migrationsDir?: string;
   readonly quarantine?: readonly QuarantineRange[];
@@ -158,12 +182,31 @@ const DISK_CODES: ReadonlySet<string> = new Set(['disk_low', 'disk_critical']);
 /** `lastErrorCode` of a database that failed `quick_check` on open (SR-127): recovery mode, never reopened alone. */
 export const DB_INTEGRITY_FAILED = 'db_integrity_failed';
 
-/** The data folders the ingestor owns, in the order the SR-012 guard must see them (root first). */
-export function dataAclTargets(dataDir: string): readonly DataDirTarget[] {
+/**
+ * The data folders the ingestor owns, in the order the SR-012 guard must see them (root first). With a VERIFIED
+ * `hooksDir` (USO-01: `ensureHooksDirs` passed, no reparse point) the spool is `<hooksDir>\spool` and the hooks folder
+ * itself is protected too; `<dataDir>\spool` then inherits from the protected root. Never pass a `hooksDir` that failed
+ * the check: icacls would follow a junction.
+ */
+export function dataAclTargets(dataDir: string, hooksDir?: string): readonly DataDirTarget[] {
+  if (hooksDir === undefined) {
+    return [
+      { role: 'root', path: dataDir },
+      { role: 'spool', path: path.join(dataDir, 'spool') },
+    ];
+  }
   return [
     { role: 'root', path: dataDir },
-    { role: 'spool', path: path.join(dataDir, 'spool') },
+    { role: 'hooks', path: hooksDir },
+    { role: 'spool', path: path.join(hooksDir, 'spool') },
   ];
+}
+
+/** Code of a failed `ensureHooksDirs` (USO-01): a reparse point, or anything else. */
+export function hooksDirFailureCode(error: unknown): 'hooks_dir_unsafe' | 'hooks_dir_failed' {
+  return isHooksInstallError(error) && error.code === 'HOOKS_DIR_UNSAFE'
+    ? 'hooks_dir_unsafe'
+    : 'hooks_dir_failed';
 }
 
 /** Callbacks of the engine; in the worker each one becomes a validated message to the main. */
@@ -202,6 +245,8 @@ export interface Engine {
 
 interface FileState {
   ref: SpoolFileRef;
+  /** The spool folder the file is in (USO-01): its `verifyInside` base and what the cleanup may do. */
+  readonly root: SpoolRoot;
   readonly cursor: TailCursor;
   /** Offset confirmed in the database (what the checkpoint stores). */
   committed: number;
@@ -295,7 +340,8 @@ export function createEngine(config: EngineConfig, host: EngineHost): Engine {
 class IngestEngine implements Engine {
   private readonly tuning: EngineTuning;
   private readonly now: () => number;
-  private readonly spoolDir: string;
+  /** USO-01: the spool folders read (spool-roots.ts); `<dataDir>\spool` alone until `start` adds the others. */
+  private roots: readonly SpoolRoot[];
   private readonly ingestDir: string;
   private readonly checkpointFile: string;
   private readonly quarantineFile: string;
@@ -306,7 +352,7 @@ class IngestEngine implements Engine {
   private stopped = false;
   private timer: NodeJS.Timeout | null = null;
   private timerDue = Number.POSITIVE_INFINITY;
-  private watcher: fs.FSWatcher | null = null;
+  private readonly watchers = new Set<fs.FSWatcher>();
 
   private readonly files = new Map<string, FileState>();
   private positions = new Map<string, FilePosition>();
@@ -323,6 +369,8 @@ class IngestEngine implements Engine {
   private scanDue = true;
   private nextScanAt = 0;
   private scannedOnce = false;
+  /** USO-01: the import roots are scanned on the first scan and then every `importScanEveryMs`. */
+  private nextImportScanAt = 0;
   private live: IngestLiveState = 'catching_up';
   private lastErrorCode: string | null = null;
   private lastEventMs: number | null = null;
@@ -359,7 +407,7 @@ class IngestEngine implements Engine {
     this.host = host;
     this.tuning = { ...DEFAULT_TUNING, ...config.tuning };
     this.now = config.now ?? Date.now;
-    this.spoolDir = path.join(config.dataDir, 'spool');
+    this.roots = [legacyRoot(config.dataDir)];
     this.ingestDir = path.join(config.dataDir, INGEST_DIR_NAME);
     this.checkpointFile = path.join(this.ingestDir, CHECKPOINTS_FILE_NAME);
     this.quarantineFile = path.join(this.ingestDir, QUARANTINE_FILE_NAME);
@@ -372,16 +420,33 @@ class IngestEngine implements Engine {
     if (this.started) return;
     this.started = true;
     // MSIX lesson (spike (b)): the spool folder must exist before any hook runs, so it comes first of all.
+    const legacy = legacyRoot(this.config.dataDir);
     try {
       await ensureDataDirs({ dataDir: this.config.dataDir });
     } catch {
       this.count('data_dirs_failed');
-      fs.mkdirSync(this.spoolDir, { recursive: true });
+      fs.mkdirSync(legacy.dir, { recursive: true });
+    }
+    // USO-01: the hooks folder (`%USERPROFILE%\.abajur`) is used only as a real directory with real sub-folders (no
+    // junction/link: SEC-016); otherwise the main spool is left out and the legacy and imported ones are still read.
+    let hooksDir: string | undefined;
+    if (this.config.hooksDir !== undefined) {
+      try {
+        await ensureHooksDirs({ hooksDir: this.config.hooksDir });
+        hooksDir = this.config.hooksDir;
+      } catch (error) {
+        this.count(hooksDirFailureCode(error));
+      }
     }
     // SR-012: protected DACL on the root and the spool (checked at every opening). Never throws; codes only.
-    await this.config.dataAcl?.secure(dataAclTargets(this.config.dataDir), (code) => {
+    await this.config.dataAcl?.secure(dataAclTargets(this.config.dataDir, hooksDir), (code) => {
       this.count(code);
     });
+    this.roots = [
+      ...(hooksDir === undefined ? [] : [mainRoot(hooksDir)]),
+      legacy,
+      ...this.discoverImports(),
+    ];
     fs.mkdirSync(this.ingestDir, { recursive: true });
     const loaded = loadCheckpoints(this.checkpointFile);
     this.positions = loaded.positions;
@@ -400,8 +465,8 @@ class IngestEngine implements Engine {
     this.stopping = true;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
-    this.watcher?.close();
-    this.watcher = null;
+    for (const watcher of this.watchers) watcher.close();
+    this.watchers.clear();
     if (this.db !== null) {
       // Flush what was read; a failure leaves the lines in the spool (checkpoint not moved): nothing is lost.
       let guard = 0;
@@ -466,21 +531,36 @@ class IngestEngine implements Engine {
     }
   }
 
+  /** USO-01: the spools left in MSIX packages, found once (only with `packagesDir`). */
+  private discoverImports(): SpoolRoot[] {
+    const packagesDir = this.config.packagesDir;
+    if (packagesDir === undefined) return [];
+    const found = discoverImportRoots(packagesDir);
+    if (found.linked > 0) this.count('import_spool_linked', found.linked);
+    if (found.skipped > 0) this.count('import_spool_skipped', found.skipped);
+    if (found.roots.length > 0) this.count('import_spool_found', found.roots.length);
+    return found.roots;
+  }
+
+  /** `fs.watch` on the main and legacy spools (never on an imported one); the periodic scan runs either way. */
   private startWatch(): void {
     if (this.config.watch === false) return;
-    try {
-      const watcher = fs.watch(this.spoolDir, { recursive: true }, () => {
-        this.scanDue = true;
-        this.schedule(0);
-      });
-      watcher.on('error', () => {
+    for (const root of this.roots) {
+      if (root.kind === 'import' || !fs.existsSync(root.dir)) continue;
+      try {
+        const watcher = fs.watch(root.dir, { recursive: true }, () => {
+          this.scanDue = true;
+          this.schedule(0);
+        });
+        watcher.on('error', () => {
+          this.count('spool_watch_failed');
+          watcher.close();
+          this.watchers.delete(watcher);
+        });
+        this.watchers.add(watcher);
+      } catch {
         this.count('spool_watch_failed');
-        watcher.close();
-        if (this.watcher === watcher) this.watcher = null;
-      });
-      this.watcher = watcher;
-    } catch {
-      this.count('spool_watch_failed');
+      }
     }
   }
 
@@ -574,10 +654,34 @@ class IngestEngine implements Engine {
   private scan(now: number): void {
     this.scanDue = false;
     this.nextScanAt = now + this.tuning.scanIntervalMs;
-    const listing = listSpoolFiles(this.spoolDir);
-    if (listing.rejected > 0) this.count('spool_entry_rejected', listing.rejected);
+    // USO-01: the imported spools only on the first scan and then every `importScanEveryMs`.
+    const importDue = now >= this.nextImportScanAt;
+    if (importDue) this.nextImportScanAt = now + this.tuning.importScanEveryMs;
+    const scanned = new Set<SpoolRoot>();
     const seen = new Set<string>();
+    for (const root of this.roots) {
+      if (root.kind === 'import' && !importDue) continue;
+      scanned.add(root);
+      this.scanRoot(root, seen);
+    }
+    // Forget the files that are gone, only in the roots looked at now (an import root not scanned keeps its files).
+    for (const [key, state] of this.files) {
+      if (!scanned.has(state.root) || seen.has(key) || state.inflight > 0) continue;
+      this.files.delete(key);
+      if (this.positions.delete(key)) this.positionsDirty = true;
+    }
+    this.scannedOnce = true;
+  }
+
+  private scanRoot(root: SpoolRoot, seen: Set<string>): void {
+    const listing = listSpoolFiles(root.dir, root.prefix);
+    if (listing.rejected > 0) this.count('spool_entry_rejected', listing.rejected);
     for (const ref of listing.files) {
+      if (ref.key.length > MAX_SPOOL_KEY_LENGTH) {
+        // Cannot happen with the names allowed (prefix <= 106 + day + name <= 86); a key the protocol would refuse.
+        this.count('spool_key_too_long');
+        continue;
+      }
       seen.add(ref.key);
       let state = this.files.get(ref.key);
       let info: fs.Stats;
@@ -587,11 +691,11 @@ class IngestEngine implements Engine {
         continue;
       }
       if (state === undefined) {
-        if (!verifyInside(this.spoolDir, ref.path)) {
+        if (!verifyInside(root.dir, ref.path)) {
           this.count('spool_entry_rejected');
           continue;
         }
-        state = this.track(ref, info);
+        state = this.track(ref, info, root);
       }
       if (info.size < state.cursor.readPosition) {
         // Truncated or replaced: read it again from the start (idempotent).
@@ -605,15 +709,9 @@ class IngestEngine implements Engine {
       state.size = info.size;
       state.mtimeMs = info.mtimeMs;
     }
-    for (const [key, state] of this.files) {
-      if (seen.has(key) || state.inflight > 0) continue;
-      this.files.delete(key);
-      if (this.positions.delete(key)) this.positionsDirty = true;
-    }
-    this.scannedOnce = true;
   }
 
-  private track(ref: SpoolFileRef, info: fs.Stats): FileState {
+  private track(ref: SpoolFileRef, info: fs.Stats, root: SpoolRoot): FileState {
     const saved = this.positions.get(ref.key);
     let offset = 0;
     if (saved !== undefined) {
@@ -629,6 +727,7 @@ class IngestEngine implements Engine {
     }
     const state: FileState = {
       ref,
+      root,
       cursor: new TailCursor(offset, { maxLineBytes: this.tuning.maxLineBytes }),
       committed: offset,
       birth: info.birthtimeMs,
@@ -1073,6 +1172,8 @@ class IngestEngine implements Engine {
     if (!this.persistPositions()) return;
     const today = utcDay(now);
     for (const state of [...this.files.values()]) {
+      // USO-01: an imported spool (MSIX package) is another app's storage: never renamed nor deleted.
+      if (state.root.kind === 'import') continue;
       if (state.inflight > 0 || state.cursor.pendingBytes > 0) continue;
       if (state.committed !== state.size || state.cursor.offset !== state.size) continue;
       if (!state.ref.tomb) {
@@ -1084,23 +1185,29 @@ class IngestEngine implements Engine {
       if (now - state.tombAt < TOMB_GRACE_MS) continue;
       this.deleteTomb(state);
     }
-    const listing = listSpoolFiles(this.spoolDir);
-    for (const day of listing.days) {
-      if (day >= today) continue;
-      try {
-        fs.rmdirSync(path.join(this.spoolDir, day));
-      } catch {
-        // Not empty (or busy): next round.
+    for (const root of this.roots) {
+      if (root.kind === 'import') continue;
+      const listing = listSpoolFiles(root.dir, root.prefix);
+      for (const day of listing.days) {
+        if (day >= today) continue;
+        try {
+          fs.rmdirSync(path.join(root.dir, day));
+        } catch {
+          // Not empty (or busy): next round.
+        }
       }
     }
   }
 
   private toTomb(state: FileState, now: number): void {
-    if (!verifyInside(this.spoolDir, state.ref.path)) return;
+    const spoolDir = state.root.dir;
+    if (state.root.kind === 'import' || !verifyInside(spoolDir, state.ref.path)) return;
     const name = path.basename(state.ref.path);
     const tombName = tombNameOf(name, randomBytes(4).toString('hex'));
     const tombPath = path.join(path.dirname(state.ref.path), tombName);
-    if (!isInside(this.spoolDir, tombPath)) return;
+    if (!isInside(spoolDir, tombPath)) return;
+    const newKey = keyOf(state.ref.day, tombName, state.root.prefix);
+    if (newKey.length > MAX_SPOOL_KEY_LENGTH) return;
     try {
       fs.renameSync(state.ref.path, tombPath);
     } catch {
@@ -1108,7 +1215,6 @@ class IngestEngine implements Engine {
       return;
     }
     const oldKey = state.ref.key;
-    const newKey = keyOf(state.ref.day, tombName);
     state.ref = { key: newKey, path: tombPath, day: state.ref.day, tomb: true };
     state.tombAt = now;
     this.files.delete(oldKey);
@@ -1132,7 +1238,7 @@ class IngestEngine implements Engine {
       state.size = size;
       return;
     }
-    if (!verifyInside(this.spoolDir, state.ref.path)) return;
+    if (state.root.kind === 'import' || !verifyInside(state.root.dir, state.ref.path)) return;
     try {
       fs.unlinkSync(state.ref.path);
     } catch {

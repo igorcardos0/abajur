@@ -13,7 +13,7 @@
 //      anywhere, is refused before anything is installed (installing it would run the REAL uninstaller).
 //   4. Installer, uninstaller and the test app run on a hidden Win32 desktop (scripts/lib/hidden-desktop.ts): the
 //      release exe the uninstaller starts for `--escritorio-uninstall-hooks`, and any dialog, never reach the screen.
-//   5. Isolated environment for every process: LOCALAPPDATA, APPDATA, CLAUDE_CONFIG_DIR, ESCRITORIO_CLAUDE_SETTINGS_PATH,
+//   5. Isolated environment for every process: USERPROFILE (USO-01: `.abajur`), LOCALAPPDATA, APPDATA, CLAUDE_CONFIG_DIR, ESCRITORIO_CLAUDE_SETTINGS_PATH,
 //      ESCRITORIO_USER_DATA_DIR and ESCRITORIO_TEST_UNINSTALL_DATA_ROOT inside the smoke's folder. The real
 //      ~/.claude/settings.json is only stat-ed (size, mtime), never read nor written.
 //   6. The uninstaller runs in place (`_?=<dir>`): it returns its real exit code and has finished when it returns.
@@ -234,8 +234,12 @@ function isolatedEnv(tmp: string, extra: Record<string, string> = {}): Record<st
     const key = k.toUpperCase();
     if (v === undefined || key.startsWith('ESCRITORIO_')) continue;
     if (key === 'ELECTRON_RUN_AS_NODE' || key === 'NODE_OPTIONS') continue;
+    // USO-01: the profile is replaced below (the app writes `%USERPROFILE%\.abajur`), whatever the case of the name.
+    if (key === 'USERPROFILE') continue;
     env[k] = v;
   }
+  // USO-01: `<tmp>\home` (created by the caller), so the app's `.abajur` (spool, control key) lands in the sandbox.
+  env.USERPROFILE = path.join(tmp, 'home');
   env.LOCALAPPDATA = path.join(tmp, 'local');
   env.APPDATA = path.join(tmp, 'roaming');
   env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude');
@@ -732,6 +736,7 @@ async function runFlavor(name: InstallerFlavor): Promise<void> {
     path.join(tmp, 'roaming', 'Escritorio'),
     path.join(tmp, 'local'),
     path.join(tmp, 'claude'),
+    path.join(tmp, 'home'),
   ])
     mkdirSync(dir, { recursive: true });
 
@@ -782,6 +787,8 @@ async function runFlavor(name: InstallerFlavor): Promise<void> {
     backupDir: path.join(seeded.dataDir, 'backups'),
     binDir: path.join(instDir, 'resources', 'hooks'),
     dataDir: seeded.dataDir,
+    // USO-01: the hooks folder of the isolated profile (`isolatedEnv` sets USERPROFILE to `<tmp>\home`).
+    hooksDir: path.join(tmp, 'home', '.abajur'),
     controlEnabled: true,
     appExePath: path.join(instDir, flavor.exeName),
   });

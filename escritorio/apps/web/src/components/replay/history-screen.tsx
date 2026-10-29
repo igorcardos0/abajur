@@ -259,6 +259,8 @@ export function HistoryScreen() {
                   const started = Date.parse(session.startedAt);
                   const last = Date.parse(session.lastEventAt);
                   const live = (ACTIVE_STATUSES as readonly string[]).includes(session.status);
+                  // C-12: a hosted session that is still open lasts until NOW, not until its last event (it may be waiting for the user).
+                  const end = live && session.origin === 'hosted' ? Math.max(last, now) : last;
                   const when = formatDayTime(started, now);
                   const title = session.title ? toSafeLabel(session.title, 80) : null;
                   return (
@@ -289,8 +291,8 @@ export function HistoryScreen() {
                         </TableCell>
                       ) : null}
                       <TableCell>
-                        {last >= started
-                          ? formatDuration(last - started)
+                        {end >= started
+                          ? formatDuration(end - started)
                           : t('replay.history.unavailable')}
                       </TableCell>
                       {session.eventCount === undefined ? (

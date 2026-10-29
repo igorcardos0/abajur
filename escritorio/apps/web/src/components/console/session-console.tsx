@@ -3,6 +3,7 @@
 // SEAM: owner sub C (console of the hosted session, docs/design/ux/console-sessao.md). Sub A mounts it in the
 // "Console" tab of /sessao/?id=...&aba=console (only for hosted sessions).
 import { Bot, Inbox } from 'lucide-react';
+import Link from 'next/link';
 import {
   useCallback,
   useEffect,
@@ -36,7 +37,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
-import { formatDayTime } from '@/lib/format';
+import { formatClock, formatDayTime } from '@/lib/format';
 import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery } from '@/lib/ipc';
@@ -52,16 +53,19 @@ import { PendingList } from './pending-list';
 import { PermissionCard } from './permission-card';
 import { PlanCard } from './plan-card';
 import { QuestionCard } from './question-card';
-import { SpeechBubble, useTechLeadSpeech } from './techlead-speech';
+import { SpeechBubble, useTechLeadFeed } from './techlead-speech';
 import { UserBubble } from './user-bubble';
 import { originLine, useAgentLabels } from './use-agent-labels';
 import { useInteractions } from './use-interactions';
+import { useTechLeadActivity } from './use-techlead-activity';
 
 export interface SessionConsoleProps {
   readonly sessionId: string;
+  /** C-13: opened from "Responder pergunta" / "Abrir permissão": the focus goes to the first request waiting for the user. */
+  readonly focusPending?: boolean;
 }
 
-export function SessionConsole({ sessionId }: SessionConsoleProps): ReactNode {
+export function SessionConsole({ sessionId, focusPending = false }: SessionConsoleProps): ReactNode {
   const info = useSessionInfo(sessionId);
   const skeleton = useDelayedFlag(info.status === 'loading');
   if (info.status === 'loading') {
@@ -116,9 +120,16 @@ export function SessionConsole({ sessionId }: SessionConsoleProps): ReactNode {
       startedAtMs={Date.parse(info.session.startedAt)}
       activeAgents={info.session.activeAgents}
       projectDir={info.projectDir}
+      focusPending={focusPending}
     />
   );
 }
+
+/** The same message seen by the window (in memory) and by the trail (timeline): their clocks differ by a moment. */
+const SAME_MESSAGE_WINDOW_MS = 5_000;
+
+/** The command the notice of USO-08 names (a program name, not a text of the app). */
+const CLI_COMMAND = 'claude';
 
 function shortFolder(dir: string): string {
   const parts = dir.split(/[\\/]/).filter(Boolean);
@@ -132,12 +143,15 @@ interface ConsoleBodyProps {
   readonly startedAtMs: number;
   readonly activeAgents: number;
   readonly projectDir: string | null;
+  readonly focusPending: boolean;
 }
 
 type Entry =
   | { readonly kind: 'prompt'; readonly id: string; readonly text: string; readonly atMs: number }
   | { readonly kind: 'speech'; readonly id: string; readonly text: string; readonly atMs: number }
   | { readonly kind: 'message'; readonly id: string; readonly atMs: number; readonly index: number }
+  /** USO-13: a message of the past (the words are not kept): "Você mandou uma mensagem às…". */
+  | { readonly kind: 'note'; readonly id: string; readonly atMs: number }
   | {
       readonly kind: 'card';
       readonly id: string;
@@ -151,6 +165,7 @@ function ConsoleBody({
   startedAtMs,
   activeAgents,
   projectDir,
+  focusPending,
 }: ConsoleBodyProps) {
   const api = useEscritorio();
   const toast = useToast();
@@ -171,7 +186,8 @@ function ConsoleBody({
     announce: announcer.announce,
   });
   useMessageSync(storeKey, announcer.announce);
-  const speeches = useTechLeadSpeech(sessionId);
+  const { speeches, authRequired } = useTechLeadFeed(sessionId);
+  const activity = useTechLeadActivity(sessionId);
   const prompt = useIpcQuery('getSessionTimeline', { sessionId, kinds: ['prompt'], limit: 1 });
   const limited = control.sentAtMs.length >= MESSAGE_LIMIT;
   const nowMs = useTick(true, limited ? 1_000 : 15_000);
@@ -198,6 +214,11 @@ function ConsoleBody({
   const effective = useCallback(
     (item: ThreadInteraction): Resolution | null => {
       if (item.resolution !== null) return item.resolution;
+      // USO-13: a request of the past nobody answered is over, never open (its `expiresAt` is already behind us).
+      if (item.historic === true) {
+        const atMs = Date.parse(item.interaction.createdAt);
+        return sessionOver ? { kind: 'session-closed', atMs } : { kind: 'expired', atMs };
+      }
       const expiresAt = Date.parse(item.interaction.expiresAt);
       if (nowMs >= expiresAt) return { kind: 'expired', atMs: expiresAt };
       return sessionOver ? { kind: 'session-closed', atMs: nowMs } : null;
@@ -208,6 +229,17 @@ function ConsoleBody({
     () => interactions.items.filter((item) => effective(item) === null),
     [interactions.items, effective],
   );
+
+  // USO-07: the TechLead has a turn going and nothing waits for the user. The line sits under the conversation (outside the
+  // live region: the action changes often and must not be read out each time).
+  const working =
+    activity.turnActive &&
+    !sessionOver &&
+    !closing &&
+    !authRequired &&
+    !interrupted &&
+    status !== 'waiting_user' &&
+    pendingItems.length === 0;
 
   // ---- the conversation
   const initial =
@@ -242,8 +274,15 @@ function ConsoleBody({
         item,
       });
     }
+    // The messages of this window are already above with their words; the ones of before the window have only a note.
+    for (const note of interactions.notes) {
+      const shown = control.messages.some(
+        (message) => Math.abs(message.sentAtMs - note.atMs) <= SAME_MESSAGE_WINDOW_MS,
+      );
+      if (!shown) list.push({ kind: 'note', id: note.id, atMs: note.atMs });
+    }
     return list.sort((a, b) => a.atMs - b.atMs);
-  }, [initial, initialText, speeches, control.messages, interactions.items]);
+  }, [initial, initialText, speeches, control.messages, interactions.items, interactions.notes]);
 
   // Follow the conversation only when the user was already at its end (console-sessao.md section 13).
   const onScroll = (): void => {
@@ -394,6 +433,16 @@ function ConsoleBody({
     }, 0);
   };
 
+  // C-13: coming from a link that names a request ("Responder pergunta"), the focus goes to the card of the first one waiting,
+  // once: when it is drawn. A user who is already in the console is not pulled around.
+  const focusedPending = useRef(false);
+  const firstPendingId = pendingItems[0]?.interaction.requestId ?? null;
+  useEffect(() => {
+    if (!focusPending || focusedPending.current || firstPendingId === null) return;
+    focusedPending.current = true;
+    openRequest(firstPendingId);
+  }, [focusPending, firstPendingId]);
+
   // ---- states of the page
   const retrySeconds = Math.ceil(retryAfterMs(control, nowMs) / 1000);
   const keyPrevious =
@@ -420,7 +469,9 @@ function ConsoleBody({
             {t('console.session.folder', { caminho: toSafeLabel(shortFolder(projectDir), 80) })}
           </p>
         )}
-        <p className="text-fg-secondary">{t('console.session.agents', { n: activeAgents })}</p>
+        <p className="text-fg-secondary">
+          {t('console.session.agents', { n: activeAgents + (working ? 1 : 0) })}
+        </p>
       </section>
     </div>
   );
@@ -466,6 +517,16 @@ function ConsoleBody({
         }
       />
       {keyPrevious ? <Banner tone="info">{t('console.key-previous')}</Banner> : null}
+      {authRequired ? (
+        <Banner tone="warning">
+          {t('console.auth-required.before')} <code className="font-mono text-mono">{CLI_COMMAND}</code>{' '}
+          {t('console.auth-required.middle')}{' '}
+          <Link href="/configuracoes/?secao=acesso" className="underline">
+            {t('console.auth-required.link')}
+          </Link>
+          .
+        </Banner>
+      ) : null}
       {closing ? (
         <Banner tone="warning" busy>
           {t('console.stopping')}
@@ -496,6 +557,12 @@ function ConsoleBody({
                   return <UserBubble key={entry.id} text={entry.text} atMs={entry.atMs} />;
                 case 'speech':
                   return <SpeechBubble key={entry.id} text={entry.text} atMs={entry.atMs} />;
+                case 'note':
+                  return (
+                    <p key={entry.id} className="self-end text-small text-fg-secondary">
+                      {t('console.history.message', { hora: formatClock(entry.atMs) })}
+                    </p>
+                  );
                 case 'message': {
                   const message = control.messages[entry.index];
                   if (message === undefined) return null;
@@ -561,12 +628,28 @@ function ConsoleBody({
                 }
               }
             })}
-            {interactions.items.length === 0 && speeches.length === 0 && !hostDown ? (
+            {interactions.items.length === 0 && speeches.length === 0 && !hostDown && !authRequired ? (
               <p className="text-small text-fg-secondary">
                 {interactions.status === 'loading' ? t('common.loading') : t('console.empty')}
               </p>
             ) : null}
           </div>
+          {working ? (
+            <p
+              data-testid="techlead-working"
+              className="mx-auto flex w-full max-w-chat-max-width items-center gap-2 px-inset-panel pb-2 text-small text-fg-secondary"
+            >
+              <span
+                aria-hidden="true"
+                className="motion-safe-anim size-2 shrink-0 animate-pulse rounded-full bg-status-working-base"
+              />
+              <span className="min-w-0 truncate">
+                {activity.action === null
+                  ? t('console.working')
+                  : t('console.working.action', { acao: activity.action })}
+              </span>
+            </p>
+          ) : null}
           <div className="mx-auto w-full max-w-chat-max-width border-t border-line-subtle p-inset-panel">
             {sessionOver ? (
               <p className="text-small text-fg-secondary">{t('console.ended')}</p>

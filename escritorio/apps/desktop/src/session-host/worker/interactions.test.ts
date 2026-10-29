@@ -141,8 +141,9 @@ afterEach(() => {
 describe('permission cards', () => {
   it('turns a request into a valid card bound to the original input', async () => {
     const { ask, cards, requests } = setup();
+    // A command with a secret that still gets a rule (the exact command: `git` never gets a prefix, USO-05).
     const input = {
-      command: `curl -H "x-api-key: ${KEY_CANARY}" https://example.com`,
+      command: `git log --grep "x-api-key: ${KEY_CANARY}"`,
       description: 'x',
     };
     void ask('Bash', input, {
@@ -179,6 +180,7 @@ describe('permission cards', () => {
     // Display copy is masked; the canary appears nowhere in what is sent.
     expect(JSON.stringify(card)).not.toContain(KEY_CANARY);
     expect(card?.sessionRule?.toolName).toBe('Bash');
+    expect(card?.sessionRule?.scope).toBe('command');
     expect(card?.sessionRule?.ruleContent).not.toContain(KEY_CANARY);
     // The event hook gets the original (the pipeline masks it).
     expect(requests[0]?.input).toEqual(input);
@@ -241,7 +243,8 @@ describe('permission cards', () => {
       { type: 'setMode', mode: 'bypassPermissions', destination: 'projectSettings' },
       { type: 'addDirectories', directories: ['C:\\'], destination: 'session' },
     ];
-    const input = { command: 'node -e "console.log(1)"' };
+    // `node` runs any code: no rule at all now (USO-05); a simple command of another program gets the exact command.
+    const input = { command: 'pnpm test --run' };
     const { result } = ask('Bash', input, { suggestions: hostile });
     await vi.waitFor(() => {
       expect(cards()).toHaveLength(1);
@@ -250,9 +253,9 @@ describe('permission cards', () => {
     if (card === undefined) throw new Error('no card');
     expect(card.sessionRule).toEqual({
       toolName: 'Bash',
-      ruleContent: 'node -e "console.log(1)"',
+      ruleContent: 'pnpm test --run',
       scope: 'command',
-      target: 'node -e "console.log(1)"',
+      target: 'pnpm test --run',
     });
     broker.answerPermission(permission(card, 'allow_session'));
     const r = await result;
@@ -262,7 +265,7 @@ describe('permission cards', () => {
       updatedPermissions: [
         {
           type: 'addRules',
-          rules: [{ toolName: 'Bash', ruleContent: 'node -e "console.log(1)"' }],
+          rules: [{ toolName: 'Bash', ruleContent: 'pnpm test --run' }],
           behavior: 'allow',
           destination: 'session',
         },
@@ -608,11 +611,12 @@ describe('buildSessionRule', () => {
       { rule: { toolName: 'Bash', ruleContent: 'npm test' }, scope: 'command', target: 'npm test' },
     ],
     [
+      // A read-only cmdlet with no option gets its prefix (USO-05).
       'PowerShell',
       { command: 'Get-ChildItem' },
       {
-        rule: { toolName: 'PowerShell', ruleContent: 'Get-ChildItem' },
-        scope: 'command',
+        rule: { toolName: 'PowerShell', ruleContent: 'Get-ChildItem:*' },
+        scope: 'command_prefix',
         target: 'Get-ChildItem',
       },
     ],
@@ -686,11 +690,8 @@ describe('"aprovar para a sessão" of a read (hosted-perms)', () => {
   it('Glob and Grep on a folder offer that folder, as a Read rule', async () => {
     const { ask, cards } = setup({ readRules: READ_CONTEXT });
     void ask('Glob', { pattern: '**/*.md', path: READ_DIR }).result;
-    void ask(
-      'Grep',
-      { pattern: 'TODO', path: READ_DIR },
-      { requestId: REQ_2, toolUseID: TU_2 },
-    ).result;
+    void ask('Grep', { pattern: 'TODO', path: READ_DIR }, { requestId: REQ_2, toolUseID: TU_2 })
+      .result;
     await vi.waitFor(() => {
       expect(cards()).toHaveLength(2);
     });
@@ -734,5 +735,94 @@ describe('"aprovar para a sessão" of a read (hosted-perms)', () => {
       expect(cards()).toHaveLength(1);
     });
     expect(cards()[0]?.sessionRule).toBeUndefined();
+  });
+});
+
+describe('"aprovar para esta sessão" of a file edit (USO-05)', () => {
+  const PROJECT = 'C:\\Users\\tester\\Projetos\\loja';
+  const EDIT_CONTEXT = { env: READ_ENV, projectDir: PROJECT };
+
+  it('a Write inside the session folder offers Edit(<folder>/**); allow_session sends exactly that rule', async () => {
+    const { broker, ask, cards } = setup({ editRules: EDIT_CONTEXT });
+    const input = { file_path: `${PROJECT}\\ola.txt`, content: 'Olá, Abajur' };
+    const { result } = ask('Write', input);
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(1);
+    });
+    const card = cards()[0];
+    if (card === undefined) throw new Error('no card');
+    expect(PendingInteractionSchema.safeParse(card).success).toBe(true);
+    expect(card.sessionRule).toEqual({
+      toolName: 'Edit',
+      ruleContent: '//c/Users/tester/Projetos/loja/**',
+      scope: 'edit_folder',
+      target: PROJECT,
+    });
+    broker.answerPermission(permission(card, 'allow_session'));
+    await expect(result).resolves.toEqual({
+      behavior: 'allow',
+      updatedInput: input,
+      updatedPermissions: [
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Edit', ruleContent: '//c/Users/tester/Projetos/loja/**' }],
+          behavior: 'allow',
+          destination: 'session',
+        },
+      ],
+    });
+  });
+
+  it('outside the folder, in .git or .claude, or without the edit context: no rule (allow_session -> CONFLICT)', async () => {
+    const { broker, ask, cards } = setup({ editRules: EDIT_CONTEXT });
+    void ask('Write', { file_path: 'C:\\Users\\tester\\outro\\x.txt', content: 'x' }).result;
+    void ask(
+      'Edit',
+      { file_path: `${PROJECT}\\.git\\hooks\\pre-commit`, old_string: 'a', new_string: 'b' },
+      { requestId: REQ_2, toolUseID: TU_2 },
+    ).result;
+    void ask(
+      'Write',
+      { file_path: `${PROJECT}\\.claude\\settings.json`, content: '{}' },
+      { requestId: REQ_3, toolUseID: TU_3 },
+    ).result;
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(3);
+    });
+    for (const card of cards()) {
+      expect(card.sessionRule, card.toolName).toBeUndefined();
+      const r = broker.answerPermission(permission(card, 'allow_session'));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.code).toBe('CONFLICT');
+    }
+    expect(
+      buildSessionRule('Write', { file_path: `${PROJECT}\\ola.txt`, content: 'x' }, READ_CONTEXT),
+    ).toBeUndefined();
+  });
+});
+
+describe('denyAgent and the gate (USO-09)', () => {
+  it('denies only the pending cards of that agent, with the fixed stop text', async () => {
+    const { broker, ask, cards } = setup();
+    const sub = ask('Bash', { command: 'npm test' }, { agentID: 'a1b2c3d4e5f60718' });
+    void ask('Bash', { command: 'npm run lint' }, { requestId: REQ_2, toolUseID: TU_2 }).result;
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(2);
+    });
+    expect(broker.denyAgent('a1b2c3d4e5f60718')).toBe(1);
+    await expect(sub.result).resolves.toEqual({
+      behavior: 'deny',
+      message: 'Parado pelo usuário via Abajur.',
+    });
+    expect(broker.pendingCount).toBe(1);
+  });
+
+  it('a gate that says deny turns the request into a deny before any card', async () => {
+    const { ask, cards } = setup({ gate: () => Promise.resolve('deny' as const) });
+    await expect(ask('Bash', { command: 'npm test' }).result).resolves.toEqual({
+      behavior: 'deny',
+      message: 'Parado pelo usuário via Abajur.',
+    });
+    expect(cards()).toHaveLength(0);
   });
 });

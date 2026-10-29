@@ -379,11 +379,12 @@ describe('commands', () => {
   });
 
   it('set_permission_mode repeats the elevation check against the CURRENT mode', async () => {
-    const s = await started({}, { permissionMode: 'plan' });
+    // USO-10: `plan` is applied once before the first prompt (the CLI reports it in its init).
+    const s = await started({}, { permissionMode: 'plan' }, { permissionMode: 'plan' });
     const up = command('set_permission_mode', { mode: 'default' }); // plan -> default: elevation
     s.port.deliver(up);
     expect(errorOf(await waitAck(s.port, up.cmdId)).code).toBe('PERMISSION_MODE_NOT_ALLOWED');
-    expect(s.q.modeCalls).toEqual([]);
+    expect(s.q.modeCalls).toEqual(['plan']);
 
     const confirmed = command('set_permission_mode', {
       mode: 'default',
@@ -408,7 +409,7 @@ describe('commands', () => {
     });
     s.port.deliver(bypass);
     expect(errorOf(await waitAck(s.port, bypass.cmdId)).code).toBe('PERMISSION_MODE_NOT_ALLOWED');
-    expect(s.q.modeCalls).toEqual(['default', 'plan']);
+    expect(s.q.modeCalls).toEqual(['plan', 'default', 'plan']);
   });
 
   it('a setPermissionMode the CLI rejects leaves the mode unchanged', async () => {

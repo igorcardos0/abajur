@@ -426,6 +426,18 @@ export function normalizeSdkMessage(message: unknown, meta: StreamMeta): Normali
     return out;
   };
 
+  /**
+   * C-18 (2026-10-28): the input of a `tool_use` goes to `payload.tool_input`, the key of the `PreToolUse` payload of
+   * the hooks that the consumers read (the description and briefing of an `Agent` call, the command of a `Bash`); the
+   * block keeps `type`, `id` and `name`. Moved, not copied: the payload does not grow.
+   */
+  const toolUseWrapper = (block: JsonObject): JsonObject => {
+    const { input, ...rest } = block;
+    const out = wrapper(rest);
+    if (input !== undefined) out.tool_input = input;
+    return out;
+  };
+
   switch (type) {
     case 'assistant': {
       const msg = m.message;
@@ -434,7 +446,7 @@ export function normalizeSdkMessage(message: unknown, meta: StreamMeta): Normali
         if (str(b, 'type') !== 'tool_use') continue;
         const tool = matching(str(b, 'name'), TOOL_NAME_PATTERN);
         drafts.push(
-          draft(tool === ASK_USER_QUESTION ? 'question' : 'tool_start', wrapper(b), {
+          draft(tool === ASK_USER_QUESTION ? 'question' : 'tool_start', toolUseWrapper(b), {
             tool_use_id: matching(str(b, 'id'), TOOL_USE_ID_PATTERN),
             tool,
             target: extractTarget(tool, b.input),
@@ -595,12 +607,22 @@ export const SDK_SESSION_END_REASONS = ['stopped', 'forced', 'ended', 'host_exit
 export type SdkSessionEndReason = (typeof SDK_SESSION_END_REASONS)[number];
 
 /**
- * Builds the `session_end` of a hosted session (main thread: no `agent_id`). The payload is only `{ reason }`: nothing
- * of the session content. Deduplication stays `event|<event_id>` (see docs/contratos/eventos.md): the producers send
- * one per session.
+ * USO-08: the optional `payload.error_code` of a `session_end`: a stable problem code (SCREAMING_SNAKE_CASE, e.g.
+ * `AUTH_REQUIRED` when the Claude Code of the session has no login). A code only, never a message.
+ */
+export const SESSION_END_ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
+
+/**
+ * Builds the `session_end` of a hosted session (main thread: no `agent_id`). The payload is `{ reason }` and, when the
+ * session ended because of a known problem, `error_code` (USO-08): nothing of the session content. Deduplication
+ * stays `event|<event_id>` (see docs/contratos/eventos.md): the producers send one per session.
  */
 export function normalizeSdkSessionEnd(
-  input: { readonly session_id: string; readonly reason: SdkSessionEndReason },
+  input: {
+    readonly session_id: string;
+    readonly reason: SdkSessionEndReason;
+    readonly error_code?: string;
+  },
   meta: StreamMeta,
 ): NormalizeResult {
   if (!validMeta(meta)) return fail('INVALID_META');
@@ -613,6 +635,15 @@ export function normalizeSdkSessionEnd(
   if (!(SDK_SESSION_END_REASONS as readonly unknown[]).includes(reason)) {
     return fail('INVALID_EVENT', 'reason');
   }
+  const errorCode = input.error_code;
+  if (
+    errorCode !== undefined &&
+    (typeof errorCode !== 'string' ||
+      errorCode.length > 64 ||
+      !SESSION_END_ERROR_CODE_PATTERN.test(errorCode))
+  ) {
+    return fail('INVALID_EVENT', 'error_code');
+  }
   return finalize([
     {
       event_id: (meta.newEventId ?? uuidv7)(),
@@ -622,7 +653,46 @@ export function normalizeSdkSessionEnd(
       kind: 'session_end',
       ts: meta.ts,
       redact_version: meta.redact_version,
-      payload: { reason },
+      payload: errorCode === undefined ? { reason } : { reason, error_code: errorCode },
+    },
+  ]);
+}
+
+/** Longest prompt text (UTF-16 code units) a `prompt` event of a hosted session carries; a longer one is refused. */
+export const SDK_PROMPT_MAX_LENGTH = 65_536;
+
+/**
+ * USO-04: one user prompt of a hosted session, as the session host hands it to the SDK: the initial
+ * `/techlead <descrição>` and every message the user sends to the main agent through the app. The SDK stream does not
+ * report it (its `user` echo is skipped, see `normalizeSdkMessage`), and without the hooks there is no
+ * `UserPromptSubmit`: the host builds it. `kind: "prompt"`, `source: "sdk"`, main thread (no `agent_id`), payload
+ * `{ prompt }` (the key of the `UserPromptSubmit` payload, which the consumers read). The text is NOT masked here: the
+ * caller's pipeline runs the redact. Deduplication stays `event|<event_id>` (no cross-source identity, like the hook).
+ */
+export function normalizeSdkUserPrompt(
+  input: { readonly session_id: string; readonly prompt: string },
+  meta: StreamMeta,
+): NormalizeResult {
+  if (!validMeta(meta)) return fail('INVALID_META');
+  const sessionId =
+    typeof input.session_id === 'string'
+      ? matching(input.session_id, SESSION_ID_PATTERN)
+      : undefined;
+  if (sessionId === undefined) return fail('MISSING_SESSION_ID', 'session_id');
+  const prompt = input.prompt;
+  if (typeof prompt !== 'string' || prompt.trim() === '' || prompt.length > SDK_PROMPT_MAX_LENGTH) {
+    return fail('INVALID_EVENT', 'prompt');
+  }
+  return finalize([
+    {
+      event_id: (meta.newEventId ?? uuidv7)(),
+      source: 'sdk',
+      session_id: sessionId,
+      project_dir: meta.project_dir,
+      kind: 'prompt',
+      ts: meta.ts,
+      redact_version: meta.redact_version,
+      payload: { prompt },
     },
   ]);
 }

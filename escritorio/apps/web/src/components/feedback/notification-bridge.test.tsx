@@ -89,7 +89,7 @@ describe('NotificationBridge', () => {
       emit('onNotification', { ...notification, subkind });
       fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
       await waitFor(() => {
-        expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a&aba=console');
+        expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a&aba=console&foco=pedido');
       });
     },
   );
@@ -126,7 +126,7 @@ describe('NotificationBridge', () => {
     emit('onNotification', notification);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
     await waitFor(() => {
-      expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a&aba=console');
+      expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a&aba=console&foco=pedido');
     });
   });
 
@@ -138,7 +138,7 @@ describe('NotificationBridge', () => {
     emit('onNotification', { ...notification, subkind: 'question' });
     emit('onOpenSession', { sessionId: 'sess-a' });
     await waitFor(() => {
-      expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a&aba=console');
+      expect(push).toHaveBeenCalledWith('/sessao/?id=sess-a&aba=console&foco=pedido');
     });
   });
 
@@ -147,7 +147,7 @@ describe('NotificationBridge', () => {
     answerSession('hosted', true);
     emit('onOpenSession', { sessionId: 'sess-a' });
     await waitFor(() => {
-      expect(push).toHaveBeenLastCalledWith('/sessao/?id=sess-a&aba=console');
+      expect(push).toHaveBeenLastCalledWith('/sessao/?id=sess-a&aba=console&foco=pedido');
     });
     answerSession('hosted', false);
     emit('onOpenSession', { sessionId: 'sess-a' });

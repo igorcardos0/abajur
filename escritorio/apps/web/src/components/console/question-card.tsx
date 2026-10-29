@@ -321,7 +321,7 @@ export function QuestionCard({
         titleRef={titleRef}
         summaryRef={summaryRef}
         resolvedExtra={
-          resolution?.kind === 'answered' ? (
+          resolution?.kind === 'answered' && resolution.summary.length > 0 ? (
             <UntrustedContent
               origin={{ kind: 'question', agent: agentLabel }}
               variant="line"

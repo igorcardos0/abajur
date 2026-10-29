@@ -113,7 +113,10 @@ export function resolutionText(resolution: Resolution): string {
     case 'plan-changes':
       return t('console.plan.done.changes', { hora });
     case 'answered':
-      return t('console.question.done', { hora, resumo: '' }).replace(/:\s*$/, ':');
+      // Rebuilt from the timeline (USO-13) the chosen words are not kept: no colon with nothing after it.
+      return resolution.summary.length === 0
+        ? t('console.question.done.no-summary', { hora })
+        : t('console.question.done', { hora, resumo: '' }).replace(/:\s*$/, ':');
     case 'expired':
       return t('console.permission.expired');
     case 'aborted':

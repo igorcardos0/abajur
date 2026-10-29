@@ -98,7 +98,10 @@ function alertAction(
       : reason.kind === 'question'
         ? 'predio.card.action.question'
         : 'predio.card.action.plan';
-  return { label: t(label), href: sessionHref(session.sessionId, 'console') };
+  return {
+    label: t(label),
+    href: sessionHref(session.sessionId, 'console', { focusPending: true }),
+  };
 }
 
 /** The portraits for `activeAgentTypes`: team agents by their catalog name and label; anything else is a generic visitor. */

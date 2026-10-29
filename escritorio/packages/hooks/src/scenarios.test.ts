@@ -59,6 +59,7 @@ function opts(controlEnabled: boolean) {
     backupDir: e.backupDir,
     binDir: e.binDir,
     dataDir: e.dataDir,
+    hooksDir: e.hooksDir,
     appExePath: join(e.root, 'Escritorio.exe'),
     controlEnabled,
     now: tickingClock(),

@@ -44,6 +44,11 @@ export interface ThreadInteraction {
   readonly epoch: number;
   /** The input changed after the card appeared: the card says so (`console.permission.changed`). */
   readonly changed: boolean;
+  /**
+   * USO-13: rebuilt from the timeline after the app was reopened (history-model.ts). Never offered for an answer: without a
+   * resolution it ends as expired (or as "a sessão terminou" when the session is over); a real request replaces it.
+   */
+  readonly historic?: boolean;
 }
 
 // ------------------------------------------------------------------------------------------ permission title

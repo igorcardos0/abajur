@@ -17,6 +17,16 @@ describe('@escritorio/hooks public API', () => {
       'resolveSettingsPath',
       'restoreBackup',
       'HooksInstallError',
+      // USO-01
+      'reconcileHookConfig',
+      'ensureHooksDirs',
+      'inspectHooksDirs',
+      'hooksDirsOf',
+      'resolveHooksDataDir',
+      'readHookFailures',
+      'archiveHookFailures',
+      'hookFailureReason',
+      'inspectHookConfigPaths',
     ]) {
       expect(typeof (mod as Record<string, unknown>)[name]).toBe('function');
     }

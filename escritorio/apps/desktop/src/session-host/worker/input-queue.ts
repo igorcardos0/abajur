@@ -21,6 +21,11 @@ export interface InputQueueDeps {
   /** UUID for messages without a `messageId` (the initial prompt). */
   readonly uuid: () => string;
   readonly onStatus: (status: MessageStatusPayload) => void;
+  /**
+   * USO-04: a message was handed to the SDK (the initial prompt included): the host records it as a `prompt` event.
+   * Called once per message, in order, right before the SDK gets it; a throwing listener is ignored.
+   */
+  readonly onDeliver?: (message: InputMessage) => void;
 }
 
 export interface InputMessage {
@@ -113,6 +118,15 @@ export function createInputQueue(deps: InputQueueDeps): InputQueue {
         const item = items.shift();
         if (item !== undefined) {
           if (item.messageId !== undefined) status(item.messageId, 'delivered');
+          try {
+            deps.onDeliver?.(
+              item.messageId === undefined
+                ? { text: item.text }
+                : { messageId: item.messageId, text: item.text },
+            );
+          } catch {
+            // The prompt event is best effort; the message itself always goes.
+          }
           return { done: false, value: toSdk(item) };
         }
         if (ended) return { done: true, value: undefined };

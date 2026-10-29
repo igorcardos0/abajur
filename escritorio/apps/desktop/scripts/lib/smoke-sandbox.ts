@@ -2,6 +2,7 @@
 // can write must land in one temporary folder that is removed at the end, and the places of the real user must be
 // provably untouched:
 //   - `%LOCALAPPDATA%\Escritorio`        -> LOCALAPPDATA of the app (database, spool, control state, key, logs)
+//   - `%USERPROFILE%\.abajur`            -> USERPROFILE of the app (USO-01: spool and control key of the hooks)
 //   - `%APPDATA%\Escritorio`             -> ESCRITORIO_USER_DATA_DIR (Chromium profile)
 //   - `~/.claude` (transcripts, hooks)   -> CLAUDE_CONFIG_DIR (an empty folder: the ingestor only READS `projects\`)
 //     and ESCRITORIO_CLAUDE_SETTINGS_PATH (a temporary file: no hook is ever installed in the real `settings.json`)
@@ -18,6 +19,8 @@ export interface SmokeSandbox {
   readonly localAppData: string;
   /** `<localAppData>\Escritorio`: what the control channel, the ingestor and the transcripts use. */
   readonly dataDir: string;
+  /** USO-01: USERPROFILE of the app (`<home>\.abajur` = spool and control key of the hooks). Created. */
+  readonly home: string;
   readonly userDataDir: string;
   readonly claudeConfigDir: string;
   /** A file that does not exist yet, inside the sandbox. */
@@ -33,12 +36,14 @@ export function createSandbox(prefix = 'esc-smoke-'): SmokeSandbox {
     root,
     localAppData: path.join(root, 'localappdata'),
     dataDir: path.join(root, 'localappdata', 'Escritorio'),
+    home: path.join(root, 'home'),
     userDataDir: path.join(root, 'userData'),
     claudeConfigDir: path.join(root, 'claude-config'),
     settingsPath: path.join(root, 'claude-settings', 'settings.json'),
     projectDir: path.join(root, 'project-demo'),
   };
   mkdirSync(sandbox.localAppData, { recursive: true });
+  mkdirSync(sandbox.home, { recursive: true });
   mkdirSync(sandbox.claudeConfigDir, { recursive: true });
   mkdirSync(path.dirname(sandbox.settingsPath), { recursive: true });
   return sandbox;
@@ -47,6 +52,7 @@ export function createSandbox(prefix = 'esc-smoke-'): SmokeSandbox {
 /** The environment variables that point the app at the sandbox. Spread them over the test environment. */
 export function sandboxEnv(sandbox: SmokeSandbox): Record<string, string> {
   return {
+    USERPROFILE: sandbox.home,
     LOCALAPPDATA: sandbox.localAppData,
     ESCRITORIO_USER_DATA_DIR: sandbox.userDataDir,
     CLAUDE_CONFIG_DIR: sandbox.claudeConfigDir,

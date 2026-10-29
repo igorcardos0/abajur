@@ -13,21 +13,25 @@ Claude (`%USERPROFILE%\.claude`, `CLAUDE_CONFIG_DIR`) nem para `%LOCALAPPDATA%\E
 
 ## API (`src/index.ts`, tudo assíncrono, exceto `resolveSettingsPath`)
 
-| Função                                                                                                                          | Retorno                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `install({ settingsPath, backupDir, binDir, dataDir, appExePath, controlEnabled, pipeName?, maxWaitMs?, now?, skipManifest? })` | `{ changed, backupPath \| null, status }`                                                  |
-| `uninstall({ settingsPath, backupDir })`                                                                                        | `{ changed, backupPath \| null, removed }`                                                 |
-| `dryRun({ settingsPath, binDir, controlEnabled })`                                                                              | `{ ourEntriesBefore, ourEntriesAfter, diff: { added, removed, unchanged }, willChange }`   |
-| `verify({ settingsPath, binDir, controlEnabled })`                                                                              | `{ settings: 'ok' \| 'missing' \| 'outdated' \| 'partial', manifest, control }`            |
-| `status({ settingsPath, binDir, dataDir, controlEnabled })`                                                                     | `{ state, inactiveReasons, settingsPath, binDir, dataDirsOk, controlEnabled, control }`    |
-| `ensureDataDirs({ dataDir })`                                                                                                   | cria e verifica `spool`, `backups`, `logs`                                                 |
-| `writeHookConfig({ binDir, dataDir, appExePath, pipeName?, maxWaitMs? })`                                                       | grava `<binDir>\escritorio-hook.json`                                                      |
-| `readHookConfig(binDir)` / `parseHookConfig(bytes)`                                                                             | `{ ok: true, config } \| { ok: false, reason: 'missing' \| 'invalid' }` / `config \| null` |
-| `inspectControl(binDir)`                                                                                                        | `{ configured, allowedServerImages, warnings }` (o `control` de `status`/`verify`)         |
-| `createManifest({ binDir, version })` / `verifyManifest({ binDir, ignore? })`                                                   | grava `<binDir>\manifest.json` / `{ ok, mismatches[], manifest }`                          |
-| `updateManifestEntry({ binDir, file: 'escritorio-hook.json' })`                                                                 | regrava só a entrada desse arquivo no manifesto: `{ changed, entry }`                      |
-| `restoreBackup({ backupPath, settingsPath })`                                                                                   | devolve o backup byte a byte pela escrita atômica                                          |
-| `resolveSettingsPath({ env })` (puro)                                                                                           | `<CLAUDE_CONFIG_DIR>\settings.json` ou `%USERPROFILE%\.claude\settings.json`               |
+| Função                                                                                                                                        | Retorno                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `install({ settingsPath, backupDir, binDir, dataDir, hooksDir, appExePath, controlEnabled, pipeName?, maxWaitMs?, now?, skipManifest? })`     | `{ changed, backupPath \| null, status }`                                                                        |
+| `reconcileHookConfig({ settingsPath, binDir, dataDir, hooksDir, appExePath, controlEnabled, pipeName?, maxWaitMs?, skipManifest? })` (USO-01) | `{ outcome, previous? }`: regrava `escritorio-hook.json` no arranque sem tocar no `settings.json`                |
+| `uninstall({ settingsPath, backupDir })`                                                                                                      | `{ changed, backupPath \| null, removed }`                                                                       |
+| `dryRun({ settingsPath, binDir, controlEnabled })`                                                                                            | `{ ourEntriesBefore, ourEntriesAfter, diff: { added, removed, unchanged }, willChange }`                         |
+| `verify({ settingsPath, binDir, controlEnabled })`                                                                                            | `{ settings: 'ok' \| 'missing' \| 'outdated' \| 'partial', manifest, control }`                                  |
+| `status({ settingsPath, binDir, dataDir, hooksDir, controlEnabled })`                                                                         | `{ state, inactiveReasons, settingsPath, binDir, dataDirsOk, hooksDirsOk, hookConfig, controlEnabled, control }` |
+| `resolveHooksDataDir({ env })` / `hooksDirsOf(hooksDir)` (USO-01)                                                                             | `<perfil>\.abajur` / `{ root, spool, control, diag, keyFile }`                                                   |
+| `ensureHooksDirs({ hooksDir })` / `inspectHooksDirs(hooksDir)` (USO-01)                                                                       | cria e verifica a raiz e `spool`, `control`, `diag` (junction/link = `HOOKS_DIR_UNSAFE`) / só olha               |
+| `readHookFailures({ diagDir })` / `archiveHookFailures({ diagDir })` (USO-01)                                                                 | falhas gravadas pelos hooks `[{ hook, reason, code, since, lastAt, count }]` / arquiva-as                        |
+| `ensureDataDirs({ dataDir })`                                                                                                                 | cria e verifica `spool`, `backups`, `logs`                                                                       |
+| `writeHookConfig({ binDir, hooksDir, appExePath, pipeName?, maxWaitMs? })`                                                                    | grava `<binDir>\escritorio-hook.json`                                                                            |
+| `readHookConfig(binDir)` / `parseHookConfig(bytes)`                                                                                           | `{ ok: true, config } \| { ok: false, reason: 'missing' \| 'invalid' }` / `config \| null`                       |
+| `inspectControl(binDir)`                                                                                                                      | `{ configured, allowedServerImages, warnings }` (o `control` de `status`/`verify`)                               |
+| `createManifest({ binDir, version })` / `verifyManifest({ binDir, ignore? })`                                                                 | grava `<binDir>\manifest.json` / `{ ok, mismatches[], manifest }`                                                |
+| `updateManifestEntry({ binDir, file: 'escritorio-hook.json' })`                                                                               | regrava só a entrada desse arquivo no manifesto: `{ changed, entry }`                                            |
+| `restoreBackup({ backupPath, settingsPath })`                                                                                                 | devolve o backup byte a byte pela escrita atômica                                                                |
+| `resolveSettingsPath({ env })` (puro)                                                                                                         | `<CLAUDE_CONFIG_DIR>\settings.json` ou `%USERPROFILE%\.claude\settings.json`                                     |
 
 Erros são `HooksInstallError` com `code` em `SCREAMING_SNAKE_CASE` e `path`; a mensagem nunca traz o conteúdo do
 arquivo (HI-14), só o caminho e, em erro de sintaxe, linha e coluna. Em rollback, o erro traz também `backupPath`.
@@ -42,8 +46,11 @@ arquivo (HI-14), só o caminho e, em erro de sintaxe, linha e coluna. Em rollbac
 | `instalado_corrompido`    | Um binário ou o `escritorio-hook.json` não bate com o manifesto (ou o manifesto falta/está inválido), ou o `settings.json` não parseia     |
 
 `inactiveReasons` lista o que impediria os hooks de rodar mesmo instalados: `disableAllHooks`, `allowManagedHooksOnly`,
-`spool_ausente`, `controle_sem_imagem` (controle ligado, mas sem imagem de servidor configurada: o hook de controle fica
-mudo) e, quando o arquivo não parseia, `settings_invalido:<CODIGO>`. A verificação ativa (esperar o primeiro evento de
+`spool_ausente` (USO-01: o spool de `<hooksDir>`), `hooks_dir_unsafe` (USO-01: `<hooksDir>` ou uma pasta dele é junction /
+link simbólico), `controle_sem_imagem` (controle ligado, mas sem imagem de servidor configurada: o hook de controle fica
+mudo) e, quando o arquivo não parseia, `settings_invalido:<CODIGO>`. `hookConfig` (USO-01) diz se o
+`escritorio-hook.json` aponta para `<hooksDir>`: `current`, `missing` (a atualização do app o apaga), `invalid` ou
+`stale_paths` (pastas antigas); o app transforma o que não é `current` em "desatualizado" e o regrava no arranque. A verificação ativa (esperar o primeiro evento de
 uma sessão nova, SR-019) é do app. O `control` (ver a seção do `escritorio-hook.json`) nunca muda o `state`.
 
 ## O que vai para o `settings.json`
@@ -96,14 +103,52 @@ Nunca são alterados: `disableAllHooks`, `allowManagedHooksOnly`, `httpHookAllow
   protegidas e o resto são _deep-equal_ ao anterior. Se não, restaura o backup pela escrita atômica e lança
   `POST_WRITE_VERIFICATION_FAILED` com `backupPath` (`ROLLBACK_FAILED` se nem isso deu).
 
-## Pastas de dados e MSIX
+## Pastas dos hooks (`%USERPROFILE%\.abajur`, USO-01) e MSIX
 
-`ensureDataDirs` cria `<dataDir>\spool`, `<dataDir>\backups` e `<dataDir>\logs`, confere que são pastas e grava, lê e apaga
-um arquivo-sonda `.probe-*`. `install` chama isso **antes** de registrar qualquer hook. Motivo (spike O0-BE-01 (b)): as
-sessões do Claude Desktop rodam dentro de um pacote MSIX que virtualiza gravações em `%LOCALAPPDATA%` quando a pasta não
-existe; um hook ali gravaria o spool numa cópia privada do pacote, invisível ao app. Se a pasta real já existe (criada
-pelo app, fora do pacote), o hook grava nela, subpastas novas incluídas. Em produção `dataDir` é
-`%LOCALAPPDATA%\Escritorio`, resolvido pelo chamador. `status` só olha (`dataDirsOk`, `spool_ausente`), não cria.
+As sessões do Claude Desktop rodam os hooks com o `AppData` **virtualizado** pelo pacote MSIX dele. Quando a cópia privada
+do pacote (`%LOCALAPPDATA%\Packages\<pacote>\LocalCache\Local\…`) tem uma pasta, o que acontece na primeira vez que um
+processo dentro do pacote toca aquele caminho, ela **encobre** a real: todo **arquivo** novo que o hook cria ali vai para a
+cópia privada, invisível ao app, **mesmo com a pasta real existindo**, e os arquivos velhos da cópia escondem os reais (a
+`ctl.key` do USO-01). A lição do spike O0-BE-01 (b), "criar a pasta antes", só valia sem essa cópia (medido pelo lead,
+`docs/contratos/controle-pipe.md` §8). Por isso o que os hooks gravam e leem fica em `hooksDir` = `%USERPROFILE%\.abajur`
+(`resolveHooksDataDir({ env })`), que o MSIX não virtualiza:
+
+```
+%USERPROFILE%\.abajur\
+  spool\<AAAA-MM-DD>\<sessão>.jsonl   spool_dir do escritorio-hook.json
+  control\ctl.key (+ ctl.key.sealed)   key_file (o app cria e mantém; o hook de controle lê)
+  diag\<hook>.jsonl                    diagnóstico dos hooks, só metadados (hook-diag.ts)
+```
+
+`ensureHooksDirs` cria a raiz e as três pastas, recusa junction/link simbólico em qualquer uma (`HOOKS_DIR_UNSAFE`, antes de
+criar algo através dela) e grava, lê e apaga uma sonda no spool. `install` chama isso **antes** de registrar qualquer hook.
+`status` só olha (`hooksDirsOk`, `spool_ausente`, `hooks_dir_unsafe`), não cria.
+
+`ensureDataDirs` cria `<dataDir>\spool` (o spool **antigo**, que o app ainda lê e esvazia), `<dataDir>\backups` e
+`<dataDir>\logs`, com a mesma sonda. Em produção `dataDir` é `%LOCALAPPDATA%\Escritorio` (só o app o lê), resolvido pelo
+chamador; `dataDirsOk` em `status`.
+
+### Diagnóstico dos hooks (`hook-diag.ts`, USO-01)
+
+O hook nunca mais falha em silêncio para o app: cada execução que falha acrescenta uma linha só com metadados a
+`<hooksDir>\diag\<hook>.jsonl` (`{"schema_version":1,"ts":"…Z","hook":"observe","code":"spool-reparse","version":"0.1.0"}`),
+roda para `<hook>.1.jsonl` em 256 KiB e arquiva em `<hook>.resolved.jsonl` quando volta a funcionar. `readHookFailures` lê
+`.1` + ativo (no máximo 256 KiB + 4 KiB de cada, pelo fim, parse estrito) e devolve, por hook com linha válida, `reason`
+(tabela do contrato, `hookFailureReason`), `code` (só para log), `since`, `lastAt` e `count`; pasta ausente ou reparse point =
+`[]`; nunca lança. `archiveHookFailures` faz o mesmo que o hook no sucesso; `install` e `reconcileHookConfig` o chamam.
+A lista `HOOK_FAILURE_REASONS` é copiada do contrato (este pacote não depende de `@escritorio/contracts`); o teste
+`hook-diag.test.ts` lê `packages/contracts/src/ipc.ts` e confere que as duas são iguais. Formato completo:
+`docs/contratos/eventos.md`, "Diagnóstico dos hooks".
+
+### Reconciliação no arranque (`reconcileHookConfig`, USO-01/USO-12)
+
+O instalador NSIS apaga `resources\hooks\escritorio-hook.json` ao atualizar por cima, e as instalações de antes do USO-01
+apontam para `%LOCALAPPDATA%\Escritorio`. Com os nossos hooks no `settings.json`, o app chama `reconcileHookConfig` no
+arranque: `settings.json` ilegível → `settings_unreadable`; sem entrada nossa → `not_installed`; config válido com
+`spool_dir`/`key_file` de `<hooksDir>` (sem caixa, `win32.normalize`; a lista de imagens não conta) → `up_to_date`; binários
+que não batem com o manifesto → `binaries_unverified`; `<hooksDir>` com junction → `hooks_dir_unsafe`; senão grava o config
+como o `install` (arquivo + entrada do manifesto + verificação) → `rewritten` com `previous` = `missing` \| `invalid` \|
+`stale_paths`, e arquiva o diagnóstico. **Nunca** escreve no `settings.json` nem cria backup.
 
 ## Configuração do hook nativo (`escritorio-hook.json`)
 
@@ -118,8 +163,8 @@ erro visível.
 ```json
 {
   "schema_version": 1,
-  "spool_dir": "<dataDir>\\spool",
-  "key_file": "<dataDir>\\ctl.key",
+  "spool_dir": "<hooksDir>\\spool",
+  "key_file": "<hooksDir>\\control\\ctl.key",
   "pipe_name": "escritorio-ctl",
   "allowed_server_images": ["<appExePath>"],
   "connect_ms": 20,
@@ -134,13 +179,14 @@ erro visível.
 
 1. os **binários** batem com o manifesto (`verifyManifest({ ignore: ['escritorio-hook.json'] })`: a entrada antiga da
    configuração pode divergir, porque vai ser regravada; só entradas opcionais podem ser ignoradas, nunca um binário);
-2. `ensureDataDirs`;
-3. `writeHookConfig`;
+2. `ensureHooksDirs` (USO-01) e `ensureDataDirs`;
+3. `writeHookConfig` (`spool_dir`/`key_file` em `<hooksDir>`);
 4. `updateManifestEntry` troca **só** `files["escritorio-hook.json"]` (`version`, `created_at` e as entradas dos binários
    ficam byte a byte; manifesto ausente ou inválido = erro, nada gravado). Se este passo falha, a configuração anterior
    volta (ou a nova é apagada), para o manifesto e a pasta continuarem de acordo;
 5. `verifyManifest` completo (`MANIFEST_VERIFICATION_FAILED` se não bater);
-6. merge no `settings.json`.
+6. merge no `settings.json`;
+7. `archiveHookFailures` do `<hooksDir>\diag` (USO-01: o usuário acabou de corrigir a causa).
 
 `skipManifest: true` pula 1, 4 e 5, mas grava a configuração.
 

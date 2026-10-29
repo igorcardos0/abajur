@@ -20,7 +20,12 @@ import { MetricsV1Schema } from './metrics-v1.ts';
 /**
  * Version of this contract (docs/contratos/ipc.md). v1.2 only added methods and optional output fields; v1.3 adds
  * `ConnectionState.lastErrorCode` (optional) and the `HOOKS_BINARIES_TAMPERED` problem; v1.4 adds
- * `PendingInteraction.sessionRule.scope` and `.target` (optional, hosted-perms).
+ * `PendingInteraction.sessionRule.scope` and `.target` (optional, hosted-perms). USO-01 (2026-10-28) adds, without
+ * changing the number (a parallel task may also bump it; the techlead picks the label), `HooksStatus.failures`
+ * (optional) and the `hooks_dir_unsafe` issue. USO-03..11 (2026-10-28, lead-backend #2) also add, without changing the
+ * number, the `AUTH_REQUIRED` problem, the session rule scopes `command_prefix` and `edit_folder`, the optional
+ * `ProjectFolderInspection.otherSettings`, and raise the answer limit to 20 every 10 s per session (USO-11). All
+ * compatible: new enum values and optional fields only.
  */
 export const IPC_CONTRACT_VERSION = '1.4';
 
@@ -76,6 +81,11 @@ export const PROBLEM_CATALOG = {
   OPERATION_IN_PROGRESS: { status: 409, title: 'Já existe uma operação em andamento' },
   REQUEST_EXPIRED: { status: 410, title: 'Pedido expirado ou cancelado' },
   API_KEY_NOT_CONFIGURED: { status: 412, title: 'Chave da API não configurada' },
+  /**
+   * USO-08: the Claude Code of a hosted session has no valid login (or the API key was refused): the host ends the
+   * session with this code in `status.error` and in `session_end.payload.error_code`.
+   */
+  AUTH_REQUIRED: { status: 401, title: 'O Claude Code não está conectado' },
   /** v1.2 (O2-BE-03e.1, P-6): the hook executables or their manifest are not where the main looks; `installHooks`. */
   HOOKS_BINARIES_MISSING: { status: 412, title: 'Programas dos hooks não encontrados' },
   /**
@@ -363,8 +373,20 @@ export const QuestionSchema = z.strictObject({
  * v1.4 (hosted-perms): what "aprovar para a sessão" covers, for the card text. `command` = this exact command (Bash,
  * PowerShell); `domain` = this domain (WebFetch); `read_file` = reading this file only; `read_folder` = reading this
  * folder and what is inside it. Reads never become a write rule.
+ * USO-05 (compatible additions): `command_prefix` = every command that starts with `target` (the prefix of a simple
+ * command: the program, or the program and its subcommand, e.g. `npm run test`; the rule is `<prefix>:*`);
+ * `edit_folder` = creating and editing files inside the session folder `target` and its subfolders (the rule is
+ * `Edit(<folder>/**)`; the CLI still asks for its sensitive files: `.git`, `.claude`, `.vscode`...). A renderer that does
+ * not know a scope reads the words from `toolName` and `ruleContent`.
  */
-export const SESSION_RULE_SCOPES = ['command', 'domain', 'read_file', 'read_folder'] as const;
+export const SESSION_RULE_SCOPES = [
+  'command',
+  'domain',
+  'read_file',
+  'read_folder',
+  'command_prefix',
+  'edit_folder',
+] as const;
 export type SessionRuleScope = (typeof SESSION_RULE_SCOPES)[number];
 export const SessionRuleScopeSchema = z.enum(SESSION_RULE_SCOPES);
 
@@ -453,6 +475,46 @@ export const ConnectionStateSchema = z.strictObject({
   lastErrorCode: IngestErrorCodeSchema.nullable().optional(),
 });
 
+/**
+ * USO-01: why installed hooks are failing, read by the main from the diagnostic files the native hooks write when they
+ * cannot do their job (`%USERPROFILE%\.abajur\diag`, metadata only: time, hook, code). The main maps the raw code of
+ * the hook to this closed list:
+ * - `config_missing` / `config_invalid`: `escritorio-hook.json` absent (after an update of the app) or refused;
+ * - `spool_redirected`: the spool write was carried somewhere else (MSIX virtualisation of Claude Desktop, junction) and
+ *   refused by SEC-016;
+ * - `spool_unwritable` / `spool_full`: the spool folder cannot be written / the session files reached the rotation limit;
+ * - `key_mismatch` / `key_unreadable`: the control key read by the hook is not the app's / cannot be read safely;
+ * - `server_refused`: the control hook refused the app as the server of its pipe (other image, account or integrity);
+ * - `internal`: anything else (watchdog, random source, panic).
+ */
+export const HOOK_FAILURE_REASONS = [
+  'config_missing',
+  'config_invalid',
+  'spool_redirected',
+  'spool_unwritable',
+  'spool_full',
+  'key_mismatch',
+  'key_unreadable',
+  'server_refused',
+  'internal',
+] as const;
+export const HookFailureReasonSchema = z.enum(HOOK_FAILURE_REASONS);
+export type HookFailureReason = z.infer<typeof HookFailureReasonSchema>;
+
+/** USO-01: one hook that failed since its last success (at most one item per hook). */
+export const HookFailureSchema = z.strictObject({
+  /** `observe` = the events (spool); `ctl` = the control of the agents (pause, stop, messages). */
+  hook: z.enum(['observe', 'ctl']),
+  /** Reason of the LAST failure recorded. */
+  reason: HookFailureReasonSchema,
+  /** First failure recorded since the last success of that hook. */
+  since: Timestamp,
+  /** Last failure recorded. */
+  lastAt: Timestamp,
+  /** Failures recorded since the last success (one per hook run; bounded by the size of the diagnostic files). */
+  count: z.int().positive().max(1_000_000),
+});
+
 export const HooksStatusSchema = z.strictObject({
   state: z.enum(['installed', 'not_installed', 'outdated', 'broken']),
   version: text(64).nullable(),
@@ -463,9 +525,13 @@ export const HooksStatusSchema = z.strictObject({
       'executable_missing',
       'executable_hash_mismatch',
       'settings_unreadable',
+      /** USO-01: `%USERPROFILE%\.abajur` (or one of its folders) is a junction / symbolic link: the app does not use it. */
+      'hooks_dir_unsafe',
     ]),
     16,
   ),
+  /** USO-01: hooks that are failing now (absent or empty = no failure recorded since the last success). */
+  failures: list(HookFailureSchema, 2).optional(),
 });
 
 const SoundBusSchema = z.strictObject({ enabled: z.boolean(), volume: z.number().min(0).max(1) });
@@ -644,6 +710,15 @@ export const ProjectFolderInspectionSchema = z.strictObject({
   skills: inspectionList(text(128)),
   /** Some list had more items than the limit (the dialog says "e mais N"). */
   truncated: z.boolean(),
+  /**
+   * USO-06 (optional, compatible): the documented settings that only hold data (`model`, `language`, `outputStyle`...)
+   * and have text in their value: the setting name + its masked value. They do NOT run anything, so they are not in
+   * `hooks` any more;
+   * a data key that holds a `command`/`*Helper` still goes to `hooks`, and an unknown key still fails the inspection.
+   */
+  otherSettings: inspectionList(
+    z.strictObject({ file: ProjectSettingsFileSchema, name: text(64), value: text(512) }),
+  ).optional(),
 });
 
 // ------------------------------------------------------------------------------ v1.2: openExternal
@@ -743,7 +818,12 @@ function subscribe<P extends z.ZodType>(payload: P): SubscribeSpec<P> {
 
 const MESSAGE_LIMIT: RateLimit = { max: 10, windowMs: 60_000, per: 'agent' };
 const CONTROL_LIMIT: RateLimit = { max: 30, windowMs: 60_000, per: 'app' };
-const APPROVAL_LIMIT: RateLimit = { max: 5, windowMs: 10_000, per: 'session' };
+/**
+ * Answers to cards (answerQuestion + answerPermission, shared) per session. USO-11: 5 every 10 s stopped a person who
+ * approves several cards in a row; 20 every 10 s is out of reach for a person (each card stays locked 700 ms and needs
+ * the focused window, checked in the main) and still a ceiling against automation.
+ */
+const APPROVAL_LIMIT: RateLimit = { max: 20, windowMs: 10_000, per: 'session' };
 const ONE_AT_A_TIME: RateLimit = { concurrency: 1 };
 /** v1.2: `openExternal` (every call also asks in a native dialog). */
 const OPEN_EXTERNAL_LIMIT: RateLimit = { max: 10, windowMs: 60_000, per: 'app' };

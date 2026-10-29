@@ -2,7 +2,8 @@
 //!
 //! Lê o payload do stdin (até 8 MiB), extrai os campos estruturais (SR-064), aplica o `redact` (SR-005) e acrescenta
 //! **uma** linha ao spool `<spool_dir>\<AAAA-MM-DD>\<sessão>.jsonl` com um único `write_all` seguido de
-//! `FlushFileBuffers` (SR-004). Qualquer falha = sai em silêncio.
+//! `FlushFileBuffers` (SR-004). Qualquer falha = sai em silêncio (stdout vazio, código 0) e, desde o USO-01, deixa uma
+//! linha só com metadados no diagnóstico (`hook_common::diag`); a primeira linha gravada depois arquiva as falhas.
 //!
 //! Invariantes (SR-002, SR-003): 0 bytes em stdout, código de saída 0 em todos os caminhos (inclusive pânico e watchdog
 //! de 2 s), stderr só com `--trace` (só códigos). `version` (fora dos hooks, para o instalador) é o único caminho que
@@ -15,7 +16,7 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use hook_common::{config, fields, run, stdin, time, win};
+use hook_common::{config, diag, fields, run, stdin, time, win};
 
 use crate::spool::{Envelope, Payload};
 
@@ -58,6 +59,13 @@ fn observe(args: &[String]) -> ! {
     // watchdog do `observe` vigia só o prazo.
     run::start_watchdog(false);
     let cfg = config::load(args);
+    // USO-01: o diagnóstico liga antes do portão, para o `config-absent` também ser gravado (pasta de reserva
+    // `%USERPROFILE%\.abajur\diag` no binário de produção; ver `hook_common::diag`).
+    run::set_diag(
+        diag::Hook::Observe,
+        diag::dirs(&cfg),
+        env!("CARGO_PKG_VERSION"),
+    );
     // SEC-020: em produção, sem `escritorio-hook.json` válido ao lado do exe, nada é gravado (nem em LOCALAPPDATA).
     if let Some(code) = config::production_gate(&cfg) {
         run::silent(code);

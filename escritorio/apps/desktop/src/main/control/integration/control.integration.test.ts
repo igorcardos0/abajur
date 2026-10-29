@@ -40,7 +40,7 @@ const DENY_STDOUT = JSON.stringify({
     permissionDecisionReason: DENY_REASON,
   },
 });
-const LABEL = 'Mensagem do usuário via Escritório';
+const LABEL = 'Mensagem do usuário via Abajur';
 const IMPOSTOR = path.join(import.meta.dirname, 'impostor-child.ts');
 
 let exe = '';

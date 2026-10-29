@@ -31,7 +31,10 @@ export interface Push {
 }
 
 export interface HarnessOptions {
-  /** Temporary root: `<root>\local` is LOCALAPPDATA, `<root>\claude` the Claude config folder, etc. */
+  /**
+   * Temporary root: `<root>\local` is LOCALAPPDATA, `<root>\claude` the Claude config folder, `<root>\profile` the
+   * USERPROFILE (so `<root>\profile\.abajur` the hooks folder, USO-01), etc.
+   */
   readonly root: string;
   readonly ingestMode?: 'worker' | 'inline';
   /** Called synchronously for every push (timing of RNF-02). */
@@ -49,6 +52,8 @@ export interface Harness {
   /** `<root>\local`: what LOCALAPPDATA is for the hook and for the app. */
   readonly localAppData: string;
   readonly dataDir: string;
+  /** USO-01: `<root>\profile\.abajur` (what `%USERPROFILE%\.abajur` is for the hook and for the app). */
+  readonly hooksDir: string;
   readonly databasePath: string;
   readonly runtime: Runtime;
   readonly pushes: Push[];
@@ -96,7 +101,10 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
   const dataDir = path.join(localAppData, 'Escritorio');
   const claudeDir = path.join(root, 'claude');
   const userData = path.join(root, 'userData');
-  for (const dir of [localAppData, claudeDir, userData]) fs.mkdirSync(dir, { recursive: true });
+  const profile = path.join(root, 'profile');
+  const hooksDir = options.overrides?.hooksDir ?? path.join(profile, '.abajur');
+  for (const dir of [localAppData, claudeDir, userData, profile])
+    fs.mkdirSync(dir, { recursive: true });
 
   const pushes: Push[] = [];
   const logs: string[] = [];
@@ -125,6 +133,7 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
 
   const runtime = await startRuntime({
     dataDir,
+    hooksDir,
     ingestMode: options.ingestMode ?? 'worker',
     workerPath: WORKER_ENTRY,
     claudeConfigDir: claudeDir,
@@ -165,7 +174,7 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
     settingsDir: userData,
     electronSupport: 'supported',
     getControlApi: () => undefined,
-    env: { USERPROFILE: path.join(root, 'profile'), CLAUDE_CONFIG_DIR: claudeDir },
+    env: { USERPROFILE: profile, CLAUDE_CONFIG_DIR: claudeDir },
     newId: createUuidV7Generator(),
     warn: (code) => logs.push(code),
     ipcLog: (r) => logs.push(`${r.method} ${r.code}`),
@@ -186,6 +195,7 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
     root,
     localAppData,
     dataDir,
+    hooksDir,
     databasePath: path.join(dataDir, 'escritorio.db'),
     runtime,
     pushes,

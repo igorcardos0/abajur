@@ -92,6 +92,16 @@ export function resolveSettingsPath(options: ResolveSettingsPathOptions): string
     }
     return joinPath(configDir, 'settings.json');
   }
+  return joinPath(resolveProfileHome({ env }), '.claude', 'settings.json');
+}
+
+/**
+ * The user profile folder (`~`): `USERPROFILE`, else `HOMEDRIVE` + `HOMEPATH`, else `HOME`; the same order Claude Code
+ * itself (Node `os.homedir()`) and `resolveSettingsPath` use. Pure: the environment comes from the caller. Throws
+ * HOME_NOT_RESOLVED when none is an absolute path.
+ */
+export function resolveProfileHome(options: ResolveSettingsPathOptions): string {
+  const { env } = options;
   const profile = readEnv(env, 'USERPROFILE')?.trim();
   let home = profile !== undefined && profile !== '' ? profile : undefined;
   if (home === undefined) {
@@ -110,5 +120,5 @@ export function resolveSettingsPath(options: ResolveSettingsPathOptions): string
       'cannot resolve the user profile folder from the environment',
     );
   }
-  return joinPath(home, '.claude', 'settings.json');
+  return home;
 }

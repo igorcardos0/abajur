@@ -31,6 +31,8 @@ export type HooksErrorCode =
   | 'MANIFEST_CREATE_FAILED'
   | 'MANIFEST_UPDATE_FAILED'
   | 'DATA_DIRS_FAILED'
+  /** USO-01: `%USERPROFILE%\.abajur` or one of its folders is a junction / symbolic link: nothing is written there. */
+  | 'HOOKS_DIR_UNSAFE'
   | 'HOOK_CONFIG_INVALID'
   | 'HOOK_CONFIG_WRITE_FAILED';
 

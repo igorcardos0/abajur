@@ -5,11 +5,16 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import {
+  AccessModeSchema,
+  HostedPermissionModeSchema,
   MAX_MESSAGE_CHARS,
   PERMISSIVE_PERMISSION_MODES,
   codePointLength,
+  isJsonObject,
+  isUuidV7,
   problem,
   type HostedPermissionMode,
+  type NormalizedEvent,
   type Result,
 } from '@escritorio/contracts';
 
@@ -68,6 +73,7 @@ const isPermissive = (mode: HostedPermissionMode): boolean =>
 function preflightLists(i: FolderInspection): PreflightLists {
   return {
     hooks: i.hooks.map((h) => `${h.event} → ${h.command}`),
+    otherSettings: (i.otherSettings ?? []).map((o) => `${o.name} → ${o.value}`),
     mcpServers: i.mcpServers.map((s) => `${s.name} (${s.type})`),
     allowRules: i.allowRules.map((r) => r.rule),
     envNames: i.envNames.map((e) => e.name),
@@ -82,6 +88,7 @@ function preflightLists(i: FolderInspection): PreflightLists {
 
 const NO_PREFLIGHT: PreflightLists = {
   hooks: [],
+  otherSettings: [],
   mcpServers: [],
   allowRules: [],
   envNames: [],
@@ -91,6 +98,34 @@ const NO_PREFLIGHT: PreflightLists = {
 
 function sha256Hex(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+/** C-17: pages of `user_action` read to find the last mode change of an ended session (200 each). */
+const MAX_MODE_PAGES = 25;
+
+type HostedInfo = HandlerOutput<'getHostedSessionInfo'>;
+
+/**
+ * C-17: what the host wrote about a hosted session in its first `session_start` (`payload.host_session`, host.ts), or
+ * `null` when the event is not one of ours or the fields are not valid.
+ */
+function hostSessionOf(event: NormalizedEvent): Omit<HostedInfo, 'state'> | null {
+  if (event.kind !== 'session_start' || event.source !== 'sdk') return null;
+  const meta = event.payload.host_session;
+  if (!isJsonObject(meta)) return null;
+  const id = meta.hosted_session_id;
+  const access = AccessModeSchema.safeParse(meta.access);
+  const mode = HostedPermissionModeSchema.safeParse(meta.permission_mode);
+  const loaded = meta.project_settings_loaded;
+  if (typeof id !== 'string' || !isUuidV7(id) || !access.success || !mode.success) return null;
+  if (typeof loaded !== 'boolean') return null;
+  return {
+    hostedSessionId: id,
+    access: access.data,
+    permissionMode: mode.data,
+    projectSettingsLoaded: loaded,
+    startedAt: event.ts,
+  };
 }
 
 /** `settingsSha256` when the user confirmed loading a folder that has none of the settings files. */
@@ -204,8 +239,8 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
 
     getHostedSessionInfo(input) {
       const hosted = ctx.hostedSession(input.sessionId);
-      if (hosted === undefined)
-        return Promise.resolve(fail('SESSION_NOT_FOUND', 'Sessão hospedada não encontrada.'));
+      // C-17: a session the host no longer knows (the app was reopened) is read from its own events.
+      if (hosted === undefined) return storedHostedInfo(input.sessionId);
       return Promise.resolve(
         ok({
           hostedSessionId: hosted.hostedSessionId,
@@ -261,6 +296,54 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
       ),
   };
   return result;
+
+  /**
+   * C-17: the info of an ENDED hosted session from the database: the `host_session` of its first `session_start` (mode,
+   * access and project settings at the start) and the last mode change the user applied (`user_action`
+   * `set_permission_mode`, outcome `applied`, `payload.to`). `SESSION_NOT_FOUND` when the session has no such event (a
+   * session hosted before this version, or not hosted at all): never a guess.
+   */
+  async function storedHostedInfo(sessionId: string): Promise<Result<HostedInfo>> {
+    const notFound = fail<HostedInfo>('SESSION_NOT_FOUND', 'Sessão hospedada não encontrada.');
+    const { queries } = deps.ingest;
+    let base: Omit<HostedInfo, 'state'> | null = null;
+    try {
+      const starts = await queries.getSessionTimeline({
+        sessionId,
+        kinds: ['session_start'],
+        limit: 20,
+      });
+      if (!starts.ok) return notFound;
+      for (const event of starts.data.items) {
+        base = hostSessionOf(event);
+        if (base !== null) break;
+      }
+      if (base === null) return notFound;
+      let mode: HostedPermissionMode = base.permissionMode;
+      let cursor: string | undefined;
+      for (let page = 0; page < MAX_MODE_PAGES; page += 1) {
+        const actions = await queries.getSessionTimeline({
+          sessionId,
+          kinds: ['user_action'],
+          limit: 200,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        if (!actions.ok) break;
+        for (const event of actions.data.items) {
+          if (event.kind !== 'user_action' || event.action !== 'set_permission_mode') continue;
+          if (event.outcome !== 'applied') continue;
+          const to = HostedPermissionModeSchema.safeParse(event.payload.to);
+          if (to.success) mode = to.data;
+        }
+        if (actions.data.nextCursor === null) break;
+        cursor = actions.data.nextCursor;
+      }
+      return ok({ ...base, permissionMode: mode, state: 'ended' });
+    } catch {
+      ctx.warn('hosted_info_read_failed');
+      return notFound;
+    }
+  }
 
   /**
    * SD-10: the trail binds a card decision to what the MAIN stored for the request (tool, tool use, agent and the
@@ -463,6 +546,8 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
                 ? rule.toolName
                 : `${rule.toolName}(${rule.ruleContent})`,
             project: await ctx.projectLabel(input.sessionId),
+            scope: rule.scope,
+            target: rule.target,
           }),
         );
         if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');

@@ -21,6 +21,7 @@ import { useOverview } from '@/components/shell/use-overview';
 import { Button } from '@/components/ui/button';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatDayTime } from '@/lib/format';
+import { useNow } from '@/lib/format/use-now';
 import { problemText } from '@/lib/format/problem';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery } from '@/lib/ipc';
@@ -35,6 +36,8 @@ import { SectionCard } from './section-card';
 // `installHooks` over the broken state, and the dialog says which one it is (L-05). The answer carries `backupFileName`
 // (the NAME of the backup file, never its path), which the toast shows. Without contact with the app every action is
 // disabled with the reason written in the section.
+// USO-01: when installed hooks are failing (`failures`, read by the main from the diagnostics of the hooks), one danger
+// strip per hook right under the status says what stopped, why, what to do and since when.
 type HooksStatus = IpcOutput<'getHooksStatus'>;
 type State = HooksStatus['state'];
 type Action = 'install' | 'update' | 'repair' | 'uninstall';
@@ -96,7 +99,64 @@ function issueText(issue: HooksStatus['issues'][number]): string {
       return t('config.hooks.issue.executable_hash_mismatch');
     case 'settings_unreadable':
       return t('config.hooks.issue.settings_unreadable');
+    case 'hooks_dir_unsafe':
+      return t('config.hooks.issue.hooks_dir_unsafe');
   }
+}
+
+type HookFailure = NonNullable<HooksStatus['failures']>[number];
+
+function failureTitle(hook: HookFailure['hook']): string {
+  return hook === 'observe'
+    ? t('config.hooks.failure.title.observe')
+    : t('config.hooks.failure.title.ctl');
+}
+
+function failureReason(reason: HookFailure['reason']): string {
+  switch (reason) {
+    case 'config_missing':
+      return t('config.hooks.failure.reason.config_missing');
+    case 'config_invalid':
+      return t('config.hooks.failure.reason.config_invalid');
+    case 'spool_redirected':
+      return t('config.hooks.failure.reason.spool_redirected');
+    case 'spool_unwritable':
+      return t('config.hooks.failure.reason.spool_unwritable');
+    case 'spool_full':
+      return t('config.hooks.failure.reason.spool_full');
+    case 'key_mismatch':
+      return t('config.hooks.failure.reason.key_mismatch');
+    case 'key_unreadable':
+      return t('config.hooks.failure.reason.key_unreadable');
+    case 'server_refused':
+      return t('config.hooks.failure.reason.server_refused');
+    case 'internal':
+      return t('config.hooks.failure.reason.internal');
+  }
+}
+
+/**
+ * USO-01: one danger strip per hook that is failing (`getHooksStatus().failures`, at most one per hook): what stopped,
+ * why and what to do, and since when / how many times / the last one.
+ */
+function HookFailureBanner({ failure }: { readonly failure: HookFailure }) {
+  // "hoje, 21:40" / "ontem, 09:12" stay right on a screen left open.
+  const now = useNow();
+  const since = Date.parse(failure.since);
+  const last = Date.parse(failure.lastAt);
+  return (
+    <Banner tone="danger" className="rounded-card border">
+      <strong className="block">{failureTitle(failure.hook)}</strong>
+      <span className="block">{failureReason(failure.reason)}</span>
+      <span className="block text-caption">
+        {t('config.hooks.failure.when', {
+          desde: formatDayTime(since, now),
+          n: failure.count,
+          ultima: formatDayTime(last, now),
+        })}
+      </span>
+    </Banner>
+  );
 }
 
 /** The primary action for a state (installed has none). */
@@ -274,6 +334,9 @@ export function HooksSection() {
                 {t('config.hooks.check')}
               </Button>
             </div>
+            {(data.failures ?? []).map((failure) => (
+              <HookFailureBanner key={failure.hook} failure={failure} />
+            ))}
             <p className="text-small text-fg-primary">{stateBody(data.state)}</p>
             <ReadOnlyNote id={reasonId} reason={linkReason} />
             {data.issues.length > 0 ? (

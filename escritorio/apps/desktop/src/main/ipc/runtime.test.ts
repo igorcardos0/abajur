@@ -7,14 +7,18 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  IPC_CONTRACT,
   ipcChannel,
   problem,
+  resultSchema,
   uuidv7,
   type NormalizedEvent,
   type UserActionEvent,
 } from '@escritorio/contracts';
 
 import type { ControlApi, ControlApiEvent } from '../control/api/control-api.ts';
+import type { HooksConfig } from '../hooks-config/ports.ts';
+import { fakeHooks } from './test-support.ts';
 import { dayDir, dbCounts, removeDir, spoolLine, tempDir, until } from '../ingest/test-support.ts';
 import type { SessionHostBridge } from '../session-host-bridge.ts';
 import type { ManagerEvent, ManagerListener, SessionInfo } from '../../session-host/manager.ts';
@@ -246,6 +250,23 @@ describe('startRuntime wiring', () => {
     expect(dbCounts(h.databasePath).events).toBe(0);
   }, 30_000);
 
+  it('USO-01: the runtime reads the spool of the hooks folder (<hooksDir>\\spool) as well as the old one', async () => {
+    const h = await harness();
+    expect(h.hooksDir).toBe(path.join(h.root, 'profile', '.abajur'));
+    const day = new Date().toISOString().slice(0, 10);
+    const main = path.join(h.hooksDir, 'spool', day);
+    fs.mkdirSync(main, { recursive: true });
+    fs.appendFileSync(
+      path.join(main, `${SESSION}.jsonl`),
+      spoolLine({ session_id: SESSION, hook_event_name: 'Stop' }),
+    );
+    fs.appendFileSync(
+      path.join(dayDir(h.dataDir), `${SESSION}.jsonl`),
+      spoolLine({ session_id: SESSION, hook_event_name: 'Stop' }),
+    );
+    await until(() => dbCounts(h.databasePath).events === 2, 10_000);
+  }, 30_000);
+
   it('dispose: the host is stopped with its listener still attached, so the session_end it emits reaches the database (P-7)', async () => {
     const host = fakeBridge();
     host.dispose.mockImplementation(() => {
@@ -270,5 +291,121 @@ describe('startRuntime wiring', () => {
     });
     await h.runtime.dispose();
     expect(dbCounts(h.databasePath).events).toBe(1);
+  }, 30_000);
+});
+
+describe('USO-01: hooks reconcile at start-up and failures in getHooksStatus', () => {
+  const FAILURES = [
+    {
+      hook: 'observe' as const,
+      reason: 'spool_redirected' as const,
+      since: '2026-10-28T20:00:00.000Z',
+      lastAt: '2026-10-28T21:00:01.123Z',
+      count: 37,
+    },
+    {
+      hook: 'ctl' as const,
+      reason: 'key_mismatch' as const,
+      since: '2026-10-28T20:30:00.000Z',
+      lastAt: '2026-10-28T20:31:00.000Z',
+      count: 1,
+    },
+  ];
+
+  it('reconcile runs once, before the first answer of getHooksStatus; its outcome goes to the log as a code', async () => {
+    const hooks = fakeHooks();
+    const order: string[] = [];
+    hooks.reconcile.mockImplementation(async () => {
+      order.push('reconcile:start');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      order.push('reconcile:end');
+      return { ok: true as const, data: { outcome: 'rewritten' as const } };
+    });
+    hooks.status.mockImplementation(() => {
+      order.push('status');
+      return Promise.resolve({
+        ok: true as const,
+        data: { state: 'installed' as const, version: '1.0.0', issues: [] },
+      });
+    });
+    const h = await harness({ hooksConfig: hooks });
+    const r = await h.invoke('getHooksStatus');
+    expect(r).toMatchObject({ ok: true, data: { state: 'installed' } });
+    expect(hooks.reconcile).toHaveBeenCalledTimes(1);
+    expect(order.slice(0, 2)).toEqual(['reconcile:start', 'reconcile:end']);
+    expect(order).toContain('status');
+    expect(h.logs).toContain('hooks:reconcile:rewritten');
+    // Without failures the output has no `failures` key at all (the contract of before).
+    expect(Object.keys((r as { data: object }).data).sort()).toEqual([
+      'issues',
+      'state',
+      'version',
+    ]);
+  }, 30_000);
+
+  it('a reconcile that rejects or answers a problem is a code, never a failed start', async () => {
+    const rejecting = fakeHooks();
+    rejecting.reconcile.mockRejectedValue(new Error('C:\\Users\\secret\\path'));
+    const a = await harness({ hooksConfig: rejecting });
+    expect(a.logs).toContain('hooks:reconcile_failed');
+    expect(a.logs.join('\n')).not.toContain('secret');
+    expect(await a.invoke('listSessions', {})).toMatchObject({ ok: true });
+
+    const problemHooks = fakeHooks();
+    problemHooks.reconcile.mockResolvedValue({ ok: false, error: problem('INTERNAL_ERROR') });
+    const b = await harness({ hooksConfig: problemHooks });
+    expect(b.logs).toContain('hooks:reconcile_failed');
+  }, 30_000);
+
+  it('a reconcile that never answers holds the start for 5 s at most', async () => {
+    const hooks = fakeHooks();
+    hooks.reconcile.mockImplementation(() => new Promise(() => undefined));
+    const t0 = Date.now();
+    const h = await harness({ hooksConfig: hooks });
+    const elapsed = Date.now() - t0;
+    expect(h.logs).toContain('hooks:reconcile_failed');
+    expect(elapsed).toBeGreaterThanOrEqual(4_900);
+    expect(elapsed).toBeLessThan(15_000);
+    expect(await h.invoke('getHooksStatus')).toMatchObject({ ok: true });
+  }, 30_000);
+
+  it('a port without reconcile (older implementation) is simply not called', async () => {
+    const hooks: Partial<ReturnType<typeof fakeHooks>> = fakeHooks();
+    delete hooks.reconcile;
+    const h = await harness({ hooksConfig: hooks as unknown as HooksConfig });
+    expect(h.logs.some((l) => l.startsWith('hooks:reconcile'))).toBe(false);
+  }, 30_000);
+
+  it('getHooksStatus carries the failures of the hooks and passes the contract schema', async () => {
+    const hooks = fakeHooks();
+    hooks.status.mockResolvedValue({
+      ok: true,
+      data: {
+        state: 'installed',
+        version: '1.0.0',
+        issues: ['hooks_dir_unsafe'],
+        failures: FAILURES,
+      },
+    });
+    const h = await harness({ hooksConfig: hooks });
+    const r = await h.invoke('getHooksStatus');
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        state: 'installed',
+        version: '1.0.0',
+        issues: ['hooks_dir_unsafe'],
+        failures: FAILURES,
+      },
+    });
+    expect(resultSchema(IPC_CONTRACT.getHooksStatus.output).safeParse(r).success).toBe(true);
+
+    // An empty list is the same as none: the key is left out.
+    hooks.status.mockResolvedValue({
+      ok: true,
+      data: { state: 'installed', version: '1.0.0', issues: [], failures: [] },
+    });
+    const empty = await h.invoke('getHooksStatus');
+    expect(empty).toEqual({ ok: true, data: { state: 'installed', version: '1.0.0', issues: [] } });
   }, 30_000);
 });

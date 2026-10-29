@@ -36,6 +36,8 @@ import {
 } from '@escritorio/contracts';
 import { redactEvent, redactText } from '@escritorio/core/redact';
 
+import { buildCommandSessionRule } from '../command-rules.ts';
+import { buildEditSessionRule, type EditRuleContext } from '../edit-rules.ts';
 import type { Logger } from '../logger.ts';
 import type {
   AnswerPermissionCommand,
@@ -93,6 +95,16 @@ export interface InteractionBrokerDeps {
    * (`Read`/`Glob`/`Grep`) gets no session rule.
    */
   readonly readRules?: ReadRuleContext;
+  /**
+   * Context of the folder rule of a file edit (USO-05: environment of the host and the session folder). Without it, a
+   * `Write`/`Edit` gets no session rule.
+   */
+  readonly editRules?: EditRuleContext;
+  /**
+   * USO-09: the tool gate of the session (pause / stop of an agent). Awaited before a card is built: a paused agent's
+   * request waits for the resume, a stopped agent's request is denied with the fixed stop text.
+   */
+  readonly gate?: (agentId: string | null, signal: AbortSignal) => Promise<'continue' | 'deny'>;
   readonly log: Logger;
 }
 
@@ -102,6 +114,11 @@ export interface InteractionBroker {
   answerPermission(cmd: AnswerPermissionCommand): Result<{ outcome: 'applied' }>;
   /** Denies every pending request with `outcome` and refuses new ones. Returns how many were pending. */
   close(outcome: Extract<InteractionOutcome, 'session_closed'>): number;
+  /**
+   * USO-09: denies the pending requests of ONE agent (`null` = the main thread) with the fixed stop text; the others
+   * stay. Returns how many were denied.
+   */
+  denyAgent(agentId: string | null): number;
   readonly pendingCount: number;
 }
 
@@ -109,6 +126,7 @@ interface Pending {
   readonly requestId: string;
   readonly toolUseId: string;
   readonly sessionId: string;
+  readonly agentId: string | null;
   readonly kind: Kind;
   readonly inputSha256: string;
   /** Safe copy of the SDK input; returned as `updatedInput`. Never sent anywhere. */
@@ -134,8 +152,8 @@ const QUESTION_LIMITS = {
   description: 2_000,
   preview: 65_536,
 };
-/** Tools whose session rule is the exact command (no wildcard). */
-const COMMAND_TOOLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell']);
+/** Fixed deny text of a stopped agent (SR-038 wording, the same the control channel gives external sessions). */
+export const STOPPED_BY_USER = 'Parado pelo usuário via Abajur.';
 
 function iso(ms: number): string {
   return new Date(ms).toISOString();
@@ -167,30 +185,30 @@ export interface SessionRuleOffer {
 /**
  * Rule for "aprovar para a sessão", built by the host from the request itself (never from `suggestions`, SR-093),
  * whether or not the SDK sent any:
- * - Bash / PowerShell: the exact command (refused when it has `*`, which the rule matcher reads as a wildcard, or
- *   control characters);
+ * - Bash / PowerShell (USO-05): the PREFIX of a simple command, `npm run test:*`, `wc:*` (command-rules.ts); the exact
+ *   command when the prefix cannot be told; nothing for a compound command, a shell metacharacter or a dangerous
+ *   program;
  * - WebFetch: `domain:<host>` of an http(s) URL;
  * - Read / Glob / Grep (with `read`): reading only, the exact file or the folder asked (read-rules.ts);
+ * - Write / Edit / MultiEdit / NotebookEdit (with `edit`, USO-05): `Edit(<session folder>/**)` when the call writes
+ *   inside the session folder and not in a place the CLI protects (edit-rules.ts); never outside the folder;
  * - anything else: no rule (the card offers only "allow once" / "deny").
  */
 export function buildSessionRule(
   toolName: string,
   input: JsonObject,
   read?: ReadRuleContext,
+  edit?: EditRuleContext,
 ): SessionRuleOffer | undefined {
-  if (COMMAND_TOOLS.has(toolName)) {
-    const command = input.command;
-    if (typeof command !== 'string') return undefined;
-    const trimmed = command.trim();
-    if (
-      trimmed.length === 0 ||
-      trimmed.length > MAX_RULE_CONTENT ||
-      trimmed.includes('*') ||
-      hasControl(trimmed)
-    ) {
-      return undefined;
-    }
-    return { rule: { toolName, ruleContent: trimmed }, scope: 'command', target: trimmed };
+  if (toolName === 'Bash' || toolName === 'PowerShell') {
+    const offer = buildCommandSessionRule(toolName, input.command);
+    if (offer === undefined || hasControl(offer.target)) return undefined;
+    if ((offer.rule.ruleContent ?? '').length > MAX_RULE_CONTENT) return undefined;
+    return offer;
+  }
+  if (edit !== undefined) {
+    const offer = buildEditSessionRule(toolName, input, edit);
+    if (offer !== undefined) return offer;
   }
   if (toolName === 'WebFetch') {
     const url = input.url;
@@ -353,14 +371,22 @@ export function createInteractionBroker(deps: InteractionBrokerDeps): Interactio
         return deny(DENY_MESSAGES.invalid);
       }
     }
-    const requestId = pickRequestId(options.requestId);
     const agentId =
       typeof options.agentID === 'string' && AGENT_ID_PATTERN.test(options.agentID)
         ? options.agentID
         : null;
+    // USO-09: a paused agent waits here (the SDK PreToolUse hook holds it first; this covers a call that skipped it),
+    // a stopped one is denied with the fixed stop text.
+    if (deps.gate !== undefined) {
+      const verdict = await deps.gate(agentId, signal);
+      if (isClosed()) return deny(DENY_MESSAGES.sessionClosed);
+      if (isAborted(signal)) return deny(DENY_MESSAGES.aborted);
+      if (verdict === 'deny') return deny(STOPPED_BY_USER);
+    }
+    const requestId = pickRequestId(options.requestId);
     const offer =
       kind === 'permission' && options.suppressAlwaysAllowRule !== true
-        ? buildSessionRule(toolName, original, deps.readRules)
+        ? buildSessionRule(toolName, original, deps.readRules, deps.editRules)
         : undefined;
     const rule = offer?.rule;
     const createdAt = deps.now();
@@ -410,6 +436,7 @@ export function createInteractionBroker(deps: InteractionBrokerDeps): Interactio
         requestId,
         toolUseId,
         sessionId,
+        agentId,
         kind,
         inputSha256,
         original,
@@ -589,6 +616,11 @@ export function createInteractionBroker(deps: InteractionBrokerDeps): Interactio
       const all = [...pending.values()];
       for (const entry of all) entry.settle(deny(DENY_MESSAGES.sessionClosed), outcome);
       return all.length;
+    },
+    denyAgent(agentId) {
+      const mine = [...pending.values()].filter((entry) => entry.agentId === agentId);
+      for (const entry of mine) entry.settle(deny(STOPPED_BY_USER), 'denied');
+      return mine.length;
     },
     get pendingCount() {
       return pending.size;

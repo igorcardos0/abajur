@@ -116,6 +116,11 @@ const BY_CODE: Readonly<Record<HooksErrorCode, Mapping>> = {
   MANIFEST_CREATE_FAILED: INTEGRITY,
   MANIFEST_UPDATE_FAILED: INTEGRITY,
   DATA_DIRS_FAILED: IO,
+  // USO-01: `%USERPROFILE%\.abajur` (or a folder in it) is a junction / symbolic link; nothing was written there.
+  HOOKS_DIR_UNSAFE: {
+    code: 'CONFLICT',
+    detail: `A pasta .abajur da sua pasta de usuário (onde os hooks gravam) é um atalho para outro lugar (junção ou link simbólico). Por segurança o ${APP_DISPLAY_NAME} não a usa. Apague esse atalho e tente de novo.`,
+  },
   HOOK_CONFIG_INVALID: GENERIC,
   HOOK_CONFIG_WRITE_FAILED: IO,
 };

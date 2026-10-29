@@ -60,6 +60,10 @@ export const MainToWorkerSchema = z.discriminatedUnion('t', [
     t: z.literal('init'),
     v: z.literal(INGEST_PROTOCOL_VERSION),
     dataDir: LocalPath,
+    /** USO-01: sent only once the main checked it (`ensureHooksDirs`, no reparse point); absent = legacy spool only. */
+    hooksDir: LocalPath.optional(),
+    /** USO-01: `%LOCALAPPDATA%\Packages`, whose MSIX spools are imported read only. */
+    packagesDir: LocalPath.optional(),
     databasePath: LocalPath,
     migrationsDir: LocalPath.optional(),
     quarantine: z.array(QuarantineRangeSchema).max(1000),

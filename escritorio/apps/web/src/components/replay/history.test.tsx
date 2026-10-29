@@ -126,6 +126,25 @@ describe('HistoryScreen', () => {
     expect(await seriousViolations(container)).toEqual([]);
   });
 
+  it('C-12: a hosted session still open lasts until now (it may be waiting for the user), not until its last event', () => {
+    const waiting = makeSession({
+      sessionId: 'waiting',
+      status: 'waiting_user',
+      origin: 'hosted',
+      startedAt: iso(NOW - 5 * 60_000),
+      lastEventAt: iso(NOW - 4 * 60_000 - 50_000),
+    });
+    load([waiting, live]);
+    renderScreen(<HistoryScreen />);
+    const rows = within(screen.getByRole('table', { name: 'Execuções' })).getAllByRole('row').slice(1);
+    const row = rows.find((r) => r.textContent.includes('Hospedada'));
+    expect(row).toBeDefined();
+    expect(row).toHaveTextContent('5 min');
+    expect(row).not.toHaveTextContent('menos de 1 min');
+    // An external session keeps counting up to its last event.
+    expect(rows.find((r) => r.textContent.includes('Externa'))).toHaveTextContent('31 min');
+  });
+
   it('shows eventCount in the Eventos column (pt-BR thousands) and "indisponível" without it', () => {
     setQuery(
       'listSessions',

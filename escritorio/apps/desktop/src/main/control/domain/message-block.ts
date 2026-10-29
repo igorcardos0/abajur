@@ -5,8 +5,12 @@
 // Note: code points are written as \u{...} (with the `u` flag) on purpose, so no invisible character lives in this file.
 import { MESSAGE_ID_PATTERN } from '@escritorio/contracts';
 
-/** Fixed label of the block (SR-036). */
-export const MESSAGE_LABEL = 'Mensagem do usuário via Escritório';
+/**
+ * Fixed label of the block (SR-036). C-14 (2026-10-28): the product is the Abajur; the code name "Escritório" no longer
+ * reaches the agent nor the transcript. The old label is still neutralised in the user's text (`LABEL_SOURCE`), so a
+ * team instruction that still names it can never be imitated either.
+ */
+export const MESSAGE_LABEL = 'Mensagem do usuário via Abajur';
 export const MESSAGE_END_LABEL = 'Fim da mensagem';
 
 /** Units are UTF-16 code units, as counted by `String.prototype.length` (the Claude Code cap is in these units too). */
@@ -53,7 +57,8 @@ export function sanitizeUserText(text: string): string {
 }
 
 // The label, tolerant to case, any whitespace between the words and accents typed as base letter + combining acute.
-const LABEL_SOURCE = String.raw`Mensagem\s+do\s+usu(?:á|a\u{301}?)rio\s+via\s+Escrit(?:ó|o\u{301}?)rio`;
+// Both the current label ("via Abajur") and the old one ("via Escritório", C-14) are neutralised.
+const LABEL_SOURCE = String.raw`Mensagem\s+do\s+usu(?:á|a\u{301}?)rio\s+via\s+(?:Abajur|Escrit(?:ó|o\u{301}?)rio)`;
 const END_SOURCE = String.raw`Fim\s+da\s+mensagem`;
 /** `[` that opens our label or our end delimiter. */
 const OPEN_DELIMITER = new RegExp(String.raw`\[(?=\s*(?:${LABEL_SOURCE}|${END_SOURCE}))`, 'giu');
@@ -73,7 +78,7 @@ const QUOTED_MARKER = '\u{2039}citado\u{203A}';
  *  1. `[` before the label or before "Fim da mensagem" becomes the fullwidth bracket (U+FF3B): the delimiter
  *     can no longer be written by the user, but the text stays readable and keeps its length;
  *  2. every remaining occurrence of the label gets a visible marker after its first word
- *     ("Mensagem‹citado› do usuário via Escritório"), so the exact label only exists in the real header;
+ *     ("Mensagem‹citado› do usuário via Abajur"), so the exact label only exists in the real header;
  *  3. `<` before `system-reminder` / `/system-reminder` becomes the fullwidth less-than (U+FF1C).
  * Idempotent: the output contains none of the patterns.
  */
@@ -87,7 +92,7 @@ export function neutralizeFraming(text: string): string {
 /**
  * Builds the single block that is delivered to the agent:
  * ```
- * [Mensagem do usuário via Escritório · id <messageId>]
+ * [Mensagem do usuário via Abajur · id <messageId>]
  * <sanitised and neutralised text>
  * [Fim da mensagem <messageId>]
  * ```
@@ -95,7 +100,8 @@ export function neutralizeFraming(text: string): string {
  * outside the id alphabet is a programming error and throws without echoing the value.
  */
 export function formatMessageBlock(messageId: string, userText: string): string {
-  if (!MESSAGE_ID_PATTERN.test(messageId)) throw new RangeError('formatMessageBlock: invalid message id');
+  if (!MESSAGE_ID_PATTERN.test(messageId))
+    throw new RangeError('formatMessageBlock: invalid message id');
   const body = neutralizeFraming(sanitizeUserText(userText));
   return `[${MESSAGE_LABEL} \u{B7} id ${messageId}]\n${body}\n[${MESSAGE_END_LABEL} ${messageId}]`;
 }

@@ -35,6 +35,7 @@ function base(controlEnabled = false) {
     backupDir: e.backupDir,
     binDir: e.binDir,
     dataDir: e.dataDir,
+    hooksDir: e.hooksDir,
     appExePath: appExe(),
     controlEnabled,
     now: tickingClock(),
@@ -427,7 +428,13 @@ describe('dryRun (SR-021, HI-14)', () => {
 describe('verify and status', () => {
   const statusOptions = (controlEnabled = false) => {
     const e = env();
-    return { settingsPath: e.settingsPath, binDir: e.binDir, dataDir: e.dataDir, controlEnabled };
+    return {
+      settingsPath: e.settingsPath,
+      binDir: e.binDir,
+      dataDir: e.dataDir,
+      hooksDir: e.hooksDir,
+      controlEnabled,
+    };
   };
 
   it('ausente: no file, or a file without our entries', async () => {
@@ -450,6 +457,8 @@ describe('verify and status', () => {
       settingsPath: env().settingsPath,
       binDir: env().binDir,
       dataDirsOk: true,
+      hooksDirsOk: true,
+      hookConfig: 'current',
       controlEnabled: true,
       control: { configured: true, allowedServerImages: [appExe()], warnings: [] },
     });
@@ -525,7 +534,8 @@ describe('verify and status', () => {
       e.settingsPath,
       JSON.stringify({ ...value, disableAllHooks: true, allowManagedHooksOnly: true }),
     );
-    await rm(join(e.dataDir, 'spool'), { recursive: true });
+    // USO-01: the spool of the hooks is <hooksDir>\spool (the one of <dataDir> is only the old one).
+    await rm(join(e.hooksDir, 'spool'), { recursive: true });
     const result = await status(statusOptions());
     expect(result.state).toBe('instalado_integro');
     expect(result.inactiveReasons).toEqual([
@@ -533,7 +543,8 @@ describe('verify and status', () => {
       'allowManagedHooksOnly',
       'spool_ausente',
     ]);
-    expect(result.dataDirsOk).toBe(false);
+    expect(result.dataDirsOk).toBe(true);
+    expect(result.hooksDirsOk).toBe(false);
   });
 
   it('inactiveReasons from the fixture with hooks disabled', async () => {
@@ -547,6 +558,7 @@ describe('verify and status', () => {
   it('status does not create anything', async () => {
     await status(statusOptions());
     await expect(stat(env().dataDir)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(env().hooksDir)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(stat(env().settingsPath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
@@ -572,6 +584,7 @@ describe('uninstall', () => {
           settingsPath: e.settingsPath,
           binDir: e.binDir,
           dataDir: e.dataDir,
+          hooksDir: e.hooksDir,
           controlEnabled: true,
         })
       ).state,

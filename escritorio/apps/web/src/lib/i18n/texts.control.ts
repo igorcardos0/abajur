@@ -70,6 +70,20 @@ export const CONTROL_TEXTS = {
   'console.interrupting': 'Interrompendo…',
   'console.project-settings.loaded': 'Settings do projeto: carregados',
   'console.speech.announce': 'Nova fala do TechLead.',
+  // USO-07: between one card and the next the TechLead (or the agents it delegated to) may work for minutes. `{acao}` is the
+  // phrase of the balloon dictionary ("Lendo arquivos"), never agent content.
+  'console.working': 'O TechLead está trabalhando…',
+  'console.working.action': 'O TechLead está trabalhando · {acao}',
+  // USO-08: the host ends the session with `AUTH_REQUIRED` when the Claude Code has no login. The notice is in Portuguese; the
+  // CLI's English text never shows as the TechLead's speech. `console.auth-required.*` are the pieces of one sentence: before
+  // `claude` (shown as code), between it and the link, and the link to Configurações > Acesso. The spaces are put by the view.
+  'console.auth-required.before': 'Você não está conectado ao Claude Code. Abra um terminal, rode',
+  'console.auth-required.middle': 'e use /login, ou use uma chave de API em',
+  'console.auth-required.link': 'Configurações',
+  // USO-13: after the app was reopened the console is rebuilt from the timeline. What the user typed or chose is not stored
+  // there (only ids and the SHA-256), so the question says it was answered and a message is a line without its words.
+  'console.question.done.no-summary': 'Respondido às {hora}',
+  'console.history.message': 'Você mandou uma mensagem às {hora}.',
   'console.question.other.label': 'Outro: sua resposta',
   'console.question.too-long': 'A resposta passou do tamanho aceito. Encurte para enviar.',
   'console.plan.changes.required': 'Escreva o que mudar para pedir mudanças.',

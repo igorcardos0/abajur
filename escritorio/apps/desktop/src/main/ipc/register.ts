@@ -47,6 +47,9 @@ import type {
   IpcRegistration,
 } from './types.ts';
 
+/** USO-09: the notice of an expired pause of a hosted agent (the same text as `NOTICE_MESSAGES.pause_auto_released`). */
+export const PAUSE_AUTO_RELEASED_TEXT = 'Pausa encerrada: liberado automaticamente.';
+
 export type { IpcDeps, IpcRegistration } from './types.ts';
 
 export const DEFAULT_CONNECTION_POLL_MS = 2_000;
@@ -388,6 +391,25 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
         ctx.rememberStatus(m.status);
         pusher.push('onMessageStatus', m.status);
         return;
+      case 'control_released': {
+        // USO-09: the pause of a hosted agent ran out in its host; the same notice and state as the control channel.
+        const sessionId = attachedHost
+          ?.list()
+          .find((s) => s.hostedSessionId === e.hostedSessionId)?.sessionId;
+        if (sessionId === undefined || sessionId === null) {
+          count('control_released_unknown_session');
+          return;
+        }
+        const target = { sessionId, agentId: m.agentId };
+        pusher.pushUntrusted('onControlNotice', {
+          kind: 'pause_auto_released',
+          target,
+          at: m.at,
+          message: PAUSE_AUTO_RELEASED_TEXT,
+        });
+        pusher.push('onControlState', { ...target, state: 'running', pausedUntil: null });
+        return;
+      }
       case 'started':
         sessionsChanged([m.sessionId]);
         return;

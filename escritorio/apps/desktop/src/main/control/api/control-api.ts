@@ -553,6 +553,7 @@ export function createControlApi(opts: ControlApiOptions): ControlApiImpl {
         return;
       case 'setup':
         keyStatus = event.keyStatus;
+        // USO-01: `migrated` (the key came from the folder used before) is the same key: nothing to tell the user.
         if (event.keyStatus === 'restored_from_sealed') notice('key_restored');
         return;
       case 'message': {

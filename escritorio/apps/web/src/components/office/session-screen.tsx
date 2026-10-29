@@ -41,7 +41,7 @@ export function SessionScreen() {
   const id = params.get('id');
   const tab = parseSessionTab(params.get('aba'));
   if (!id) return <SessionNotFound />;
-  return <SessionBody sessionId={id} requestedTab={tab} />;
+  return <SessionBody sessionId={id} requestedTab={tab} focusPending={params.get('foco') === 'pedido'} />;
 }
 
 function SessionNotFound() {
@@ -68,9 +68,11 @@ function SessionNotFound() {
 function SessionBody({
   sessionId,
   requestedTab,
+  focusPending,
 }: {
   readonly sessionId: string;
   readonly requestedTab: SessionTab;
+  readonly focusPending: boolean;
 }) {
   const router = useRouter();
   const api = useEscritorio();
@@ -180,7 +182,7 @@ function SessionBody({
       </TabsContent>
       {hosted ? (
         <TabsContent value="console" className="min-h-0 flex-1 overflow-auto">
-          <SessionConsole sessionId={sessionId} />
+          <SessionConsole sessionId={sessionId} focusPending={focusPending} />
         </TabsContent>
       ) : null}
       <TabsContent value="metricas" className="min-h-0 flex-1 overflow-auto">

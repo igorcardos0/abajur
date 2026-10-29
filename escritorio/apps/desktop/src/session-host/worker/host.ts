@@ -21,10 +21,27 @@
 // The API key (api-key mode) exists only in the `start` command until the SDK options are built: it is registered
 // as a known secret (masking any echo), deleted from the command, and from then on lives only in `options.env`
 // inside the SDK. No field, closure, log, event, Problem or ack of this module ever holds it (SR-100, SR-102).
+//
+// Fixes of 2026-10-28 (bugs of use, lead-backend #2):
+// - USO-10: the CLI starts in `default` whatever mode was asked (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which stays on, forces
+//   it). For any other mode the host holds the first prompt, applies the mode with `setPermissionMode` (the path of
+//   "Mudar modo") and only then hands the prompt to the SDK; if `system/init` still reports another mode, it applies the
+//   mode once more right after it.
+// - USO-04: every user prompt handed to the SDK (the initial `/techlead <descrição>` and the messages of the composer)
+//   becomes a `prompt` event of the main thread, through the pipeline (redact), right after the `session_start` of the
+//   session; before `system/init` it waits for the session id.
+// - USO-08: an assistant message of the CLI with `error: "authentication_failed"` (no login, refused key) ends the
+//   session at once with `AUTH_REQUIRED` (`status.error` and `session_end.payload.error_code`); nothing after it reaches
+//   the pipeline, so the CLI's English notice never becomes a speech of the TechLead.
+// - USO-09: `pause_agent`, `resume_agent` and `stop_agent` drive the tool gate of the session (tool-gate.ts), enforced by
+//   the SDK `PreToolUse` callback and by `canUseTool`.
+// - C-17: the first `session_start` of the session carries `payload.host_session` (hosted session id, access, mode,
+//   project settings), so the main can tell the mode of an ended session after a restart.
 import { randomUUID as nodeRandomUUID } from 'node:crypto';
 
-import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options } from '@anthropic-ai/claude-agent-sdk';
 import {
+  AGENT_ID_PATTERN,
   problem,
   SESSION_ID_PATTERN,
   type HostedPermissionMode,
@@ -49,25 +66,31 @@ import {
   parseHostMessage,
   PROTOCOL_VERSION,
   type AckData,
+  type AccessMode,
   type AnswerPermissionCommand,
   type AnswerQuestionCommand,
   type Command,
   type CommandType,
   type HostMessage,
   type InterruptCommand,
+  type PauseAgentCommand,
+  type ResumeAgentCommand,
   type SendCommand,
   type SetPermissionModeCommand,
   type StartCommand,
   type StatusMessage,
+  type StopAgentCommand,
 } from '../protocol.ts';
 import { createEventPipeline, type EventPipeline } from './event-pipeline.ts';
 import { createInputQueue, type InputQueue } from './input-queue.ts';
 import {
   createInteractionBroker,
   DEFAULT_INTERACTION_TIMEOUT_MS,
+  STOPPED_BY_USER,
   type InteractionBroker,
 } from './interactions.ts';
 import { openSdkSession, type QueryFn, type SdkSession } from './sdk-adapter.ts';
+import { createToolGate, HOSTED_MAX_PAUSE_MS, type ToolGate } from './tool-gate.ts';
 
 export const DEFAULT_STOP_GRACE_MS = 10_000;
 /** Bound of a control request to the CLI (`interrupt`, `setPermissionMode`); below the manager's 10 s ack timeout. */
@@ -76,6 +99,22 @@ export const DEFAULT_CONTROL_TIMEOUT_MS = 8_000;
 export const DEFAULT_SESSION_ID_WAIT_MS = 10_000;
 /** After a forced `close()`, how long to wait for the iterator before reporting the end anyway. */
 export const DEFAULT_CLOSE_WAIT_MS = 3_000;
+/** Prompts handed to the SDK before the session id is known (USO-04); more are dropped (never the messages). */
+export const MAX_PENDING_PROMPTS = 32;
+/** USO-08: assistant `error` values that mean the CLI of the session has no usable login or key. */
+export const AUTH_ERRORS: ReadonlySet<string> = new Set([
+  'authentication_failed',
+  'oauth_org_not_allowed',
+]);
+/** USO-08: what the user can do, per access mode (PT-BR, no path: it goes into a Problem). */
+export const AUTH_REQUIRED_DETAIL: Readonly<Record<AccessMode, string>> = {
+  'claude-login':
+    'O Claude Code deste computador não está conectado. Abra um terminal, rode `claude` e use /login, ou comece o ' +
+    'projeto com a Chave da API.',
+  'api-key':
+    'O Claude recusou a chave da API desta sessão. Confira a chave em Configurações > Acesso, ou comece o projeto com o ' +
+    'login do Claude Code.',
+};
 
 export type WorkerState = 'idle' | 'running' | 'stopping' | 'stopped' | 'ended';
 type SessionState = StatusMessage['state'];
@@ -185,14 +224,31 @@ interface Session {
   readonly input: InputQueue;
   readonly broker: InteractionBroker;
   readonly pipeline: EventPipeline;
+  /** USO-09: pause / stop of the agents of this session. */
+  readonly gate: ToolGate;
+  /** USO-04: prompts handed to the SDK before the session id was known, in order. */
+  readonly prompts: PromptBuffer;
   readonly abortController: AbortController;
   readonly iteratorDone: Deferred<true>;
   readonly stopGraceMs: number;
+  readonly access: AccessMode;
+  readonly projectSettingsLoaded: boolean;
+  readonly hostedSessionId: string;
   mode: HostedPermissionMode;
   sessionId: string | null;
   turnActive: boolean;
   /** `session_end` already emitted (exactly once per session). */
   endReported: boolean;
+  /** USO-10: the mode was applied again after `system/init` (at most once). */
+  modeReapplied: boolean;
+  /** USO-08: the CLI said it has no login; the session ended with AUTH_REQUIRED. */
+  authFailed: boolean;
+}
+
+/** USO-04: prompts waiting for the session id (shared by the input queue and the session). */
+interface PromptBuffer {
+  readonly pending: string[];
+  dropped: number;
 }
 
 export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHostWorker {
@@ -307,12 +363,13 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
 
   // ------------------------------------------------------------------------------------ SDK stream
 
-  const onInit = (s: Session, m: Record<string, unknown>): void => {
-    if (s.sessionId !== null) return; // `system/init` repeats every turn
+  /** Returns `true` when this `system/init` is the first one of the session (the session id became known). */
+  const onInit = (s: Session, m: Record<string, unknown>): boolean => {
+    if (s.sessionId !== null) return false; // `system/init` repeats every turn
     const sessionId = m.session_id;
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) {
       log.warn('sdk_init_invalid', { code: 'SESSION_ID' });
-      return;
+      return false;
     }
     s.sessionId = sessionId;
     const capabilities = Array.isArray(m.capabilities)
@@ -337,36 +394,120 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     send(started);
     log.info('session_initialized', { sessionId, count: capabilities.length });
     for (const waiter of [...sessionIdWaiters]) waiter(sessionId);
+    // USO-10: the CLI reports the mode it is really in; when it is not the one asked (the apply before the first prompt
+    // failed or came late), apply it once more now.
+    const reported = shortString(m.permissionMode, 32);
+    if (reported !== undefined && reported !== s.mode && !s.modeReapplied) {
+      s.modeReapplied = true;
+      void applyMode(s, 'reapplied');
+    }
+    return true;
   };
 
+  /** USO-10: `setPermissionMode` of the mode the session was asked for. Never rejects. */
+  const applyMode = async (s: Session, kind: 'initial' | 'reapplied'): Promise<boolean> => {
+    try {
+      await withTimeout(s.sdk.setPermissionMode(s.mode), controlTimeoutMs);
+      log.info('permission_mode_applied', { kind, state: s.mode });
+      return true;
+    } catch {
+      log.warn('permission_mode_not_applied', { kind, state: s.mode, code: 'CONTROL_REQUEST' });
+      return false;
+    }
+  };
+
+  /** USO-04: the prompts handed to the SDK before the session id was known, now that it is. */
+  const flushPrompts = (s: Session): void => {
+    const sessionId = s.sessionId;
+    if (sessionId === null) return;
+    for (const prompt of s.prompts.pending.splice(0)) {
+      s.pipeline.processUserPrompt({ session_id: sessionId, prompt });
+    }
+    if (s.prompts.dropped > 0) {
+      log.warn('prompt_events_dropped', { count: s.prompts.dropped });
+      s.prompts.dropped = 0;
+    }
+  };
+
+  /** C-17: what the main needs to tell the mode of this session after a restart, on its first `session_start`. */
+  const withHostSession = (s: Session, m: Record<string, unknown>): Record<string, unknown> => ({
+    ...m,
+    host_session: {
+      hosted_session_id: s.hostedSessionId,
+      access: s.access,
+      permission_mode: s.mode,
+      project_settings_loaded: s.projectSettingsLoaded,
+    },
+  });
+
   const onSdkMessage = (s: Session, message: unknown): void => {
+    if (s.authFailed) return; // USO-08: nothing of the CLI after its login notice reaches the pipeline.
+    let processed: unknown = message;
+    let firstInit = false;
     if (isObject(message)) {
       const type = message.type;
       if (type === 'system' && message.subtype === 'init') {
-        onInit(s, message);
+        firstInit = onInit(s, message);
+        if (firstInit) processed = withHostSession(s, message);
       } else if (type === 'command_lifecycle') {
         const uuid = message.command_uuid;
         if (message.state === 'cancelled' && typeof uuid === 'string') s.input.markCancelled(uuid);
         if (message.state === 'started') s.turnActive = true;
       } else if (type === 'assistant' || type === 'user') {
         s.turnActive = true;
+        if (
+          type === 'assistant' &&
+          typeof message.error === 'string' &&
+          AUTH_ERRORS.has(message.error)
+        ) {
+          endWithAuthRequired(s);
+          return;
+        }
       } else if (type === 'result') {
         s.turnActive = s.input.size > 0;
       }
     }
-    s.pipeline.process(message);
+    s.pipeline.process(processed);
+    // The prompt goes right after the `session_start` that made the session id known (the order of the hooks).
+    if (firstInit) flushPrompts(s);
     refreshStatus();
   };
 
   /** Emits the session's `session_end` once, when its id is known. Never throws. */
-  const reportSessionEnd = (s: Session, reason: 'stopped' | 'forced' | 'ended'): void => {
+  const reportSessionEnd = (
+    s: Session,
+    reason: 'stopped' | 'forced' | 'ended',
+    errorCode?: string,
+  ): void => {
     if (s.endReported || s.sessionId === null) return;
     s.endReported = true;
-    s.pipeline.processSessionEnd({ session_id: s.sessionId, reason });
+    s.pipeline.processSessionEnd({
+      session_id: s.sessionId,
+      reason,
+      ...(errorCode === undefined ? {} : { error_code: errorCode }),
+    });
+  };
+
+  /** USO-08: the CLI has no login (or the key was refused): end now, with AUTH_REQUIRED. */
+  const endWithAuthRequired = (s: Session): void => {
+    if (state !== 'running') return;
+    s.authFailed = true;
+    state = 'ended';
+    s.gate.close();
+    s.broker.close('session_closed');
+    s.input.end();
+    s.input.failPending();
+    s.sdk.close();
+    const error = problem('AUTH_REQUIRED', { detail: AUTH_REQUIRED_DETAIL[s.access] });
+    reportSessionEnd(s, 'ended', 'AUTH_REQUIRED');
+    setStatus('ended', error);
+    log.warn('session_auth_required', { code: 'AUTH_REQUIRED', kind: s.access });
+    finish(0);
   };
 
   const endUnexpectedly = (s: Session, threw: boolean): void => {
     state = 'ended';
+    s.gate.close();
     s.broker.close('session_closed');
     s.input.end();
     s.input.failPending();
@@ -399,7 +540,17 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     if (state === 'running') endUnexpectedly(s, threw);
   };
 
-  const onStderr = (): void => {
+  let modeForcedLogged = false;
+  const onStderr = (data: string): void => {
+    // USO-10: the CLI writes that CLAUDE_CODE_SUBPROCESS_ENV_SCRUB forced the mode to `default`; logged as a code.
+    if (
+      !modeForcedLogged &&
+      typeof data === 'string' &&
+      data.includes('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB')
+    ) {
+      modeForcedLogged = true;
+      log.info('cli_permission_mode_forced', { code: 'SUBPROCESS_ENV_SCRUB' });
+    }
     stderrChunks += 1;
     // Never the content (SR-052, SR-102): only how many chunks arrived.
     if (stderrChunks === 1 || stderrChunks % 100 === 0) {
@@ -412,6 +563,21 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
   /** Builds the parts of a session. Receives no command and no options: nothing here can see the key. */
   const createParts = (projectDir: string, timeoutMs: number) => {
     const ref: { current: Session | undefined } = { current: undefined };
+    const prompts: PromptBuffer = { pending: [], dropped: 0 };
+    const gate = createToolGate({
+      now: deps.now,
+      maxPauseMs: HOSTED_MAX_PAUSE_MS,
+      onAutoRelease: (agentId) => {
+        send({
+          v: PROTOCOL_VERSION,
+          type: 'control_released',
+          agentId,
+          reason: 'pause_expired',
+          at: new Date(deps.now()).toISOString(),
+        });
+        log.info('agent_pause_expired', { kind: agentId === null ? 'main' : 'subagent' });
+      },
+    });
     const pipeline = createEventPipeline({
       now: deps.now,
       uuid: deps.uuid,
@@ -438,6 +604,8 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
         env: deps.sourceEnv,
         ...(deps.pathKind === undefined ? {} : { pathKind: deps.pathKind }),
       },
+      editRules: { env: deps.sourceEnv, projectDir },
+      gate: (agentId, signal) => gate.check(agentId, signal),
       log,
     });
     const input = createInputQueue({
@@ -446,8 +614,32 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       onStatus: (status) => {
         send({ v: PROTOCOL_VERSION, type: 'message_status', status });
       },
+      // USO-04: a prompt reached the SDK. With the session id known it becomes an event now; before, it waits.
+      onDeliver: (message) => {
+        const sessionId = ref.current?.sessionId ?? null;
+        if (sessionId !== null) {
+          pipeline.processUserPrompt({ session_id: sessionId, prompt: message.text });
+          return;
+        }
+        if (prompts.pending.length < MAX_PENDING_PROMPTS) prompts.pending.push(message.text);
+        else prompts.dropped += 1;
+      },
     });
-    return { ref, pipeline, broker, input };
+    // USO-09: every tool call of the session passes the gate first (also the ones that never ask).
+    const preToolUse: HookCallback = async (hookInput, _toolUseId, { signal }) => {
+      const raw = (hookInput as { agent_id?: unknown }).agent_id;
+      const agentId = typeof raw === 'string' && AGENT_ID_PATTERN.test(raw) ? raw : null;
+      const verdict = await gate.check(agentId, signal);
+      if (verdict === 'continue') return {};
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: STOPPED_BY_USER,
+        },
+      };
+    };
+    return { ref, pipeline, broker, input, gate, prompts, preToolUse };
   };
 
   const handleStart = (cmd: StartCommand): void => {
@@ -496,6 +688,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       executable: executable.data,
       sourceEnv: deps.sourceEnv,
       stderr: onStderr,
+      preToolUse: parts.preToolUse,
     });
     // From here on the key exists only inside `options.env` (handed to the SDK below).
     Reflect.deleteProperty(cmd, 'apiKey');
@@ -504,9 +697,12 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       nack(cmdId, built.error);
       return;
     }
-    const sdk = launch(parts.input, initialPrompt, built.data);
+    // USO-10: the CLI starts in `default` (the scrub flag forces it). Any other mode is applied BEFORE the first prompt.
+    const holdPrompt = mode !== 'default';
+    const sdk = launch(parts.input, holdPrompt ? undefined : initialPrompt, built.data);
     if (sdk === undefined) {
       parts.broker.close('session_closed');
+      parts.gate.close();
       nack(cmdId, hostUnavailable('Não foi possível iniciar o Claude Code.'));
       return;
     }
@@ -515,13 +711,20 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       input: parts.input,
       broker: parts.broker,
       pipeline: parts.pipeline,
+      gate: parts.gate,
+      prompts: parts.prompts,
       abortController,
       iteratorDone: deferred<true>(),
       stopGraceMs,
+      access: cmd.access,
+      projectSettingsLoaded: cmd.projectSettings.load,
+      hostedSessionId: cmd.hostedSessionId,
       mode,
       sessionId: null,
       turnActive: true,
       endReported: false,
+      modeReapplied: false,
+      authFailed: false,
     };
     parts.ref.current = s;
     session = s;
@@ -533,11 +736,22 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     log.info('session_starting', { state: 'running', kind: executable.data.source });
     refreshStatus();
     void consume(s);
+    if (holdPrompt) {
+      void applyMode(s, 'initial').then(() => {
+        // Whatever the outcome the session goes on (the mode is applied again after `system/init` if needed); a session
+        // stopped meanwhile gets nothing.
+        if (state === 'running' && session === s) s.input.push({ text: initialPrompt });
+      });
+    }
   };
 
-  /** Pushes the first prompt and calls `query()`. `options` (with the key) is not kept by anything here. */
-  const launch = (input: InputQueue, prompt: string, options: Options): SdkSession | undefined => {
-    input.push({ text: prompt });
+  /** Calls `query()` and pushes the first prompt unless it is held. `options` (with the key) is not kept here. */
+  const launch = (
+    input: InputQueue,
+    prompt: string | undefined,
+    options: Options,
+  ): SdkSession | undefined => {
+    if (prompt !== undefined) input.push({ text: prompt });
     try {
       return openSdkSession(deps.query, input, options);
     } catch {
@@ -602,6 +816,61 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
     else nack(cmd.cmdId, result.error);
   };
 
+  /** USO-09: pause one agent at its next tool call. */
+  const handlePauseAgent = (cmd: PauseAgentCommand): void => {
+    const s = running(cmd.cmdId);
+    if (s === undefined) return;
+    const paused = s.gate.pause(cmd.agentId, cmd.durationMs);
+    if (paused === 'stopped') {
+      nack(cmd.cmdId, problem('AGENT_ENDED', { detail: 'Este agente foi parado.' }));
+      return;
+    }
+    if (paused === 'invalid') {
+      nack(cmd.cmdId, problem('VALIDATION_FAILED', { detail: 'Duração de pausa inválida.' }));
+      return;
+    }
+    log.info('agent_paused', { kind: cmd.agentId === null ? 'main' : 'subagent' });
+    ack<'pause_agent'>(cmd.cmdId, {
+      status: 'paused',
+      maxPauseMs: HOSTED_MAX_PAUSE_MS,
+      expiresAt: new Date(paused.expiresAt).toISOString(),
+    });
+  };
+
+  /** USO-09: end the pause of one agent; its held call goes on. */
+  const handleResumeAgent = (cmd: ResumeAgentCommand): void => {
+    const s = running(cmd.cmdId);
+    if (s === undefined) return;
+    const { wasPaused } = s.gate.resume(cmd.agentId);
+    log.info('agent_resumed', { kind: cmd.agentId === null ? 'main' : 'subagent' });
+    ack<'resume_agent'>(cmd.cmdId, { status: 'running', wasPaused });
+  };
+
+  /**
+   * USO-09: stop one agent. A subagent: its pending cards and held calls are denied, and every later call of it too.
+   * The main thread: an interrupt that also cancels the queued messages (it does not start again by itself) and the
+   * denial of its pending cards and held calls; a new message from the user starts it again.
+   */
+  const handleStopAgent = async (cmd: StopAgentCommand): Promise<void> => {
+    const s = running(cmd.cmdId);
+    if (s === undefined) return;
+    const main = cmd.agentId === null;
+    let denied = s.gate.stop(cmd.agentId, !main) + s.broker.denyAgent(cmd.agentId);
+    if (main) {
+      denied += s.input.cancelPending();
+      try {
+        const receipt = await withTimeout(s.sdk.interrupt(true), controlTimeoutMs);
+        for (const uuid of receipt.cancelled) s.input.markCancelled(uuid);
+      } catch {
+        log.warn('stop_agent_interrupt_failed', { code: 'CONTROL_REQUEST' });
+        nack(cmd.cmdId, hostUnavailable('O Claude Code não respondeu ao pedido de parada.'));
+        return;
+      }
+    }
+    log.info('agent_stopped', { kind: main ? 'main' : 'subagent', count: denied });
+    ack<'stop_agent'>(cmd.cmdId, { outcome: 'stopped', denied });
+  };
+
   const handleSetPermissionMode = async (cmd: SetPermissionModeCommand): Promise<void> => {
     const s = running(cmd.cmdId);
     if (s === undefined) return;
@@ -628,7 +897,8 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
 
   const runStop = async (s: Session): Promise<void> => {
     const startedAt = deps.now();
-    // 1. Every pending card gets a deny (SR-095); 2. the local queue is dropped (SR-096).
+    // 1. Every pending card gets a deny (SR-095), held tool calls too; 2. the local queue is dropped (SR-096).
+    s.gate.close();
     const denied = s.broker.close('session_closed');
     const dropped = s.input.cancelPending();
     // 3. Interrupt the turn and cancel what the CLI already queued.
@@ -719,6 +989,15 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
         return;
       case 'stop':
         handleStop(cmd.cmdId);
+        return;
+      case 'pause_agent':
+        handlePauseAgent(cmd);
+        return;
+      case 'resume_agent':
+        handleResumeAgent(cmd);
+        return;
+      case 'stop_agent':
+        await handleStopAgent(cmd);
     }
   };
 
@@ -766,6 +1045,7 @@ export function createSessionHostWorker(deps: SessionHostWorkerDeps): SessionHos
       const s = session;
       state = 'ended';
       if (s !== undefined) {
+        s.gate.close();
         s.broker.close('session_closed');
         s.input.end();
         s.input.failPending();

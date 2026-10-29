@@ -2,9 +2,35 @@
 
 | Versão | Data | Dono | Código |
 |---|---|---|---|
-| 1.3.1 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-api, O3-CORR-2.2; 1.3: backend-async-integracoes, O2-BE-03e.2) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
+| 1.3.2 (`schema_version: 1`) | 2026-10-28 | lead-backend (backend-async-integracoes, USO-01.1; 1.3.1: backend-api, O3-CORR-2.2; 1.3: backend-async-integracoes, O2-BE-03e.2) | `packages/contracts/src/events.ts`, `normalize.ts`, `ids.ts`, `json.ts`, `agents.ts` |
 
 ## Changelog
+- **1.3.3 (2026-10-28, lead-backend #2, USO-04, USO-08, C-17, C-18)** — mudança compatível (o `schema_version` continua
+  `1`; nenhum campo estrutural novo; `dedupKey` não mudou):
+  - **`prompt` de origem `sdk`** (novo produtor, `normalizeSdkUserPrompt`, exportado de `@escritorio/contracts`): o host
+    da sessão hospedada registra cada prompt do usuário que entrega ao SDK (o `/techlead <descrição>` inicial e as
+    mensagens do compositor), thread principal, `payload: { prompt }` (a chave do `UserPromptSubmit`), logo depois do
+    `session_start` da sessão. Sem ele, sem os hooks, o TechLead virava "Visitante", a sessão ficava sem título e as
+    métricas chamavam o TechLead de "Agente principal". Dedup: `event|<event_id>` (como o do hook; com hooks também
+    rodando, a sessão hospedada tem os dois, o que não muda nenhuma métrica).
+  - **`session_end.payload.error_code`** (opcional, código em SCREAMING_SNAKE_CASE): `AUTH_REQUIRED` quando o Claude Code
+    da sessão não tem login ou recusou a chave (USO-08). O `payload` continua sem conteúdo da sessão.
+  - **`tool_start`/`question` do SDK: `payload.tool_input`** (C-18): a entrada do `tool_use` sai de `block.input` para
+    `tool_input`, a chave do `PreToolUse` que os consumidores leem (a descrição e o briefing de uma chamada `Agent`, o
+    comando de um `Bash`); o `block` fica com `type`, `id` e `name`. Movido, não copiado.
+  - **`spawned_agent_id` no resultado da chamada `Agent` do SDK** (C-18): quando o `agent_start` (`task_started`) do
+    subagente chega, o `tool_end`/`tool_error` da chamada que o lançou ganha `spawned_agent_id`, como o `PostToolUse` dos
+    hooks. O painel do lead acha a tarefa dele.
+  - **`session_start` do SDK: `payload.host_session`** (C-17): o primeiro `session_start` da sessão hospedada leva
+    `{ hosted_session_id, access, permission_mode, project_settings_loaded }`, o que o main precisa para dizer o modo de
+    uma sessão encerrada depois de reabrir o app (`getHostedSessionInfo`). Nada sensível (ids e enums).
+- **1.3.2 (2026-10-28, backend-async-integracoes, USO-01.1)** — só documentação e um arquivo novo dos hooks; nenhum schema de
+  evento mudou (o `schema_version` continua `1`):
+  - **Pasta do spool** (seção "Arquivos do spool"): `%USERPROFILE%\.abajur\spool\<AAAA-MM-DD>\`. O MSIX do Claude Desktop
+    virtualiza os arquivos que os hooks criam no `%LOCALAPPDATA%` (mesmo com a pasta real já existente), e a linha sumia.
+    O app ainda lê `%LOCALAPPDATA%\Escritorio\spool` e o spool que ficou no LocalCache dos pacotes (frente USO-01.2).
+  - **Diagnóstico dos hooks** (seção nova): o hook nunca mais descarta em silêncio; cada falha deixa uma linha só com
+    metadados em `%USERPROFILE%\.abajur\diag\<hook>.jsonl`, que o app lê para a tela de Hooks (`HooksStatus.failures`).
 - **1.3.1 (2026-10-28, backend-api, O3-CORR-2.2, QA-102)** — só documentação e um registro local; nenhum schema de evento
   mudou (o `schema_version` continua `1`):
   - **Trilha das 16 ações** (`user_action`, RF-21/SR-040): o main grava também as ações da camada IPC (cartões, sessões
@@ -114,11 +140,42 @@ Gravados pelo hook nativo `escritorio-hook.exe observe` (`packages/hooks/native/
 
 | Regra | Valor |
 |---|---|
-| Pasta | `%LOCALAPPDATA%\Escritorio\spool\<AAAA-MM-DD>\` (dia UTC do `spool_ts`); o app cria `%LOCALAPPDATA%\Escritorio\spool` antes de registrar os hooks (MSIX, `controle-pipe.md` §8) |
+| Pasta | **USO-01:** `%USERPROFILE%\.abajur\spool\<AAAA-MM-DD>\` (dia UTC do `spool_ts`), o `spool_dir` que o app grava no `escritorio-hook.json`; o app cria `%USERPROFILE%\.abajur\{spool,control,diag}` antes de registrar os hooks e recusa junction/link simbólico nelas (`HOOKS_DIR_UNSAFE`). O perfil não é virtualizado pelo MSIX do Claude Desktop; o `%LOCALAPPDATA%` é, e uma pasta que também existe na cópia privada do pacote a encobre, de modo que até arquivos novos numa pasta real que já existe vão para lá (`controle-pipe.md` §8). O app ainda lê, e esvazia, o spool antigo `%LOCALAPPDATA%\Escritorio\spool` e importa o que ficou em `%LOCALAPPDATA%\Packages\<pacote>\LocalCache\Local\Escritorio\spool` (frente USO-01.2) |
 | Nome do arquivo | `<nome>.jsonl`, com `<nome>` = o próprio `session_id` quando ele é `[A-Za-z0-9_-]{1,64}`; senão o **SHA-256** (64 hex) do `session_id`; sem `session_id` legível, `unknown` (SR-004: o nome nunca tem separador, `.` ou `:`) |
 | Rotação | um arquivo com **≥ 64 MiB** não recebe mais linhas: a linha vai para `<nome>-r2.jsonl`, depois `-r3`, … (o primeiro com < 64 MiB; até `-r9999`, acima disso o evento é descartado com o código `spool-rotate-exhausted`) |
 | Gravação | uma linha inteira por `write` em modo append + `FlushFileBuffers` |
 | Leitura | o ingestor faz tail de **todos** os `*.jsonl` da pasta do dia (inclusive os `-r<N>`); a ordem entre arquivos da mesma sessão é pelo `spool_ts` e, no empate, pelo `event_id` (UUIDv7) |
+| SEC-016 | nenhum reparse point **abaixo** de `spool_dir` é seguido: pasta do dia que é junction/symlink, ou caminho final do arquivo aberto (`GetFinalPathNameByHandleW`) diferente de `<spool_dir canônico>\<dia>\<arquivo>` → a linha não é gravada (`spool-reparse`) e vai uma linha para o diagnóstico (abaixo). O próprio `spool_dir` pode ser um link |
+
+### Diagnóstico dos hooks (USO-01)
+Escrito pelos hooks nativos (`packages/hooks/native/crates/hook-common/src/diag.rs`), lido pelo app
+(`packages/hooks/src/hook-diag.ts` → `HooksStatus.failures`, `docs/contratos/ipc.md`).
+
+| Regra | Valor |
+|---|---|
+| Pasta | `<pai do spool_dir>\diag` (com o config do app: `%USERPROFILE%\.abajur\diag`). O binário de **produção** tenta antes `%USERPROFILE%\.abajur\diag` (variável `USERPROFILE`), a única que o app lê: sem config válido ela é a única; com um config antigo (spool no AppData) a derivada do spool fica só de reserva, porque dentro do MSIX ela seria criada na cópia privada do pacote. O binário `test-args` **nunca** lê `USERPROFILE`: só a pasta derivada do `spool_dir` efetivo |
+| Arquivos | por hook (`observe`, `ctl`): `<hook>.jsonl` (falhas ativas), `<hook>.1.jsonl` (o ativo rodado ao chegar a **256 KiB**, substitui o anterior), `<hook>.resolved.jsonl` (o ativo arquivado quando o hook volta a funcionar, quando o app instala ou quando o app reescreve o config) |
+| Linha | uma por execução que falhou; chaves nesta ordem; ≤ 512 bytes com o `\n`; **nunca** payload, caminho, ambiente ou argumento: `{"schema_version":1,"ts":"2026-10-28T21:00:01.123Z","hook":"observe","code":"spool-reparse","version":"0.1.0"}` (`ts` ISO UTC com ms; `code` = `[a-z0-9_-]{1,64}`; `version` = versão do binário) |
+| Gravação | pasta criada se faltar; tem de ser diretório real (não reparse point); append + caminho final do handle conferido (como no spool); um único `write_all`, sem `FlushFileBuffers`. Falhou = tenta a próxima pasta; nenhuma deu certo = nada (stdout vazio e código 0 continuam valendo) |
+| Sucesso | observe: linha gravada no spool; ctl: handshake completo (`action-none`, `emitted-deny`, `emitted-message`). Se `<hook>.jsonl` ou `<hook>.1.jsonl` existe (2 consultas de atributo, nenhum handle), o ativo vira `<hook>.resolved.jsonl` e o `.1` é apagado (sem ativo, o `.1` vira o `resolved`) |
+| Política | **observe**: sucesso = código que começa com `observed`; neutro = `usage`; falha = todo o resto (inclusive `config-absent`, `config-ignored`, `spool-*`, `rng`, `panic`, `deadline`). **ctl**: falha = `config-absent`, `config-ignored`, `pipe-name-invalid`, `self-sid`, `key-*`, `owner-mismatch`, `server-image-not-allowed`, `server-token-sid-mismatch`, `server-appcontainer`, `server-integrity-low`, `server-hmac-mismatch`, `response-hmac-mismatch`, `rng`, `hmac`, `panic`; neutro = todo o resto (`pipe-absent`, `pipe-busy`, `deadline`, `parent-exited`, leituras do pipe…): o app fechado não é falha |
+| Leitura (app) | `<hook>.1.jsonl` + `<hook>.jsonl`, no máximo 256 KiB + 4 KiB de cada um, pelo fim (a primeira linha cortada é descartada); parse estrito (a linha tem de ser exatamente o formato acima; outra = ignorada); `count` = linhas válidas, `since` = menor `ts`, `lastAt` = maior `ts`, `reason` = tabela abaixo aplicada ao `code` da **última** linha. Pasta ausente, que não é diretório ou que é reparse point = sem falha. O `code` cru só vai para o diagnóstico do main (`hook_failure:<hook>:<code>`), nunca para a tela |
+
+| `reason` (`HOOK_FAILURE_REASONS`) | hook | códigos crus |
+|---|---|---|
+| `config_missing` | observe, ctl | `config-absent` |
+| `config_invalid` | observe, ctl | `config-ignored`, `spool-dir-unset` (observe), `pipe-name-invalid` (ctl) |
+| `spool_redirected` | observe | `spool-reparse`, `spool-path` |
+| `spool_unwritable` | observe | `spool-dir`, `spool-dir-invalid`, `spool-open`, `spool-write`, `spool-sync` |
+| `spool_full` | observe | `spool-rotate-exhausted` |
+| `key_mismatch` | ctl | `server-hmac-mismatch`, `response-hmac-mismatch` |
+| `key_unreadable` | ctl | `key-unreadable`, `key-owner-mismatch`, `key-acl-weak`, `key-security-query` |
+| `server_refused` | ctl | `server-image-not-allowed`, `owner-mismatch`, `server-token-sid-mismatch`, `server-appcontainer`, `server-integrity-low` |
+| `internal` | os dois | qualquer outro código gravado (`rng`, `hmac`, `self-sid`, `panic`, `deadline`, …) e um código de um hook no arquivo do outro |
+
+Limite conhecido: com o `spool_dir` inteiro numa pasta **nova** do `%LOCALAPPDATA%` virtualizado, o `spool_dir` canônico também
+fica na cópia privada do pacote, a checagem SEC-016 não vê diferença e o hook grava (`observed`) onde o app não lê — sem
+linha de diagnóstico. Por isso o `spool_dir` saiu do AppData (medido com o teste opcional `msix_virtualisation_probe`).
 
 ## Evento normalizado (`NormalizedEventSchema`)
 Objeto **estrito** (campos desconhecidos rejeitados); só `payload` é tolerante. União discriminada por `kind`: os observados
@@ -193,9 +250,9 @@ O callback programático do SDK (`options.hooks`) recebe o mesmo formato (spike 
 | Mensagem | Eventos | Observações (payloads reais em `tests/fixtures/spike/payloads/sdk/`) |
 |---|---|---|
 | `system/init` | `session_start` | repete **a cada turno** no modo streaming (g4): ver deduplicação |
-| `assistant` | um `tool_start` (ou `question`) por bloco `tool_use` + um `usage` se houver `message.usage` | `agent_id`/`agent_type` = `agent_id`/`subagent_type` da mensagem (só em subagentes, junto com `parent_tool_use_id`) |
+| `assistant` | um `tool_start` (ou `question`) por bloco `tool_use` + um `usage` se houver `message.usage` | `agent_id`/`agent_type` = `agent_id`/`subagent_type` da mensagem (só em subagentes, junto com `parent_tool_use_id`); a entrada do bloco vai em `payload.tool_input` (1.3.3, C-18) |
 | `user` com `tool_result` | um `tool_end` (ou `tool_error` se `is_error`) por bloco | o nome da ferramenta não vem no bloco: junta-se pelo `tool_use_id` |
-| `user` só com texto | — (`skipped: "user_text"`) | eco do prompt do host e "[Request interrupted by user]"; o prompt é registrado pelo app (`user_action`) e pelo `UserPromptSubmit` |
+| `user` só com texto | — (`skipped: "user_text"`) | eco do prompt do host e "[Request interrupted by user]"; o prompt é registrado pelo host com `normalizeSdkUserPrompt` (1.3.3, ver abaixo), pelo app (`user_action`) e pelo `UserPromptSubmit` |
 | `result` | `stop` com `duration_ms` | `usage`, `modelUsage`, `total_cost_usd` são **cumulativos por sessão** (g4) e ficam só no `payload` — nunca em `usage` |
 | `system/task_started` (`task_type: "local_agent"` ou com `subagent_type`) | `agent_start` | `agent_id` = `task_id`, `parent_agent_id` = `parent_task_id`, `tool_use_id` do `Agent` |
 | `system/task_notification` (`task_id` de agente) | `agent_end` | `duration_ms` = `usage.duration_ms` |
@@ -207,6 +264,15 @@ O callback programático do SDK (`options.hooks`) recebe o mesmo formato (spike 
 
 `normalizeSdkPermissionRequest` transforma um `canUseTool(toolName, input, { toolUseID, requestId, agentID })` em
 `permission_request` (ou `question` para `AskUserQuestion`), `source: "sdk"`.
+
+#### Prompt da sessão hospedada (`normalizeSdkUserPrompt`, 1.3.3)
+O stream do SDK não traz o prompt do usuário como evento (o eco `user` é ignorado) e, sem os hooks, não há
+`UserPromptSubmit`. O host (`session-host/worker/host.ts`) registra cada texto que entrega ao SDK, no momento em que o SDK o
+pega da fila de entrada: o prompt inicial `/techlead <descrição>` e as mensagens do compositor ao agente principal. Evento
+`prompt`, `source: "sdk"`, **sem `agent_id`**, `payload: { prompt }`, pelo mesmo `redact` + schema dos demais. Antes do
+`system/init` (sem `session_id`) o prompt espera e sai logo depois do `session_start` da sessão, na ordem dos hooks
+(`SessionStart` → `UserPromptSubmit`). É o que faz o agente principal virar TechLead (o prompt começa com `/techlead`) e dá
+título à sessão (`first_prompt`). Uma mensagem cancelada antes de o SDK pegá-la não vira evento.
 
 #### Fim da sessão hospedada (`normalizeSdkSessionEnd`, v1.3)
 O SDK não manda mensagem de fim de sessão. Quem gera o `session_end` (`source: "sdk"`, thread principal: **sem
@@ -220,6 +286,9 @@ ingestor como `sdk`; o banco passa a sessão a `ended` (`statusOf`).
 | `forced` | host | o SDK não terminou dentro do prazo da parada e foi finalizado (`close()` + `abort`) |
 | `ended` | host | o iterador do SDK terminou ou falhou sozinho, ou o host caiu num erro não tratado (`crash()`) |
 | `host_exited` | manager do main (`session-host/manager.ts`), reserva | o processo do host saiu (crash, `kill()`, `dispose` que mata o filho) **sem** ter enviado `session_end`; `project_dir` = pasta da sessão do `start` |
+
+`payload.error_code` (1.3.3, opcional): `AUTH_REQUIRED` com `reason: "ended"` quando o CLI respondeu sem login ou com a
+chave recusada (`error: "authentication_failed"` numa mensagem do assistente; USO-08). Só um código, nunca uma mensagem.
 
 Ordem no canal do host: `event{session_end}` → (`fatal`) → `status` terminal (`stopped`/`ended`) → `exited`. O manager
 marca no registro quando vê um `session_end` vindo do host e, nesse caso, não manda a reserva; mensagens que chegam depois
@@ -293,9 +362,12 @@ para os `user_action` que o main manda ao ingestor; um evento que o contrato rec
 
 ## O que vai no `payload`
 - Hook: o stdin inteiro (já mascarado pelo hook, REC-06).
-- SDK: para `tool_*`/`question`, `{ block, uuid, parent_tool_use_id, agent_id?, subagent_type? }`; para os demais, a mensagem
-  inteira. Para `permission_request`/`question` do `canUseTool`: `{ toolName, input, toolUseID, requestId, agentID }`.
-  Para o `session_end` da sessão hospedada (v1.3): só `{ reason }`.
+- SDK: para `tool_*`/`question`, `{ block, uuid, parent_tool_use_id, agent_id?, subagent_type? }`, e no `tool_start`/
+  `question` a entrada do `tool_use` em `tool_input` (1.3.3: o `block` fica com `type`, `id`, `name`); para os demais, a
+  mensagem inteira (o primeiro `session_start` da sessão hospedada com `host_session`, 1.3.3). Para
+  `permission_request`/`question` do `canUseTool`: `{ toolName, input, toolUseID, requestId, agentID }`. Para o
+  `session_end` da sessão hospedada (v1.3): `{ reason }` e, se houver, `error_code` (1.3.3). Para o `prompt` da sessão
+  hospedada (1.3.3): `{ prompt }`.
 - Transcript: a linha inteira.
 
 ## Depois do normalizador: `redact` e campos estruturais (SR-064)

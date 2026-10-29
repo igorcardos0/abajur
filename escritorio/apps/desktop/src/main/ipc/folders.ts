@@ -4,6 +4,9 @@
 // session runs and returns only names and masked commands (never `env` values or file contents).
 // O2-BE-03d: every settings key that runs something (`apiKeyHelper`, `statusLine`, `*Helper`, any `command`...) and
 // the command/args/url of each MCP server are listed too, masked; an unknown top-level key fails the inspection closed.
+// USO-06: the documented DATA keys (`model`, `language`, `outputStyle`...) with text are listed apart, in `otherSettings`
+// ("Outras configurações"), no longer as hooks that run commands; a data key that holds a `command`/`*Helper` anywhere
+// inside stays with the executable ones, and every rule that failed the inspection closed still does.
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -128,6 +131,8 @@ interface Collected {
    * O2-BE-03d). `event` is the hook event, the settings key path (`statusLine`, `sandbox.x.command`) or `mcp:<name>`.
    */
   hooks: FolderInspection['hooks'];
+  /** USO-06: documented data keys with text (setting name + masked value); they run nothing. */
+  otherSettings: NonNullable<FolderInspection['otherSettings']>;
   mcpServers: FolderInspection['mcpServers'];
   allowRules: FolderInspection['allowRules'];
   envNames: FolderInspection['envNames'];
@@ -442,6 +447,44 @@ function pushExecutable(file: SettingsFile, label: string, value: JsonValue, c: 
 }
 
 /**
+ * USO-06: one data setting, shown whole in `otherSettings` (same masking and the same fail-closed limits as an
+ * executable line: a value that does not fit, or a list over the limit, makes the inspection incomplete).
+ */
+function pushSetting(file: SettingsFile, key: string, value: JsonValue, c: Collected): void {
+  const described = describeValue(value);
+  const shown = described.text.length === 0 ? '(vazio)' : described.text;
+  if (!described.complete || Array.from(shown).length > MAX_COMMAND) c.incomplete = true;
+  if (c.otherSettings.length >= MAX_INSPECTION_ITEMS) {
+    c.truncated = true;
+    c.incomplete = true;
+    return;
+  }
+  c.otherSettings.push({ file, name: masked(key, 64), value: masked(shown, MAX_COMMAND) });
+}
+
+/**
+ * USO-06: a `command`/`commands`/`*Helper` key anywhere inside `value` (it would run something even under a data key).
+ * A value too deep or too big to walk counts as having one: it goes with the executable lines and fails closed.
+ */
+function hasExecutableField(value: JsonValue): boolean {
+  let nodes = 0;
+  const walk = (v: JsonValue, depth: number): boolean => {
+    nodes += 1;
+    if (depth > MAX_WALK_DEPTH || nodes > MAX_WALK_NODES) return true;
+    if (Array.isArray(v)) return v.some((item) => walk(item, depth + 1));
+    if (v !== null && typeof v === 'object') {
+      return Object.keys(v).some((key) => {
+        if (isExecutableField(key)) return true;
+        const child = v[key];
+        return child !== undefined && walk(child, depth + 1);
+      });
+    }
+    return false;
+  };
+  return walk(value, 0);
+}
+
+/**
  * True when `value` holds a string anywhere (a name, a path, a program, a URL...). Data keys with strings are shown
  * whole (general rule of the O2-BE-03d review); only booleans, numbers and null stay out of the dialog. A value too deep
  * or too big to walk counts as "has strings", so it is shown and its cut line fails closed.
@@ -477,7 +520,9 @@ function collectOtherKeys(file: SettingsFile, json: JsonObject, c: Collected): v
       pushExecutable(file, key, value, c);
       c.incomplete = true;
     } else if (DATA_SETTING_KEYS.has(key)) {
-      if (hasStringLeaf(value)) pushExecutable(file, key, value, c);
+      // USO-06: data with text is shown as data; a `command`/`*Helper` inside it is shown as something that runs.
+      if (hasExecutableField(value)) pushExecutable(file, key, value, c);
+      else if (hasStringLeaf(value)) pushSetting(file, key, value, c);
     } else {
       pushUnknownKey(file, key, c);
     }
@@ -655,6 +700,7 @@ export async function inspectFolder(
 ): Promise<FolderInspection> {
   const c: Collected = {
     hooks: [],
+    otherSettings: [],
     mcpServers: [],
     allowRules: [],
     envNames: [],
@@ -693,6 +739,7 @@ export async function inspectFolder(
     commands,
     skills,
     truncated: c.truncated,
+    otherSettings: c.otherSettings,
   };
   if (c.incomplete) INCOMPLETE.add(inspection);
   return inspection;

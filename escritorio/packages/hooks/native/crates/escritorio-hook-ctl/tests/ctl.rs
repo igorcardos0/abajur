@@ -244,6 +244,8 @@ fn run(exe: &str, args: &[String], input: &[u8], lad: &Tmp) -> Out {
     let mut child = Command::new(exe)
         .args(args)
         .env("LOCALAPPDATA", &lad.0)
+        // Nunca o perfil real (o binário com test-args nem lê a variável; o de produção usaria para o diagnóstico).
+        .env("USERPROFILE", lad.path("home"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -586,9 +588,10 @@ fn parent_death_ends_the_client() {
             .join(r"tests\fixtures\spike\payloads\hooks\PreToolUse.main-bash.json")
             .to_string_lossy(),
         "lad": t.0.to_string_lossy(),
+        "home": t.path("home").to_string_lossy(),
     });
     let script = "const s=JSON.parse(process.argv[process.argv.length-1]);\
-        const c=require('child_process').spawn(s.exe,s.args,{stdio:['pipe','ignore','ignore'],env:{...process.env,LOCALAPPDATA:s.lad}});\
+        const c=require('child_process').spawn(s.exe,s.args,{stdio:['pipe','ignore','ignore'],windowsHide:true,env:{...process.env,LOCALAPPDATA:s.lad,USERPROFILE:s.home}});\
         c.stdin.end(require('fs').readFileSync(s.payload));\
         process.stdout.write(c.pid+'\\n');setInterval(()=>{},1000);";
     let mut parent = Command::new("node")
@@ -622,6 +625,80 @@ fn parent_death_ends_the_client() {
         s.wait_log("client-closed", Duration::from_secs(2)),
         "{}",
         s.log()
+    );
+}
+
+// ---------------------------------------------------------------------------------------------- diagnóstico (USO-01)
+
+/// Linhas de `<diag>\ctl.jsonl` (ou outro arquivo): 5 chaves na ordem do §5, `hook` = ctl, só metadados.
+fn diag_codes(file: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut codes = Vec::new();
+    for l in text.lines() {
+        assert!(l.len() < 512, "{l}");
+        assert!(l.starts_with("{\"schema_version\":1,\"ts\":\""), "{l}");
+        assert!(l.contains("\",\"hook\":\"ctl\",\"code\":\""), "{l}");
+        assert!(!l.contains('\\'), "a path in {l}");
+        let v: serde_json::Value = serde_json::from_str(l).unwrap();
+        assert_eq!(v.as_object().unwrap().len(), 5, "{l}");
+        assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+        codes.push(v["code"].as_str().unwrap().to_string());
+    }
+    codes
+}
+
+#[test]
+fn diag_records_a_wrong_key_archives_on_handshake_and_ignores_pipe_absent() {
+    let _g = serial();
+    let t = Tmp::new("diag");
+    let spool = t.s("spool");
+    let extra = ["--spool-dir", spool.as_str()];
+    let diag = t.path("diag");
+    let input = payload("PreToolUse.main-bash.json");
+    // Servidor ausente (o app fechado) não é falha: nada gravado.
+    ctl(&t, &extra, &input).silent("pipe-absent");
+    assert!(!diag.exists());
+    // Chave errada: falha gravada em <pai do spool>\diag\ctl.jsonl.
+    write_key(&t);
+    let s = start_server(&t, &["--mode", "pass", "--key-mode", "random"]);
+    ctl(&t, &extra, &input).silent("server-hmac-mismatch");
+    ctl(&t, &extra, &input).silent("server-hmac-mismatch");
+    drop(s);
+    assert_eq!(
+        diag_codes(&diag.join("ctl.jsonl")),
+        ["server-hmac-mismatch", "server-hmac-mismatch"]
+    );
+    // Servidor com a chave certa: o handshake completo (action-none) arquiva.
+    let _s = start_server(&t, &["--mode", "pass"]);
+    ctl(&t, &extra, &input).silent("action-none");
+    assert!(!diag.join("ctl.jsonl").exists());
+    assert_eq!(
+        diag_codes(&diag.join("ctl.resolved.jsonl")),
+        ["server-hmac-mismatch", "server-hmac-mismatch"]
+    );
+    // O observe não tem nada aqui; o binário de teste nunca usa USERPROFILE.
+    assert!(!diag.join("observe.jsonl").exists());
+    assert!(!t.path("home").exists());
+}
+
+#[test]
+fn diag_default_folder_follows_the_default_spool_and_deadline_is_neutral() {
+    let _g = serial();
+    let t = Tmp::new("diagdef");
+    write_key(&t);
+    // Sem --spool-dir: o padrão de teste é %LOCALAPPDATA%\Escritorio\spool → diag em %LOCALAPPDATA%\Escritorio\diag.
+    let _s = start_server(&t, &["--mode", "hold", "--key-mode", "random"]);
+    ctl(&t, &[], &payload("PreToolUse.main-bash.json")).silent("deadline");
+    assert!(!t.path(r"Escritorio\diag").exists(), "deadline of the ctl is neutral");
+    drop(_s);
+    let mut args = client_args(&t);
+    let i = args.iter().position(|a| a == "--allow").unwrap();
+    args[i + 1] = r"C:\Windows\System32\cmd.exe".into();
+    let _s2 = start_server(&t, &["--mode", "deny"]);
+    run(EXE, &args, &payload("PreToolUse.main-bash.json"), &t).silent("server-image-not-allowed");
+    assert_eq!(
+        diag_codes(&t.path(r"Escritorio\diag\ctl.jsonl")),
+        ["server-image-not-allowed"]
     );
 }
 

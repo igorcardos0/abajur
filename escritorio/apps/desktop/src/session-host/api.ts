@@ -19,10 +19,12 @@ import { fromZodError, internalError, validationFailed } from './errors.ts';
 import type { SessionHostManager, SessionRef, StartResult } from './manager.ts';
 import { checkForbiddenModeField } from './permission-mode.ts';
 import {
+  AgentInputSchema,
   AnswerPermissionInputSchema,
   AnswerQuestionInputSchema,
   InterruptInputSchema,
   parseStartInput,
+  PauseAgentInputSchema,
   SetPermissionModeInputSchema,
   type AckData,
   type StartInputSchema,
@@ -40,9 +42,7 @@ const exactlyOneRef = {
   params: { path: ['hostedSessionId'], message: 'exactly one of hostedSessionId / sessionId' },
 };
 
-const StopInputSchema = z
-  .strictObject(refShape)
-  .refine(exactlyOneRef.check, exactlyOneRef.params);
+const StopInputSchema = z.strictObject(refShape).refine(exactlyOneRef.check, exactlyOneRef.params);
 const SendApiInputSchema = z
   .strictObject({ ...refShape, text: AgentMessageTextSchema })
   .refine(exactlyOneRef.check, exactlyOneRef.params);
@@ -55,12 +55,18 @@ const AnswerQuestionApiInputSchema = z
 const AnswerPermissionApiInputSchema = z
   .strictObject({ ...refShape, ...AnswerPermissionInputSchema.shape })
   .refine(exactlyOneRef.check, exactlyOneRef.params)
-  .refine(
-    (v) => v.decision !== 'allow_session' || v.sessionRuleConfirmedByMain === true,
-    { path: ['sessionRuleConfirmedByMain'], message: 'required for allow_session' },
-  );
+  .refine((v) => v.decision !== 'allow_session' || v.sessionRuleConfirmedByMain === true, {
+    path: ['sessionRuleConfirmedByMain'],
+    message: 'required for allow_session',
+  });
 const SetPermissionModeApiInputSchema = z
   .strictObject({ ...refShape, ...SetPermissionModeInputSchema.shape })
+  .refine(exactlyOneRef.check, exactlyOneRef.params);
+const PauseAgentApiInputSchema = z
+  .strictObject({ ...refShape, ...PauseAgentInputSchema.shape })
+  .refine(exactlyOneRef.check, exactlyOneRef.params);
+const AgentApiInputSchema = z
+  .strictObject({ ...refShape, ...AgentInputSchema.shape })
   .refine(exactlyOneRef.check, exactlyOneRef.params);
 
 export type SessionAddress = z.input<typeof StopInputSchema>;
@@ -69,6 +75,8 @@ export type InterruptApiInput = z.input<typeof InterruptApiInputSchema>;
 export type AnswerQuestionApiInput = z.input<typeof AnswerQuestionApiInputSchema>;
 export type AnswerPermissionApiInput = z.input<typeof AnswerPermissionApiInputSchema>;
 export type SetPermissionModeApiInput = z.input<typeof SetPermissionModeApiInputSchema>;
+export type PauseAgentApiInput = z.input<typeof PauseAgentApiInputSchema>;
+export type AgentApiInput = z.input<typeof AgentApiInputSchema>;
 /** Everything `start` accepts (no key and no ids: the manager fetches the key and makes the ids). */
 export type StartApiInput = z.input<typeof StartInputSchema>;
 
@@ -81,8 +89,15 @@ export interface SessionHostApi {
   answerPermission(input: AnswerPermissionApiInput): Promise<Result<AckData<'answer_permission'>>>;
   setPermissionMode(
     input: SetPermissionModeApiInput,
-  ): Promise<Result<{ readonly outcome: 'applied'; readonly mode: AckData<'set_permission_mode'>['mode'] }>>;
+  ): Promise<
+    Result<{ readonly outcome: 'applied'; readonly mode: AckData<'set_permission_mode'>['mode'] }>
+  >;
   stop(input: SessionAddress): Promise<Result<{ readonly outcome: 'stopped' }>>;
+  /** USO-09: pause one agent of the session at its next tool call (at most 565 s, then it goes on by itself). */
+  pauseAgent(input: PauseAgentApiInput): Promise<Result<AckData<'pause_agent'>>>;
+  resumeAgent(input: AgentApiInput): Promise<Result<AckData<'resume_agent'>>>;
+  /** Subagent: its next calls are denied. Main thread: interrupted, queued messages cancelled. */
+  stopAgent(input: AgentApiInput): Promise<Result<AckData<'stop_agent'>>>;
 }
 
 function parse<S extends z.ZodType>(schema: S, raw: unknown): Result<z.output<S>> {
@@ -96,7 +111,10 @@ function parse<S extends z.ZodType>(schema: S, raw: unknown): Result<z.output<S>
   }
 }
 
-function refOf(v: { hostedSessionId?: string | undefined; sessionId?: string | undefined }): SessionRef {
+function refOf(v: {
+  hostedSessionId?: string | undefined;
+  sessionId?: string | undefined;
+}): SessionRef {
   return { hostedSessionId: v.hostedSessionId, sessionId: v.sessionId };
 }
 
@@ -130,7 +148,10 @@ export function createSessionHostApi(manager: SessionHostManager): SessionHostAp
       run(SendApiInputSchema, input, (v) => manager.send(refOf(v), { text: v.text })),
     interrupt: (input) =>
       run(InterruptApiInputSchema, input, (v) =>
-        manager.interrupt(refOf(v), v.cancelQueued === undefined ? {} : { cancelQueued: v.cancelQueued }),
+        manager.interrupt(
+          refOf(v),
+          v.cancelQueued === undefined ? {} : { cancelQueued: v.cancelQueued },
+        ),
       ),
     answerQuestion: (input) =>
       run(AnswerQuestionApiInputSchema, input, (v) => {
@@ -154,5 +175,14 @@ export function createSessionHostApi(manager: SessionHostManager): SessionHostAp
       });
     },
     stop: (input) => run(StopInputSchema, input, (v) => manager.stop(refOf(v))),
+    pauseAgent: (input) =>
+      run(PauseAgentApiInputSchema, input, (v) => {
+        const { hostedSessionId, sessionId, ...payload } = v;
+        return manager.pauseAgent({ hostedSessionId, sessionId }, payload);
+      }),
+    resumeAgent: (input) =>
+      run(AgentApiInputSchema, input, (v) => manager.resumeAgent(refOf(v), { agentId: v.agentId })),
+    stopAgent: (input) =>
+      run(AgentApiInputSchema, input, (v) => manager.stopAgent(refOf(v), { agentId: v.agentId })),
   };
 }

@@ -8,7 +8,8 @@
 //   1. API key store `open()`                 4. notifier (fed by the ingestor and by the host)
 //   2. ingestor `start()`                     5. control `user_action` -> ingestor (`app`)
 //   3. transcripts + session documents        6. session host bridge (`event` -> ingestor `sdk`, cards -> notifier)
-//   7. audit trail (ingestor `app` + `<dataDir>/audit/app-actions.jsonl`) and `registerIpc` with every dependency
+//   7. audit trail (ingestor `app` + `<dataDir>/audit/app-actions.jsonl`), hooks configuration with its start-up
+//      `reconcile` (USO-01, awaited with a 5 s ceiling) and `registerIpc` with every dependency
 // Whatever fails becomes `warn('<code>')` (no data) and the app keeps what came up: a failed host => HOST_UNAVAILABLE
 // for hosted sessions, a failed ingestor => its queries answer with problems, and so on.
 //
@@ -58,6 +59,14 @@ export interface RuntimeElectron<
 export interface RuntimeOptions<W extends BrowserWindowLike = BrowserWindowLike> {
   /** `%LOCALAPPDATA%\Escritorio` (`resolveControlDataDir`), a temporary folder in tests. */
   readonly dataDir: string;
+  /**
+   * USO-01: `%USERPROFILE%\.abajur` (`resolveHooksDataPaths`), a temporary folder in tests: the spool and the control
+   * key of the hooks, outside the AppData that MSIX virtualises. Required: a runtime that forgot it would read only the
+   * old spool, which the hooks of Claude Desktop never reach.
+   */
+  readonly hooksDir: string;
+  /** USO-01: `%LOCALAPPDATA%\Packages` (spools left in MSIX packages, imported once); absent = no import. */
+  readonly packagesDir?: string;
   /** Default `<dataDir>\escritorio.db`. */
   readonly databasePath?: string;
   /** Folder of the SQL migrations (the bundled default of @escritorio/db points at an empty folder, see the report). */
@@ -78,6 +87,8 @@ export interface RuntimeOptions<W extends BrowserWindowLike = BrowserWindowLike>
     /** `app.isPackaged`: picks the text of the `HOOKS_BINARIES_MISSING` problem (reinstall vs. build commands). */
     readonly packaged?: boolean;
   } | null;
+  /** Test seam: this hooks configuration instead of the one built from `hooks` (`createHooksConfig`). */
+  readonly hooksConfig?: HooksConfig;
   readonly electron: RuntimeElectron<W>;
   readonly getMainWindow: () => W | null;
   /** Main window visible, not minimized and focused (notifications: toast in the app vs. Windows notification). */
@@ -149,6 +160,42 @@ function withTimeout(work: Promise<unknown>, ms: number, onTimeout: () => void):
         resolve();
       },
     );
+  });
+}
+
+/** Ceiling of the start-up reconciliation of the hooks configuration (USO-01). */
+export const HOOKS_RECONCILE_LIMIT_MS = 5_000;
+
+/**
+ * USO-01: `hooks.reconcile()` once, awaited with a ceiling of {@link HOOKS_RECONCILE_LIMIT_MS}. The outcome becomes
+ * `hooks:reconcile:<outcome>`; a problem, a rejection or the ceiling become `hooks:reconcile_failed`. Codes only; never
+ * throws, never blocks the start for longer than the ceiling.
+ */
+async function reconcileHooks(hooks: HooksConfig, warn: (code: string) => void): Promise<void> {
+  if (hooks.reconcile === undefined) return;
+  // One code only: whichever comes first, the answer or the ceiling (a late answer is not reported).
+  let reported = false;
+  const report = (code: string): void => {
+    if (reported) return;
+    reported = true;
+    warn(code);
+  };
+  let work: Promise<unknown>;
+  try {
+    work = hooks.reconcile().then(
+      (result) => {
+        report(result.ok ? `hooks:reconcile:${result.data.outcome}` : 'hooks:reconcile_failed');
+      },
+      () => {
+        report('hooks:reconcile_failed');
+      },
+    );
+  } catch {
+    report('hooks:reconcile_failed');
+    return;
+  }
+  await withTimeout(work, HOOKS_RECONCILE_LIMIT_MS, () => {
+    report('hooks:reconcile_failed');
   });
 }
 
@@ -228,6 +275,8 @@ export async function startRuntime<W extends BrowserWindowLike>(
   // 2. Ingestor.
   const ingest = createIngestService({
     dataDir: options.dataDir,
+    hooksDir: options.hooksDir,
+    ...(options.packagesDir === undefined ? {} : { packagesDir: options.packagesDir }),
     databasePath: options.databasePath ?? path.join(options.dataDir, 'escritorio.db'),
     ...(options.migrationsDir === undefined ? {} : { migrationsDir: options.migrationsDir }),
     mode: options.ingestMode,
@@ -425,17 +474,23 @@ export async function startRuntime<W extends BrowserWindowLike>(
     warn: sub('audit'),
   });
   const hooks: HooksConfig =
-    options.hooks === null
+    options.hooksConfig ??
+    (options.hooks === null
       ? unavailableHooks()
       : createHooksConfig({
           settingsPath: options.hooks.settingsPath,
           binDir: options.hooks.binDir,
           ...(options.hooks.sourceDir === undefined ? {} : { sourceDir: options.hooks.sourceDir }),
           dataDir: options.dataDir,
+          // USO-01 (`HooksConfigOptions.hooksDir`, front USO-01.1): `escritorio-hook.json` points the hooks here.
+          hooksDir: options.hooksDir,
           appExePath: options.hooks.appExePath,
           ...(options.hooks.packaged === undefined ? {} : { packaged: options.hooks.packaged }),
           warn: sub('hooks'),
-        });
+        }));
+  // USO-01: before the IPC answers, an `escritorio-hook.json` that an update of the app removed (or that points at the
+  // old folders) is written again, so the hooks of the sessions already open keep reporting. Bounded and never fatal.
+  await reconcileHooks(hooks, warn);
   const registration = registerIpc<W>({
     ingest,
     documents,

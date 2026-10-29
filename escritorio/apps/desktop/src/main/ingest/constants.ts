@@ -15,6 +15,11 @@ export const OVERSIZE_SCAN_BYTES = 64 * 1024;
 export const READ_CHUNK_BYTES = 1024 * 1024;
 /** Periodic scan of the spool, the fallback of `fs.watch` (well under RNF-02). */
 export const SCAN_INTERVAL_MS = 250;
+/**
+ * USO-01: spacing of the scans of the spools left inside MSIX packages (spool-roots.ts, read only, no `fs.watch`): a
+ * hook still writing there (a Claude Desktop session started before the hooks were reconfigured) shows within this time.
+ */
+export const IMPORT_SCAN_EVERY_MS = 60_000;
 /** Spool files consumed and idle for this long are deleted (SR-048). */
 export const CLEANUP_IDLE_MS = 10 * 60 * 1000;
 /** How often the idle loop looks for spool files to delete. */

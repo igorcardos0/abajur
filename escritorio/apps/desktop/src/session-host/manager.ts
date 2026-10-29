@@ -55,9 +55,11 @@ import {
   type ForwardedMessage,
   type HostMessage,
   type InterruptCommand,
+  type PauseAgentCommand,
   type SendCommand,
   type SetPermissionModeCommand,
   type StartInput,
+  type StopAgentCommand,
 } from './protocol.ts';
 
 // ------------------------------------------------------------------------------- injected surface
@@ -166,6 +168,9 @@ export type InterruptPayload = Pick<InterruptCommand, 'cancelQueued'>;
 export type AnswerQuestionPayload = Omit<AnswerQuestionCommand, 'v' | 'type' | 'cmdId'>;
 export type AnswerPermissionPayload = Omit<AnswerPermissionCommand, 'v' | 'type' | 'cmdId'>;
 export type SetPermissionModePayload = Omit<SetPermissionModeCommand, 'v' | 'type' | 'cmdId'>;
+/** USO-09: pause / resume / stop of one agent of the session (`agentId: null` = the main thread). */
+export type PauseAgentPayload = Omit<PauseAgentCommand, 'v' | 'type' | 'cmdId'>;
+export type AgentPayload = Omit<StopAgentCommand, 'v' | 'type' | 'cmdId'>;
 
 export interface SessionHostManager {
   start(input: StartInput): Promise<Result<StartResult>>;
@@ -183,6 +188,9 @@ export interface SessionHostManager {
     ref: SessionRef,
     payload: SetPermissionModePayload,
   ): Promise<Result<AckData<'set_permission_mode'>>>;
+  pauseAgent(ref: SessionRef, payload: PauseAgentPayload): Promise<Result<AckData<'pause_agent'>>>;
+  resumeAgent(ref: SessionRef, payload: AgentPayload): Promise<Result<AckData<'resume_agent'>>>;
+  stopAgent(ref: SessionRef, payload: AgentPayload): Promise<Result<AckData<'stop_agent'>>>;
   /** Resolves `{ outcome: "stopped" }` after the process is gone (killed if it did not leave on its own). */
   stop(ref: SessionRef): Promise<Result<{ readonly outcome: 'stopped' }>>;
   list(): readonly SessionInfo[];
@@ -781,6 +789,17 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
     return result;
   }
 
+  /** USO-09: one command of the tool gate of the session. */
+  async function agentCommand<T extends 'pause_agent' | 'resume_agent' | 'stop_agent'>(
+    ref: SessionRef,
+    type: T,
+    payload: Record<string, unknown>,
+  ): Promise<Result<AckData<T>>> {
+    const rec = activeRecord(ref);
+    if ('code' in rec) return { ok: false, error: rec };
+    return call(rec, type, omitUndefined(payload));
+  }
+
   // -------------------------------------------------------------------------------------- stop
 
   async function runStop(rec: SessionRecord): Promise<Result<{ readonly outcome: 'stopped' }>> {
@@ -860,6 +879,9 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
     answerQuestion,
     answerPermission,
     setPermissionMode,
+    pauseAgent: (ref, payload) => agentCommand(ref, 'pause_agent', { ...payload }),
+    resumeAgent: (ref, payload) => agentCommand(ref, 'resume_agent', { ...payload }),
+    stopAgent: (ref, payload) => agentCommand(ref, 'stop_agent', { ...payload }),
     stop,
     list: () =>
       [...records.values()]

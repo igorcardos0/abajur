@@ -24,8 +24,12 @@ export interface KeySealer {
   unseal(sealed: Buffer): Promise<string>;
 }
 
+/**
+ * `migrated` (USO-01): the folder had no usable key and it came from `legacyDir` (the folder of the versions before
+ * USO-01), written to the folder through the same safe path as a new key. The old files are left in place.
+ */
 export type CtlKeyStatus =
-  'created' | 'loaded' | 'restored_from_sealed' | 'sealed_unavailable' | 'resealed';
+  'created' | 'loaded' | 'restored_from_sealed' | 'sealed_unavailable' | 'resealed' | 'migrated';
 
 export const CTL_KEY_BYTES = 32;
 export const CTL_KEY_FILE = 'ctl.key';
@@ -290,8 +294,18 @@ function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
 }
 
 export function loadOrCreateCtlKey(opts: {
-  /** %LOCALAPPDATA%\Escritorio in production; `ctl.key` and `ctl.key.sealed` live here. */
+  /**
+   * Folder of `ctl.key` and `ctl.key.sealed`: `%USERPROFILE%\.abajur\control` in production since USO-01
+   * (`hooksDirsOf(hooksDir).control`), a temporary folder in tests.
+   */
   dataDir: string;
+  /**
+   * USO-01: where the key lived before (`%LOCALAPPDATA%\Escritorio`). Read only when `dataDir` has no usable key (no raw
+   * file of 32 bytes, no sealed copy that opens): its sealed copy first, then its raw file; the key found is written to
+   * `dataDir` (`migrated`). Never written nor deleted (going back to an older version keeps working). Ignored when it is
+   * the same folder as `dataDir`.
+   */
+  legacyDir?: string;
   userSid: string;
   sealer: KeySealer | null;
   /** Default process.env.SystemRoot (to find System32\icacls.exe by absolute path, never through PATH). */
@@ -324,9 +338,32 @@ async function ensureRawSecured(
   await writeKeyFile(file, key, userSid, tools);
 }
 
+/**
+ * The key of the folder used before USO-01, or null (none, unusable, unreadable: a migration that cannot read the old
+ * files simply does not happen, a new key is created instead). Sealed copy first (the source of truth), then the raw
+ * file of exactly 32 bytes. Read only.
+ */
+async function readLegacyKey(dir: string, sealer: KeySealer | null): Promise<Buffer | null> {
+  try {
+    if (sealer) {
+      const sealed = await readSealed(path.join(dir, CTL_KEY_SEALED_FILE), sealer);
+      if (sealed !== null && sealed !== 'unreadable') return sealed;
+    }
+    const raw = await readOrNull(path.join(dir, CTL_KEY_FILE));
+    return raw?.length === CTL_KEY_BYTES ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function sameFolder(a: string, b: string): boolean {
+  return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+}
+
 async function loadOrCreate(
   dir: string,
   opts: {
+    legacyDir?: string;
     userSid: string;
     sealer: KeySealer | null;
     systemRoot?: string;
@@ -355,9 +392,26 @@ async function loadOrCreate(
   const sealer = await sealerReady(opts.sealer);
   const rawBytes = await readOrNull(rawFile);
   const raw = rawBytes?.length === CTL_KEY_BYTES ? rawBytes : null;
+  const sealed = sealer ? await readSealed(sealedFile, sealer) : null;
+
+  // USO-01: nothing usable here, the key of the old folder (if any) comes over, so the hooks reconfigured to read it
+  // from here and the server keep agreeing on it. Same safe write as a new key (DACL + label read back, sealed copy).
+  const legacyDir = opts.legacyDir;
+  if (
+    raw === null &&
+    (sealed === null || sealed === 'unreadable') &&
+    legacyDir !== undefined &&
+    !sameFolder(legacyDir, dir)
+  ) {
+    const old = await readLegacyKey(path.resolve(legacyDir), sealer);
+    if (old !== null) {
+      await writeKeyFile(rawFile, old, opts.userSid, tools);
+      if (sealer) await writeSealed(sealedFile, old, sealer);
+      return keyResult(old, 'migrated');
+    }
+  }
 
   if (sealer) {
-    const sealed = await readSealed(sealedFile, sealer);
     if (sealed !== null && sealed !== 'unreadable') {
       if (raw && timingSafeEqual(raw, sealed)) {
         await ensureRawSecured(rawFile, sealed, opts.userSid, tools);

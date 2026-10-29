@@ -399,7 +399,7 @@ function PanelBody({
               action={{
                 label: t('painel.action.open-console'),
                 onClick: () => {
-                  router.push(sessionHref(sessionId, 'console'));
+                  router.push(sessionHref(sessionId, 'console', { focusPending: true }));
                 },
               }}
               className="rounded-card border"

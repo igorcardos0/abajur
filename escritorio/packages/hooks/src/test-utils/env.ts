@@ -19,6 +19,8 @@ export interface TestEnv {
   /** A path with spaces, accents and `&` on purpose (HI-08). */
   readonly binDir: string;
   readonly dataDir: string;
+  /** USO-01: the folder of the hooks (`%USERPROFILE%\.abajur` in production), here `<root>\home\.abajur`. */
+  readonly hooksDir: string;
 }
 
 export const FAKE_OBSERVE_BYTES = new TextEncoder().encode('MZ fake escritorio-hook.exe\n');
@@ -38,6 +40,7 @@ export async function makeEnv(options: { withBinaries?: boolean } = {}): Promise
     backupDir: join(dataDir, 'backups'),
     binDir,
     dataDir,
+    hooksDir: join(root, 'home', '.abajur'),
   };
   if (options.withBinaries !== false) {
     await writeFile(join(binDir, 'escritorio-hook.exe'), FAKE_OBSERVE_BYTES);

@@ -128,13 +128,39 @@ export interface ConfirmText {
   readonly action: string;
 }
 
+/**
+ * USO-05: what the two new kinds of rule cover, in words (the rule itself, `Edit(//c/.../**)` or `wc:*`, is shown too).
+ * Not in the confirmacoes.md catalog yet: request to design (report).
+ */
+function c1Coverage(scope: string | undefined, target: string | undefined): string {
+  if (target === undefined || target === '') return '';
+  if (scope === 'edit_folder') {
+    return (
+      `Vale para criar e editar arquivos em ${pathText(target)} e nas subpastas. Arquivos sensíveis (.git, ` +
+      '.claude, .vscode e outros) continuam pedindo.\n'
+    );
+  }
+  if (scope === 'command_prefix') {
+    return `Vale para todo comando que começa com "${cutEnd(clean(target), 100)}", com qualquer argumento.\n`;
+  }
+  return '';
+}
+
 /** C1 — Aprovar para a sessão. */
-export function c1AllowSession(p: { tool: string; rule: string; project: string }): ConfirmText {
+export function c1AllowSession(p: {
+  tool: string;
+  rule: string;
+  project: string;
+  /** USO-05: `sessionRule.scope` and `target` of the card (built by the host). */
+  scope?: string | undefined;
+  target?: string | undefined;
+}): ConfirmText {
   return {
     type: 'question',
     message: `Aprovar ${name(p.tool)} para o resto da sessão?`,
     detail:
       `Regra: ${cutEnd(clean(p.rule), 200)}\n` +
+      c1Coverage(p.scope, p.target) +
       `Enquanto a sessão de "${name(p.project)}" estiver aberta, chamadas que batem com essa regra rodam sem ` +
       'perguntar. A regra não fica salva no projeto nem nas suas configurações.',
     action: 'Aprovar para a sessão',
@@ -155,6 +181,8 @@ function c2Detail(mode: 'acceptEdits' | 'auto', folder: string, rootWarning: boo
 
 export interface PreflightLists {
   readonly hooks: readonly string[];
+  /** USO-06: documented data settings with text (`model → haiku`): they run nothing. */
+  readonly otherSettings: readonly string[];
   readonly mcpServers: readonly string[];
   readonly allowRules: readonly string[];
   readonly envNames: readonly string[];
@@ -171,6 +199,7 @@ function c4List(folder: string, p: PreflightLists): string {
     `• Variáveis de ambiente (só os nomes): ${inline(p.envNames)}\n` +
     `• Modo padrão do projeto: ${inline(p.defaultModes)}\n` +
     `• Agentes, comandos e skills: ${inline(p.extensions)}\n` +
+    `• Outras configurações: ${inline(p.otherSettings)}\n` +
     'Essas configurações podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. ' +
     `Se esses arquivos mudarem, o ${APP_DISPLAY_NAME} pergunta de novo.`
   );
@@ -351,6 +380,24 @@ export function c12RemoveKey(): ConfirmText {
       'A chave é apagada deste computador. Os próximos projetos com "Chave da API" vão pedir uma chave nova. ' +
       'Sessões em andamento continuam com a chave anterior até terminar.',
     action: 'Remover chave',
+  };
+}
+
+/**
+ * C13 — Fechar o app com sessão hospedada em andamento (USO-03). Not in the confirmacoes.md catalog yet: request to
+ * design (report). Closing ends the session for good (SR-095, QA-235).
+ */
+export function c13CloseWithSessions(p: { count: number }): ConfirmText {
+  const one = p.count <= 1;
+  return {
+    type: 'warning',
+    message: one
+      ? 'Há uma sessão em andamento. Fechar vai encerrá-la.'
+      : `Há ${count(p.count)} sessões em andamento. Fechar vai encerrá-las.`,
+    detail:
+      'O TechLead e os agentes são interrompidos, os pedidos pendentes são negados e a sessão não pode ser retomada ' +
+      `depois. Para continuar, deixe o ${APP_DISPLAY_NAME} aberto.`,
+    action: 'Fechar',
   };
 }
 

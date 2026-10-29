@@ -6,7 +6,7 @@ import { statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, HookCallback, Options } from '@anthropic-ai/claude-agent-sdk';
 import { problem, type Problem, type Result } from '@escritorio/contracts';
 
 import { buildSdkEnv, type SourceEnv } from './env.ts';
@@ -78,7 +78,10 @@ export function resolveBundledClaudeExecutable(): string {
  * A binary cannot run from inside an `app.asar`: when the packager unpacked it (O4: `asarUnpack`), point at the
  * `app.asar.unpacked` copy. Outside an asar, or when there is no unpacked copy, the path is returned unchanged.
  */
-export function toUnpackedPath(file: string, exists: (file: string) => boolean = isRegularFile): string {
+export function toUnpackedPath(
+  file: string,
+  exists: (file: string) => boolean = isRegularFile,
+): string {
   const unpacked = file.replace(/\.asar([\\/])/i, '.asar.unpacked$1');
   return unpacked !== file && exists(unpacked) ? unpacked : file;
 }
@@ -106,12 +109,18 @@ export function resolveClaudeExecutable(input: ResolveExecutableInput): Result<R
 
   const fail = (code: string, message: string): Result<ResolvedExecutable> => ({
     ok: false,
-    error:
-      source === 'custom' ? executableRejection(code, message) : hostUnavailable(message),
+    error: source === 'custom' ? executableRejection(code, message) : hostUnavailable(message),
   });
 
-  if (candidate.startsWith('\\\\') || candidate.startsWith('//') || !/^[A-Za-z]:[\\/]/.test(candidate)) {
-    return fail('EXECUTABLE_NOT_ABSOLUTE', 'O executável do Claude Code precisa de um caminho absoluto.');
+  if (
+    candidate.startsWith('\\\\') ||
+    candidate.startsWith('//') ||
+    !/^[A-Za-z]:[\\/]/.test(candidate)
+  ) {
+    return fail(
+      'EXECUTABLE_NOT_ABSOLUTE',
+      'O executável do Claude Code precisa de um caminho absoluto.',
+    );
   }
   const resolved = w.normalize(candidate);
   if (!resolved.toLowerCase().endsWith('.exe')) {
@@ -156,7 +165,15 @@ export interface QueryOptionsDeps {
   readonly sourceEnv: SourceEnv;
   /** Receives stderr of the Claude Code process; the caller must mask it before logging (SR-052). */
   readonly stderr?: (data: string) => void;
+  /**
+   * USO-09: the host's `PreToolUse` callback (the tool gate: pause / stop of an agent). Registered for every tool, with
+   * a timeout above the longest pause so a held call is never cut by the CLI first.
+   */
+  readonly preToolUse?: HookCallback;
 }
+
+/** Timeout (seconds) of the host's `PreToolUse` callback: above the longest pause (565 s), like the control hook. */
+export const PRE_TOOL_USE_TIMEOUT_S = 600;
 
 /**
  * Builds the `Options` of the SDK `query()`:
@@ -216,6 +233,11 @@ export function buildQueryOptions(
   if (config.maxTurns !== undefined) options.maxTurns = config.maxTurns;
   if (config.tools !== undefined) options.tools = [...config.tools];
   if (deps.stderr !== undefined) options.stderr = deps.stderr;
+  if (deps.preToolUse !== undefined) {
+    options.hooks = {
+      PreToolUse: [{ hooks: [deps.preToolUse], timeout: PRE_TOOL_USE_TIMEOUT_S }],
+    };
+  }
   return { ok: true, data: options };
 }
 
@@ -232,6 +254,7 @@ export function describeQueryOptions(options: Options): Record<string, string | 
     persistSession: options.persistSession !== false,
     hasEnv: options.env !== undefined,
     allowedTools: (options.allowedTools ?? []).length,
+    hooks: Object.keys(options.hooks ?? {}).join(','),
   };
   if (options.pathToClaudeCodeExecutable !== undefined) {
     out.pathToClaudeCodeExecutable = options.pathToClaudeCodeExecutable;

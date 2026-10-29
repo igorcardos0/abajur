@@ -128,7 +128,8 @@ describe('SessionHostApi: input validation', () => {
   it('refuses bypassPermissions and unconfirmed permissive modes in start before forking', async () => {
     const r = rig();
     expect(
-      failure(await r.api.start(validStartInput({ permissionMode: 'bypassPermissions' }) as never)).code,
+      failure(await r.api.start(validStartInput({ permissionMode: 'bypassPermissions' }) as never))
+        .code,
     ).toBe('PERMISSION_MODE_NOT_ALLOWED');
     expect(
       failure(await r.api.start(validStartInput({ permissionMode: 'acceptEdits' }) as never)).code,
@@ -156,9 +157,9 @@ describe('SessionHostApi: input validation', () => {
       );
       expect(error.code).toBe('PERMISSION_MODE_NOT_ALLOWED');
     }
-    expect(
-      failure(await r.api.setPermissionMode({ hostedSessionId, mode: 'auto' })).code,
-    ).toBe('PERMISSION_MODE_NOT_ALLOWED');
+    expect(failure(await r.api.setPermissionMode({ hostedSessionId, mode: 'auto' })).code).toBe(
+      'PERMISSION_MODE_NOT_ALLOWED',
+    );
     expect(
       unwrap(
         await r.api.setPermissionMode({
@@ -186,7 +187,12 @@ describe('SessionHostApi: input validation', () => {
   it('rejects unknown fields, wrong types and oversized content in every method', async () => {
     const r = rig();
     const { hostedSessionId } = await started(r);
-    const base = { hostedSessionId, requestId: SAMPLE_REQUEST_ID, toolUseId: 'toolu_01', inputSha256: SHA };
+    const base = {
+      hostedSessionId,
+      requestId: SAMPLE_REQUEST_ID,
+      toolUseId: 'toolu_01',
+      inputSha256: SHA,
+    };
     const cases: Promise<Result<unknown>>[] = [
       r.api.send({ hostedSessionId, text: 'x', extra: 1 } as never),
       r.api.send({ hostedSessionId, text: '' }),
@@ -222,16 +228,22 @@ describe('SessionHostApi: error mapping', () => {
   it('SESSION_NOT_FOUND for an unknown session', async () => {
     const r = rig();
     const ghost = uuidv7();
-    expect(failure(await r.api.send({ hostedSessionId: ghost, text: 'x' })).code).toBe('SESSION_NOT_FOUND');
+    expect(failure(await r.api.send({ hostedSessionId: ghost, text: 'x' })).code).toBe(
+      'SESSION_NOT_FOUND',
+    );
     expect(failure(await r.api.stop({ hostedSessionId: ghost })).code).toBe('SESSION_NOT_FOUND');
-    expect(failure(await r.api.interrupt({ sessionId: 'sess_desconhecida1' })).code).toBe('SESSION_NOT_FOUND');
+    expect(failure(await r.api.interrupt({ sessionId: 'sess_desconhecida1' })).code).toBe(
+      'SESSION_NOT_FOUND',
+    );
   });
 
   it('SESSION_NOT_ACTIVE for a stopped session', async () => {
     const r = rig();
     const { hostedSessionId } = await started(r);
     unwrap(await r.api.stop({ hostedSessionId }));
-    expect(failure(await r.api.send({ hostedSessionId, text: 'x' })).code).toBe('SESSION_NOT_ACTIVE');
+    expect(failure(await r.api.send({ hostedSessionId, text: 'x' })).code).toBe(
+      'SESSION_NOT_ACTIVE',
+    );
     expect(failure(await r.api.stop({ hostedSessionId })).code).toBe('SESSION_NOT_ACTIVE');
   });
 
@@ -275,6 +287,9 @@ describe('SessionHostApi: error mapping', () => {
       answerQuestion: boom,
       answerPermission: boom,
       setPermissionMode: boom,
+      pauseAgent: boom,
+      resumeAgent: boom,
+      stopAgent: boom,
       stop: () => Promise.reject(new Error('x')),
       list: () => [],
       subscribe: () => () => undefined,

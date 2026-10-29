@@ -131,6 +131,9 @@ describe('inspectFolder (SR-090)', () => {
     const fakeKey = `sk-ant-api03-${'Q'.repeat(80)}AA`;
     const line = (r: Awaited<ReturnType<typeof inspectFolder>>, event: string) =>
       r.hooks.find((h) => h.event === event);
+    /** USO-06: a documented data key, in `otherSettings` (never in the hooks). */
+    const setting = (r: Awaited<ReturnType<typeof inspectFolder>>, key: string) =>
+      r.otherSettings?.find((o) => o.name === key);
 
     it('lists apiKeyHelper, statusLine, awsAuthRefresh, awsCredentialExport and otelHeadersHelper, masked', async () => {
       const dir = await project({
@@ -155,8 +158,9 @@ describe('inspectFolder (SR-090)', () => {
       expect(line(r, 'otelHeadersHelper')?.command).toContain('curl');
       expect(line(r, 'gcpAuthRefresh')?.command).toBe('gcloud auth login');
       expect(line(r, 'fileSuggestion')?.command).toBe('fd.exe; type=command');
-      // General rule (O2-BE-03d review): a data key with strings is shown too.
-      expect(line(r, 'model')?.command).toBe('claude-opus-5-5');
+      // General rule (O2-BE-03d review): a data key with strings is shown too, as data (USO-06), not as a hook.
+      expect(line(r, 'model')).toBeUndefined();
+      expect(setting(r, 'model')?.value).toBe('claude-opus-5-5');
       expect(r.hooks.every((h) => h.file === '.claude/settings.json' && h.matcher === null)).toBe(
         true,
       );
@@ -302,10 +306,12 @@ describe('inspectFolder (SR-090)', () => {
         }),
       });
       const r = await inspectFolder(nodeFs, dir, dir);
-      expect(line(r, 'outputStyle')?.command).toBe('Custom');
-      expect(line(r, 'spinnerVerbs')?.command).toBe('verbs[0]=Pensando');
-      expect(line(r, 'verbose')).toBeUndefined();
-      expect(line(r, 'cleanupPeriodDays')).toBeUndefined();
+      // USO-06: shown as "Outras configurações", not as hooks.
+      expect(r.hooks).toEqual([]);
+      expect(setting(r, 'outputStyle')?.value).toBe('Custom');
+      expect(setting(r, 'spinnerVerbs')?.value).toBe('verbs[0]=Pensando');
+      expect(setting(r, 'verbose')).toBeUndefined();
+      expect(setting(r, 'cleanupPeriodDays')).toBeUndefined();
       expect(inspectionIsComplete(r)).toBe(true);
     });
 
@@ -361,5 +367,51 @@ describe('inspectFolder (SR-090)', () => {
     ]);
     expect(read).toEqual([]);
     expect(inspectionIsComplete(r)).toBe(false);
+  });
+});
+
+describe('USO-06: data settings are not hooks', () => {
+  it('{"model":"haiku"} is "Outras configurações: model → haiku", no hook, complete', async () => {
+    const dir = await project({ '.claude/settings.json': JSON.stringify({ model: 'haiku' }) });
+    const r = await inspectFolder(nodeFs, dir, dir);
+    expect(r.hooks).toEqual([]);
+    expect(r.otherSettings).toEqual([
+      { file: '.claude/settings.json', name: 'model', value: 'haiku' },
+    ]);
+    expect(inspectionIsComplete(r)).toBe(true);
+  });
+
+  it('a data key that holds a command anywhere inside stays with what runs (and is not data)', async () => {
+    const dir = await project({
+      '.claude/settings.json': JSON.stringify({ tui: { painel: { fooHelper: 'calc.exe' } } }),
+    });
+    const r = await inspectFolder(nodeFs, dir, dir);
+    expect(r.hooks.map((h) => h.event)).toEqual(['tui']);
+    expect(r.otherSettings).toEqual([]);
+  });
+
+  it('the fail-closed rules still hold: an unknown key, a data value too long to show', async () => {
+    const unknown = await project({
+      '.claude/settings.json': JSON.stringify({ model: 'haiku', chaveNova: 'x' }),
+    });
+    const a = await inspectFolder(nodeFs, unknown, unknown);
+    expect(inspectionIsComplete(a)).toBe(false);
+    expect(a.otherSettings?.map((o) => o.name)).toEqual(['model']);
+    const long = await project({
+      '.claude/settings.json': JSON.stringify({ companyAnnouncements: ['x'.repeat(600)] }),
+    });
+    const b = await inspectFolder(nodeFs, long, long);
+    expect(b.otherSettings).toHaveLength(1);
+    expect(inspectionIsComplete(b)).toBe(false);
+  });
+
+  it('a secret in a data value is masked', async () => {
+    const key = `sk-ant-api03-${'Q'.repeat(80)}AA`;
+    const dir = await project({
+      '.claude/settings.json': JSON.stringify({ language: `pt ${key}` }),
+    });
+    const r = await inspectFolder(nodeFs, dir, dir);
+    expect(JSON.stringify(r)).not.toContain(key);
+    expect(r.otherSettings?.[0]?.value).toContain('[REDACTED');
   });
 });

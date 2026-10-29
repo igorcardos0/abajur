@@ -11,7 +11,10 @@ export const SPOOL_FILE_PATTERN = /^[A-Za-z0-9_-]{1,64}(?:-r\d{1,4})?(?:\.c[0-9a
 const TOMB_PATTERN = /\.c[0-9a-f]{8}\.jsonl$/;
 
 export interface SpoolFileRef {
-  /** `AAAA-MM-DD/<name>`: stable key of the checkpoint (never absolute). */
+  /**
+   * `<prefix>AAAA-MM-DD/<name>`: stable key of the checkpoint (never absolute). The prefix names the spool root
+   * (spool-roots.ts, USO-01): `''` for `<dataDir>\spool`, `abajur/` for `<hooksDir>\spool`, `msix-<package>/`.
+   */
   readonly key: string;
   readonly path: string;
   readonly day: string;
@@ -19,8 +22,8 @@ export interface SpoolFileRef {
   readonly tomb: boolean;
 }
 
-export function keyOf(day: string, name: string): string {
-  return `${day}/${name}`;
+export function keyOf(day: string, name: string, prefix = ''): string {
+  return `${prefix}${day}/${name}`;
 }
 
 export function isTombName(name: string): boolean {
@@ -65,7 +68,7 @@ export interface SpoolListing {
  * Lists every spool file of every day folder. Links and junctions are skipped (a `Dirent` of a reparse point is a
  * symbolic link for libuv) and the real path of each new file is checked by the caller with {@link verifyInside}.
  */
-export function listSpoolFiles(spoolDir: string): SpoolListing {
+export function listSpoolFiles(spoolDir: string, prefix = ''): SpoolListing {
   const files: SpoolFileRef[] = [];
   const days: string[] = [];
   let rejected = 0;
@@ -96,7 +99,7 @@ export function listSpoolFiles(spoolDir: string): SpoolListing {
         continue;
       }
       files.push({
-        key: keyOf(dayEntry.name, entry.name),
+        key: keyOf(dayEntry.name, entry.name, prefix),
         path: path.join(dayPath, entry.name),
         day: dayEntry.name,
         tomb: isTombName(entry.name),

@@ -41,8 +41,15 @@ describe('PendingInteraction.sessionRule (v1.4)', () => {
     expect(IPC_CONTRACT_VERSION).toBe('1.4');
   });
 
-  it('lists exactly the four scopes', () => {
-    expect([...SESSION_RULE_SCOPES]).toEqual(['command', 'domain', 'read_file', 'read_folder']);
+  it('lists exactly the four scopes of v1.4 and the two of USO-05, in this order', () => {
+    expect([...SESSION_RULE_SCOPES]).toEqual([
+      'command',
+      'domain',
+      'read_file',
+      'read_folder',
+      'command_prefix',
+      'edit_folder',
+    ]);
   });
 
   it('a v1.3 card (no scope, no target) and a card without a rule stay valid', () => {
@@ -69,7 +76,10 @@ describe('PendingInteraction.sessionRule (v1.4)', () => {
     }
     const extra = { ...readCard, sessionRule: { ...readCard.sessionRule, destination: 'session' } };
     expect(PendingInteractionSchema.safeParse(extra).success).toBe(false);
-    const long = { ...readCard, sessionRule: { ...readCard.sessionRule, target: 'x'.repeat(4097) } };
+    const long = {
+      ...readCard,
+      sessionRule: { ...readCard.sessionRule, target: 'x'.repeat(4097) },
+    };
     expect(PendingInteractionSchema.safeParse(long).success).toBe(false);
   });
 
@@ -87,9 +97,9 @@ describe('PendingInteraction.sessionRule (v1.4)', () => {
       { sessionRule: readCard.sessionRule },
       { scope: 'read_folder' },
     ]) {
-      expect(IPC_CONTRACT.answerPermission.input.safeParse({ ...answer, ...smuggled }).success).toBe(
-        false,
-      );
+      expect(
+        IPC_CONTRACT.answerPermission.input.safeParse({ ...answer, ...smuggled }).success,
+      ).toBe(false);
     }
   });
 });

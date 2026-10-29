@@ -107,7 +107,9 @@ export function NotificationBridge(): null {
           ? REQUEST_SUBKINDS.includes(about.subkind)
           : // An older main sends no subkind: a hosted "precisa de você" (or a pending session) still wants the Console.
             about?.kind === 'needs_you' || (about === undefined && session.needsAttention));
-      routerRef.current.push(sessionHref(sessionId, toConsole ? 'console' : undefined));
+      routerRef.current.push(
+        sessionHref(sessionId, toConsole ? 'console' : undefined, { focusPending: toConsole }),
+      );
     },
     [api, toast],
   );

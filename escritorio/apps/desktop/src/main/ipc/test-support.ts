@@ -479,6 +479,21 @@ export function fakeHost(newId: () => string): FakeHost {
     stop: vi.fn<SessionHostApi['stop']>(() =>
       Promise.resolve(okR({ outcome: 'stopped' as const })),
     ),
+    pauseAgent: vi.fn<SessionHostApi['pauseAgent']>(() =>
+      Promise.resolve(
+        okR({
+          status: 'paused' as const,
+          maxPauseMs: 565_000,
+          expiresAt: new Date(START_MS + 565_000).toISOString(),
+        }),
+      ),
+    ),
+    resumeAgent: vi.fn<SessionHostApi['resumeAgent']>(() =>
+      Promise.resolve(okR({ status: 'running' as const, wasPaused: true })),
+    ),
+    stopAgent: vi.fn<SessionHostApi['stopAgent']>(() =>
+      Promise.resolve(okR({ outcome: 'stopped' as const, denied: 0 })),
+    ),
   };
   return {
     api,
@@ -520,9 +535,13 @@ export function fakeApiKey(): {
 }
 
 export function fakeHooks(): {
-  [K in keyof HooksConfig]: ReturnType<typeof vi.fn<HooksConfig[K]>>;
+  [K in keyof HooksConfig]-?: ReturnType<typeof vi.fn<NonNullable<HooksConfig[K]>>>;
 } {
   return {
+    // USO-01: optional member of the port; the fake reports "nothing to do".
+    reconcile: vi.fn<NonNullable<HooksConfig['reconcile']>>(() =>
+      Promise.resolve(okR({ outcome: 'not_installed' as const })),
+    ),
     status: vi.fn<HooksConfig['status']>(() =>
       Promise.resolve(okR({ state: 'not_installed' as const, version: null, issues: [] })),
     ),

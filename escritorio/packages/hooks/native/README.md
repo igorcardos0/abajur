@@ -19,16 +19,20 @@ Contratos: `docs/contratos/controle-pipe.md` v0.1 (pipe) e `docs/contratos/event
   hook.
 - stderr só com `--trace` (nunca no `settings.json`): uma linha `<binário>: <código> t=<ms>ms peak_ws_kb=<kb>`, sem dados do
   payload, do ambiente ou dos argumentos.
-- Variáveis de ambiente lidas: só `LOCALAPPDATA` (padrões de caminho) e `CLAUDE_PROJECT_DIR` (`project_dir` da linha) (SR-001).
+- Variáveis de ambiente lidas: `LOCALAPPDATA` (padrões de caminho), `CLAUDE_PROJECT_DIR` (`project_dir` da linha) e, **só no
+  binário de produção**, `USERPROFILE` (pasta de reserva do diagnóstico, `%USERPROFILE%\.abajur\diag`; USO-01). Nenhum valor
+  delas vai para o diagnóstico (SR-001).
+- **Nunca falha em silêncio para o app (USO-01):** toda falha deixa uma linha só com metadados no diagnóstico
+  (`hook_common::diag`, seção "Diagnóstico" abaixo). "Silencioso" agora quer dizer só "stdout vazio e código 0".
 
 ## Crates
 
-| Crate                        | Conteúdo                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/hook-common`         | `run` (init, `trace`, `silent`, watchdog com prazo e pai morto via `NtQueryInformationProcess`), `win` (`OwnedHandle`, SIDs, dono do objeto, imagem e token do processo, `canon`), `crypto` (CNG: RNG, SHA-256, HMAC-SHA256, `ct_eq`), `stdin` (cabeça + cauda), `fields` (formatos SR-064, `scan_str`, `sanitize_session`), `time` (UTC, UUIDv7), `config` |
-| `crates/escritorio-hook`     | `observe` (`src/main.rs`) e a montagem da linha/rotação (`src/spool.rs`)                                                                                                                                                                                                                                                                                    |
-| `crates/escritorio-hook-ctl` | `ctl` (`src/main.rs`: pipe, autenticação, prazos) e as partes puras do protocolo (`src/protocol.rs`)                                                                                                                                                                                                                                                        |
-| `crates/escritorio-redact`   | motor de mascaramento (backend-dados-cache; consumido pelo `observe` via `redact_event`, `REDACT_VERSION`, `MAX_INPUT_BYTES`)                                                                                                                                                                                                                               |
+| Crate                        | Conteúdo                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/hook-common`         | `run` (init, `trace`, `silent`, watchdog com prazo e pai morto via `NtQueryInformationProcess`), `win` (`OwnedHandle`, SIDs, dono do objeto, imagem e token do processo, `canon`, `attributes`), `crypto` (CNG: RNG, SHA-256, HMAC-SHA256, `ct_eq`), `stdin` (cabeça + cauda), `fields` (formatos SR-064, `scan_str`, `sanitize_session`), `time` (UTC, UUIDv7), `config`, `diag` (USO-01: política, pastas, linha, rotação e arquivamento do diagnóstico) |
+| `crates/escritorio-hook`     | `observe` (`src/main.rs`) e a montagem da linha/rotação (`src/spool.rs`)                                                                                                                                                                                                                                                                                                                                                                                   |
+| `crates/escritorio-hook-ctl` | `ctl` (`src/main.rs`: pipe, autenticação, prazos) e as partes puras do protocolo (`src/protocol.rs`)                                                                                                                                                                                                                                                                                                                                                       |
+| `crates/escritorio-redact`   | motor de mascaramento (backend-dados-cache; consumido pelo `observe` via `redact_event`, `REDACT_VERSION`, `MAX_INPUT_BYTES`)                                                                                                                                                                                                                                                                                                                              |
 
 ## Configuração
 
@@ -37,8 +41,8 @@ Contratos: `docs/contratos/controle-pipe.md` v0.1 (pipe) e `docs/contratos/event
 ```json
 {
   "schema_version": 1,
-  "spool_dir": "C:\\Users\\usuario\\AppData\\Local\\Escritorio\\spool",
-  "key_file": "C:\\Users\\usuario\\AppData\\Local\\Escritorio\\ctl.key",
+  "spool_dir": "C:\\Users\\usuario\\.abajur\\spool",
+  "key_file": "C:\\Users\\usuario\\.abajur\\control\\ctl.key",
   "pipe_name": "escritorio-ctl",
   "allowed_server_images": [
     "C:\\Users\\usuario\\AppData\\Local\\Programs\\Escritorio\\Escritorio.exe"
@@ -58,8 +62,13 @@ Contratos: `docs/contratos/controle-pipe.md` v0.1 (pipe) e `docs/contratos/event
 - Nome do pipe: `\\.\pipe\<pipe_name>-<SID do usuário>` (SID do token do próprio processo). `pipe_name` começando com `\\` é
   usado literalmente (testes). Em qualquer caso o nome final tem de ser `\\.\pipe\<um componente>`: nunca um pipe remoto
   (`\\servidor\pipe\…`, que faria autenticação SMB) nem um arquivo.
-- O `observe` faz `create_dir_all(<spool_dir>\<data>)`. Por causa da virtualização MSIX do Claude Desktop (spike, (b)), o
-  instalador cria `%LOCALAPPDATA%\Escritorio\spool` **antes** de registrar os hooks; o hook não decide nada sobre o pacote.
+- **USO-01:** o app grava `spool_dir`/`key_file` explícitos em `%USERPROFILE%\.abajur` (o esquema do arquivo **não mudou**:
+  uma chave nova faria um binário antigo ignorar o arquivo inteiro). Os padrões de `LOCALAPPDATA` continuam de propósito: só
+  valem para o build de teste e para um config parcial. Motivo: o MSIX do Claude Desktop virtualiza os **arquivos** que o hook
+  cria abaixo de `%LOCALAPPDATA%` (mesmo com a pasta real já existente; a lição do spike, (b), valia só para pastas). O
+  `observe` faz `create_dir_all(<spool_dir>\<data>)`; o app cria `%USERPROFILE%\.abajur\{spool,control,diag}` antes de
+  registrar os hooks e regrava o config no arranque se ele sumir (a atualização do app o apaga). O hook não decide nada sobre
+  o pacote.
 
 ### Argumentos (só com a feature `test-args`: testes e bench)
 
@@ -91,6 +100,29 @@ A pasta do dia não pode ser junction/symlink e o caminho final do handle (`GetF
 `<spool_dir canônico>\<data>\<arquivo>`; caso contrário nada é gravado (`spool-reparse`). O próprio `spool_dir` pode ser um
 link (resolvido dos dois lados). Payload acima de 8 MiB: só os pares de **nível 1** do prefixo viram `meta` (SEC-007);
 a cauda não é lida.
+
+## Diagnóstico (`hook_common::diag`, USO-01)
+
+- **Quando:** `run::set_diag(hook, diag::dirs(&cfg), CARGO_PKG_VERSION)` logo depois do `config::load` e **antes** do
+  `production_gate` (o `config-absent` também é gravado). Daí em diante `run::silent(code)` e a saída do watchdog
+  (`deadline`, `parent-exited`) aplicam a política uma vez por processo (um pânico no meio da gravação não grava de novo).
+  `usage` e `version` nunca tocam o disco.
+- **Política:** observe — sucesso = `observed*`, neutro = `usage`, falha = todo o resto; ctl — sucesso = `action-none`,
+  `emitted-deny`, `emitted-message`; falha = `config-absent`, `config-ignored`, `pipe-name-invalid`, `self-sid`, `key-*`,
+  `owner-mismatch`, `server-image-not-allowed`, `server-token-sid-mismatch`, `server-appcontainer`, `server-integrity-low`,
+  `server-hmac-mismatch`, `response-hmac-mismatch`, `rng`, `hmac`, `panic`; neutro = todo o resto (`pipe-absent`,
+  `pipe-busy`, `deadline`, `parent-exited`, leituras do pipe…).
+- **Pastas:** primária `<pai do spool_dir>\diag`. Produção: com config válido `[%USERPROFILE%\.abajur\diag, primária]`
+  (a do perfil primeiro, porque é a que o app lê; com o config do app as duas são a mesma), sem config ou config
+  ignorado só a do perfil (sem duplicar a mesma pasta). Build `test-args`: só a primária, nunca lê `USERPROFILE`.
+- **Falha:** `create_dir_all`; a pasta tem de ser diretório e não reparse point; `<hook>.jsonl` ≥ 256 KiB vira
+  `<hook>.1.jsonl`; append + caminho final do handle = `canonicalize(pasta)\<hook>.jsonl` (como no spool); um `write_all`,
+  sem `sync_data`. Qualquer falha = próxima pasta. Linha (≤ 512 bytes, chaves nesta ordem):
+  `{"schema_version":1,"ts":"…Z","hook":"observe","code":"spool-reparse","version":"0.1.0"}`.
+- **Sucesso:** por pasta, 2 consultas de atributo (`GetFileAttributesW`, nenhum handle); só se `<hook>.jsonl` ou
+  `<hook>.1.jsonl` existe: confere a pasta, renomeia o ativo para `<hook>.resolved.jsonl` e apaga o `.1` (sem ativo, o `.1`
+  vira o `resolved`). É todo o custo acrescentado ao caminho feliz.
+- O app lê com `readHookFailures` (`packages/hooks/src/hook-diag.ts`); contrato em `docs/contratos/eventos.md`.
 
 ## O que o instalador grava no `settings.json`
 
@@ -129,7 +161,8 @@ O primeiro em todos os eventos; o segundo só em `PreToolUse` com `"matcher":"*"
    mistura nada no resultado.
 9. Escrita: `OpenOptions::append(true).create(true)` (`FILE_APPEND_DATA`: cada `WriteFile` vai inteiro para o fim do arquivo),
    **um** `write_all` da linha inteira, depois `sync_data` (`FlushFileBuffers`). Falha em `create_dir_all`, `open`, escrita ou
-   fsync = sai em silêncio (código de trace `spool-dir`, `spool-open`, `spool-write`, `spool-sync`).
+   fsync = stdout vazio e código 0 (código de trace `spool-dir`, `spool-open`, `spool-write`, `spool-sync`) e uma linha no
+   diagnóstico.
 
 ## `ctl`: protocolo
 
@@ -215,7 +248,16 @@ cargo clippy --release -p hook-common -p escritorio-hook -p escritorio-hook-ctl 
   (`node` do PATH) com pipe, chave e `LOCALAPPDATA` temporários e esperam o `--ready-file`. Os do `observe` validam as linhas com
   o zod do contrato via `node packages/hooks/test-server/validate-spool.mjs <pasta>` quando `packages/contracts/node_modules`
   existe (código 3 = schema indisponível: a validação fica só no `check_line` em Rust). Nada toca `~/.claude`,
-  `%LOCALAPPDATA%\Escritorio` real ou o `settings.json`.
+  `%LOCALAPPDATA%\Escritorio` real, `%USERPROFILE%\.abajur` real ou o `settings.json`: todo processo lançado recebe
+  `LOCALAPPDATA` **e** `USERPROFILE` temporários.
+- Diagnóstico (USO-01): unitários em `hook-common/src/diag.rs` (política de cada código, pastas por build/fonte, formato e
+  ordem das chaves, ≤ 512 bytes, rotação em 256 KiB, arquivamento, junction recusada); integração em `tests/observe.rs`
+  (caminho virtualizado simulado com junction → `spool-reparse` + linha no diagnóstico + nada no destino; layout `.abajur`;
+  falha → falha → sucesso; pasta `diag` junction; canário) e `tests/ctl.rs` (chave errada grava, handshake arquiva,
+  `pipe-absent` e `deadline` não gravam).
+- Teste **opcional e real** da virtualização (`msix_virtualisation_probe`, `#[ignore]`): `ESCRITORIO_MSIX_PROBE=1 cargo test
+--release -p escritorio-hook --features escritorio-hook/test-args --test observe -- --ignored msix --nocapture`. Usa e apaga
+  só `%LOCALAPPDATA%\escritorio-msix-probe-<pid>` (e a cópia dela no LocalCache) e `%USERPROFILE%\.abajur-msix-probe-<pid>`.
 
 ## Servidor de teste e bench
 

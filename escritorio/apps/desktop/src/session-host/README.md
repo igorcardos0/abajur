@@ -55,6 +55,9 @@ Todas as mensagens: objeto JSON com `v: 1` e `type`; `z.strictObject` dos dois l
 | `answer_permission`   | `requestId`, `toolUseId`, `inputSha256`, `decision` (`allow_once`\|`deny`\|`allow_session`), `message?`, `sessionRuleConfirmedByMain?` (obrigatório em `allow_session`)                                                                                                                                                                                                                                            | `{ outcome: 'applied' }`                                                |
 | `set_permission_mode` | `mode`, `permissiveConfirmedByMain?`                                                                                                                                                                                                                                                                                                                                                                               | `{ mode }`                                                              |
 | `stop`                | (nenhum)                                                                                                                                                                                                                                                                                                                                                                                                           | `{ outcome: 'stopping' }`                                               |
+| `pause_agent`         | `agentId` (`null` = agente principal), `durationMs?` (1..565000; padrão o máximo) — USO-09                                                                                                                                                                                                                                                                                                                       | `{ status: 'paused', maxPauseMs, expiresAt }`                           |
+| `resume_agent`        | `agentId`                                                                                                                                                                                                                                                                                                                                                                                                          | `{ status: 'running', wasPaused }`                                      |
+| `stop_agent`          | `agentId` (subagente: nega o pendente e as próximas chamadas; principal: interrompe e cancela a fila)                                                                                                                                                                                                                                                                                                             | `{ outcome: 'stopped', denied }`                                        |
 
 Há ainda a mensagem `attach` (`{ v:1, type:'attach', testSdk? }`), enviada por `child.postMessage` (não pela porta) com a porta 2 na lista de transferência. `testSdk: { scriptPath }` só existe em teste (ver "SDK de roteiro" abaixo).
 
@@ -70,6 +73,7 @@ Há ainda a mensagem `attach` (`{ v:1, type:'attach', testSdk? }`), enviada por 
 | `interaction`          | `interaction` (`PendingInteraction`)                                                                                                                  | cartão de permissão ou pergunta                                       |
 | `interaction_resolved` | `resolved` (`answered`\|`denied`\|`expired`\|`aborted`\|`session_closed`)                                                                             |                                                                       |
 | `message_status`       | `status` (`MessageStatusPayload`)                                                                                                                     | `messageId` é o do `send`                                             |
+| `control_released`     | `agentId`, `reason: "pause_expired"`, `at`                                                                                                            | USO-09: a pausa do agente acabou sozinha; o main avisa o renderer      |
 | `log`                  | `level`, `event` (snake_case), `fields` (só `hostedSessionId`, `sessionId`, `requestId`, `toolUseId`, `kind`, `code`, `state`, `durationMs`, `count`) | o manager reaplica a allowlist e o `redactText`                       |
 | `fatal`                | `error` (`Problem`)                                                                                                                                   | o host está prestes a sair                                            |
 | `exited`               | `code`                                                                                                                                                | última mensagem antes de um `process.exit` próprio                    |
@@ -203,6 +207,27 @@ set ESCRITORIO_TEST_HIDE_WINDOW=1
 set ESCRITORIO_TEST_SDK_SCRIPT=C:\caminho\absoluto\f4-roteiro.json
 set ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS=5000
 ```
+
+## Correções de uso (2026-10-28, lead-backend #2)
+
+- **USO-10, modo inicial**: o `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` (mantido) faz o CLI começar em `default`. Para outro modo, o
+  host segura o primeiro prompt, chama `setPermissionMode(modo)` e só então entrega o prompt; se o `system/init` disser outro
+  modo, aplica de novo uma vez. O aviso do CLI no stderr vira só o código `cli_permission_mode_forced` no log.
+- **USO-04, prompts**: cada texto entregue ao SDK (prompt inicial e mensagens) vira evento `prompt` (`normalizeSdkUserPrompt`),
+  pelo pipeline com redact, logo depois do `session_start`.
+- **USO-05, regras de sessão**: `command-rules.ts` (Bash/PowerShell: prefixo só para programa da lista só de leitura sem
+  opção; comando exato para o resto; nada para composto, metacaractere ou programa perigoso) e `edit-rules.ts`
+  (Write/Edit: `Edit(<pasta da sessão>/**)`, só dentro da pasta, nunca nos lugares sensíveis do CLI).
+- **USO-08, sem login**: `error: "authentication_failed"` numa mensagem do assistente encerra a sessão com `AUTH_REQUIRED`
+  (`status.error` e `session_end.payload.error_code`); nada do CLI depois disso vai ao pipeline.
+- **USO-09, pausar/retomar/parar**: `worker/tool-gate.ts`, aplicado pelo callback `PreToolUse` do SDK (todo tool, timeout
+  600 s) e pelo `canUseTool`.
+- **C-17**: o primeiro `session_start` leva `payload.host_session` (`hosted_session_id`, `access`, `permission_mode`,
+  `project_settings_loaded`).
+- **C-18**: `tool_start` do SDK com `payload.tool_input`; o resultado da chamada `Agent` ganha `spawned_agent_id` quando o
+  `agent_start` do subagente chega (`worker/event-pipeline.ts`).
+- O SDK de roteiro reproduz as regras novas (prefixo, exato, `Edit(<pasta>/**)` exceto os lugares sensíveis), chama os
+  `PreToolUse` de `options.hooks` antes de toda ferramenta e aplica `setPermissionMode` (o `init` seguinte informa o modo).
 
 ## Decisões desta rodada
 

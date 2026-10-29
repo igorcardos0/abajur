@@ -10,9 +10,18 @@ export const ROUTES = {
   settings: '/configuracoes/',
 } as const;
 
-export function sessionHref(sessionId: string, tab?: SessionTab): string {
+/**
+ * `focusPending` (C-13) is for the links that say "Responder pergunta" / "Abrir permissão": the console opens with the focus on
+ * the first request waiting for the user. Only with `aba=console`; changing the tab drops it.
+ */
+export function sessionHref(
+  sessionId: string,
+  tab?: SessionTab,
+  options: { readonly focusPending?: boolean } = {},
+): string {
   const params = new URLSearchParams({ id: sessionId });
   if (tab && tab !== 'escritorio') params.set('aba', tab);
+  if (tab === 'console' && options.focusPending === true) params.set('foco', 'pedido');
   return `/sessao/?${params.toString()}`;
 }
 

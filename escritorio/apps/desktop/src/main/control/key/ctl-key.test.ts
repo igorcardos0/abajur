@@ -320,6 +320,156 @@ describe('ctl key: load, restore, reseal', { timeout: 60_000 }, () => {
   });
 });
 
+describe('ctl key: migration from the folder used before USO-01', { timeout: 90_000 }, () => {
+  const legacyDir = () => path.join(root, 'legacy');
+  const legacyRaw = () => path.join(legacyDir(), 'ctl.key');
+  const legacySealed = () => path.join(legacyDir(), 'ctl.key.sealed');
+
+  function loadMigrating(sealer: KeySealer | null) {
+    return loadOrCreateCtlKey({ dataDir: dir, legacyDir: legacyDir(), userSid, sealer });
+  }
+
+  /** The legacy folder as an older version left it (created by the loader itself, in that folder). */
+  async function legacyKey(sealer: KeySealer | null): Promise<Buffer> {
+    const { key } = await loadOrCreateCtlKey({ dataDir: legacyDir(), userSid, sealer });
+    return Buffer.from(key);
+  }
+
+  async function snapshot(file: string): Promise<Buffer | null> {
+    try {
+      return await fsp.readFile(file);
+    } catch {
+      return null;
+    }
+  }
+
+  it('migrates the sealed key: status migrated, same key, raw + sealed in the new folder, old files intact', async () => {
+    const old = await legacyKey(fakeSealer());
+    const rawBefore = await snapshot(legacyRaw());
+    const sealedBefore = await snapshot(legacySealed());
+    const result = await loadMigrating(fakeSealer());
+    expect(result.status).toBe('migrated');
+    expect(Buffer.compare(result.key, old)).toBe(0);
+    expect(await names()).toEqual(['ctl.key', 'ctl.key.sealed']);
+    expect(Buffer.compare(await fsp.readFile(rawPath()), old)).toBe(0);
+    await expectUserOnlyAcl(rawPath());
+    const sealedText = await fsp.readFile(sealedPath(), 'utf8');
+    expect(Buffer.from(sealedText, 'base64').toString('utf8')).toBe(
+      `SEALED:${old.toString('base64')}`,
+    );
+    // The old files are not deleted nor changed (an older version keeps working).
+    expect(await snapshot(legacyRaw())).toEqual(rawBefore);
+    expect(await snapshot(legacySealed())).toEqual(sealedBefore);
+    // From now on the new folder is the one used.
+    const again = await loadMigrating(fakeSealer());
+    expect(again.status).toBe('loaded');
+    expect(Buffer.compare(again.key, old)).toBe(0);
+  });
+
+  it('the sealed copy wins over a different raw file in the old folder', async () => {
+    const old = await legacyKey(fakeSealer());
+    await fsp.writeFile(legacyRaw(), Buffer.alloc(32, 3));
+    const result = await loadMigrating(fakeSealer());
+    expect(result.status).toBe('migrated');
+    expect(Buffer.compare(result.key, old)).toBe(0);
+    expect(Buffer.compare(await fsp.readFile(legacyRaw()), Buffer.alloc(32, 3))).toBe(0);
+  });
+
+  it('migrates a raw key of 32 bytes when the old folder has no sealed copy (and seals it here)', async () => {
+    const old = await legacyKey(null);
+    expect((await fsp.readdir(legacyDir())).sort()).toEqual(['ctl.key']);
+    const result = await loadMigrating(fakeSealer());
+    expect(result.status).toBe('migrated');
+    expect(Buffer.compare(result.key, old)).toBe(0);
+    expect(await names()).toEqual(['ctl.key', 'ctl.key.sealed']);
+    await expectUserOnlyAcl(rawPath());
+    expect((await fsp.readdir(legacyDir())).sort()).toEqual(['ctl.key']);
+  });
+
+  it('migrates the raw key without a sealer too (only the raw file is written)', async () => {
+    const old = await legacyKey(null);
+    const result = await loadMigrating(null);
+    expect(result.status).toBe('migrated');
+    expect(Buffer.compare(result.key, old)).toBe(0);
+    expect(await names()).toEqual(['ctl.key']);
+  });
+
+  it('a new folder that already has a key ignores the old one', async () => {
+    await legacyKey(fakeSealer());
+    const current = await load(fakeSealer());
+    const result = await loadMigrating(fakeSealer());
+    expect(result.status).toBe('loaded');
+    expect(Buffer.compare(result.key, current.key)).toBe(0);
+    // Only the raw file of the new folder (no sealed copy): still usable, the old key is not taken.
+    await fsp.rm(sealedPath());
+    const resealed = await loadMigrating(fakeSealer());
+    expect(resealed.status).toBe('resealed');
+    expect(Buffer.compare(resealed.key, current.key)).toBe(0);
+  });
+
+  it('no key anywhere: a new one is created; an unusable old key (wrong size, sealed copy that does not open) too', async () => {
+    const fresh = await loadMigrating(fakeSealer());
+    expect(fresh.status).toBe('created');
+    await fsp.rm(dir, { recursive: true });
+    await fsp.mkdir(legacyDir(), { recursive: true });
+    await fsp.writeFile(legacyRaw(), Buffer.alloc(16, 1));
+    await fsp.writeFile(legacySealed(), Buffer.from('lixo').toString('base64'));
+    const created = await loadMigrating(fakeSealer());
+    expect(created.status).toBe('created');
+    expect(created.key).toHaveLength(32);
+    // The unusable old files are left as they were.
+    expect(await fsp.readFile(legacyRaw())).toHaveLength(16);
+  });
+
+  it('a legacy folder equal to the folder of the key is not a migration', async () => {
+    const first = await loadOrCreateCtlKey({ dataDir: dir, legacyDir: dir, userSid, sealer: null });
+    expect(first.status).toBe('created');
+    const upper = await loadOrCreateCtlKey({
+      dataDir: dir,
+      legacyDir: `${dir.toUpperCase()}\\`,
+      userSid,
+      sealer: null,
+    });
+    expect(upper.status).toBe('sealed_unavailable');
+  });
+
+  it('the migrated key is never in inspect, JSON, string conversion, console or an error', async () => {
+    const captured: string[] = [];
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        captured.push(args.map((a) => (typeof a === 'string' ? a : inspect(a))).join(' '));
+      });
+    }
+    const old = await legacyKey(null);
+    const result = await loadMigrating(null);
+    expect(result.status).toBe('migrated');
+    expect(JSON.parse(JSON.stringify(result))).toEqual({ key: '<redacted>', status: 'migrated' });
+    console.warn(result);
+    captured.push(inspect(result, { depth: 5 }), String(result.key), JSON.stringify(result.key));
+    // A failing write of the migration (icacls that cannot start) carries no data either.
+    await fsp.rm(dir, { recursive: true });
+    const error = await loadOrCreateCtlKey({
+      dataDir: dir,
+      legacyDir: legacyDir(),
+      userSid,
+      sealer: null,
+      systemRoot: path.join(root, 'nowhere'),
+    }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: 'ICACLS_FAILED' });
+    captured.push((error as Error).message, (error as Error).stack ?? '', inspect(error));
+    const everything = captured.join('\n');
+    for (const secret of [old.toString('hex'), old.toString('base64'), [...old].join(',')]) {
+      expect(everything).not.toContain(secret);
+    }
+    // The failed migration left nothing half written in the new folder, and the old key is still there.
+    expect((await fsp.readdir(dir)).filter((n) => n.startsWith('ctl.key'))).toEqual([]);
+    expect(Buffer.compare(await fsp.readFile(legacyRaw()), old)).toBe(0);
+  });
+});
+
 describe('ctl key: failures', { timeout: 60_000 }, () => {
   it('rejects a malformed SID before touching the disk', async () => {
     for (const sid of [
