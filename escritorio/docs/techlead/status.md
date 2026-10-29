@@ -79,3 +79,65 @@ O usuário instalou o app, instalou os hooks reais (o backup confere com o antes
 - no fim: instalador final e resumo para o usuário.
 - 20:4x: instalador novo do 60cf31d pronto (sha 6904e566…), com as correções dos cartões. Checagens PASS e smoke do sabor de teste 59/59. O usuário reinstala por cima de manhã.
 - Lote 1 da caça a bugs: 1 BLOQUEIA (USO-01: o spool fica virtualizado pelo MSIX do Claude Desktop, então as sessões do Claude Desktop nunca aparecem) e 5 ATRAPALHA (USO-02 a 06). Decisão do techlead: spool e ctl.key vão para %USERPROFILE%\.abajur\, fora do AppData, que o MSIX não virtualiza. Três frentes corrigindo.
+
+## R29 (2026-10-29, manhã): bugs de uso, funções novas e setor de vídeo
+A sessão anterior foi travada pelo "Parar" do Abajur. O usuário retomou com 8 pedidos e duas regras: menos QA e design, e as demandas direto para os leads de frontend e backend. Briefings em `tarefas/R29-*.md`.
+
+| ID | Quem | Escopo | Status |
+|---|---|---|---|
+| R29-BE | lead-backend → techlead | Os contratos (projectKind, resumeSession, sessionStoppedAt) foram feitos pelo lead. O resto foi feito pelo techlead por etapas, depois que o usuário mandou parar as frentes paralelas | feito (techlead) |
+| R29-FE-A | lead-frontend #1 → techlead | O lead deixou meio feito o motor (dormindo/acordado), a cena web e a área vídeo. O techlead completou o motor (clique, cursor, nomes), as áreas vídeo e social, as salas novas, os ícones e as receitas | feito (techlead) |
+| R29-FE-B | lead-frontend #2 → techlead | O lead deixou só arquivos vazios. O techlead fez o cartão de perguntas, o Novo projeto com tipo, o Parar/Retomar, os personagens, o "Como usar", os sons e os ajustes da QA | feito (techlead) |
+| R29-VIDEO | general-purpose | Os 4 agentes de vídeo, focados em criativo de propaganda para Reels e Instagram, com as seções nos PADROES e CONTRATOS | feito |
+| R29-SOCIAL | general-purpose | Os 4 agentes de mídia social e o bloco "Como me usar" nos 41 | feito |
+| R29-QA | general-purpose (papel do lead-qa) | QA-REV-USO consolidada: relatórios/QA-REV-USO-lead-qa.md. Nenhum bloqueio, mais USO-14, USO-15 e parciais | feito |
+| R29-TL | techlead | Catálogo de contratos com 37 agentes e "Claude Códigos"; /techlead com modo rápido padrão e tipos de projeto; protocolo, validador e README com o setor de vídeo | feito |
+
+Decisões do techlead (o usuário revisa):
+- "Claude Códigos" é o rótulo do visitante `main`, a thread principal de uma sessão iniciada no chat do Claude Code sem /techlead. Os ajudantes (Explore e outros) continuam "Visitante".
+- Nomes do setor de vídeo: `lead-video` (Lead de Vídeo), `video-editor` (Editor e Roteirista), `video-finalizador` (Finalizador, FFmpeg) e `video-motion-designer` (Motion Designer).
+- Causa das duplicatas: o `createHostedSession` carrega `settingSources ["user"]`, então os hooks reais rodam dentro da sessão hospedada (spool de 22 MB da galetos). A correção fica no ingest, uma fonte por evento.
+- "Esconder os nomes" (trilho) passa a esconder também os nomes em cima dos agentes da cena.
+- "Parar" de sessão externa: confirmação nomeando a sessão, botão Retomar, e a parada cai sozinha quando o usuário manda prompt novo na sessão.
+- Tipo de projeto vai no prompt como `[Tipo: …]`. O /techlead usa o tipo para montar o time enxuto (landing vai direto para o frontend, sem onda separada de QA e segurança).
+- O `install.ps1` no `~/.claude` real só roda com o OK do usuário.
+- 2026-10-29, durante a R29, o usuário mudou o foco do setor de vídeo: criativo de propaganda para Reels e Instagram, para divulgar site, sistema, app, produto e perfil, e conteúdo de tecnologia. O som fica como requisito de acabamento, sem ser o foco.
+- 2026-10-29, durante a R29, o usuário deu ok para tudo o que precisava de autorização, incluindo o `install.ps1` no `~/.claude`. Também pediu o fim do apito: os toasts do Windows passam a ser silenciosos (B9) e o som de aviso do app fica desligado por padrão (F10).
+
+### R29: como terminou (techlead, 2026-10-29 de madrugada)
+- **Mudança de método.** Às 03:00 o usuário disse que as frentes em paralelo estavam lentas demais. Os 3 leads foram parados: depois de 40 minutos, dois deles ainda estavam escrevendo briefings. O techlead terminou sozinho, por etapas. A lição está registrada na memória ("techlead faz por etapas").
+- **Duplicatas na sessão hospedada.** Análise feita sobre uma cópia do banco do usuário. As ferramentas não duplicavam, porque o dedup_key já cuidava disso. Duplicavam os eventos da linha principal (prompt, stop, session_start, permission_request e notification), que chegavam pelo SDK e pelos hooks. Correções:
+  - a leitura do banco esconde as cópias de hook numa sessão hospedada, o que vale também para as sessões antigas;
+  - o main não envia essas cópias ao vivo;
+  - o SR-049 continua guardando o evento forjado com a fonte original.
+- **Subagentes.** Reprocessada com o filtro, a galetos tem 18 agentes com a hierarquia certa. O TechLead aparece "pensando" enquanto um filho lançado por ele trabalha (ativo nos últimos 5 minutos).
+- **Parar e Retomar.**
+  - A confirmação nomeia a sessão.
+  - Há "Retomar" no app, com aviso de sessão parada.
+  - A parada cai sozinha quando o usuário manda um prompt novo.
+  - A negação ao agente agora é a mesma no Rust e no TS: "Parado pelo usuário no Abajur. Não tente de novo…".
+- **Avisos.**
+  - Toasts do Windows silenciosos.
+  - Um aviso por pedido (USO-15).
+  - O nome da pasta no lugar de "(sem projeto)".
+  - Nenhum aviso para o console que está aberto (USO-14).
+  - O app começa sem som.
+- **Escritório.**
+  - 41 agentes sempre nas mesas; quem não trabalha dorme com "zzz", sem clique e sem cursor de mão.
+  - "Esconder os nomes" esconde também os nomes da cena.
+  - Salas novas de Vídeo e Mídia Social, com câmera no tripé e ring light.
+  - A paleta subiu para 176 cores.
+- **Telas.**
+  - Cartão de perguntas com "Aceitar recomendadas" e "Deixar o agente decidir".
+  - Novo projeto com 8 tipos; vídeo exige formato (inclusive Feed 4:5) e ponto de partida.
+  - Painel com "Quem sou eu" (personagem) e "Como usar", gerado do bloco abajur:guia de cada agente por `apps/web/scripts/gen-agent-guides.mjs`.
+  - Título da sessão sem "/techlead" nem "[Tipo: …]".
+  - Motivo do cartão e erro de ferramenta em PT-BR, com o resumo.
+- **Time.**
+  - 41 agentes (video e social).
+  - /techlead com modo rápido como padrão e time enxuto por tipo de projeto.
+  - O validar.ps1 passa.
+  - O `install.ps1` no `~/.claude` foi bloqueado pelo classificador de permissões do Claude Code (automodificação): o usuário roda.
+- **Riscos aceitos (decididos pelo techlead).**
+  - C-20 (contagem da pausa some ao trocar de aba) fica para a próxima.
+  - O `prettier --check` da raiz já falhava no HEAD em 101 arquivos que não foram tocados. Só os arquivos alterados foram formatados.
