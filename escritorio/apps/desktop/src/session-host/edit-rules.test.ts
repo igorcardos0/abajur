@@ -6,6 +6,7 @@ import {
   buildEditSessionRule,
   EDIT_RULE_TOOL,
   editRuleCovers,
+  HOST_GUARDED_FILES,
   isSensitiveRelative,
   SENSITIVE_DIRECTORIES,
   SENSITIVE_FILES,
@@ -63,6 +64,15 @@ describe('buildEditSessionRule', () => {
     ['.gitconfig upper case', `${PROJECT}\\.GITCONFIG`],
     ['.bashrc', `${PROJECT}\\.bashrc`],
     ['.pre-commit-config.yaml', `${PROJECT}\\.pre-commit-config.yaml`],
+    // SEC-071 (USO-05-CORR-2): the git files. `.gitattributes` is guarded by the host only (the CLI does not protect it);
+    // `.git/**`, `.gitconfig` and `.gitmodules` are in the CLI lists.
+    ['.gitattributes', `${PROJECT}\\.gitattributes`],
+    ['.gitattributes in a subfolder', `${PROJECT}\\src\\.gitattributes`],
+    ['.gitattributes upper case', `${PROJECT}\\.GitAttributes`],
+    ['.gitmodules', `${PROJECT}\\.gitmodules`],
+    ['.gitconfig', `${PROJECT}\\.gitconfig`],
+    ['.git/config', `${PROJECT}\\.git\\config`],
+    ['.git/info/attributes', `${PROJECT}\\.git\\info\\attributes`],
   ])('no rule: %s', (_name, file) => {
     expect(
       buildEditSessionRule('Write', { file_path: file, content: 'x' }, CONTEXT),
@@ -152,6 +162,10 @@ describe('the CLI lists', () => {
     expect(SENSITIVE_FILES).toHaveLength(37);
     expect(isSensitiveRelative(['src', 'a.ts'])).toBe(false);
     expect(isSensitiveRelative(['.config', 'git', 'x'])).toBe(true);
+    // The host-only guard (SEC-071) is NOT a CLI list: `.gitattributes` is not in the CLI's safety check.
+    expect(HOST_GUARDED_FILES).toEqual(['.gitattributes']);
+    expect(SENSITIVE_FILES).not.toContain('.gitattributes');
+    expect(isSensitiveRelative(['.gitattributes'])).toBe(false);
   });
 });
 
@@ -167,5 +181,13 @@ describe('editRuleCovers (the scripted SDK)', () => {
     expect(editRuleCovers('//c/Users/tester/abajur-qa-teste/x.txt', `${PROJECT}\\x.txt`)).toBe(
       false,
     );
+  });
+
+  it('models the real CLI for the host-only guard: once granted, the folder rule covers .gitattributes', () => {
+    // The host never OFFERS the rule from a `.gitattributes` write (SEC-071), but the CLI does not protect the name, so
+    // a rule granted from another file covers it (CLI 2.1.310). The model must not hide that (see the report).
+    expect(editRuleCovers(content, `${PROJECT}\\.gitattributes`)).toBe(true);
+    expect(editRuleCovers(content, `${PROJECT}\\.gitmodules`)).toBe(false);
+    expect(editRuleCovers(content, `${PROJECT}\\.gitconfig`)).toBe(false);
   });
 });

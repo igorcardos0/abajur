@@ -72,19 +72,19 @@ function f4Script(): TestSdkScript {
         type: 'permission',
         toolUseId: 'toolu_f4_once',
         toolName: 'Bash',
-        input: { command: 'git status' },
+        input: { command: 'ls -la' },
       },
       {
         type: 'permission',
         toolUseId: 'toolu_f4_sessao',
         toolName: 'Bash',
-        input: { command: 'git log' },
+        input: { command: 'wc -l notas.md' },
       },
       {
         type: 'permission',
         toolUseId: 'toolu_f4_regra',
         toolName: 'Bash',
-        input: { command: 'git log' },
+        input: { command: 'wc -l notas.md' },
         afterAllow: 'Build de novo, sem cartão.',
       },
       {
@@ -240,9 +240,9 @@ describe('host core with the scripted SDK', () => {
     expect(once).toMatchObject({ toolName: 'Bash', toolUseId: 'toolu_f4_once' });
     expect(once?.sessionRule).toEqual({
       toolName: 'Bash',
-      ruleContent: 'git status',
+      ruleContent: 'ls -la',
       scope: 'command',
-      target: 'git status',
+      target: 'ls -la',
     });
     await answerAck(port, permission(once, 'allow_once'));
     await until(() => cards(port).length === 5);

@@ -215,12 +215,25 @@ set ESCRITORIO_TEST_INTERACTION_TIMEOUT_MS=5000
   modo, aplica de novo uma vez. O aviso do CLI no stderr vira só o código `cli_permission_mode_forced` no log.
 - **USO-04, prompts**: cada texto entregue ao SDK (prompt inicial e mensagens) vira evento `prompt` (`normalizeSdkUserPrompt`),
   pelo pipeline com redact, logo depois do `session_start`.
-- **USO-05 + USO-05-CORR (revisão de segurança), regras de sessão**: `command-rules.ts` (Bash/PowerShell: **só o comando
-  exato**, nunca prefixo, e **só** para programa de leitura pura de uma allowlist fechada — `ls`/`cat`/`wc`/`grep`...,
-  `Get-Content`/`Get-ChildItem`/`Test-Path`..., `find` sem `-exec`, `rg` sem `--pre`, `git` nos subcomandos de leitura
-  sem flag que roda código; default-deny para todo o resto, inclusive runners e interpretadores) e `edit-rules.ts`
-  (Write/Edit: `Edit(<pasta da sessão>/**)`, só dentro da pasta, nunca nos lugares sensíveis do CLI; segura porque nenhum
-  comando que executa código ganha regra de sessão).
+- **USO-05 + USO-05-CORR + USO-05-CORR-2 (revisões de segurança), regras de sessão**: `command-rules.ts` (Bash/PowerShell:
+  **só o comando exato**, nunca prefixo, e **só** para leitor de uma allowlist fechada de programas **com allowlist de
+  opções por programa** — `ls -l -a -h -R...`, `head`/`tail -n N`/`-c N`, `grep -r -n -i...`, `find -name -type
+  -maxdepth...`, `tree -L N -a -d`, `rg` sem `--pre`/`-z`, e os cmdlets `Get-Content`/`Get-ChildItem`/`Test-Path`... com
+  os parâmetros nomeados listados; qualquer outra opção, ou argumento que comece com `-`, dá só "desta vez";
+  default-deny para todo o resto, inclusive runners, interpretadores e **todo comando `git`**, cujo comportamento
+  depende de arquivos que o agente grava na pasta: `.git/config`, `.gitattributes`, repositório descoberto) e
+  `edit-rules.ts` (Write/Edit: `Edit(<pasta da sessão>/**)`, só dentro da pasta, nunca nos lugares sensíveis do CLI nem
+  num `.gitattributes`; segura porque nenhum comando que executa código ganha regra de sessão).
+- **Premissas das regras de comando** (registradas para que uma mudança futura não as quebre em silêncio):
+  - **Alias do PowerShell (SEC-072)**: o host decide pelo cmdlet resolvido (`cat` → `Get-Content`, `ls` → `Get-ChildItem`)
+    mas a regra guarda o comando como foi escrito; na re-execução o PowerShell resolve o alias de novo. É seguro porque o
+    estado do shell não persiste entre chamadas e o `$PROFILE` (onde um alias poderia ser redefinido) fica **fora** de
+    qualquer pasta de sessão: `edit-rules.ts` recusa a regra de pasta para uma pasta que contém o perfil do usuário. Se o
+    shell passar a ser persistente, ou se a pasta de sessão puder abranger o perfil, isso precisa ser revisto.
+  - **Configuração lida do projeto**: um programa só entra na allowlist se não lê arquivo de configuração gravável na
+    pasta. O `rg` só lê config com `RIPGREP_CONFIG_PATH`, e o ambiente do SDK é uma allowlist sem ela (`env.ts`).
+  - **Casamento de regra do CLI**: a regra exata cobre só o comando simples idêntico (lido no CLI 2.1.310, não medido
+    com o SDK real; SEC-069).
 - **USO-08, sem login**: `error: "authentication_failed"` numa mensagem do assistente encerra a sessão com `AUTH_REQUIRED`
   (`status.error` e `session_end.payload.error_code`); nada do CLI depois disso vai ao pipeline.
 - **USO-09, pausar/retomar/parar**: `worker/tool-gate.ts`, aplicado pelo callback `PreToolUse` do SDK (todo tool, timeout

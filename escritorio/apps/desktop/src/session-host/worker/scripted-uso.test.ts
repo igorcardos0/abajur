@@ -1,7 +1,7 @@
 // The REAL host core driven by the scripted SDK (the double of the E2E), for the fixes of 2026-10-28: "aprovar para esta
-// sessão" of a Write covers the next Write in the session folder (USO-05) but not `.git`; the read-only prefix covers
-// the same program with other arguments; a paused main thread is held at its next tool (USO-09); the mode asked is
-// applied before the first prompt (USO-10) and reported by the init.
+// sessão" of a Write covers the next Write in the session folder (USO-05) but not `.git`; an exact command rule covers
+// only the identical command, never the same program with other arguments (USO-05-CORR); a paused main thread is held
+// at its next tool (USO-09); the mode asked is applied before the first prompt (USO-10) and reported by the init.
 import { randomUUID } from 'node:crypto';
 
 import { uuidv7 } from '@escritorio/contracts';

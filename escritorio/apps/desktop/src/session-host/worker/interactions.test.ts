@@ -141,9 +141,9 @@ afterEach(() => {
 describe('permission cards', () => {
   it('turns a request into a valid card bound to the original input', async () => {
     const { ask, cards, requests } = setup();
-    // A command with a secret that still gets a rule (the exact command: `git` never gets a prefix, USO-05).
+    // A command with a secret that still gets a rule (the exact command of a reader, USO-05 / USO-05-CORR-2).
     const input = {
-      command: `git log --grep "x-api-key: ${KEY_CANARY}"`,
+      command: `grep -rn "x-api-key: ${KEY_CANARY}" .`,
       description: 'x',
     };
     void ask('Bash', input, {
@@ -243,9 +243,9 @@ describe('permission cards', () => {
       { type: 'setMode', mode: 'bypassPermissions', destination: 'projectSettings' },
       { type: 'addDirectories', directories: ['C:\\'], destination: 'session' },
     ];
-    // The host ignores the hostile `suggestions` and builds its own rule from the request: a pure-read command (`git
-    // status`) gets the EXACT command (USO-05-CORR); a runner like `pnpm test` would get no rule at all.
-    const input = { command: 'git status' };
+    // The host ignores the hostile `suggestions` and builds its own rule from the request: a read command (`ls -la`)
+    // gets the EXACT command (USO-05-CORR); a runner like `pnpm test`, or any `git`, would get no rule at all.
+    const input = { command: 'ls -la' };
     const { result } = ask('Bash', input, { suggestions: hostile });
     await vi.waitFor(() => {
       expect(cards()).toHaveLength(1);
@@ -254,9 +254,9 @@ describe('permission cards', () => {
     if (card === undefined) throw new Error('no card');
     expect(card.sessionRule).toEqual({
       toolName: 'Bash',
-      ruleContent: 'git status',
+      ruleContent: 'ls -la',
       scope: 'command',
-      target: 'git status',
+      target: 'ls -la',
     });
     broker.answerPermission(permission(card, 'allow_session'));
     const r = await result;
@@ -266,7 +266,7 @@ describe('permission cards', () => {
       updatedPermissions: [
         {
           type: 'addRules',
-          rules: [{ toolName: 'Bash', ruleContent: 'git status' }],
+          rules: [{ toolName: 'Bash', ruleContent: 'ls -la' }],
           behavior: 'allow',
           destination: 'session',
         },
@@ -306,7 +306,8 @@ describe('permission cards', () => {
 
   it('suppressAlwaysAllowRule removes the session rule', async () => {
     const { ask, cards } = setup();
-    void ask('Bash', { command: 'git push' }, { suppressAlwaysAllowRule: true }).result;
+    // `ls` would get a rule; the flag of the SDK removes it.
+    void ask('Bash', { command: 'ls' }, { suppressAlwaysAllowRule: true }).result;
     await vi.waitFor(() => {
       expect(cards()).toHaveLength(1);
     });
@@ -628,6 +629,9 @@ describe('buildSessionRule', () => {
     ],
     // A program off the read allowlist (a runner) gets no rule (USO-05-CORR, default-deny).
     ['Bash', { command: 'npm test' }, undefined],
+    // git is off the allowlist, and a reader with an option off its list gets none either (USO-05-CORR-2).
+    ['Bash', { command: 'git status' }, undefined],
+    ['Bash', { command: 'tree -o saida.txt' }, undefined],
     ['Bash', { command: 'rm -rf *' }, undefined],
     ['Bash', { command: 'echo a\necho b' }, undefined],
     ['Bash', { command: '   ' }, undefined],

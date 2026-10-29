@@ -185,9 +185,9 @@ export interface SessionRuleOffer {
 /**
  * Rule for "aprovar para a sessão", built by the host from the request itself (never from `suggestions`, SR-093),
  * whether or not the SDK sent any:
- * - Bash / PowerShell (USO-05, USO-05-CORR): the EXACT command (command-rules.ts), and only for a pure-read program on a
- *   closed allowlist (default-deny: no prefix rules, and nothing for a runner, an interpreter, a compound command or a
- *   shell metacharacter);
+ * - Bash / PowerShell (USO-05, USO-05-CORR, USO-05-CORR-2): the EXACT command (command-rules.ts), and only for a reader
+ *   on a closed allowlist whose every option is on that program's own option allowlist (default-deny: no prefix rules,
+ *   and nothing for `git`, a runner, an interpreter, an unknown option, a compound command or a shell metacharacter);
  * - WebFetch: `domain:<host>` of an http(s) URL;
  * - Read / Glob / Grep (with `read`): reading only, the exact file or the folder asked (read-rules.ts);
  * - Write / Edit / MultiEdit / NotebookEdit (with `edit`, USO-05): `Edit(<session folder>/**)` when the call writes

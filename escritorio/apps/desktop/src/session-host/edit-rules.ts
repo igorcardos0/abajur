@@ -8,7 +8,8 @@
 // runner reads (`package.json`, `Makefile`, a `*.config.*`) and then run the approved command. The fix is in
 // `command-rules.ts`, not here: a command gets a session rule ONLY when its program is a pure reader on a closed
 // allowlist (runners and everything else get none), so no command that executes code is ever covered, and
-// `Edit(<folder>/**)` is safe to keep.
+// `Edit(<folder>/**)` is safe to keep. USO-05-CORR-2 closed the same combination for programs that read configuration
+// from the folder: `git` left the allowlist, and every reader keeps only options that read (command-rules.ts).
 //
 // What the CLI keeps asking even with the rule (read in the bundled CLI 2.1.310, `r_` / `cK`: the safety check runs
 // BEFORE the allow rules): its sensitive files and folders (`.git`, `.claude`, `.vscode`, `.idea`, `.husky`, `.cargo`,
@@ -95,6 +96,16 @@ export const SENSITIVE_FILES: readonly string[] = [
 ];
 const SENSITIVE_DIR_SET = new Set(SENSITIVE_DIRECTORIES);
 const SENSITIVE_FILE_SET = new Set(SENSITIVE_FILES);
+
+/**
+ * File names for which the HOST never offers the folder rule, although the CLI's safety check does not protect them
+ * (SEC-071, USO-05-CORR-2, defense in depth): `.gitattributes` names git drivers (textconv, filter, diff). The git
+ * files the CLI protects already are in the lists above (`.git/**`, `.gitconfig`, `.gitmodules`, `.config/git`).
+ * Kept apart from `SENSITIVE_FILES`, which mirrors the CLI: after the rule is granted from another file, the CLI itself
+ * does not ask for these names, and `editRuleCovers` (the CLI model of the tests) must say so.
+ */
+export const HOST_GUARDED_FILES: readonly string[] = ['.gitattributes'];
+const HOST_GUARDED_FILE_SET = new Set(HOST_GUARDED_FILES);
 
 export interface EditSessionRule {
   readonly rule: PermissionRuleValue;
@@ -195,7 +206,9 @@ export function buildEditSessionRule(
     return undefined;
   }
   if (!folderAllowed(f, context.env)) return undefined;
-  if (isSensitiveRelative(t.slice(f.length))) return undefined;
+  const relative = t.slice(f.length);
+  if (isSensitiveRelative(relative)) return undefined;
+  if (HOST_GUARDED_FILE_SET.has(relative.at(-1) ?? '')) return undefined;
   return {
     rule: { toolName: EDIT_RULE_TOOL, ruleContent: `${toRulePath(folder)}/**` },
     scope: 'edit_folder',
