@@ -183,3 +183,9 @@ Decisões do techlead (o usuário revisa):
   - no navegador com os dados de demonstração: prédio, sessão com o painel aberto, minimizado e eventos ao vivo.
   - Testes: 14 do modelo, 6 do componente, e os do shell ajustados.
   - Suíte do web: 1178 passaram. As 2 falhas de tempo (RNF-05 e um replay) passam isoladas.
+- Instalador com a Conversa do time:
+  - gerado pelo `pnpm dist` a partir do HEAD `4738c02` (árvore limpa), em 826 s;
+  - fuses 7/7 PASS nos dois sabores.
+  - Release: `apps/desktop/release/release/Abajur-Setup-0.1.0.exe`, 200 930 490 bytes, sha256 `eba374a737210a3fab6711bfc4604d82a0d73a6850493255857c1cbb69a8e509`.
+  - Teste (não distribuir): `Abajur-Teste-Setup-0.1.0.exe`, sha256 `9828e70c3c3fb8dad72ea4e0721195213b355ad7dff606e280db4154cb48efd0`.
+  - O `smoke-installed` não rodou, pelo mesmo motivo de antes: o app de produção do usuário está aberto.
