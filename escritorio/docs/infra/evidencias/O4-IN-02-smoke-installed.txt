@@ -1,44 +1,11 @@
-smoke of the installed app - 2026-10-28T22:09:54.150Z - flavours release, test - release root C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop\release
-      Abajur*.lnk before: 0; real settings files stat-ed: 2
-      electron lock held by "o4-in-02"
+smoke of the installed app - 2026-10-29T02:59:06.615Z - flavours test - release root C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop\release
+      Abajur*.lnk before: 2; real settings files stat-ed: 2
+      electron lock held by "lead-infra-o4r3"
 PASS  runs under the Electron lock (pnpm electron:lock run -- ...)
-
-=== release ===
-PASS  release: installer exists  (C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop\release\release\Abajur-Setup-0.1.0.exe)
-      release installer: apps\desktop\release\release\Abajur-Setup-0.1.0.exe, 200881701 bytes, sha256 e862327d233a703f32be05fb04eab6ec4e048dce3f5703991ee91fd9660258da
-PASS  release: pre-flight: no install, Add/Remove entry or running Abajur.exe of this flavour on the PC
-PASS  release: silent install exited 0 (hidden desktop)  (exit 0)
-PASS  release: no window of the installer on the user's desktop  (exit 0)
-PASS  release: the install created NO shortcut (Desktop, Start menu)
-PASS  release: the install did not start the app
-PASS  release: HKCU keys written for the temporary install (guid = UUID v5 of the appId)  (guid 06cd82bb-984a-5f85-a11c-66dba9bfbf43; Software key true, InstallLocation = install folder true; Uninstall key true "Abajur")
-PASS  release: installed files present (exe, uninstaller, app.asar, unpacked, hooks, notices)
-PASS  release: no resources\renderer (the renderer is inside the asar)
-PASS  release: resources\hooks has the 3 files
-PASS  release: app.asar.unpacked has claude.exe and a .node
-PASS  release: hook REDACT_VERSION == core and rules_source core  (hook 1.1.7+76dea6f1e66a core 1.1.7+76dea6f1e66a source core)
-      release fuse: PASS RunAsNode OFF (expected OFF)
-      release fuse: PASS EnableCookieEncryption ON (expected ON)
-      release fuse: PASS EnableNodeOptionsEnvironmentVariable OFF (expected OFF)
-      release fuse: PASS EnableNodeCliInspectArguments OFF (expected OFF)
-      release fuse: PASS EnableEmbeddedAsarIntegrityValidation ON (expected ON)
-      release fuse: PASS OnlyLoadAppFromAsar ON (expected ON)
-      release fuse: PASS GrantFileProtocolExtraPrivileges OFF (expected OFF)
-PASS  release: fuses of the installed exe match fusesFor("release")
-PASS  release: our hooks installed into the temporary settings.json
-PASS  release: silent uninstall exited 0 (in place, hidden desktop)  (exit 0)
-PASS  release: no window of the uninstaller on the user's desktop  (exit 0)
-PASS  release: the uninstaller removed the app's files
-PASS  release: the uninstaller removed its HKCU keys  (Software\06cd82bb-984a-5f85-a11c-66dba9bfbf43 false, Uninstall\06cd82bb-984a-5f85-a11c-66dba9bfbf43 false)
-PASS  release: our hooks removed from the temporary settings.json
-PASS  release: the third-party hook stays
-PASS  release: a settings.json backup exists  (2 backups)
-PASS  release: silent uninstall preserved the data (db + bak-v*)
-      release sizes: installer 200.9 MB, exe 249.8 MB, app.asar 6.11 MB; build-info source HEAD 9080e9d2970695257fecec85b7886278f4beba98 dirty true
 
 === test ===
 PASS  test: installer exists  (C:\Users\igord\Desktop\AGENTES\escritorio\apps\desktop\release\test\Abajur-Teste-Setup-0.1.0.exe)
-      test installer: apps\desktop\release\test\Abajur-Teste-Setup-0.1.0.exe, 200851665 bytes, sha256 9244fd328f0454404463d4f5d8d9107cbbe2c795fcb2734141bd317c0591c63c
+      test installer: apps\desktop\release\test\Abajur-Teste-Setup-0.1.0.exe, 200878763 bytes, sha256 906abc771db22ab3bbe50cb67f29f008d53d6f1b854f5977482a1c157456efb1
 PASS  test: pre-flight: no install, Add/Remove entry or running Abajur Teste.exe of this flavour on the PC
 PASS  test: silent install exited 0 (hidden desktop)  (exit 0)
 PASS  test: no window of the installer on the user's desktop  (exit 0)
@@ -63,7 +30,7 @@ PASS  test: window.escritorio frozen with the IPC methods  (46 methods)
 PASS  test: main logged "[main] test build"
 PASS  test: getConnectionState controlServer up and ingest live  ({"ingest":"live","controlServer":"up","hooks":"not_installed","lastEventAt":null,"pendingEvents":0,"electronSupport":"supported","lastErrorCode":null})
 PASS  test: main logged "[control] server up"
-PASS  test: a spool line reaches the renderer through onEvents  (01a18490-b95a-77b8-a06f-5ab4e8b2b58d)
+PASS  test: a spool line reaches the renderer through onEvents  (01a18599-3140-72d0-bc5c-e665ab5d4fc9)
 PASS  test: no window of the app on the user's desktop (EnumWindows)  (0 windows)
 PASS  test: app closed by itself (run 1)  (exit 0)
 PASS  test: no window of the app on the user's desktop (run 1)  (0 visible)
@@ -72,8 +39,8 @@ PASS  test: app closed by itself (run 2)  (exit 0)
 PASS  test: no window of the app on the user's desktop (run 2)  (0 visible)
 PASS  test: app closed by itself (run 3)  (exit 0)
 PASS  test: no window of the app on the user's desktop (run 3)  (0 visible)
-      cold start (launch -> page "Abajur" from the asar): 2035, 573, 448 ms (avg 1019; PLANO target 3000 ms)
-PASS  test: cold start measured 3x  (avg 1019 ms)
+      cold start (launch -> page "Abajur" from the asar): 1908, 460, 451 ms (avg 940; PLANO target 3000 ms)
+PASS  test: cold start measured 3x  (avg 940 ms)
 PASS  test: the spool event is stored in the database (read-only, after close)  (event true, sessions 1, migrations 3)
 PASS  test: our hooks installed into the temporary settings.json
 PASS  test: silent uninstall exited 0 (in place, hidden desktop)  (exit 0)
@@ -84,35 +51,32 @@ PASS  test: our hooks removed from the temporary settings.json
 PASS  test: the third-party hook stays
 PASS  test: a settings.json backup exists  (2 backups)
 PASS  test: silent uninstall preserved the data (db + bak-v*)
+PASS  test: silent uninstall preserved %USERPROFILE%\.abajur
 PASS  test: reinstall for delete-data exited 0  (exit 0)
 PASS  test: the reinstall created no shortcut
 PASS  test: uninstall --escritorio-test-delete-data exited 0  (exit 0)
 PASS  test: ... and removed the app files
 PASS  test: data deleted (no *.db / *.db-wal / *.db-shm / *.bak-v*)
+PASS  test: data deleted also removed %USERPROFILE%\.abajur of the isolated profile
 PASS  test: reinstall for the guard counter-proof exited 0  (exit 0)
 PASS  test: guard refused the uninstall without isolation (exit 3, app still installed)  (exit 3)
 PASS  test: the guard created nothing outside %TEMP%
 PASS  test: final uninstall exited 0  (exit 0)
 PASS  test: ... and removed the app files
 PASS  test: ... and its HKCU keys  (Software\c3a77d8c-14b0-548c-b3b2-95e245243aba false, Uninstall\c3a77d8c-14b0-548c-b3b2-95e245243aba false)
-      test sizes: installer 200.9 MB, exe 249.8 MB, app.asar 6.11 MB; build-info source HEAD 9080e9d2970695257fecec85b7886278f4beba98 dirty true
+      test sizes: installer 200.9 MB, exe 249.8 MB, app.asar 6.24 MB; build-info source HEAD e09c29a79ea07d593d1cf97b3110e1ffc4025d55 dirty false
 
 === cleanup ===
-PASS  release: %LOCALAPPDATA%\abajur-updater (installer copy) not left behind  (removed: installer.exe)
-PASS  release: %APPDATA%\Abajur (Chromium default profile of --escritorio-uninstall-hooks) not left behind  (removed: GPUPersistentCache, Local State, ShaderCache)
-PASS  test: %LOCALAPPDATA%\abajur-teste-updater (installer copy) not left behind  (removed: installer.exe)
-PASS  test: %APPDATA%\Abajur Teste (Chromium default profile of --escritorio-uninstall-hooks) not left behind  (removed: GPUPersistentCache, Local State, ShaderCache)
+PASS  test: %LOCALAPPDATA%\abajur-teste-updater (installer copy) not left behind  (absent)
+PASS  test: %APPDATA%\Abajur Teste (Chromium default profile of --escritorio-uninstall-hooks) not left behind  (absent)
 
 === the real places ===
-PASS  real %APPDATA%\Escritorio*, %LOCALAPPDATA%\Escritorio and ~/.claude/settings.json untouched (stat walk)  (+0 -0 ~0)
+PASS  real %APPDATA%\Escritorio*, %LOCALAPPDATA%\Escritorio, %USERPROFILE%\.abajur and ~/.claude/settings.json untouched (stat walk)  (+0 -0 ~0)
 PASS  real ~/.claude settings files unchanged (settings.json, settings.local.json; size + mtime, never read)  (+0 -0 ~0)
-PASS  Abajur*.lnk on the Desktops and in the Start menu exactly as before  (before 0, after 0)
-PASS  release: no HKCU key of the appId left (Software\<guid>, Uninstall\<guid>)  (Software\06cd82bb-984a-5f85-a11c-66dba9bfbf43 false, Uninstall\06cd82bb-984a-5f85-a11c-66dba9bfbf43 false)
-PASS  release: no Add/Remove entry named "Abajur" left
+PASS  Abajur*.lnk on the Desktops and in the Start menu exactly as before  (before 2, after 2: C:\Users\igord\Desktop\Abajur.lnk; C:\Users\igord\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Abajur.lnk)
 PASS  test: no HKCU key of the appId left (Software\<guid>, Uninstall\<guid>)  (Software\c3a77d8c-14b0-548c-b3b2-95e245243aba false, Uninstall\c3a77d8c-14b0-548c-b3b2-95e245243aba false)
 PASS  test: no Add/Remove entry named "Abajur Teste" left
-PASS  release: the smoke's temporary folder is gone  (C:\Users\igord\AppData\Local\Temp\esc-smoke-inst-release-Jro5Iq)
-PASS  test: the smoke's temporary folder is gone  (C:\Users\igord\AppData\Local\Temp\esc-smoke-inst-test-xqsJ2d)
+PASS  test: the smoke's temporary folder is gone  (C:\Users\igord\AppData\Local\Temp\esc-smoke-inst-test-qAH1VL)
 PASS  no process left running from a smoke's folder
 
-OK: 86/86 checks
+OK: 61/61 checks

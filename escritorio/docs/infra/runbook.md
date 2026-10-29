@@ -872,6 +872,28 @@ cp -r apps/desktop/release/{release,test} <árvore>/apps/desktop/release/   # ar
 git worktree remove --force "$LOCALAPPDATA/Temp/ew"
 ```
 
+**Reempacotar sem recompilar os hooks** (O4-IN-02-R3). O build Rust não é bit a bit reprodutível. Duas compilações da
+mesma fonte diferem em 24 bytes: o TimeDateStamp do COFF, os timestamps do debug directory e o GUID RSDS do PDB. O
+código é o mesmo. Para o instalador levar o mesmo exe que já está staged (e que o E2E usou), rode os passos do
+`dist.ts --in-place` à mão, trocando o passo 2 (cargo → make-manifest → stage) por um re-stage. O `stage:hooks` e o
+`package.ts` conferem de novo o manifesto, o build de produção e a REDACT_VERSION. Só vale se `packages/hooks/native` e o
+`rules.json` não mudaram desde a compilação dos staged.
+
+```bash
+# na raiz, com node_modules/.bin no PATH (o turbo é um shim .cmd lá) e set -o pipefail
+node scripts/build-stamp.mjs begin && node scripts/no-telemetry.mjs turbo run build --concurrency=2 && node scripts/build-stamp.mjs end
+pnpm verify:build                                                     # OK
+cd apps/desktop
+node scripts/stage-hooks.ts --bin-dir release/resources/hooks --dest release/build/hooks
+node scripts/package.ts --flavor release --app-dist dist --renderer ../web/out --hooks release/build/hooks --out release/release
+ESCRITORIO_TEST_BUILD=1 ESCRITORIO_DESKTOP_DIST_DIR=release/build/test-dist pnpm run build
+node scripts/package.ts --flavor test --app-dist release/build/test-dist --renderer ../web/out --hooks release/build/hooks --out release/test
+# proveniência (passo 5 do dist.ts): source = HEAD, headDirty, carimbo; redactVersion; origem dos hooks
+```
+
+Cuidado: se o `turbo` não estiver no PATH e o comando passar por um pipe sem `pipefail`, o `build-stamp end` carimba
+as saídas **velhas** como novas, e o `verify:build` dá OK falso. Rode o build sem pipe ou com `pipefail`.
+
 ### 14.2 Artefatos e tamanhos
 
 Saída em `apps/desktop/release/{release,test}/`: `<instalador>.exe`, `win-unpacked/` e `build-info.json`
@@ -988,6 +1010,34 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
 - [ ] **SHA-256** dos dois instaladores anotados; `build-info.json` de cada sabor guardado.
 - [ ] Nada de build **de dev** no `dist` (o empacotador recusa `dev: true` e flavor trocado).
 - [ ] Redistribuição do SDK (licença proprietária) revisada; `THIRD-PARTY-NOTICES.txt` em dia (§12.2, dependencias.md).
+
+**Release atual** (O4-IN-02-R3, 2026-10-29). Montado no lugar a partir do HEAD `e09c29a`, com `headDirty: false`,
+fontes `e38500721713…` (938 arquivos) e `stableDuringBuild: true`. Os hooks foram reaproveitados dos staged (§14.1, sem
+cargo): `escritorio-hook.exe` `b12b550c…8f4b` e `escritorio-hook-ctl.exe` `c83af716…7d60`, REDACT_VERSION `1.1.7+76dea6f1e66a`.
+
+| Sabor | Instalador (`apps/desktop/release/<sabor>/`) | Bytes | SHA-256 |
+|---|---|---|---|
+| release | `Abajur-Setup-0.1.0.exe` | 200 902 906 | `dd70b04a5339a82d2578483423c974e0ab99a9c0dc7865993bae823aec6eec55` |
+| teste (GT-18, não distribuir) | `Abajur-Teste-Setup-0.1.0.exe` | 200 878 763 | `906abc771db22ab3bbe50cb67f29f008d53d6f1b854f5977482a1c157456efb1` |
+
+Executáveis:
+- `Abajur.exe` 249 800 704 B, `3cdbe32c…0479`;
+- `Abajur Teste.exe` 249 800 704 B, `f313bb59…bba8`.
+
+`app.asar`:
+- release 6 243 891 B, `69f0e952…a470`;
+- teste 6 244 295 B, `358fd407…3263`.
+
+Os hashes completos estão no `build-info.json` de cada sabor.
+
+Checklist dessa montagem:
+- `verify:build` OK;
+- `verify:supply-chain` 35/35 e `--effective` 36/36;
+- fuses com contraprova OK nos dois;
+- `asar-tamper` 7/7;
+- `smoke-installed --flavor test` 61/61.
+
+O smoke do release não roda neste PC porque o Abajur está instalado de verdade (§14.9 regra 3).
 
 ### 14.9 Smoke do instalado: regras de segurança (incidente de 2026-10-28)
 

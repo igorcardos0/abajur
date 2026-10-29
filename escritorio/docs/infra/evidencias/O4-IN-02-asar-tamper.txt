@@ -1,17 +1,17 @@
-asar tamper proof — 2026-10-28T18:34:58.452Z
+asar tamper proof — 2026-10-29T02:57:49.536Z
 PASS  4a control: the untouched test copy opens (CDP + window.escritorio)  (exit 0)
-      content tamper: byte @1317108 32->223
-PASS  4a content-tampered asar does NOT open and logs no [main]  (exit 1; ASAR Integrity Violation: got a hash mismatch (f1a95e22278192b3c13be10c8639df4ba18949281eac9c94935591017f3745ca vs c0fb20c9e204fb7874203b563166b29af42f7b520e597c45f64930b6ab105f96))
+      content tamper: byte @1379221 99->156
+PASS  4a content-tampered asar does NOT open and logs no [main]  (exit 1; ASAR Integrity Violation: got a hash mismatch (208db4556f8f410a37c3b7c056fcee9937d48ef89b95ebdb0bfa1a0ec828d0c4 vs 864bc2422ad28452410afcd3da0a34c167197f423314ac5ea230ee116ce80b7b))
       header tamper: byte @17375 105->150
-PASS  4a header-tampered asar does NOT open and logs no [main]  (exit 2147483651; [5088:1028/153525.143:FATAL:electron\shell\common\asar\asar_util.cc:313] Integrity check failed for asar archive entry '<header>' (e2422cf4d0fa7f3ad67699828dadbc3fd5a87aef72082d7e1a844cf6e4d7e388 vs c77e6696a93b9a1038e6b714d812e65739054ee35c26b77649b5115267a67f48, 57176 bytes))
+PASS  4a header-tampered asar does NOT open and logs no [main]  (exit 2147483651; [11800:1028/235813.413:FATAL:electron\shell\common\asar\asar_util.cc:313] Integrity check failed for asar archive entry '<header>' (8dbd07a4c1d9babd7c0ad68a73b3cc3c59337010d09605c40bff33ff80e3196b vs 0b4c715119e1e4a5dfd85a1ed29d2c1d1a2962771e58b295366721b4b0abaa08, 57176 bytes))
 
-      release content tamper: byte @1316914 110->145
+      release content tamper: byte @1379027 109->146
 PASS  4b release content-tampered asar does NOT open and logs no [main]  (launched=true exit=1 timedOut=false)
 PASS  4b release content: no window reached the user desktop
-      stderr(tail): ASAR Integrity Violation: got a hash mismatch (8a220cf40cdbc9b5a96da98b5eb3cc63290e6547cbe9aba44dd8447dcccd5cef vs 82ea25eecc1ca1d8e58470db90553ff937ce0e553305f2b0035e4d905f6b6a5b)
+      stderr(tail): ASAR Integrity Violation: got a hash mismatch (ef877087da78007f4e78e408764dc367c7a74659e03c6bcabb68e9867babe8cc vs 7b3b22785fc08fe0d47768369dcbdcfe132db3081f3d8fb4a267f4bcd2dd182d)
       release header tamper: byte @17375 105->150
 PASS  4b release header-tampered asar does NOT open and logs no [main]  (launched=true exit=-2147483645 timedOut=false)
 PASS  4b release header: no window reached the user desktop
-      stderr(tail): [11496:1028/153553.971:FATAL:electron\shell\common\asar\asar_util.cc:313] Integrity check failed for asar archive entry '<header>' (6ab019b5efa66eea42b0c1dbc122f1e751792c390a90787e47549f3a3b3f176d vs 1dc0b58c18336b82582a83b1c93e1974f2fc40bc8d60f4d197d1dde1e4734c77, 57176 bytes)
+      stderr(tail): [18216:1028/235841.597:FATAL:electron\shell\common\asar\asar_util.cc:313] Integrity check failed for asar archive entry '<header>' (6354c2c398fbf84018bba5e21a7f0cf59244d25b5d875c8c96db35cd81e58208 vs f0ceb8f2221c7f4c2bd53b26d3a06770d6dc981f402a5662c6775de79d05967c, 57176 bytes)
 
 OK: 7/7 checks
