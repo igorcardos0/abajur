@@ -1,0 +1,313 @@
+{
+  "pid": 3168,
+  "at": "2026-10-29T03:33:12.426Z",
+  "keep": true,
+  "sandboxes": [
+    "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b1-z4ohfk",
+    "C:\\Users\\igord\\qa-rev-uso-3168\\sb-Xronqw",
+    "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b2a-dh3GTl",
+    "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b2b-wfXJSU",
+    "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b3-aQZYSA"
+  ],
+  "reports": [
+    {
+      "id": "B1-temp",
+      "verdict": "PASSOU",
+      "checks": [
+        {
+          "what": "config.spool_dir = <home>\\.abajur\\spool",
+          "ok": true,
+          "detail": "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b1-z4ohfk\\home\\.abajur\\spool"
+        },
+        {
+          "what": "config.key_file = <home>\\.abajur\\control\\ctl.key",
+          "ok": true,
+          "detail": "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b1-z4ohfk\\home\\.abajur\\control\\ctl.key"
+        },
+        {
+          "what": "SessionStart: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":366}"
+        },
+        {
+          "what": "UserPromptSubmit: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":119}"
+        },
+        {
+          "what": "PreToolUse: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":133}"
+        },
+        {
+          "what": "Stop: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":95}"
+        },
+        {
+          "what": "arquivo <home>\\.abajur\\spool\\2026-10-29\\<session>.jsonl existe",
+          "ok": true,
+          "detail": "C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b1-z4ohfk\\home\\.abajur\\spool\\2026-10-29\\c1c4f68c-6cc2-4ac3-a6d4-34bc18bf5d27.jsonl"
+        },
+        {
+          "what": "4 linhas, na ordem, envelope schema 1 source hook",
+          "ok": true,
+          "detail": "[{\"v\":1,\"source\":\"hook\",\"event\":\"SessionStart\"},{\"v\":1,\"source\":\"hook\",\"event\":\"UserPromptSubmit\"},{\"v\":1,\"source\":\"hook\",\"event\":\"PreToolUse\"},{\"v\":1,\"source\":\"hook\",\"event\":\"Stop\"}]"
+        },
+        {
+          "what": "UserPromptSubmit guardou o prompt /techlead teste",
+          "ok": true,
+          "detail": "/techlead teste"
+        },
+        {
+          "what": "nenhum diagnóstico ativo (diag\\observe.jsonl ausente)",
+          "ok": true,
+          "detail": "[]"
+        },
+        {
+          "what": "nada gravado no LOCALAPPDATA do sandbox (spool antigo)",
+          "ok": true,
+          "detail": "[]"
+        }
+      ],
+      "notes": [
+        "session_id c1c4f68c-6cc2-4ac3-a6d4-34bc18bf5d27",
+        "runs [{\"event\":\"SessionStart\",\"code\":0,\"stdoutBytes\":0,\"ms\":366},{\"event\":\"UserPromptSubmit\",\"code\":0,\"stdoutBytes\":0,\"ms\":119},{\"event\":\"PreToolUse\",\"code\":0,\"stdoutBytes\":0,\"ms\":133},{\"event\":\"Stop\",\"code\":0,\"stdoutBytes\":0,\"ms\":95}]",
+        "spool C:\\Users\\igord\\AppData\\Local\\Temp\\qa-rev-uso01-b1-z4ohfk\\home\\.abajur\\spool\\2026-10-29\\c1c4f68c-6cc2-4ac3-a6d4-34bc18bf5d27.jsonl bytes=2751 sha256=ba8b72676145e1540f870d4a66a836bd51f9f41119004f03f63b77ab1105a497"
+      ]
+    },
+    {
+      "id": "B1-perfil",
+      "verdict": "PASSOU",
+      "checks": [
+        {
+          "what": "config.spool_dir = <home>\\.abajur\\spool",
+          "ok": true,
+          "detail": "C:\\Users\\igord\\qa-rev-uso-3168\\sb-Xronqw\\home\\.abajur\\spool"
+        },
+        {
+          "what": "config.key_file = <home>\\.abajur\\control\\ctl.key",
+          "ok": true,
+          "detail": "C:\\Users\\igord\\qa-rev-uso-3168\\sb-Xronqw\\home\\.abajur\\control\\ctl.key"
+        },
+        {
+          "what": "SessionStart: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":387}"
+        },
+        {
+          "what": "UserPromptSubmit: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":178}"
+        },
+        {
+          "what": "PreToolUse: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":136}"
+        },
+        {
+          "what": "Stop: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":95}"
+        },
+        {
+          "what": "arquivo <home>\\.abajur\\spool\\2026-10-29\\<session>.jsonl existe",
+          "ok": true,
+          "detail": "C:\\Users\\igord\\qa-rev-uso-3168\\sb-Xronqw\\home\\.abajur\\spool\\2026-10-29\\dc259020-00a3-4f98-a89a-0c72b8a5851f.jsonl"
+        },
+        {
+          "what": "4 linhas, na ordem, envelope schema 1 source hook",
+          "ok": true,
+          "detail": "[{\"v\":1,\"source\":\"hook\",\"event\":\"SessionStart\"},{\"v\":1,\"source\":\"hook\",\"event\":\"UserPromptSubmit\"},{\"v\":1,\"source\":\"hook\",\"event\":\"PreToolUse\"},{\"v\":1,\"source\":\"hook\",\"event\":\"Stop\"}]"
+        },
+        {
+          "what": "UserPromptSubmit guardou o prompt /techlead teste",
+          "ok": true,
+          "detail": "/techlead teste"
+        },
+        {
+          "what": "nenhum diagnóstico ativo (diag\\observe.jsonl ausente)",
+          "ok": true,
+          "detail": "[]"
+        },
+        {
+          "what": "nada gravado no LOCALAPPDATA do sandbox (spool antigo)",
+          "ok": true,
+          "detail": "[]"
+        }
+      ],
+      "notes": [
+        "session_id dc259020-00a3-4f98-a89a-0c72b8a5851f",
+        "runs [{\"event\":\"SessionStart\",\"code\":0,\"stdoutBytes\":0,\"ms\":387},{\"event\":\"UserPromptSubmit\",\"code\":0,\"stdoutBytes\":0,\"ms\":178},{\"event\":\"PreToolUse\",\"code\":0,\"stdoutBytes\":0,\"ms\":136},{\"event\":\"Stop\",\"code\":0,\"stdoutBytes\":0,\"ms\":95}]",
+        "spool C:\\Users\\igord\\qa-rev-uso-3168\\sb-Xronqw\\home\\.abajur\\spool\\2026-10-29\\dc259020-00a3-4f98-a89a-0c72b8a5851f.jsonl bytes=2607 sha256=f0553fa993d1e584b27be9cf2254af69b49e1dbd4a82c0a90c726e2650bb78ab"
+      ]
+    },
+    {
+      "id": "B2a",
+      "verdict": "INFORMATIVO",
+      "checks": [
+        {
+          "what": "1. pasta real criada FORA do pacote (WMI)",
+          "ok": true,
+          "detail": "created True"
+        },
+        {
+          "what": "hook: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":523}"
+        },
+        {
+          "what": "nenhuma linha na pasta REAL",
+          "ok": false,
+          "detail": "[\"REAL \\\\spool\\\\2026-10-29\\\\bdef94df-e763-416e-b01e-3f48a22efc30.jsonl 642\"]"
+        },
+        {
+          "what": "arquivo de 0 byte na cópia privada",
+          "ok": false,
+          "detail": "[]"
+        },
+        {
+          "what": "spool-reparse em <sandbox>\\home\\.abajur\\diag\\observe.jsonl (visto de dentro)",
+          "ok": false,
+          "detail": "[]"
+        },
+        {
+          "what": "a mesma linha vista de FORA do pacote (PowerShell via WMI)",
+          "ok": false,
+          "detail": "MISSING"
+        },
+        {
+          "what": "limpeza: pasta real e cópias privadas removidas",
+          "ok": true,
+          "detail": "REAL exists=False"
+        }
+      ],
+      "notes": [
+        "antes do hook (visto de fora):\nREAL exists=True\r\nREAL \\spool <dir>\r\nREAL \\spool\\.qa-rev-uso-touch 5",
+        "ordem do briefing: cópia privada criada=false, marcador do toque na pasta REAL=true",
+        "session_id bdef94df-e763-416e-b01e-3f48a22efc30",
+        "depois do hook (visto de fora):\nREAL exists=True\r\nREAL \\spool <dir>\r\nREAL \\spool\\2026-10-29 <dir>\r\nREAL \\spool\\.qa-rev-uso-touch 5\r\nREAL \\spool\\2026-10-29\\bdef94df-e763-416e-b01e-3f48a22efc30.jsonl 642",
+        "diag derivado do spool_dir antigo (<a1>\\diag) visto de fora: (nada)",
+        "limpeza (de fora): real exists=False"
+      ]
+    },
+    {
+      "id": "B2b",
+      "verdict": "PASSOU",
+      "checks": [
+        {
+          "what": "1. criada DENTRO do pacote: só na cópia privada (a real não existe)",
+          "ok": true,
+          "detail": "REAL exists=False\r\nPRIVATE Claude_pzs8sxrjxfjjc exists=True\r\nPRIVATE \\spool <dir>\r\nPRIVATE \\spool\\.qa-rev-uso-touch 5"
+        },
+        {
+          "what": "2. pasta real criada FORA do pacote (WMI)",
+          "ok": true,
+          "detail": "created True"
+        },
+        {
+          "what": "as duas cópias existem (real e privada) antes do hook",
+          "ok": true,
+          "detail": "{\"privateMade\":true}"
+        },
+        {
+          "what": "hook: saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":1231}"
+        },
+        {
+          "what": "nenhuma linha na pasta REAL",
+          "ok": true,
+          "detail": "[]"
+        },
+        {
+          "what": "arquivo de 0 byte na cópia privada",
+          "ok": true,
+          "detail": "[\"PRIVATE \\\\spool\\\\2026-10-29\\\\bba6f31e-9a81-4f36-8783-d562d017b18c.jsonl 0\"]"
+        },
+        {
+          "what": "spool-reparse em <sandbox>\\home\\.abajur\\diag\\observe.jsonl (visto de dentro)",
+          "ok": true,
+          "detail": "[\"spool-reparse\"]"
+        },
+        {
+          "what": "a mesma linha vista de FORA do pacote (PowerShell via WMI)",
+          "ok": true,
+          "detail": "{\"schema_version\":1,\"ts\":\"2026-10-29T03:33:02.806Z\",\"hook\":\"observe\",\"code\":\"spool-reparse\",\"version\":\"0.1.0\"}"
+        },
+        {
+          "what": "limpeza: pasta real e cópias privadas removidas",
+          "ok": true,
+          "detail": "REAL exists=False"
+        }
+      ],
+      "notes": [
+        "depois da criação DENTRO (visto de fora):\nREAL exists=False\r\nPRIVATE Claude_pzs8sxrjxfjjc exists=True\r\nPRIVATE \\spool <dir>\r\nPRIVATE \\spool\\.qa-rev-uso-touch 5",
+        "antes do hook (visto de fora):\nREAL exists=True\r\nREAL \\spool <dir>\r\nPRIVATE Claude_pzs8sxrjxfjjc exists=True\r\nPRIVATE \\spool <dir>\r\nPRIVATE \\spool\\.qa-rev-uso-touch 5",
+        "session_id bba6f31e-9a81-4f36-8783-d562d017b18c",
+        "depois do hook (visto de fora):\nREAL exists=True\r\nREAL \\spool <dir>\r\nPRIVATE Claude_pzs8sxrjxfjjc exists=True\r\nPRIVATE \\spool <dir>\r\nPRIVATE \\spool\\2026-10-29 <dir>\r\nPRIVATE \\spool\\.qa-rev-uso-touch 5\r\nPRIVATE \\spool\\2026-10-29\\bba6f31e-9a81-4f36-8783-d562d017b18c.jsonl 0",
+        "diag derivado do spool_dir antigo (<a1>\\diag) visto de fora: (nada)",
+        "limpeza (de fora): removed C:\\Users\\igord\\AppData\\Local\\Packages\\Claude_pzs8sxrjxfjjc\\LocalCache\\Local\\qa-rev-uso-a1b-3168 | real exists=False"
+      ]
+    },
+    {
+      "id": "B3",
+      "verdict": "PASSOU",
+      "checks": [
+        {
+          "what": "sem escritorio-hook.json ao lado do exe",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "what": "saída 0 e stdout vazio",
+          "ok": true,
+          "detail": "{\"code\":0,\"stdout\":0,\"ms\":237}"
+        },
+        {
+          "what": "config-absent em <sandbox>\\home\\.abajur\\diag\\observe.jsonl",
+          "ok": true,
+          "detail": "[\"config-absent\"]"
+        },
+        {
+          "what": "a linha de diagnóstico tem só metadados (sem session_id nem prompt)",
+          "ok": true,
+          "detail": "{\"schema_version\":1,\"ts\":\"2026-10-29T03:33:08.813Z\",\"hook\":\"observe\",\"code\":\"config-absent\",\"version\":\"0.1.0\"}"
+        },
+        {
+          "what": "nenhum spool gravado em lugar nenhum do sandbox",
+          "ok": true,
+          "detail": "[]"
+        }
+      ],
+      "notes": [
+        "session_id 92463425-8c15-4dfd-81f9-73b9625f3363"
+      ]
+    },
+    {
+      "id": "B4",
+      "verdict": "NAO_VERIFICAVEL_AQUI",
+      "checks": [],
+      "notes": [
+        "Abajur de produção aberto (PIDs 16888, 21220, 23104, 25256, 28376, 28900, 28728): o pipe de controle é por usuário e o cliente iria ao pipe REAL. O cliente NÃO foi executado."
+      ]
+    },
+    {
+      "id": "B5",
+      "verdict": "PASSOU",
+      "checks": [
+        {
+          "what": "B1-temp: mesmo tamanho, linhas e sha256 dentro e fora",
+          "ok": true,
+          "detail": "{\"inside\":{\"bytes\":2751,\"lines\":4,\"sha256\":\"ba8b72676145e1540f870d4a66a836bd51f9f41119004f03f63b77ab1105a497\"},\"outside\":{\"bytes\":2751,\"lines\":4,\"sha256\":\"ba8b72676145e1540f870d4a66a836bd51f9f41119004f03f63b77ab1105a497\"}}"
+        },
+        {
+          "what": "B1-perfil: mesmo tamanho, linhas e sha256 dentro e fora",
+          "ok": true,
+          "detail": "{\"inside\":{\"bytes\":2607,\"lines\":4,\"sha256\":\"f0553fa993d1e584b27be9cf2254af69b49e1dbd4a82c0a90c726e2650bb78ab\"},\"outside\":{\"bytes\":2607,\"lines\":4,\"sha256\":\"f0553fa993d1e584b27be9cf2254af69b49e1dbd4a82c0a90c726e2650bb78ab\"}}"
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

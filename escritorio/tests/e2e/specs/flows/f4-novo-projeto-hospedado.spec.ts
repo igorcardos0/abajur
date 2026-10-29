@@ -1,7 +1,7 @@
 // F4 (PLANO §13, fluxo 4; estratégia §4.4, variante B): novo projeto hospedado.
 //
-// Os 4 primeiros testes usam o SDK REAL com `CLAUDE_CONFIG_DIR` vazio (formulário, validações, token de pasta, pré-voo,
-// criação da sessão, console, "Not logged in"). Os passos 8 a 17 usam o SDK de ROTEIRO (QA-211 resolvido por P-311:
+// Os 5 primeiros testes usam o SDK REAL com `CLAUDE_CONFIG_DIR` vazio (formulário, validações, token de pasta, pré-voo,
+// criação da sessão, console, faixa AUTH_REQUIRED do USO-08 nos modos Padrão e Aceitar edições). Os passos 8 a 17 usam o SDK de ROTEIRO (QA-211 resolvido por P-311:
 // `ESCRITORIO_TEST_SDK_SCRIPT`, helpers/hosted-script.ts): o host de sessões roda um `.json` gravado no sandbox, nunca
 // executa ferramenta nem fala com serviço algum. Cada teste monta um roteiro MÍNIMO (só os passos que usa) e o próprio app.
 //
@@ -55,6 +55,7 @@ import {
   type HostedSession,
   type ScriptStep,
 } from '../../helpers/hosted-script.ts';
+import { evidence } from '../../helpers/uso-hosted.ts';
 
 const DESCRIPTION = 'Uma landing page para a loja, com catálogo e formulário de contato';
 
@@ -174,7 +175,7 @@ test.describe('F4: novo projeto hospedado', () => {
     await expect(page.getByRole('radio', { name: /Não carregar/ })).toBeChecked();
   });
 
-  test('F4 - começar no modo Padrão cria a sessão hospedada sem diálogo e abre o console; sem login o SDK diz "Not logged in"', async ({
+  test('F4 - começar no modo Padrão cria a sessão hospedada sem diálogo e abre o console; sem login a faixa AUTH_REQUIRED em PT-BR encerra a sessão', async ({
     desktop,
   }) => {
     test.setTimeout(120_000);
@@ -197,7 +198,43 @@ test.describe('F4: novo projeto hospedado', () => {
     await expect(page.getByText(/Acesso: login do Claude Code/)).toBeVisible();
 
     // O SDK sobe com `CLAUDE_CONFIG_DIR` vazio: sem credencial, ele não chega a falar com nenhum serviço.
-    await expect(page.getByText(/Not logged in/i).first()).toBeVisible({ timeout: 60_000 });
+    // USO-08 (f112703): o CLI responde "Not logged in · Please run /login" (`error: authentication_failed`); o host encerra
+    // a sessão com AUTH_REQUIRED e o console mostra a faixa em PT-BR, nunca a bolha em inglês como fala do TechLead.
+    await expectAuthRequired(page);
+  });
+
+  test('F4 - USO-08/USO-10 com o CLI real sem login: começar em "Aceitar edições" (C2 pelo stub) mostra o modo e a mesma faixa AUTH_REQUIRED; o host registra o modo no log', async ({
+    desktop,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const { page, dialogs, loja } = await openForm(desktop);
+    await dialogs.setMessageBox('confirm');
+    await page.getByRole('button', { name: /Escolher pasta/ }).click();
+    await expect(page.getByText(loja, { exact: true })).toBeVisible();
+    await page.getByRole('textbox', { name: 'O que o TechLead vai construir' }).fill(DESCRIPTION);
+    await page.getByRole('radio', { name: /^Aceitar edições/ }).check();
+    await page.getByRole('button', { name: 'Começar com o TechLead' }).click();
+    await expect(page).toHaveURL(/\/sessao\/\?id=.+&aba=console$/, { timeout: 45_000 });
+    const c2 = (await dialogs.calls()).filter((call) => call.api === 'showMessageBox');
+    expect(c2.map((call) => call.message)).toEqual(['Começar o projeto no modo Aceitar edições?']);
+    await expect(page.getByText(/^Modo: Aceitar edições/)).toBeVisible();
+    await expectAuthRequired(page);
+    // Os códigos do host sobre o modo (USO-10). R29-QA: `permission_mode_applied` e `cli_permission_mode_forced` são `info`,
+    // e o logger que o main dá ao host (`hostLogger`, main/ipc/runtime.ts) descarta `info` por desenho; só `warn`/`error`
+    // chegam ao log do main. Fica a anotação e a prova de que nenhuma aplicação do modo falhou. A ordem "modo antes do 1º
+    // prompt" está provada na unidade (session-host/worker/host.uso.test.ts, describe USO-10).
+    const modeLines = desktop.mainLog.lines.filter((line) =>
+      /permission_mode_|cli_permission_mode_forced/.test(line),
+    );
+    testInfo.annotations.push({
+      type: 'log do modo (CLI real)',
+      description: modeLines.join(' | '),
+    });
+    expect(
+      modeLines.filter((line) =>
+        /permission_mode_not_applied|set_permission_mode_failed/.test(line),
+      ),
+    ).toEqual([]);
   });
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -269,7 +306,7 @@ test.describe('F4: novo projeto hospedado', () => {
           name: /^Pergunta do TechLead · \d\d:\d\d expira em (29|30) min$/,
         }),
       ).toBeVisible();
-      // O aviso interno "precisa de você" sai (o título "(1) …", o contador da barra e o prédio não: QA-230, fixme abaixo).
+      // O aviso interno "precisa de você" sai (o título "(1) …", o contador da barra e o prédio: teste do QA-230 abaixo).
       const notices = page.getByRole('region', { name: 'Notificações do app' });
       await expect(notices).toContainText(/precisa de você: responder uma pergunta\./);
       testInfo.annotations.push({
@@ -286,6 +323,18 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect(otherText).toBeFocused();
       await expect(submit).toHaveAttribute('aria-disabled', 'true');
       await otherText.fill('Em duas semanas');
+      // Como o usuário: a trava (approve-guard.ts) só conta com metade do cartão OU da linha de botões na tela. Desde
+      // f11088e (USO-02) os avisos entram no layout (ToastDock) e empurram a tela; com a faixa do ambiente (controle fora
+      // do ar) a conversa fica mais baixa e "Enviar respostas" nasce abaixo da dobra. Rolar até ele é o caminho real.
+      testInfo.annotations.push({
+        type: 'altura cartão/conversa',
+        description: await page.evaluate(() => {
+          const log = document.querySelector('[role="log"]');
+          const article = log?.querySelector('article');
+          return `${String(article?.getBoundingClientRect().height ?? -1)} / ${String(log?.getBoundingClientRect().height ?? -1)}`;
+        }),
+      });
+      await submit.scrollIntoViewIfNeeded();
       await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
       await submit.click();
 
@@ -306,74 +355,59 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect(page).toHaveTitle('loja · Abajur');
     });
 
-    test.fixme(
-      'F4 - passo 8: com pedido pendente, título "(1) loja · Abajur", contador "1 sessão precisa de você" e prédio "Precisa de você · 1 pergunta"',
-      {
-        annotation: {
-          type: 'fixme',
-          description:
-            'QA-230: needs_attention da sessão nunca é ligado (setSessionLiveState não tem chamador no app); o título fica "loja · Abajur" e o contador/prédio não acendem com o cartão pendente',
+    // QA-230 (corrigido em 9080e9d: needs_attention acende na sessão hospedada): era fixme; passou 2x sozinho (QA-REV-USO.2).
+    test('F4 - passo 8: com pedido pendente, título "(1) loja · Abajur", contador "1 sessão precisa de você" e prédio "Precisa de você · 1 pergunta"', async ({
+      launch,
+    }) => {
+      const s = await hosted(launch, [
+        {
+          type: 'question',
+          toolUseId: 'f4_pergunta_titulo',
+          questions: [
+            {
+              question: 'Quem é o público principal da loja?',
+              header: 'Público',
+              options: [
+                { label: 'Clientes finais', description: 'Uso próprio.' },
+                { label: 'Lojistas', description: 'Revenda.' },
+              ],
+            },
+          ],
         },
-      },
-      async ({ launch }) => {
-        const s = await hosted(launch, [
-          {
-            type: 'question',
-            toolUseId: 'f4_pergunta_titulo',
-            questions: [
-              {
-                question: 'Quem é o público principal da loja?',
-                header: 'Público',
-                options: [
-                  { label: 'Clientes finais', description: 'Uso próprio.' },
-                  { label: 'Lojistas', description: 'Revenda.' },
-                ],
-              },
-            ],
-          },
-        ]);
-        await expect(card(s.page, 'Pergunta do TechLead')).toBeVisible({ timeout: 60_000 });
-        await expect(s.page).toHaveTitle('(1) loja · Abajur');
-        await expect(
-          s.page.getByRole('button', { name: '1 sessão precisa de você' }),
-        ).toBeVisible();
-        await s.page.keyboard.press('Control+1');
-        await expect(sessionCardLink(s.page, 'loja')).toContainText('Precisa de você · 1 pergunta');
-      },
-    );
+      ]);
+      await expect(card(s.page, 'Pergunta do TechLead')).toBeVisible({ timeout: 60_000 });
+      await expect(s.page).toHaveTitle('(1) loja · Abajur');
+      await expect(s.page.getByRole('button', { name: '1 sessão precisa de você' })).toBeVisible();
+      await s.page.keyboard.press('Control+1');
+      await expect(sessionCardLink(s.page, 'loja')).toContainText('Precisa de você · 1 pergunta');
+    });
 
-    test.fixme(
-      'F4 - passo 8: o aviso "precisa de você" de uma sessão hospedada nomeia o projeto (loja), não "(sem projeto)"',
-      {
-        annotation: {
-          type: 'fixme',
-          description:
-            'QA-232: o aviso do app sai como "(sem projeto) / O TechLead precisa de você: responder uma pergunta." (o notifier procura a pasta antes de a sessão hospedada ter evento ingerido)',
+    // QA-232 / USO-02 (f11088e: o app troca "(sem projeto)" pelo nome da pasta): era fixme; passou 2x sozinho (QA-REV-USO.2).
+    // A notificação do Windows continua saindo do main com "(sem projeto)": specs/uso/uso-avisos.spec.ts (5b).
+    test('F4 - passo 8: o aviso "precisa de você" de uma sessão hospedada nomeia o projeto (loja), não "(sem projeto)"', async ({
+      launch,
+    }) => {
+      const s = await hosted(launch, [
+        {
+          type: 'question',
+          toolUseId: 'f4_pergunta_aviso',
+          questions: [
+            {
+              question: 'Quem é o público principal da loja?',
+              header: 'Público',
+              options: [
+                { label: 'Clientes finais', description: 'Uso próprio.' },
+                { label: 'Lojistas', description: 'Revenda.' },
+              ],
+            },
+          ],
         },
-      },
-      async ({ launch }) => {
-        const s = await hosted(launch, [
-          {
-            type: 'question',
-            toolUseId: 'f4_pergunta_aviso',
-            questions: [
-              {
-                question: 'Quem é o público principal da loja?',
-                header: 'Público',
-                options: [
-                  { label: 'Clientes finais', description: 'Uso próprio.' },
-                  { label: 'Lojistas', description: 'Revenda.' },
-                ],
-              },
-            ],
-          },
-        ]);
-        const notices = s.page.getByRole('region', { name: 'Notificações do app' });
-        await expect(notices).toContainText(/precisa de você: responder uma pergunta\./);
-        await expect(notices).toContainText('loja');
-        await expect(notices).not.toContainText('(sem projeto)');
-      },
-    );
+      ]);
+      const notices = s.page.getByRole('region', { name: 'Notificações do app' });
+      await expect(notices).toContainText(/precisa de você: responder uma pergunta\./);
+      await expect(notices).toContainText('loja');
+      await expect(notices).not.toContainText('(sem projeto)');
+    });
 
     test('F4 - passo 10: plano (ExitPlanMode) em Markdown não confiável; "Pedir mudanças" repropõe e "Aprovar o plano" fecha', async ({
       launch,
@@ -450,13 +484,15 @@ test.describe('F4: novo projeto hospedado', () => {
     test('F4 - passo 11: trava de 700 ms (aria-disabled e focável), resposta no mesmo tick dá CARD_TOO_RECENT, janela sem foco bloqueia', async ({
       launch,
     }) => {
-      const COMMAND = 'pnpm add react-hook-form@7.66.0';
-      const AFTER_ALLOW = 'Dependência instalada.';
-      const AFTER_DENY = 'Sem a dependência.';
+      // 4aa9f85/e09c29a (USO-05-CORR): a regra de sessão de Bash só existe para leitor da allowlist, com opções da
+      // allowlist e comando exato. O teste precisa do botão de sessão: um `ls -la src` (antes, `pnpm add …`).
+      const COMMAND = 'ls -la src';
+      const AFTER_ALLOW = 'Listei a pasta src.';
+      const AFTER_DENY = 'Sem listar a pasta.';
       const s = await hosted(launch, [
         { type: 'wait_input' },
         bash('f4_trava', COMMAND, {
-          description: 'Instalar o react-hook-form',
+          description: 'Listar a pasta src',
           afterAllow: AFTER_ALLOW,
           afterDeny: AFTER_DENY,
         }),
@@ -466,7 +502,7 @@ test.describe('F4: novo projeto hospedado', () => {
       // Antes do pedido existir: quem responde no mesmo tick (como um XSS faria) e quem anota a trava no renderer.
       await installSameTickResponder(page, ['f4_trava']);
       await watchApproveGuard(page, 'quer rodar um comando');
-      await sendToTechLead(page, 'Pode seguir com a instalação.');
+      await sendToTechLead(page, 'Pode listar a pasta.');
 
       const bashCard = card(page, 'O Bash quer rodar um comando');
       await expect(bashCard).toBeVisible({ timeout: 60_000 });
@@ -478,7 +514,7 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect.poll(async () => (await guardRecord(page))?.unlockedAt ?? null).not.toBeNull();
       const guard = await guardRecord(page);
       expect(guard?.onceAria).toBe('true');
-      // Bash com comando sem `*`: o host oferece a regra (scope `command`), então há "Aprovar para esta sessão".
+      // Leitor da allowlist (`ls` com `-l -a`): o host oferece a regra (scope `command`), então há "Aprovar para esta sessão".
       expect(guard?.hasSession).toBe(true);
       expect(guard?.sessionAria).toBe('true');
       // "Negar" fica livre na trava (o main, porém, recusa QUALQUER resposta antes de 700 ms: QA-234).
@@ -538,7 +574,9 @@ test.describe('F4: novo projeto hospedado', () => {
     test('F4 - passo 12: "Aprovar para esta sessão" abre o C1; cancelar volta a pendente; confirmar cria a regra (sem novo cartão) e não toca settings', async ({
       launch,
     }) => {
-      const COMMAND = 'npm run build';
+      // 4aa9f85/e09c29a (USO-05-CORR): só um leitor da allowlist com opções da allowlist ganha a regra (exata). Antes era
+      // `npm run build`, que agora tem só 2 botões (provado no fim, junto com `git status`).
+      const COMMAND = 'ls -la src';
       const files: string[] = [];
       const s = await hosted(
         launch,
@@ -548,6 +586,8 @@ test.describe('F4: novo projeto hospedado', () => {
             afterAllow: 'Build gerado de novo.',
             afterDeny: 'Sem o segundo build.',
           }),
+          bash('f4_sem_regra_npm', 'npm run build'),
+          bash('f4_sem_regra_git', 'git status'),
         ],
         {
           beforeLaunch: (sandbox) => {
@@ -625,19 +665,41 @@ test.describe('F4: novo projeto hospedado', () => {
         content: 'Aprovado; o roteiro de teste não executa comandos.',
       });
 
-      // Regra C1: o mesmo comando de novo não gera cartão nem diálogo; o roteiro segue sozinho até o fim do turno.
-      await expect(said(page, 'Fim do roteiro.')).toBeVisible({ timeout: 30_000 });
+      // Regra C1: o mesmo comando de novo não gera cartão nem diálogo; o roteiro segue sozinho.
       await expectScriptResult(page, sessionId, 'f4_regra', {
         error: false,
         content: 'Permitido pela regra da sessão (roteiro).',
       });
       const speech = await scriptSpeech(page, sessionId);
       expect(speech).toEqual(expect.arrayContaining(['Build gerado.', 'Build gerado de novo.']));
-      await expect(card(page, 'O Bash quer rodar um comando')).toHaveCount(1);
+
+      // Fora da allowlist (quem roda código do projeto e qualquer `git`): só "Aprovar só desta vez" e "Negar".
+      for (const [index, id, command] of [
+        [1, 'f4_sem_regra_npm', 'npm run build'],
+        [2, 'f4_sem_regra_git', 'git status'],
+      ] as const) {
+        const other = card(page, 'O Bash quer rodar um comando').nth(index);
+        await expect(other).toBeVisible({ timeout: 30_000 });
+        await expect(other.getByText(command, { exact: true })).toBeVisible();
+        const otherOnce = other.getByRole('button', { name: 'Aprovar só desta vez' });
+        await otherOnce.scrollIntoViewIfNeeded();
+        await expect(otherOnce).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(other.getByRole('button', { name: 'Aprovar para esta sessão' })).toHaveCount(
+          0,
+        );
+        await expect(other.getByRole('button', { name: 'Negar', exact: true })).toBeVisible();
+        await otherOnce.click();
+        await expectScriptResult(page, sessionId, id, {
+          error: false,
+          content: 'Aprovado; o roteiro de teste não executa comandos.',
+        });
+      }
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible({ timeout: 30_000 });
+      await expect(card(page, 'O Bash quer rodar um comando')).toHaveCount(3);
       const events = await sessionEvents(page, sessionId);
       expect(
         events.filter((e) => e.kind === 'permission_request').map((e) => e.tool_use_id),
-      ).toEqual(['f4_sessao']);
+      ).toEqual(['f4_sessao', 'f4_sem_regra_npm', 'f4_sem_regra_git']);
       expect(
         events
           .filter((e) => e.kind === 'user_action' && e.tool_use_id === 'f4_sessao')
@@ -650,7 +712,7 @@ test.describe('F4: novo projeto hospedado', () => {
       expect(files.map(fileStamp)).toEqual(before);
     });
 
-    test('F4 - passo 12b (hosted-perms): leituras das pastas do time sem cartão; Read e Glob fora do projeto oferecem a sessão "(só leitura)"; Write sem regra tem só 2 botões', async ({
+    test('F4 - passo 12b (hosted-perms): leituras das pastas do time sem cartão; Read e Glob fora do projeto oferecem a sessão "(só leitura)"; Write na pasta oferece a regra da pasta e Write fora dela tem só 2 botões', async ({
       launch,
     }) => {
       // Regressão dos 2 bugs do app instalado (60cf31d): o /techlead lia ~/.claude/time-dev e ~/.claude/skills com um
@@ -721,6 +783,15 @@ test.describe('F4: novo projeto hospedado', () => {
                   'Write',
                   { file_path: paths.projectFile, content: '<h1>Loja</h1>' },
                   { afterAllow: 'Página criada.', afterDeny: 'Sem a página.' },
+                ),
+                toolCall(
+                  'f4_write_fora',
+                  'Write',
+                  {
+                    file_path: path.join(paths.outsideDir, 'pagina.html'),
+                    content: '<h1>Fora</h1>',
+                  },
+                  { afterAllow: 'Página de fora criada.', afterDeny: 'Sem a página de fora.' },
                 ),
               ],
               { sessionId },
@@ -802,30 +873,52 @@ test.describe('F4: novo projeto hospedado', () => {
         content: 'Aprovado; o roteiro de teste não executa comandos.',
       });
 
-      // 6. Write: o host não oferece regra, então só "Aprovar só desta vez" e "Negar", sem frase de regra nem conflito.
-      const writeCard = card(page, 'O Write quer criar ou substituir um arquivo');
-      await expect(writeCard).toHaveCount(1, { timeout: 30_000 });
+      // 6. Write DENTRO da pasta da sessão: desde f112703 (USO-05) o host oferece a regra da pasta (`Edit(<pasta>/**)`,
+      // scope `edit_folder`), então há 3 respostas e a regra em palavras; aprovar só desta vez.
+      const writeCards = card(page, 'O Write quer criar ou substituir um arquivo');
+      const writeCard = writeCards.nth(0);
+      await expect(writeCards).toHaveCount(1, { timeout: 30_000 });
       const writeOnce = writeCard.getByRole('button', { name: 'Aprovar só desta vez' });
       await writeOnce.scrollIntoViewIfNeeded();
       await expect(writeOnce).not.toHaveAttribute('aria-disabled', 'true');
-      await expect(writeCard.getByRole('button', { name: 'Aprovar para esta sessão' })).toHaveCount(
-        0,
-      );
+      await expect(
+        writeCard.getByRole('button', { name: 'Aprovar para esta sessão' }),
+      ).toBeVisible();
       await expect(writeCard.getByRole('button', { name: 'Negar', exact: true })).toBeVisible();
-      await expect(writeCard.getByText(/permite .* sem perguntar de novo/)).toHaveCount(0);
+      await expect(writeCard.getByText(/^Aprovar para esta sessão permite /)).toHaveText(
+        /^Aprovar para esta sessão permite .+loja.+ sem perguntar de novo, até a sessão terminar\.$/,
+      );
       await writeOnce.click();
       await expect(writeCard).toContainText(/Aprovado uma vez às \d\d:\d\d/);
       await expectScriptResult(page, sessionId, 'f4_write', {
         error: false,
         content: 'Aprovado; o roteiro de teste não executa comandos.',
       });
+
+      // 7. Write FORA da pasta da sessão: sem regra, só "Aprovar só desta vez" e "Negar", sem frase de regra nem conflito.
+      const outsideWrite = writeCards.nth(1);
+      await expect(writeCards).toHaveCount(2, { timeout: 30_000 });
+      const outsideOnce = outsideWrite.getByRole('button', { name: 'Aprovar só desta vez' });
+      await outsideOnce.scrollIntoViewIfNeeded();
+      await expect(outsideOnce).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(
+        outsideWrite.getByRole('button', { name: 'Aprovar para esta sessão' }),
+      ).toHaveCount(0);
+      await expect(outsideWrite.getByRole('button', { name: 'Negar', exact: true })).toBeVisible();
+      await expect(outsideWrite.getByText(/permite .* sem perguntar de novo/)).toHaveCount(0);
+      await outsideOnce.click();
+      await expect(outsideWrite).toContainText(/Aprovado uma vez às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_write_fora', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
       await expect(said(page, 'Fim do roteiro.')).toBeVisible({ timeout: 30_000 });
 
-      // Só 3 pedidos chegaram ao usuário; o diálogo nativo abriu uma vez (o Read de sessão) e nada fala em conflito.
+      // Só 4 pedidos chegaram ao usuário; o diálogo nativo abriu uma vez (o Read de sessão) e nada fala em conflito.
       const events = await sessionEvents(page, sessionId);
       expect(
         events.filter((e) => e.kind === 'permission_request').map((e) => e.tool_use_id),
-      ).toEqual(['f4_ler_fora', 'f4_glob_fora', 'f4_write']);
+      ).toEqual(['f4_ler_fora', 'f4_glob_fora', 'f4_write', 'f4_write_fora']);
       expect((await dialogs.calls()).filter((c) => c.api === 'showMessageBox')).toHaveLength(1);
       await expect(page.getByText('Conflito com o estado atual')).toHaveCount(0);
       expect(await pendingInteractions(page)).toEqual([]);
@@ -949,8 +1042,8 @@ test.describe('F4: novo projeto hospedado', () => {
       await untouched();
 
       // INPUT_HASH_MISMATCH: hash trocado (o pedido continua pendente). O toolUseId trocado está no teste do passo 15: o
-      // limite de 5 respostas por 10 s por sessão conta TODA chamada validada, e este teste precisa de exatamente 5 até o
-      // REQUEST_ALREADY_ANSWERED para nada depender do relógio.
+      // limite de respostas por sessão (USO-11, f112703: 20 a cada 10 s; antes 5) conta TODA chamada validada, e este
+      // teste faz só 5 até o REQUEST_ALREADY_ANSWERED.
       const wrongHash = request.inputSha256.replace(/^./, (c) => (c === '0' ? '1' : '0'));
       expect(
         errorCode(
@@ -978,8 +1071,9 @@ test.describe('F4: novo projeto hospedado', () => {
       expect(speech.filter((text) => text === AFTER_DENY)).toHaveLength(1);
       expect(speech).not.toContain(AFTER_ALLOW);
 
-      // RATE_LIMITED, no pedido seguinte (já destravado): 6 respostas seguidas, 5 com hash trocado e a 6ª VÁLIDA, em
-      // poucos ms. Com 5 por 10 s a 6ª é recusada qualquer que seja o estado anterior da janela; nada é consumido.
+      // RATE_LIMITED, no pedido seguinte (já destravado): 21 respostas seguidas, 20 com hash trocado e a 21ª VÁLIDA, em
+      // poucos ms. Com 20 por 10 s (USO-11, f112703) a 21ª é recusada qualquer que seja o estado anterior da janela; nada
+      // é consumido.
       const nextCard = card(page, 'O Bash quer rodar um comando').nth(1);
       await expect(nextCard).toBeVisible();
       await expect(nextCard).toContainText('npm run e2e');
@@ -999,8 +1093,8 @@ test.describe('F4: novo projeto hospedado', () => {
             }
           ).escritorio;
           const codes: string[] = [];
-          for (let i = 0; i < 6; i += 1) {
-            const input = i < 5 ? { ...base, inputSha256: bad } : base;
+          for (let i = 0; i < 21; i += 1) {
+            const input = i < 20 ? { ...base, inputSha256: bad } : base;
             const r = await api.answerPermission(input);
             codes.push(r.ok ? 'OK' : (r.error?.code ?? '?'));
           }
@@ -1012,9 +1106,12 @@ test.describe('F4: novo projeto hospedado', () => {
         },
       );
       testInfo.annotations.push({ type: 'rajada', description: burst.join(', ') });
+      expect(burst).toHaveLength(21);
       expect(burst.at(-1)).toBe('RATE_LIMITED');
-      for (const code of burst.slice(0, 5))
+      for (const code of burst.slice(0, 20))
         expect(['INPUT_HASH_MISMATCH', 'RATE_LIMITED']).toContain(code);
+      // As 15 primeiras cabem no limite de 20 junto com as 5 de antes (nenhuma é RATE_LIMITED): o limite não é mais 5.
+      for (const code of burst.slice(0, 15)) expect(code).toBe('INPUT_HASH_MISMATCH');
       await waitForPending(page, 'f4_canal_2');
       await expectNoScriptResult(page, sessionId, 'f4_canal_2', [NEXT_ALLOW, NEXT_DENY]);
       await expect(nextCard).not.toContainText(/Aprovado|Negado/);
@@ -1037,7 +1134,9 @@ test.describe('F4: novo projeto hospedado', () => {
     test('F4 - passo 15: allow_session por window.escritorio só tem efeito pelo C1 nativo; updatedPermissions e suggestions dão VALIDATION_FAILED', async ({
       launch,
     }) => {
-      const COMMAND = 'npm run deploy';
+      // 4aa9f85/e09c29a (USO-05-CORR): `npm run deploy` não tem mais regra de sessão (o main responde CONFLICT "Este pedido
+      // não tem uma regra de sessão." antes do C1). Para provar que o allow_session só vale pelo C1, um leitor da allowlist.
+      const COMMAND = 'ls -la dist';
       const s = await hosted(launch, [
         bash('f4_xss_sessao', COMMAND, { afterAllow: 'Deploy feito.', afterDeny: 'Sem deploy.' }),
         bash('f4_xss_sessao_2', COMMAND, {
@@ -1235,19 +1334,35 @@ test.describe('F4: novo projeto hospedado', () => {
       }
     });
 
-    test.fixme(
-      'F4 - passo 17: ao reabrir, os pedidos que ficaram pendentes aparecem como "A sessão terminou antes da resposta."',
-      {
-        annotation: {
-          type: 'fixme',
-          description:
-            'QA-235: depois de reabrir, o console da sessão encerrada não mostra cartão algum (os pedidos só vivem na memória da janela/do main) e diz "O TechLead está lendo a descrição do projeto."',
-        },
-      },
-      async () => {
-        // Bloqueado por QA-235.
-      },
-    );
+    // QA-235 = USO-13 (f112703: o console remonta os cartões a partir da linha do tempo): era fixme sem corpo; agora
+    // escrito e verde 2x sozinho (QA-REV-USO.2). O histórico completo (respondido, aprovado, negado, plano, mensagem) está
+    // em specs/uso/uso-historico.spec.ts.
+    test('F4 - passo 17: ao reabrir, os pedidos que ficaram pendentes aparecem como "A sessão terminou antes da resposta."', async ({
+      launch,
+    }) => {
+      const steps: ScriptStep[] = [bash('f4_pendente_reabrir', 'npm run lint')];
+      const { desktop } = await launchHosted(launch, { script: hostedScript(steps) });
+      const first = await startHostedSession(desktop, { project: 'loja' });
+      await expect(card(first.page, 'O Bash quer rodar um comando')).toBeVisible({
+        timeout: 60_000,
+      });
+      await desktop.closeKeepingData();
+      const again = await launchHosted(launch, {
+        script: hostedScript(steps),
+        sandbox: desktop.sandbox,
+      });
+      const page = again.desktop.page;
+      await waitForRuntime(page);
+      await page.keyboard.press('Control+1');
+      await sessionCardLink(page, 'loja').click();
+      await page.getByRole('tab', { name: 'Console' }).click();
+      const reopened = card(page, 'O Bash quer rodar um comando');
+      await expect(reopened).toHaveCount(1, { timeout: 30_000 });
+      await expect(reopened).toContainText('A sessão terminou antes da resposta.');
+      await expect(reopened.getByRole('button', { name: 'Aprovar só desta vez' })).toHaveCount(0);
+      await expect(page.getByText('O TechLead está lendo a descrição do projeto.')).toHaveCount(0);
+      await evidence(page, 'USO-13-3');
+    });
   });
 });
 
@@ -1275,6 +1390,30 @@ async function hosted(
   });
   const session = await startHostedSession(desktop);
   return { ...session, sessionId };
+}
+
+/**
+ * USO-08 (f112703): the console of a session the CLI could not log in shows the PT-BR notice (texts.control.ts,
+ * `console.auth-required.*`), never the CLI's English text as a speech, and the session is over (no composer).
+ */
+async function expectAuthRequired(page: Page): Promise<void> {
+  const notice = page.getByText(/^Você não está conectado ao Claude Code\. Abra um terminal, rode/);
+  await expect(notice).toBeVisible({ timeout: 60_000 });
+  await expect(notice).toContainText(
+    'claude e use /login, ou use uma chave de API em Configurações.',
+  );
+  await expect(notice.getByRole('link', { name: 'Configurações' })).toHaveAttribute(
+    'href',
+    /\/configuracoes\/?\?secao=acesso/,
+  );
+  await expect(
+    page.getByText(
+      'A sessão terminou. Para continuar o projeto, comece um Novo projeto na mesma pasta.',
+    ),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('textbox', { name: 'Mensagem para o TechLead' })).toHaveCount(0);
+  await expect(page.getByText(/Not logged in/i)).toHaveCount(0);
+  await expect(page.getByText(/Please run \/login/i)).toHaveCount(0);
 }
 
 function fileStamp(file: string): string {

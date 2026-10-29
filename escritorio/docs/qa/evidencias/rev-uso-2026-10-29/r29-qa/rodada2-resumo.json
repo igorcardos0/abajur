@@ -1,0 +1,83 @@
+[
+  {
+    "teste": "USO-02 2: três pedidos seguidos da mesma sessão dão um aviso só",
+    "status": "failed",
+    "ms": 14611,
+    "anotacoes": [],
+    "erro": [
+      "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  getByRole('region', { name: 'Notificações do app' }).getByRole('alert').filter({ hasText: /precisa de você/ })\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:"
+    ]
+  },
+  {
+    "teste": "USO-02 5b: a notificação do Windows do primeiro pedido (janela sem foco), capturada no main",
+    "status": "passed",
+    "ms": 3686,
+    "anotacoes": [
+      {
+        "type": "notificação do Windows",
+        "description": "(sem projeto) / O TechLead precisa de você: responder uma pergunta."
+      }
+    ],
+    "erro": []
+  },
+  {
+    "teste": "USO-15: janela sem foco, o 2º pedido da mesma sessão (1º já respondido, < 60 s) também avisa no Windows",
+    "status": "failed",
+    "ms": 15060,
+    "anotacoes": [],
+    "erro": [
+      "Error: expect(locator).toContainText(expected) failed\n\nLocator: getByRole('log', { name: 'Conversa com o TechLead' }).getByRole('article', { name: 'O Bash quer rodar um comando' }).first()\nExpected pattern: /Aprovado uma vez às/\nReceived string:  \"O Bash quer rodar um comandoPedido de TechLead · TechLeadEntrada do Bash · TechLeadwc -l a.mdCopiarexpira em 29 minAprovar para esta sessão permite rodar o comando wc -l a.md sem perguntar de novo, até a sessão terminar.NegarDizer o motivo ao agenteAprovar para esta sessãoAprovar só desta vez\"\nTimeout: 10000ms\n\nCall log:"
+    ]
+  },
+  {
+    "teste": "USO-04: na hospedada, o principal é o TechLead (cena, Prédio, Métricas) e o `prompt` vem logo depois do `session_start`",
+    "status": "failed",
+    "ms": 15651,
+    "anotacoes": [
+      {
+        "type": "linha do tempo",
+        "description": "session_start, prompt, usage, tool_start, usage, permission_request"
+      }
+    ],
+    "erro": [
+      "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('region', { name: 'Ativas' }).getByRole('article').filter({ has: getByRole('region', { name: /^(Ativas|Recentes)$/ }).getByRole('link', { name: /^loja,/ }).first() }).getByText('/techlead Uma landing page para a loja, com catálogo e formulário de contato', { exact: true })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:"
+    ]
+  },
+  {
+    "teste": "USO-09 + C-14: pausar o TechLead segura o próximo pedido; Retomar libera; Parar (C7) interrompe com \"Parado pelo usuário via Abajur.\"",
+    "status": "failed",
+    "ms": 17945,
+    "anotacoes": [
+      {
+        "type": "contagem \"libera sozinho em\" depois de voltar ao painel (role timer)",
+        "description": "0"
+      }
+    ],
+    "erro": [
+      "Error: expect(received).toBeGreaterThanOrEqual(expected)\n\nExpected: >= 3\nReceived:    1\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate\n"
+    ]
+  },
+  {
+    "teste": "USO-10: começar em \"Aceitar edições\" (C2 pelo stub): o cabeçalho e o init dizem acceptEdits; o host aplica o modo antes do 1º prompt",
+    "status": "passed",
+    "ms": 3699,
+    "anotacoes": [
+      {
+        "type": "session_start.payload",
+        "description": "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"2e1f469d-6b51-4958-9f5a-737398afca4c\",\"apiKeySource\":\"none\",\"model\":\"claude-roteiro-de-teste\",\"claude_code_version\":\"roteiro-1\",\"permissionMode\":\"acceptEdits\",\"cwd\":\"C:\\\\Users\\\\igord\\\\AppData\\\\Local\\\\Temp\\\\escritorio-e2e-QABFxu\\\\projects\\\\loja\",\"tools\":[\"AskUserQuestion\",\"ExitPlanMode\",\"Bash\"],\"mcp_servers\":[],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\"],\"uuid\":\"351e46f4-3e00-4271-b341-b3a9c371039b\",\"host_session\":{\"hosted_session_id\":\"01a1862e-941e-73c9-a25b-4db1747cf9b4\",\"access\":\"claude-login\",\"permission_mode\":\"acceptE"
+      },
+      {
+        "type": "log do modo",
+        "description": ""
+      }
+    ],
+    "erro": []
+  },
+  {
+    "teste": "C-12: no Histórico, a duração de uma hospedada viva cresce com o tempo (não para no último evento)",
+    "status": "passed",
+    "ms": 63944,
+    "anotacoes": [],
+    "erro": []
+  }
+]

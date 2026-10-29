@@ -1,0 +1,10 @@
+2026-10-29T07:58:16.734Z
+.abajur  protected=true  D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;<SID do usuário>)
+.abajur\spool  protected=true  D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;<SID do usuário>)
+.abajur\control  protected=false  D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;<SID do usuário>)
+.abajur\diag  protected=false  D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;<SID do usuário>)
+.abajur\control\ctl.key  protected=true  D:PAI(A;;FA;;;<SID do usuário>)
+icacls ctl.key: <sandbox>\home\.abajur\control\ctl.key DESKTOP-ODVPI4P\igord:(F)
+                                                                                     R¢tulo Obrigat¢rio\N¡vel Obrigat¢rio Mdio:(NW,NR)
+
+Processados com sucesso 1 arquivos; falha no processamento de 0 arquivos

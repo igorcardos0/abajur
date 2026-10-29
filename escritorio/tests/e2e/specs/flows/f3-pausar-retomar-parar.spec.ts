@@ -206,8 +206,10 @@ test.describe('F3: pausar, retomar e parar', () => {
     await expect(stopRows.filter({ hasText: 'Parada · confirmada' })).toHaveCount(1);
 
     // B5: o hook de controle do alvo recebe a negação exata, antes e depois de reiniciar o app (SR-038).
+    // C-14 PARCIAL (QA-REV-USO.2): o texto da sessão EXTERNA vem do cliente Rust (`escritorio-hook-ctl`, protocol.rs) e
+    // R29: a negação do Parar é a mesma no hook (Rust) e na hospedada, e diz para o agente esperar a retomada.
     const deny =
-      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Parado pelo usuário via Escritório."}}';
+      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Parado pelo usuário no Abajur. Não tente de novo: encerre o turno e espere ele retomar."}}';
     const payload = (): string => recordedPayload(desktop.sandbox, 'com-erro-e-correcao', 257);
     const before = await runCtl(desktop.sandbox, payload());
     expect(before).toMatchObject({ code: 0, stderr: '' });

@@ -1,0 +1,1 @@
+2026-10-29T07:59:16.906Z controlServer=pipe-in-use producao=[6252,16888,21220,23104,25256,28376,28900,28728] control.jsonl: {"ts":"2026-10-29T07:59:14.364Z","status":"pipe-in-use","code":"EADDRINUSE"}

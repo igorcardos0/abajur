@@ -77,10 +77,10 @@ function onlySession(reduced: Reduced) {
 }
 
 describe('selectTeam', () => {
-  it('has the 33 agents of the catalog when asked for 33', () => {
+  it('has every agent of the catalog when asked for the whole team', () => {
     const team = selectTeam(MAX_TEAM_AGENTS);
-    expect(team).toHaveLength(33);
-    expect(new Set(team.map((entry) => entry.name)).size).toBe(33);
+    expect(team).toHaveLength(MAX_TEAM_AGENTS);
+    expect(new Set(team.map((entry) => entry.name)).size).toBe(MAX_TEAM_AGENTS);
     expect(team.map((entry) => entry.name).sort()).toEqual(
       AGENT_CATALOG.map((entry) => entry.name).sort(),
     );
@@ -94,7 +94,7 @@ describe('selectTeam', () => {
   });
 
   it('never has a sub without its lead for any size', () => {
-    for (let count = 1; count <= 33; count += 1) {
+    for (let count = 1; count <= MAX_TEAM_AGENTS; count += 1) {
       const names = new Set(selectTeam(count).map((entry) => entry.name));
       for (const entry of selectTeam(count)) {
         if (entry.lead !== null && entry.role === 'sub' && count >= 9) {
@@ -104,18 +104,18 @@ describe('selectTeam', () => {
     }
   });
 
-  it('rejects sizes outside 1..33', () => {
+  it('rejects sizes outside 1..the team size', () => {
     expect(() => selectTeam(0)).toThrow(RangeError);
-    expect(() => selectTeam(34)).toThrow(RangeError);
+    expect(() => selectTeam(MAX_TEAM_AGENTS + 1)).toThrow(RangeError);
     expect(() => selectTeam(2.5)).toThrow(RangeError);
   });
 });
 
 describe('buildTeamScene', () => {
   it('writes lines that the real SpoolLineSchema and normalizer accept', () => {
-    const built = scene(33);
-    // session start + prompt + TechLead leaf tool + (Agent call, spawn, leaf tool) for each of the 32 others
-    expect(built.initialLines).toHaveLength(3 + 32 * 3);
+    const built = scene(MAX_TEAM_AGENTS);
+    // session start + prompt + TechLead leaf tool + (Agent call, spawn, leaf tool) for each of the others
+    expect(built.initialLines).toHaveLength(3 + (MAX_TEAM_AGENTS - 1) * 3);
     const reduced = reduce(built.initialLines);
     expect(reduced.lines).toBe(built.initialLines.length);
     expect(reduced.schemaInvalid).toBe(0);
@@ -123,12 +123,12 @@ describe('buildTeamScene', () => {
   });
 
   it('is deterministic for a seed and different for another', () => {
-    expect(scene(33, 1).initialLines).toEqual(scene(33, 1).initialLines);
-    expect(scene(33, 1).initialLines).not.toEqual(scene(33, 2).initialLines);
+    expect(scene(MAX_TEAM_AGENTS, 1).initialLines).toEqual(scene(MAX_TEAM_AGENTS, 1).initialLines);
+    expect(scene(MAX_TEAM_AGENTS, 1).initialLines).not.toEqual(scene(MAX_TEAM_AGENTS, 2).initialLines);
   });
 
   it('has unique event ids, timestamps in order and the same session everywhere', () => {
-    const built = scene(33);
+    const built = scene(MAX_TEAM_AGENTS);
     const ids = built.initialLines.map((entry) => entry.event_id);
     expect(new Set(ids).size).toBe(ids.length);
     const stamps = built.initialLines.map((entry) => Date.parse(entry.spool_ts));
@@ -147,30 +147,30 @@ describe('buildTeamScene', () => {
     }
   });
 
-  it('gives the 32 spawned agents distinct valid agent ids and none to the TechLead', () => {
-    const built = scene(33);
+  it('gives the spawned agents distinct valid agent ids and none to the TechLead', () => {
+    const built = scene(MAX_TEAM_AGENTS);
     const ids = built.agents.map((agent) => agent.agentId);
     expect(ids[0]).toBeNull();
     const spawned = ids.slice(1);
-    expect(new Set(spawned).size).toBe(32);
+    expect(new Set(spawned).size).toBe(MAX_TEAM_AGENTS - 1);
     for (const id of spawned) expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
   });
 
-  it('reduces to 33 agents in the scene, all with a tool open (none idle or sleeping)', () => {
-    const built = scene(33);
+  it('reduces to the whole team in the scene, all with a tool open (none idle or sleeping)', () => {
+    const built = scene(MAX_TEAM_AGENTS);
     const session = onlySession(reduce(built.initialLines));
     expect(session.sessionId).toBe(built.sessionId);
-    expect(session.inScene).toBe(33);
-    expect(session.teamAgents).toBe(33);
+    expect(session.inScene).toBe(MAX_TEAM_AGENTS);
+    expect(session.teamAgents).toBe(MAX_TEAM_AGENTS);
     expect(session.visitors).toBe(0);
-    expect(session.working).toBe(33);
+    expect(session.working).toBe(MAX_TEAM_AGENTS);
   });
 
-  it('keeps 33 agents working long after the last line while a tool is open (no sleep within 4 minutes)', () => {
-    const built = scene(33);
+  it('keeps the whole team working long after the last line while a tool is open (no sleep within 4 minutes)', () => {
+    const built = scene(MAX_TEAM_AGENTS);
     const session = onlySession(reduce(built.initialLines, 4 * 60_000));
-    expect(session.inScene).toBe(33);
-    expect(session.working).toBe(33);
+    expect(session.inScene).toBe(MAX_TEAM_AGENTS);
+    expect(session.working).toBe(MAX_TEAM_AGENTS);
   });
 
   it('reduces to 9 agents for the 9-agent curve point and to 1 for the TechLead alone', () => {
@@ -178,10 +178,10 @@ describe('buildTeamScene', () => {
     expect(onlySession(reduce(scene(1).initialLines)).inScene).toBe(1);
   });
 
-  it('has no visitor: the main thread is the TechLead and the other 32 resolve to the catalog', () => {
-    const built = scene(33);
+  it('has no visitor: the main thread is the TechLead and the others resolve to the catalog', () => {
+    const built = scene(MAX_TEAM_AGENTS);
     const session = onlySession(reduce(built.initialLines));
-    expect(session.teamAgents).toBe(33);
+    expect(session.teamAgents).toBe(MAX_TEAM_AGENTS);
     expect(session.visitors).toBe(0);
     expect(built.agents.map((agent) => agent.name).sort()).toEqual(
       AGENT_CATALOG.map((entry) => entry.name).sort(),
@@ -191,7 +191,7 @@ describe('buildTeamScene', () => {
 
 describe('churn', () => {
   it('swaps one agent per call: closes the open leaf tool, opens another', () => {
-    const built = scene(33);
+    const built = scene(MAX_TEAM_AGENTS);
     const churn = built.createChurn();
     const lines = churn.next(START + 60_000);
     expect(lines).toHaveLength(2);
@@ -201,8 +201,8 @@ describe('churn', () => {
     expect(churn.swaps).toBe(1);
   });
 
-  it('visits every agent in turn and keeps 33 agents working after many swaps', () => {
-    const built = scene(33);
+  it('visits every agent in turn and keeps the whole team working after many swaps', () => {
+    const built = scene(MAX_TEAM_AGENTS);
     const churn = built.createChurn();
     const all: SpoolLine[] = [...built.initialLines];
     const touched = new Set<unknown>();
@@ -211,17 +211,17 @@ describe('churn', () => {
       for (const entry of lines) touched.add(entry.payload.agent_id ?? 'main');
       all.push(...lines);
     }
-    expect(touched.size).toBe(33);
+    expect(touched.size).toBe(MAX_TEAM_AGENTS);
     const reduced = reduce(all);
     expect(reduced.rejected).toBe(0);
     expect(reduced.schemaInvalid).toBe(0);
     const session = onlySession(reduced);
-    expect(session.inScene).toBe(33);
-    expect(session.working).toBe(33);
+    expect(session.inScene).toBe(MAX_TEAM_AGENTS);
+    expect(session.working).toBe(MAX_TEAM_AGENTS);
   });
 
   it('uses all six leaf tools across the team', () => {
-    const built = scene(33);
+    const built = scene(MAX_TEAM_AGENTS);
     const churn = built.createChurn();
     const tools = new Set<unknown>();
     for (const entry of built.initialLines) tools.add(entry.payload.tool_name);

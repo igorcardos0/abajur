@@ -1,0 +1,81 @@
+QA-REV-USO.1 Frente B · pid 3168 · 2026-10-29T03:32:31.790Z
+LOCALAPPDATA (do processo) C:\Users\igord\AppData\Local · perfil C:\Users\igord
+
+B1-temp: layout novo (sandbox em C:\Users\igord\AppData\Local\Temp)
+  [ok] config.spool_dir = <home>\.abajur\spool -> C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b1-z4ohfk\home\.abajur\spool
+  [ok] config.key_file = <home>\.abajur\control\ctl.key -> C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b1-z4ohfk\home\.abajur\control\ctl.key
+  [ok] SessionStart: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":366}
+  [ok] UserPromptSubmit: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":119}
+  [ok] PreToolUse: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":133}
+  [ok] Stop: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":95}
+  [ok] arquivo <home>\.abajur\spool\2026-10-29\<session>.jsonl existe -> C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b1-z4ohfk\home\.abajur\spool\2026-10-29\c1c4f68c-6cc2-4ac3-a6d4-34bc18bf5d27.jsonl
+  [ok] 4 linhas, na ordem, envelope schema 1 source hook -> [{"v":1,"source":"hook","event":"SessionStart"},{"v":1,"source":"hook","event":"UserPromptSubmit"},{"v":1,"source":"hook","event":"PreToolUse"},{"v":1,"source":"hook","event":"Stop"}]
+  [ok] UserPromptSubmit guardou o prompt /techlead teste -> /techlead teste
+  [ok] nenhum diagnóstico ativo (diag\observe.jsonl ausente) -> []
+  [ok] nada gravado no LOCALAPPDATA do sandbox (spool antigo) -> []
+
+B1-perfil: layout novo (sandbox em C:\Users\igord\qa-rev-uso-3168)
+  [ok] config.spool_dir = <home>\.abajur\spool -> C:\Users\igord\qa-rev-uso-3168\sb-Xronqw\home\.abajur\spool
+  [ok] config.key_file = <home>\.abajur\control\ctl.key -> C:\Users\igord\qa-rev-uso-3168\sb-Xronqw\home\.abajur\control\ctl.key
+  [ok] SessionStart: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":387}
+  [ok] UserPromptSubmit: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":178}
+  [ok] PreToolUse: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":136}
+  [ok] Stop: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":95}
+  [ok] arquivo <home>\.abajur\spool\2026-10-29\<session>.jsonl existe -> C:\Users\igord\qa-rev-uso-3168\sb-Xronqw\home\.abajur\spool\2026-10-29\dc259020-00a3-4f98-a89a-0c72b8a5851f.jsonl
+  [ok] 4 linhas, na ordem, envelope schema 1 source hook -> [{"v":1,"source":"hook","event":"SessionStart"},{"v":1,"source":"hook","event":"UserPromptSubmit"},{"v":1,"source":"hook","event":"PreToolUse"},{"v":1,"source":"hook","event":"Stop"}]
+  [ok] UserPromptSubmit guardou o prompt /techlead teste -> /techlead teste
+  [ok] nenhum diagnóstico ativo (diag\observe.jsonl ausente) -> []
+  [ok] nada gravado no LOCALAPPDATA do sandbox (spool antigo) -> []
+
+B2a: config antigo, pasta real e cópia privada do pacote (ordem outside-first)
+  [ok] 1. pasta real criada FORA do pacote (WMI) -> created True
+  [ok] hook: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":523}
+  [visto] nenhuma linha na pasta REAL -> ["REAL \\spool\\2026-10-29\\bdef94df-e763-416e-b01e-3f48a22efc30.jsonl 642"]
+  [visto] arquivo de 0 byte na cópia privada -> []
+  [visto] spool-reparse em <sandbox>\home\.abajur\diag\observe.jsonl (visto de dentro) -> []
+  [visto] a mesma linha vista de FORA do pacote (PowerShell via WMI) -> MISSING
+  [ok] limpeza: pasta real e cópias privadas removidas -> REAL exists=False
+
+B2b: config antigo, pasta real e cópia privada do pacote (ordem inside-first)
+  [ok] 1. criada DENTRO do pacote: só na cópia privada (a real não existe) -> REAL exists=False
+PRIVATE Claude_pzs8sxrjxfjjc exists=True
+PRIVATE \spool <dir>
+PRIVATE \spool\.qa-rev-uso-touch 5
+  [ok] 2. pasta real criada FORA do pacote (WMI) -> created True
+  [ok] as duas cópias existem (real e privada) antes do hook -> {"privateMade":true}
+  [ok] hook: saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":1231}
+  [ok] nenhuma linha na pasta REAL -> []
+  [ok] arquivo de 0 byte na cópia privada -> ["PRIVATE \\spool\\2026-10-29\\bba6f31e-9a81-4f36-8783-d562d017b18c.jsonl 0"]
+  [ok] spool-reparse em <sandbox>\home\.abajur\diag\observe.jsonl (visto de dentro) -> ["spool-reparse"]
+  [ok] a mesma linha vista de FORA do pacote (PowerShell via WMI) -> {"schema_version":1,"ts":"2026-10-29T03:33:02.806Z","hook":"observe","code":"spool-reparse","version":"0.1.0"}
+  [ok] limpeza: pasta real e cópias privadas removidas -> REAL exists=False
+
+B3: sem escritorio-hook.json
+  [ok] sem escritorio-hook.json ao lado do exe
+  [ok] saída 0 e stdout vazio -> {"code":0,"stdout":0,"ms":237}
+  [ok] config-absent em <sandbox>\home\.abajur\diag\observe.jsonl -> ["config-absent"]
+  [ok] a linha de diagnóstico tem só metadados (sem session_id nem prompt) -> {"schema_version":1,"ts":"2026-10-29T03:33:08.813Z","hook":"observe","code":"config-absent","version":"0.1.0"}
+  [ok] nenhum spool gravado em lugar nenhum do sandbox -> []
+
+B4: escritorio-hook-ctl.exe ctl sem app aberto
+  NAO_VERIFICAVEL_AQUI: Abajur de produção aberto (PIDs 16888, 21220, 23104, 25256, 28376, 28900, 28728)
+
+B5: os arquivos do B1 vistos de FORA do pacote
+  [ok] B1-temp: mesmo tamanho, linhas e sha256 dentro e fora -> {"inside":{"bytes":2751,"lines":4,"sha256":"ba8b72676145e1540f870d4a66a836bd51f9f41119004f03f63b77ab1105a497"},"outside":{"bytes":2751,"lines":4,"sha256":"ba8b72676145e1540f870d4a66a836bd51f9f41119004f03f63b77ab1105a497"}}
+  [ok] B1-perfil: mesmo tamanho, linhas e sha256 dentro e fora -> {"inside":{"bytes":2607,"lines":4,"sha256":"f0553fa993d1e584b27be9cf2254af69b49e1dbd4a82c0a90c726e2650bb78ab"},"outside":{"bytes":2607,"lines":4,"sha256":"f0553fa993d1e584b27be9cf2254af69b49e1dbd4a82c0a90c726e2650bb78ab"}}
+
+evidência: C:\Users\igord\Desktop\AGENTES\escritorio\docs\qa\evidencias\rev-uso-2026-10-29\uso01\frente-b-2026-10-29T03-33-12-426Z.json
+--keep: sandboxes mantidos (remova depois):
+  C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b1-z4ohfk
+  C:\Users\igord\qa-rev-uso-3168\sb-Xronqw
+  C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b2a-dh3GTl
+  C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b2b-wfXJSU
+  C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b3-aQZYSA
+  C:\Users\igord\qa-rev-uso-3168
+B1-temp: PASSOU
+B1-perfil: PASSOU
+B2a: INFORMATIVO
+B2b: PASSOU
+B3: PASSOU
+B4: NAO_VERIFICAVEL_AQUI
+B5: PASSOU

@@ -84,6 +84,8 @@ const AREA_DIRS: Readonly<Record<AgentEntry['area'], string>> = {
   qa: 'tests',
   seguranca: 'docs\\seguranca',
   mobile: 'apps\\mobile\\src',
+  video: 'video',
+  social: 'social',
 };
 
 const FILE_NAMES = [

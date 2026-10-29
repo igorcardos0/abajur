@@ -1,0 +1,6 @@
+r1 desktop exit=1 tempo=90s
+r1 web exit=1 tempo=153s
+r1 contracts exit=0 tempo=4s
+r1 hooks exit=0 tempo=14s
+r1 native exit=0 tempo=105s
+fim 2026-10-29T00:31:07-03:00

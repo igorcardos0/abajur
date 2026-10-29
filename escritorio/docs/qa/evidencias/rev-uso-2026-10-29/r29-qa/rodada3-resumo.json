@@ -1,0 +1,50 @@
+[
+  {
+    "teste": "USO-15: janela sem foco, o 2º pedido da mesma sessão (1º já respondido, < 60 s) também avisa no Windows",
+    "status": "failed",
+    "ms": 19232,
+    "anotacoes": [
+      {
+        "type": "notificações do Windows",
+        "description": "[{\"title\":\"(sem projeto)\",\"body\":\"O TechLead precisa de você: uma permissão.\"}]"
+      },
+      {
+        "type": "avisos no app",
+        "description": "0"
+      }
+    ],
+    "erro": [
+      "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate\n"
+    ]
+  },
+  {
+    "teste": "USO-04: na hospedada, o principal é o TechLead (cena, Prédio, Métricas) e o `prompt` vem logo depois do `session_start`",
+    "status": "failed",
+    "ms": 16168,
+    "anotacoes": [
+      {
+        "type": "linha do tempo",
+        "description": "session_start, prompt, usage, tool_start, usage, permission_request"
+      }
+    ],
+    "erro": [
+      "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('table', { name: 'Duração por agente em tabela' })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:"
+    ]
+  },
+  {
+    "teste": "USO-09 + C-14: pausar o TechLead segura o próximo pedido; Retomar libera; Parar (C7) interrompe com \"Parado pelo usuário via Abajur.\"",
+    "status": "passed",
+    "ms": 10227,
+    "anotacoes": [
+      {
+        "type": "C-20: contagem \"libera sozinho em\" depois de voltar ao painel (role timer)",
+        "description": "0"
+      },
+      {
+        "type": "cartão B depois de parar",
+        "description": "O Bash quer rodar um comando\n\nPedido de TechLead · TechLead\n\nExpirou sem resposta. O agente recebeu uma negação."
+      }
+    ],
+    "erro": []
+  }
+]

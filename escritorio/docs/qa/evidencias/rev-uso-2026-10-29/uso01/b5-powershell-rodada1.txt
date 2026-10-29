@@ -1,0 +1,3 @@
+PowerShell tool (fora do pacote) 2026-10-29T00:31:19.6262734-03:00
+C:\Users\igord\AppData\Local\Temp\qa-rev-uso01-b1-XEOIW1\home\.abajur\spool\2026-10-29\bbc50214-c689-4449-856e-2309e4875f6f.jsonl bytes=2751 linhas=4 sha256=fe2811fc3f5da9c5d6e7e08ca0e638c261274f50d15db6b32b9f19ffb444f70d
+C:\Users\igord\qa-rev-uso-25976\sb-XunDWE\home\.abajur\spool\2026-10-29\1ac6cc4a-1f91-4cbe-9eec-fcb30b3bce86.jsonl bytes=2615 linhas=4 sha256=33db6a4cfdbcee64608d2d999005136b7aa1d562b0bb307b584586b39d6c9052

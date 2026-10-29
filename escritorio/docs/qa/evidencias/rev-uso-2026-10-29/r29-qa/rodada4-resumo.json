@@ -1,0 +1,440 @@
+[
+  {
+    "teste": "USO-02 1: responder o cartão faz o aviso daquela sessão sumir",
+    "status": "passed",
+    "ms": 4834,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-02 2: três pedidos seguidos da mesma sessão dão um aviso só",
+    "status": "skipped",
+    "ms": 0,
+    "anotacoes": [
+      {
+        "type": "fixme",
+        "location": {
+          "file": "C:\\Users\\igord\\Desktop\\AGENTES\\escritorio\\tests\\e2e\\specs\\uso\\uso-avisos.spec.ts",
+          "line": 65,
+          "column": 8
+        }
+      },
+      {
+        "type": "fixme",
+        "location": {
+          "file": "C:\\Users\\igord\\Desktop\\AGENTES\\escritorio\\tests\\e2e\\specs\\uso\\uso-avisos.spec.ts",
+          "line": 65,
+          "column": 8
+        }
+      }
+    ]
+  },
+  {
+    "teste": "USO-02 3: o aviso de uma sessão não some ao responder a outra",
+    "status": "passed",
+    "ms": 5854,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-02 4: a 1280x800, nenhum aviso cobre \"Mandar\" nem \"Começar com o TechLead\", e os dois funcionam sem dispensar nada",
+    "status": "passed",
+    "ms": 5732,
+    "anotacoes": [
+      {
+        "type": "janela",
+        "description": "externa 1280x800, conteúdo 1264x761"
+      },
+      {
+        "type": "faixa de controle",
+        "description": "1"
+      },
+      {
+        "type": "janela",
+        "description": "externa 1280x800, conteúdo 1264x761"
+      },
+      {
+        "type": "faixa de controle",
+        "description": "1"
+      }
+    ]
+  },
+  {
+    "teste": "USO-02 4: a 1024x640, nenhum aviso cobre \"Mandar\" nem \"Começar com o TechLead\", e os dois funcionam sem dispensar nada",
+    "status": "passed",
+    "ms": 5679,
+    "anotacoes": [
+      {
+        "type": "janela",
+        "description": "externa 1024x640, conteúdo 1008x601"
+      },
+      {
+        "type": "faixa de controle",
+        "description": "1"
+      },
+      {
+        "type": "janela",
+        "description": "externa 1024x640, conteúdo 1008x601"
+      },
+      {
+        "type": "faixa de controle",
+        "description": "1"
+      }
+    ]
+  },
+  {
+    "teste": "USO-02 5: o primeiro aviso, que chega antes de 1 s, mostra o nome da pasta e não \"(sem projeto)\"",
+    "status": "passed",
+    "ms": 3614,
+    "anotacoes": [
+      {
+        "type": "aviso",
+        "description": "loja\n\nO TechLead precisa de você: responder uma pergunta.\n\nAbrir"
+      },
+      {
+        "type": "aviso",
+        "description": "loja\n\nO TechLead precisa de você: responder uma pergunta.\n\nAbrir"
+      }
+    ]
+  },
+  {
+    "teste": "USO-02 5b: a notificação do Windows do primeiro pedido (janela sem foco), capturada no main",
+    "status": "passed",
+    "ms": 4321,
+    "anotacoes": [
+      {
+        "type": "notificação do Windows",
+        "description": "(sem projeto) / O TechLead precisa de você: responder uma pergunta."
+      },
+      {
+        "type": "notificação do Windows",
+        "description": "(sem projeto) / O TechLead precisa de você: responder uma pergunta."
+      }
+    ]
+  },
+  {
+    "teste": "USO-15: janela sem foco, o 2º pedido da mesma sessão (1º já respondido, < 60 s) também avisa no Windows",
+    "status": "skipped",
+    "ms": 0,
+    "anotacoes": [
+      {
+        "type": "fixme",
+        "location": {
+          "file": "C:\\Users\\igord\\Desktop\\AGENTES\\escritorio\\tests\\e2e\\specs\\uso\\uso-avisos.spec.ts",
+          "line": 260,
+          "column": 8
+        }
+      },
+      {
+        "type": "fixme",
+        "location": {
+          "file": "C:\\Users\\igord\\Desktop\\AGENTES\\escritorio\\tests\\e2e\\specs\\uso\\uso-avisos.spec.ts",
+          "line": 260,
+          "column": 8
+        }
+      }
+    ]
+  },
+  {
+    "teste": "USO-13 + C-17: pergunta respondida, permissão aprovada e negada, plano aprovado e mensagem continuam no console depois de reabrir; o cabeçalho mostra o modo",
+    "status": "passed",
+    "ms": 11208,
+    "anotacoes": [
+      {
+        "type": "console reaberto",
+        "description": "Você · 02:48 Uma landing page para a loja, com catálogo e formulário de contato Pergunta do TechLead Respondido às 02:48 O Bash quer rodar um comando Pedido de TechLead · TechLead Aprovado uma vez às 02:48 O Bash quer rodar um comando Pedido de TechLead · TechLead Negado às 02:48 O TechLead propôs um plano Plano aprovado às 02:48 TechLead · 02:48 Primeiro turno feito. TechLead · 02:48 Fim do roteiro. Você mandou uma mensagem às 02:48."
+      },
+      {
+        "type": "console reaberto",
+        "description": "Você · 02:48 Uma landing page para a loja, com catálogo e formulário de contato Pergunta do TechLead Respondido às 02:48 O Bash quer rodar um comando Pedido de TechLead · TechLead Aprovado uma vez às 02:48 O Bash quer rodar um comando Pedido de TechLead · TechLead Negado às 02:48 O TechLead propôs um plano Plano aprovado às 02:48 TechLead · 02:48 Primeiro turno feito. TechLead · 02:48 Fim do roteiro. Você mandou uma mensagem às 02:48."
+      }
+    ]
+  },
+  {
+    "teste": "C-11: a 1024x640 o console não tem rolagem horizontal, e o \"…\" do topo e \"Parar sessão\" ficam visíveis",
+    "status": "passed",
+    "ms": 4253,
+    "anotacoes": [
+      {
+        "type": "conteúdo",
+        "description": "1008x601"
+      },
+      {
+        "type": "scrollWidth/clientWidth",
+        "description": "{\"scroll\":1008,\"client\":1008}"
+      },
+      {
+        "type": "conteúdo",
+        "description": "1008x601"
+      },
+      {
+        "type": "scrollWidth/clientWidth",
+        "description": "{\"scroll\":1008,\"client\":1008}"
+      }
+    ]
+  },
+  {
+    "teste": "USO-03 1: com sessão running o X abre o C13; Cancelar mantém o app e a sessão; Fechar fecha",
+    "status": "passed",
+    "ms": 3695,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-03 2: sem sessão o X fecha na hora (um diálogo segurado impediria o fechamento)",
+    "status": "passed",
+    "ms": 1652,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-03 3: app.quit() com sessão running não é segurado",
+    "status": "passed",
+    "ms": 3580,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-04: na hospedada, o principal é o TechLead (cena, Prédio, Métricas) e o `prompt` vem logo depois do `session_start`",
+    "status": "passed",
+    "ms": 5451,
+    "anotacoes": [
+      {
+        "type": "linha do tempo",
+        "description": "session_start, prompt, usage, tool_start, usage, permission_request"
+      },
+      {
+        "type": "linha do tempo",
+        "description": "session_start, prompt, usage, tool_start, usage, permission_request"
+      }
+    ]
+  },
+  {
+    "teste": "USO-07: \"O TechLead está trabalhando…\" durante o turno sem cartão, \"1 agente ativo\"; some com o cartão e no fim da sessão",
+    "status": "passed",
+    "ms": 24645,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-09 + C-14: pausar o TechLead segura o próximo pedido; Retomar libera; Parar (C7) interrompe com \"Parado pelo usuário via Abajur.\"",
+    "status": "passed",
+    "ms": 16459,
+    "anotacoes": [
+      {
+        "type": "C-20: contagem \"libera sozinho em\" depois de voltar ao painel (role timer)",
+        "description": "0"
+      },
+      {
+        "type": "cartão B depois de parar",
+        "description": "O Bash quer rodar um comando\n\nPedido de TechLead · TechLead\n\nExpirou sem resposta. O agente recebeu uma negação."
+      },
+      {
+        "type": "C-20: contagem \"libera sozinho em\" depois de voltar ao painel (role timer)",
+        "description": "0"
+      },
+      {
+        "type": "cartão B depois de parar",
+        "description": "O Bash quer rodar um comando\n\nPedido de TechLead · TechLead\n\nExpirou sem resposta. O agente recebeu uma negação."
+      }
+    ]
+  },
+  {
+    "teste": "USO-10: começar em \"Aceitar edições\" (C2 pelo stub): o cabeçalho e o init dizem acceptEdits; o host aplica o modo antes do 1º prompt",
+    "status": "passed",
+    "ms": 4851,
+    "anotacoes": [
+      {
+        "type": "session_start.payload",
+        "description": "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"767013cc-cac0-477c-8ae3-73d46f007538\",\"apiKeySource\":\"none\",\"model\":\"claude-roteiro-de-teste\",\"claude_code_version\":\"roteiro-1\",\"permissionMode\":\"acceptEdits\",\"cwd\":\"C:\\\\Users\\\\igord\\\\AppData\\\\Local\\\\Temp\\\\escritorio-e2e-SpjV3w\\\\projects\\\\loja\",\"tools\":[\"AskUserQuestion\",\"ExitPlanMode\",\"Bash\"],\"mcp_servers\":[],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\"],\"uuid\":\"7a41ccf3-ecd1-4024-94cc-74c08268bbf9\",\"host_session\":{\"hosted_session_id\":\"01a18635-184b-7495-be39-dfe2af4f1687\",\"access\":\"claude-login\",\"permission_mode\":\"acceptE"
+      },
+      {
+        "type": "log do modo",
+        "description": ""
+      },
+      {
+        "type": "session_start.payload",
+        "description": "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"767013cc-cac0-477c-8ae3-73d46f007538\",\"apiKeySource\":\"none\",\"model\":\"claude-roteiro-de-teste\",\"claude_code_version\":\"roteiro-1\",\"permissionMode\":\"acceptEdits\",\"cwd\":\"C:\\\\Users\\\\igord\\\\AppData\\\\Local\\\\Temp\\\\escritorio-e2e-SpjV3w\\\\projects\\\\loja\",\"tools\":[\"AskUserQuestion\",\"ExitPlanMode\",\"Bash\"],\"mcp_servers\":[],\"capabilities\":[\"interrupt_receipt_v1\",\"interrupt_cancel_queued_v1\"],\"uuid\":\"7a41ccf3-ecd1-4024-94cc-74c08268bbf9\",\"host_session\":{\"hosted_session_id\":\"01a18635-184b-7495-be39-dfe2af4f1687\",\"access\":\"claude-login\",\"permission_mode\":\"acceptE"
+      },
+      {
+        "type": "log do modo",
+        "description": ""
+      }
+    ]
+  },
+  {
+    "teste": "USO-11: 8 cartões aprovados pelo clique assim que destravam, sem \"Muitas ações em pouco tempo\"",
+    "status": "passed",
+    "ms": 13983,
+    "anotacoes": [
+      {
+        "type": "8 aprovações em (ms)",
+        "description": "9002"
+      },
+      {
+        "type": "8 aprovações em (ms)",
+        "description": "9002"
+      }
+    ]
+  },
+  {
+    "teste": "C-12: no Histórico, a duração de uma hospedada viva cresce com o tempo (não para no último evento)",
+    "status": "passed",
+    "ms": 65490,
+    "anotacoes": []
+  },
+  {
+    "teste": "C-13: \"Responder pergunta\" no cartão do Prédio abre o console com o foco no título do pedido pendente",
+    "status": "passed",
+    "ms": 5145,
+    "anotacoes": []
+  },
+  {
+    "teste": "C-15: com o cartão do \"npm run build\" pendente, o estado do TechLead na lista (achado original: \"trabalhando · Rodando o build\")",
+    "status": "passed",
+    "ms": 7048,
+    "anotacoes": [
+      {
+        "type": "linha do TechLead",
+        "description": "TechLead | TechLead | precisa de você | Esperando sua permissão | 0 s"
+      },
+      {
+        "type": "painel do TechLead (início)",
+        "description": "TechLead\n\nTechLead\n\nTechLead\nprecisa de você · há 1 s\n\nEsperando sua permissão\n\nMandar mensagem\nPausar\nParar\n\nEste agente precisa de você no console.\n\nAbrir no console\nTarefa\n\nÉ o agente principal da sessão: ele recebe os seus pedidos direto.\n\nLinha do tempo (2)\nArquivos (0 editados · 0 lidos)\nRelatório\nMétricas\nSuas ações (0)"
+      },
+      {
+        "type": "linha do TechLead",
+        "description": "TechLead | TechLead | precisa de você | Esperando sua permissão | 0 s"
+      },
+      {
+        "type": "painel do TechLead (início)",
+        "description": "TechLead\n\nTechLead\n\nTechLead\nprecisa de você · há 1 s\n\nEsperando sua permissão\n\nMandar mensagem\nPausar\nParar\n\nEste agente precisa de você no console.\n\nAbrir no console\nTarefa\n\nÉ o agente principal da sessão: ele recebe os seus pedidos direto.\n\nLinha do tempo (2)\nArquivos (0 editados · 0 lidos)\nRelatório\nMétricas\nSuas ações (0)"
+      }
+    ]
+  },
+  {
+    "teste": "C-16: \"Interromper\" com pergunta pendente: o texto do cartão (o achado pedia algo como \"Você interrompeu…\")",
+    "status": "passed",
+    "ms": 4769,
+    "anotacoes": [
+      {
+        "type": "cartão interrompido",
+        "description": "Pergunta do TechLead\n\nO agente cancelou este pedido."
+      },
+      {
+        "type": "cartão interrompido",
+        "description": "Pergunta do TechLead\n\nO agente cancelou este pedido."
+      }
+    ]
+  },
+  {
+    "teste": "cartão travado: pergunta longa (4 perguntas), plano longo e Bash destravam em até 1 s na tela; C1 cancelado volta a pendente; respondido sai do Prédio",
+    "status": "passed",
+    "ms": 9013,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-05 a: Write dentro da pasta oferece a regra da pasta (C1 diz o que cobre) e o 2º Write não pede; .git, .claude e .gitattributes continuam com 2 botões",
+    "status": "passed",
+    "ms": 11312,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-05 b: \"ls -la src\" ganha a regra do comando exato; o mesmo comando não pede, \"ls -la -R src\" pede; git, npm, rm e comando composto têm 2 botões",
+    "status": "passed",
+    "ms": 12531,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-05 c: leituras das pastas do time (time-dev e skills) sem cartão; agents fica de fora por desenho e pede",
+    "status": "passed",
+    "ms": 5951,
+    "anotacoes": []
+  },
+  {
+    "teste": "USO-06: \"model\": \"haiku\" não é mais \"Hooks (rodam comandos)\"; um hook de verdade continua",
+    "status": "passed",
+    "ms": 8600,
+    "anotacoes": [
+      {
+        "type": "formulário (model)",
+        "description": "5 · Configurações do projeto\n\nEncontramos nesta pasta:\n\nConfigurações do projeto\n\nConfigurações de projeto podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. Só carregue se você confia em quem escreveu este projeto.\n\nNão carregar (recomendado)\nCarregar as configurações do projeto\nconfirmação no Windows\n\nVocê confirma no Windows ao começar. Se esses arquivos mudarem, o Abajur pergunta de novo."
+      },
+      {
+        "type": "C4 (model)",
+        "description": "Encontramos em C:\\Users\\igord\\AppData\\Local\\Temp\\escritorio-e2e-Ks7AhM\\projects\\com-model:\n• Hooks (rodam comandos): nenhum\n• Servidores MCP: nenhum\n• Regras que liberam ferramentas: nenhum\n• Variáveis de ambiente (só os nomes): nenhum\n• Modo padrão do projeto: nenhum\n• Agentes, comandos e skills: nenhum\n• Outras configurações: model → haiku\nEssas configurações podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. Se esses arquivos mudarem, o Abajur pergunta de novo."
+      },
+      {
+        "type": "C4 (hook)",
+        "description": "Encontramos em C:\\Users\\igord\\AppData\\Local\\Temp\\escritorio-e2e-Ks7AhM\\projects\\com-hook:\n• Hooks (rodam comandos): PreToolUse → echo pre-voo\n• Servidores MCP: nenhum\n• Regras que liberam ferramentas: nenhum\n• Variáveis de ambiente (só os nomes): nenhum\n• Modo padrão do projeto: nenhum\n• Agentes, comandos e skills: nenhum\n• Outras configurações: nenhum\nEssas configurações podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. Se esses arquivos mudarem, o Abajur pergunta de novo."
+      },
+      {
+        "type": "formulário (model)",
+        "description": "5 · Configurações do projeto\n\nEncontramos nesta pasta:\n\nConfigurações do projeto\n\nConfigurações de projeto podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. Só carregue se você confia em quem escreveu este projeto.\n\nNão carregar (recomendado)\nCarregar as configurações do projeto\nconfirmação no Windows\n\nVocê confirma no Windows ao começar. Se esses arquivos mudarem, o Abajur pergunta de novo."
+      },
+      {
+        "type": "C4 (model)",
+        "description": "Encontramos em C:\\Users\\igord\\AppData\\Local\\Temp\\escritorio-e2e-Ks7AhM\\projects\\com-model:\n• Hooks (rodam comandos): nenhum\n• Servidores MCP: nenhum\n• Regras que liberam ferramentas: nenhum\n• Variáveis de ambiente (só os nomes): nenhum\n• Modo padrão do projeto: nenhum\n• Agentes, comandos e skills: nenhum\n• Outras configurações: model → haiku\nEssas configurações podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. Se esses arquivos mudarem, o Abajur pergunta de novo."
+      },
+      {
+        "type": "C4 (hook)",
+        "description": "Encontramos em C:\\Users\\igord\\AppData\\Local\\Temp\\escritorio-e2e-Ks7AhM\\projects\\com-hook:\n• Hooks (rodam comandos): PreToolUse → echo pre-voo\n• Servidores MCP: nenhum\n• Regras que liberam ferramentas: nenhum\n• Variáveis de ambiente (só os nomes): nenhum\n• Modo padrão do projeto: nenhum\n• Agentes, comandos e skills: nenhum\n• Outras configurações: nenhum\nEssas configurações podem rodar comandos assim que a sessão começa e liberar ferramentas sem perguntar. Se esses arquivos mudarem, o Abajur pergunta de novo."
+      }
+    ]
+  },
+  {
+    "teste": "@uso01 C1 - instalar pelo app: config aponta para o .abajur, DACL protegida e status instalado",
+    "status": "passed",
+    "ms": 8561,
+    "anotacoes": []
+  },
+  {
+    "teste": "@uso01 C2 - o hook observe do sandbox com uma sessão nova: Prédio com o título do prompt e TechLead sem \"Visitante\"",
+    "status": "passed",
+    "ms": 7955,
+    "anotacoes": []
+  },
+  {
+    "teste": "@uso01 C3 - atualização de uma versão antiga: config reescrito, chave migrada e settings.json intacto",
+    "status": "passed",
+    "ms": 3977,
+    "anotacoes": []
+  },
+  {
+    "teste": "@uso01 C4 - USO-12: escritorio-hook.json apagado pela atualização, o app regenera e o hook grava de novo",
+    "status": "passed",
+    "ms": 4350,
+    "anotacoes": []
+  },
+  {
+    "teste": "@uso01 C5 - importação do LocalCache do pacote MSIX: só leitura, uma vez, sem duplicar no reinício",
+    "status": "passed",
+    "ms": 5538,
+    "anotacoes": []
+  },
+  {
+    "teste": "@uso01 C6 - falha visível: config apagado -> aviso com o motivo em Configurações > Hooks; o hook volta e o aviso some",
+    "status": "passed",
+    "ms": 3275,
+    "anotacoes": []
+  },
+  {
+    "teste": "@uso01 C7 - controle pela chave do .abajur: mensagem entregue e pausa segurando e liberando",
+    "status": "skipped",
+    "ms": 4238,
+    "anotacoes": [
+      {
+        "type": "skip",
+        "description": "pipe do app de produção aberto",
+        "location": {
+          "file": "C:\\Users\\igord\\Desktop\\AGENTES\\escritorio\\tests\\e2e\\specs\\uso01\\uso01-hooks-abajur.spec.ts",
+          "line": 500,
+          "column": 10
+        }
+      },
+      {
+        "type": "skip",
+        "description": "pipe do app de produção aberto",
+        "location": {
+          "file": "C:\\Users\\igord\\Desktop\\AGENTES\\escritorio\\tests\\e2e\\specs\\uso01\\uso01-hooks-abajur.spec.ts",
+          "line": 500,
+          "column": 10
+        }
+      }
+    ]
+  }
+]

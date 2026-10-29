@@ -117,7 +117,9 @@ test.describe('F2: mensagem a um agente externo', () => {
     expect(output.hookSpecificOutput.hookEventName).toBe('PreToolUse');
     const context = output.hookSpecificOutput.additionalContext;
     expect(context.length).toBeLessThanOrEqual(9000);
-    expect(context).toContain('Mensagem do usuário via Escritório');
+    // C-14 (f112703, `message-block.ts` MESSAGE_LABEL): o rótulo passou a ser "via Abajur"; o antigo não aparece mais.
+    expect(context).toContain('[Mensagem do usuário via Abajur · id ');
+    expect(context).not.toContain('Mensagem do usuário via Escritório');
     expect(context).toContain(TEXT);
     // Sem controles C0/C1, bidi nem largura zero (SR-036), exceto quebra de linha e tabulação.
     expect(forbiddenCharacters(context)).toEqual([]);

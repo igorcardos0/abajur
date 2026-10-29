@@ -301,8 +301,8 @@ export async function startHostedSession(
   await page.getByRole('button', { name: /Escolher pasta/ }).click();
   await expect(page.getByText(cwd, { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'O que o TechLead vai construir' }).fill(DESCRIPTION);
-  // A notification of an earlier session (bottom right) can sit over the button in the small hidden window.
-  await dismissNotices(page);
+  // No `dismissNotices` here any more (USO-02, f11088e): the notices sit in the layout (ToastDock) and never cover the
+  // button; specs/uso/uso-avisos.spec.ts (4) proves it at 1280x800 and 1024x640.
   await page.getByRole('button', { name: 'Começar com o TechLead' }).click();
   await expect(page).toHaveURL(/\/sessao\/\?id=.+&aba=console$/, { timeout: 45_000 });
   const id = new URL(page.url()).searchParams.get('id');
@@ -310,7 +310,10 @@ export async function startHostedSession(
   return { desktop, page, dialogs, cwd, hostedSessionId: id };
 }
 
-/** Closes every in-app notification ("Notificações do app") with its own "Dispensar" button. */
+/**
+ * Closes every in-app notification ("Notificações do app") with its own "Dispensar" button. Not needed to reach a button
+ * since USO-02 (the notices no longer cover the screen); kept for a test that wants an empty dock on purpose.
+ */
 export async function dismissNotices(page: Page): Promise<void> {
   const dismiss = page
     .getByRole('region', { name: 'Notificações do app' })
