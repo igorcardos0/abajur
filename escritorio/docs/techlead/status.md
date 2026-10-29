@@ -159,3 +159,27 @@ Decisões do techlead (o usuário revisa):
   - Conferido: o app do usuário seguiu aberto, e o `.abajur` real não ganhou arquivo de teste.
   - As 4 imagens de referência visual que o E2E criou foram apagadas, sem commit.
   - Lição na memória: usar `--filter=!@escritorio/e2e`.
+
+### Conversa do time (2026-10-29, manhã)
+- Pedido do usuário: um chat geral flutuante no canto inferior direito, com os agentes conversando em linguagem humana. Exemplo: o TechLead chama o Frontend, que responde "ok, chefe" e diz pra quem vai pedir cada parte.
+- Feito em `apps/web/src/components/team-chat/`:
+  - `chat-model.ts` (puro) monta as falas a partir dos eventos que o app já tem:
+    - chamada `Agent`/`Task` do TechLead vira "Frontend, preciso de você: …";
+    - `agent_start` de quem o TechLead chamou vira "Ok, chefe!";
+    - as chamadas seguidas de um lead viram uma linha só: "Vou pedir pro UI (…) e pro CRO e Analytics (…)";
+    - `agent_end` vira "Pronto, chefe! …", com a 1ª frase do relatório e o tom pela linha STATUS (pronto, com ressalvas, travado, deu problema, parado);
+    - os prompts, o fim de cada turno e as perguntas entram como conversa com "Você".
+  - `use-team-chat.ts`: uma leitura paginada filtrada por tipo de evento, mais o feed ao vivo. Segue a sessão da tela; fora dela, a sessão mais recente (de preferência ativa).
+  - `team-chat.tsx`: painel flutuante, minimizável para um botão com o número de falas novas. Fecha com Esc e lembra aberto/minimizado nas preferências (`teamChatOpen`).
+  - Montado no `AppShell`. A regra `[data-team-chat]` no `globals.css` empurra o chat para a esquerda do painel do agente quando ele está aberto, para não cobrir a caixa de mensagem (USO-02).
+- Decidido pelo techlead:
+  - As falas saem dos eventos, por modelo de frases: sem chamar a API do Claude, sem custo e sem atraso.
+  - Abre aberto por padrão; o usuário minimiza e o app lembra.
+  - Só os leads chamados pelo TechLead dizem "Ok, chefe!"; os subs só avisam quando terminam, para o chat ficar curto.
+  - O texto que vem dos agentes (tarefa, relatório, prompt) é mostrado só como texto (`PlainText`), como o resto do conteúdo de agente.
+  - Os prompts que o Claude Code injeta sozinho (`<task-notification>`, `<agent-message>`) não aparecem como fala do usuário.
+- Conferido:
+  - com os eventos reais da galetos e da sessão do Abajur (cópia do banco, só leitura);
+  - no navegador com os dados de demonstração: prédio, sessão com o painel aberto, minimizado e eventos ao vivo.
+  - Testes: 14 do modelo, 6 do componente, e os do shell ajustados.
+  - Suíte do web: 1178 passaram. As 2 falhas de tempo (RNF-05 e um replay) passam isoladas.
