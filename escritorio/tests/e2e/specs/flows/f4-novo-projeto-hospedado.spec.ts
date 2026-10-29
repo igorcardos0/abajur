@@ -48,8 +48,10 @@ import {
   sessionEvents,
   setMainWindowFocused,
   startHostedSession,
+  toolCall,
   waitForPending,
   watchApproveGuard,
+  writeScript,
   type HostedSession,
   type ScriptStep,
 } from '../../helpers/hosted-script.ts';
@@ -476,6 +478,8 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect.poll(async () => (await guardRecord(page))?.unlockedAt ?? null).not.toBeNull();
       const guard = await guardRecord(page);
       expect(guard?.onceAria).toBe('true');
+      // Bash com comando sem `*`: o host oferece a regra (scope `command`), então há "Aprovar para esta sessão".
+      expect(guard?.hasSession).toBe(true);
       expect(guard?.sessionAria).toBe('true');
       // "Negar" fica livre na trava (o main, porém, recusa QUALQUER resposta antes de 700 ms: QA-234).
       expect(guard?.denyAria).toBeNull();
@@ -489,10 +493,9 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect(bashCard).toContainText('Pedido de TechLead · TechLead');
       await expect(bashCard.getByText(COMMAND, { exact: true })).toBeVisible();
       await expect(bashCard).toContainText(/expira em (29|30) min/);
-      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expect(
+        bashCard.getByRole('button', { name: 'Aprovar só desta vez' }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
       // A resposta precoce não consumiu o pedido nem chegou ao roteiro.
       await waitForPending(page, 'f4_trava');
       await expectNoScriptResult(page, sessionId, 'f4_trava', [AFTER_ALLOW, AFTER_DENY]);
@@ -501,8 +504,8 @@ test.describe('F4: novo projeto hospedado', () => {
       await setMainWindowFocused(s.desktop.app, page, false);
       expect(await mainWindowFocused(s.desktop.app)).toBe(false);
       await expect(bashCard.getByText('Volte à janela do Abajur para aprovar.')).toBeVisible();
-      const once = bashCard.getByRole('button', { name: 'Aprovar uma vez' });
-      const forSession = bashCard.getByRole('button', { name: 'Aprovar para a sessão' });
+      const once = bashCard.getByRole('button', { name: 'Aprovar só desta vez' });
+      const forSession = bashCard.getByRole('button', { name: 'Aprovar para esta sessão' });
       await expect(once).toHaveAttribute('aria-disabled', 'true');
       await expect(forSession).toHaveAttribute('aria-disabled', 'true');
       await once.focus();
@@ -532,7 +535,7 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect(said(page, 'Fim do roteiro.')).toBeVisible();
     });
 
-    test('F4 - passo 12: "Aprovar para a sessão" abre o C1; cancelar volta a pendente; confirmar cria a regra (sem novo cartão) e não toca settings', async ({
+    test('F4 - passo 12: "Aprovar para esta sessão" abre o C1; cancelar volta a pendente; confirmar cria a regra (sem novo cartão) e não toca settings', async ({
       launch,
     }) => {
       const COMMAND = 'npm run build';
@@ -570,11 +573,14 @@ test.describe('F4: novo projeto hospedado', () => {
 
       const bashCard = card(page, 'O Bash quer rodar um comando');
       await expect(bashCard).toBeVisible({ timeout: 60_000 });
-      await expect(bashCard).toContainText(`Vale para: Bash(${COMMAND}) nesta sessão`);
-      const forSession = bashCard.getByRole('button', { name: 'Aprovar para a sessão' });
-      const once = bashCard.getByRole('button', { name: 'Aprovar uma vez' });
+      // A regra em palavras (scope `command` do host, contrato v1.4), descrevendo o botão de sessão.
+      const ruleText = `Aprovar para esta sessão permite rodar o comando ${COMMAND} sem perguntar de novo, até a sessão terminar.`;
+      await expect(bashCard.getByText(ruleText, { exact: true })).toBeVisible();
+      const forSession = bashCard.getByRole('button', { name: 'Aprovar para esta sessão' });
+      const once = bashCard.getByRole('button', { name: 'Aprovar só desta vez' });
       const deny = bashCard.getByRole('button', { name: 'Negar' });
       await expect(forSession).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(forSession).toHaveAccessibleDescription(ruleText);
 
       // Com o diálogo aberto: "Confirmando no Windows…" e os três botões travados.
       await dialogs.setMessageBox('hold');
@@ -610,7 +616,9 @@ test.describe('F4: novo projeto hospedado', () => {
       await dialogs.setMessageBox('confirm');
       await forSession.click();
       await expect(bashCard).toContainText(
-        new RegExp(`Aprovado para a sessão às \\d\\d:\\d\\d · Bash\\(${escapeRe(COMMAND)}\\)`),
+        new RegExp(
+          `Aprovado para a sessão às \\d\\d:\\d\\d · rodar o comando ${escapeRe(COMMAND)}`,
+        ),
       );
       await expectScriptResult(page, sessionId, 'f4_sessao', {
         error: false,
@@ -642,7 +650,188 @@ test.describe('F4: novo projeto hospedado', () => {
       expect(files.map(fileStamp)).toEqual(before);
     });
 
-    test('F4 - passo 13: "Aprovar uma vez" e "Negar" com motivo chegam ao roteiro; nenhum atalho de teclado aprova', async ({
+    test('F4 - passo 12b (hosted-perms): leituras das pastas do time sem cartão; Read e Glob fora do projeto oferecem a sessão "(só leitura)"; Write sem regra tem só 2 botões', async ({
+      launch,
+    }) => {
+      // Regressão dos 2 bugs do app instalado (60cf31d): o /techlead lia ~/.claude/time-dev e ~/.claude/skills com um
+      // cartão por arquivo, e "Aprovar para a sessão" de um Read dava "Conflito com o estado atual". Os caminhos só
+      // existem com o sandbox, então o roteiro é regravado no beforeLaunch (mesmo arquivo, mesmo sessionId).
+      const sessionId = randomUUID();
+      const paths = {
+        teamFile: '',
+        skillsDir: '',
+        outsideFile: '',
+        outsideDir: '',
+        projectFile: '',
+      };
+      const { desktop } = await launchHosted(launch, {
+        script: hostedScript([], { sessionId }),
+        interactionTimeoutMs: 1_800_000,
+        beforeLaunch: (sandbox) => {
+          // As pastas do time ficam na configuração do Claude Code da sessão (CLAUDE_CONFIG_DIR do sandbox).
+          paths.teamFile = path.join(sandbox.claudeConfigDir, 'time-dev', 'PROTOCOLO.md');
+          paths.skillsDir = path.join(sandbox.claudeConfigDir, 'skills');
+          paths.outsideDir = path.join(sandbox.root, 'outro');
+          paths.outsideFile = path.join(paths.outsideDir, 'README.md');
+          paths.projectFile = path.join(sandbox.projectsDir, 'loja', 'index.html');
+          for (const file of [
+            paths.teamFile,
+            path.join(paths.skillsDir, 'techlead', 'SKILL.md'),
+            paths.outsideFile,
+          ]) {
+            mkdirSync(path.dirname(file), { recursive: true });
+            writeFileSync(file, '# arquivo de teste\n', 'utf8');
+          }
+          writeScript(
+            sandbox,
+            hostedScript(
+              [
+                toolCall(
+                  'f4_time_dev',
+                  'Read',
+                  { file_path: paths.teamFile },
+                  { afterAllow: 'Li o protocolo do time.' },
+                ),
+                toolCall(
+                  'f4_skills',
+                  'Glob',
+                  { pattern: '**/*.md', path: paths.skillsDir },
+                  { afterAllow: 'Achei as skills.' },
+                ),
+                toolCall(
+                  'f4_ler_fora',
+                  'Read',
+                  { file_path: paths.outsideFile },
+                  { afterAllow: 'Li o README de fora.', afterDeny: 'Sem o README de fora.' },
+                ),
+                toolCall(
+                  'f4_ler_fora_2',
+                  'Read',
+                  { file_path: paths.outsideFile },
+                  { afterAllow: 'Li o README de novo.', afterDeny: 'Sem a segunda leitura.' },
+                ),
+                toolCall(
+                  'f4_glob_fora',
+                  'Glob',
+                  { pattern: '*.md', path: paths.outsideDir },
+                  { afterAllow: 'Listei a pasta de fora.', afterDeny: 'Sem listar a pasta.' },
+                ),
+                toolCall(
+                  'f4_write',
+                  'Write',
+                  { file_path: paths.projectFile, content: '<h1>Loja</h1>' },
+                  { afterAllow: 'Página criada.', afterDeny: 'Sem a página.' },
+                ),
+              ],
+              { sessionId },
+            ),
+          );
+        },
+      });
+      const s = await startHostedSession(desktop);
+      const { page, dialogs } = s;
+      const sessionWords = (rule: RegExp): RegExp =>
+        new RegExp(
+          `^Aprovar para esta sessão permite ${rule.source} sem perguntar de novo, até a sessão terminar\\.$`,
+        );
+
+      // 1-2. As pastas do time (Read de arquivo e Glob de pasta) passam pelas regras de leitura de allowedTools: sem cartão.
+      const readCards = card(page, 'O Read quer rodar');
+      await expect(readCards).toHaveCount(1, { timeout: 60_000 });
+      await expectScriptResult(page, sessionId, 'f4_time_dev', {
+        error: false,
+        content: 'Permitido pela regra da sessão (roteiro).',
+      });
+      await expectScriptResult(page, sessionId, 'f4_skills', {
+        error: false,
+        content: 'Permitido pela regra da sessão (roteiro).',
+      });
+
+      // 3. Read de arquivo fora do projeto: três respostas e a regra em palavras, "(só leitura)".
+      const readCard = readCards.first();
+      await expect(readCard).toContainText('README.md');
+      const once = readCard.getByRole('button', { name: 'Aprovar só desta vez' });
+      const forSession = readCard.getByRole('button', { name: 'Aprovar para esta sessão' });
+      await expect(readCard.getByRole('button', { name: 'Negar', exact: true })).toBeVisible();
+      await expect(forSession).toBeVisible();
+      await expect(once).toBeVisible();
+      const readRule = readCard.getByText(/^Aprovar para esta sessão permite /);
+      await expect(readRule).toHaveText(sessionWords(/ler o arquivo .+README\.md \(só leitura\)/));
+      // Como o usuário: a trava só conta o que está na tela (50 % do cartão ou da linha dos botões), e um cartão novo
+      // pode nascer abaixo da dobra da conversa. Sem rolar, o destravamento dependeria da altura da janela.
+      await forSession.scrollIntoViewIfNeeded();
+      await expect(forSession).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(forSession).toHaveAccessibleDescription(
+        sessionWords(/ler o arquivo .+README\.md \(só leitura\)/),
+      );
+
+      // "Aprovar para esta sessão" confirma no diálogo nativo (C1, do main) e cria a regra de leitura do arquivo.
+      await dialogs.setMessageBox('confirm');
+      await forSession.click();
+      await expect(readCard).toContainText(
+        /Aprovado para a sessão às \d\d:\d\d · ler o arquivo .+README\.md \(só leitura\)/,
+      );
+      const c1 = (await dialogs.calls()).filter((call) => call.api === 'showMessageBox');
+      expect(c1.map((call) => call.message)).toEqual(['Aprovar Read para o resto da sessão?']);
+      expect(c1[0]?.detail).toContain('Regra: Read(');
+      await expectScriptResult(page, sessionId, 'f4_ler_fora', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
+
+      // 4. A mesma leitura de novo: coberta pela regra da sessão, sem cartão.
+      await expectScriptResult(page, sessionId, 'f4_ler_fora_2', {
+        error: false,
+        content: 'Permitido pela regra da sessão (roteiro).',
+      });
+      await expect(readCards).toHaveCount(1);
+
+      // 5. Glob de pasta fora do projeto: a regra é a pasta e as subpastas, só leitura; aprovar só desta vez.
+      const globCard = card(page, 'O Glob quer rodar');
+      await expect(globCard).toHaveCount(1, { timeout: 30_000 });
+      await expect(globCard.getByText(/^Aprovar para esta sessão permite /)).toHaveText(
+        sessionWords(/ler arquivos em .+outro e nas subpastas \(só leitura\)/),
+      );
+      const globOnce = globCard.getByRole('button', { name: 'Aprovar só desta vez' });
+      await globOnce.scrollIntoViewIfNeeded();
+      await expect(globOnce).not.toHaveAttribute('aria-disabled', 'true');
+      await globOnce.click();
+      await expect(globCard).toContainText(/Aprovado uma vez às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_glob_fora', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
+
+      // 6. Write: o host não oferece regra, então só "Aprovar só desta vez" e "Negar", sem frase de regra nem conflito.
+      const writeCard = card(page, 'O Write quer criar ou substituir um arquivo');
+      await expect(writeCard).toHaveCount(1, { timeout: 30_000 });
+      const writeOnce = writeCard.getByRole('button', { name: 'Aprovar só desta vez' });
+      await writeOnce.scrollIntoViewIfNeeded();
+      await expect(writeOnce).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(writeCard.getByRole('button', { name: 'Aprovar para esta sessão' })).toHaveCount(
+        0,
+      );
+      await expect(writeCard.getByRole('button', { name: 'Negar', exact: true })).toBeVisible();
+      await expect(writeCard.getByText(/permite .* sem perguntar de novo/)).toHaveCount(0);
+      await writeOnce.click();
+      await expect(writeCard).toContainText(/Aprovado uma vez às \d\d:\d\d/);
+      await expectScriptResult(page, sessionId, 'f4_write', {
+        error: false,
+        content: 'Aprovado; o roteiro de teste não executa comandos.',
+      });
+      await expect(said(page, 'Fim do roteiro.')).toBeVisible({ timeout: 30_000 });
+
+      // Só 3 pedidos chegaram ao usuário; o diálogo nativo abriu uma vez (o Read de sessão) e nada fala em conflito.
+      const events = await sessionEvents(page, sessionId);
+      expect(
+        events.filter((e) => e.kind === 'permission_request').map((e) => e.tool_use_id),
+      ).toEqual(['f4_ler_fora', 'f4_glob_fora', 'f4_write']);
+      expect((await dialogs.calls()).filter((c) => c.api === 'showMessageBox')).toHaveLength(1);
+      await expect(page.getByText('Conflito com o estado atual')).toHaveCount(0);
+      expect(await pendingInteractions(page)).toEqual([]);
+    });
+
+    test('F4 - passo 13: "Aprovar só desta vez" e "Negar" com motivo chegam ao roteiro; nenhum atalho de teclado aprova', async ({
       launch,
     }) => {
       const REASON = 'Não apague a pasta dist; ela tem os arquivos publicados.';
@@ -662,7 +851,7 @@ test.describe('F4: novo projeto hospedado', () => {
       const first = card(page, 'O Bash quer rodar um comando').nth(0);
       await expect(first).toBeVisible({ timeout: 60_000 });
       await expect(first).toContainText('npm --version');
-      const once = first.getByRole('button', { name: 'Aprovar uma vez' });
+      const once = first.getByRole('button', { name: 'Aprovar só desta vez' });
       await expect(once).not.toHaveAttribute('aria-disabled', 'true');
 
       // Com o cartão focado (o título, foco inicial do cartão) e destravado, nenhuma tecla comum aprova nem nega.
@@ -702,10 +891,9 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect(second).toBeVisible();
       await expect(second).toContainText('rm -rf dist');
       // Espera a trava acabar: "Negar" parece livre nos primeiros 700 ms, mas o main recusa com CARD_TOO_RECENT (QA-234).
-      await expect(second.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expect(
+        second.getByRole('button', { name: 'Aprovar só desta vez' }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
       await second.getByRole('button', { name: 'Dizer o motivo ao agente' }).click();
       await second.getByRole('textbox', { name: 'Motivo (opcional)' }).fill(REASON);
       await second.getByRole('button', { name: 'Negar' }).click();
@@ -748,10 +936,9 @@ test.describe('F4: novo projeto hospedado', () => {
       const request = await waitForPending(page, 'f4_canal');
       await untouched();
       // A partir daqui o cartão tem mais de 700 ms (o próprio cartão destravou).
-      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expect(
+        bashCard.getByRole('button', { name: 'Aprovar só desta vez' }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
 
       // WINDOW_NOT_FOCUSED: a mesma resposta válida com a janela sem foco.
       await setMainWindowFocused(s.desktop.app, page, false);
@@ -796,10 +983,9 @@ test.describe('F4: novo projeto hospedado', () => {
       const nextCard = card(page, 'O Bash quer rodar um comando').nth(1);
       await expect(nextCard).toBeVisible();
       await expect(nextCard).toContainText('npm run e2e');
-      await expect(nextCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expect(
+        nextCard.getByRole('button', { name: 'Aprovar só desta vez' }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
       const next = await waitForPending(page, 'f4_canal_2');
       const burst = await page.evaluate(
         async ({ base, bad }) => {
@@ -863,10 +1049,9 @@ test.describe('F4: novo projeto hospedado', () => {
       const bashCard = card(page, 'O Bash quer rodar um comando').nth(0);
       await expect(bashCard).toBeVisible({ timeout: 60_000 });
       await expect(bashCard).toContainText(COMMAND);
-      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expect(
+        bashCard.getByRole('button', { name: 'Aprovar só desta vez' }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
       const request = await waitForPending(page, 'f4_xss_sessao');
 
       // A resposta presa a outro tool_use (mesmo requestId e hash): INPUT_HASH_MISMATCH, nada consumido.
@@ -946,7 +1131,7 @@ test.describe('F4: novo projeto hospedado', () => {
       await expect(
         bashCard.getByText('Expirou sem resposta. O agente recebeu uma negação.'),
       ).toBeVisible({ timeout: 20_000 });
-      await expect(bashCard.getByRole('button', { name: 'Aprovar uma vez' })).toHaveCount(0);
+      await expect(bashCard.getByRole('button', { name: 'Aprovar só desta vez' })).toHaveCount(0);
       await expectScriptResult(page, sessionId, 'f4_expira', {
         error: true,
         content: 'Sem resposta do usuário a tempo; a ação foi negada.',

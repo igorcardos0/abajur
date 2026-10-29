@@ -78,3 +78,4 @@ O usuário instalou o app, instalou os hooks reais (o backup confere com o antes
 - correção imediata pelos donos;
 - no fim: instalador final e resumo para o usuário.
 - 20:4x: instalador novo do 60cf31d pronto (sha 6904e566…), com as correções dos cartões. Checagens PASS e smoke do sabor de teste 59/59. O usuário reinstala por cima de manhã.
+- Lote 1 da caça a bugs: 1 BLOQUEIA (USO-01: o spool fica virtualizado pelo MSIX do Claude Desktop, então as sessões do Claude Desktop nunca aparecem) e 5 ATRAPALHA (USO-02 a 06). Decisão do techlead: spool e ctl.key vão para %USERPROFILE%\.abajur\, fora do AppData, que o MSIX não virtualiza. Três frentes corrigindo.

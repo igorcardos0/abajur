@@ -1,0 +1,47 @@
+# BUG-01 evidência (2026-10-28 21:04, lida fora do contexto do pacote via WMI Win32_Process.Create)
+
+## Pasta REAL %LOCALAPPDATA%\Escritorio\spool\2026-10-28 (o que o Abajur instalado lê)
+ O volume na unidade C não tem nome.
+ O Número de Série do Volume é 2271-D4E5
+
+ Pasta de C:\Users\igord\AppData\Local\Escritorio\spool\2026-10-28
+
+28/10/2026  19:33    <DIR>          .
+28/10/2026  19:42    <DIR>          ..
+28/10/2026  19:42            78.988 2edd7b24-2e96-468a-8121-a53bb9440e6e.jsonl
+               1 arquivo(s)         78.988 bytes
+               2 pasta(s)   248.785.571.840 bytes disponíveis
+ O volume na unidade C não tem nome.
+ O Número de Série do Volume é 2271-D4E5
+
+ Pasta de C:\Users\igord\AppData\Local\Escritorio
+
+28/10/2026  19:49    <DIR>          .
+28/10/2026  19:16    <DIR>          ..
+28/10/2026  16:26    <DIR>          audit
+28/10/2026  19:42    <DIR>          backups
+28/10/2026  16:37    <DIR>          control
+28/10/2026  16:23                32 ctl.key
+28/10/2026  16:23               100 ctl.key.sealed
+28/10/2026  19:49           167.936 escritorio.db
+28/10/2026  19:42    <DIR>          ingest
+28/10/2026  19:42    <DIR>          logs
+28/10/2026  19:42    <DIR>          spool
+28/10/2026  19:43    <DIR>          transcripts
+               3 arquivo(s)        168.068 bytes
+               9 pasta(s)   248.785.567.744 bytes disponíveis
+
+## Armazenamento virtual do pacote do Claude Desktop (onde os hooks das sessões do Claude Desktop gravam)
+%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Escritorio\spool\2026-10-28:
+total 0
+drwxr-xr-x 1 igord 197609 0 Oct 28 20:53 .
+drwxr-xr-x 1 igord 197609 0 Oct 28 21:00 ..
+-rw-r--r-- 1 igord 197609 0 Oct 28 19:31 5113c7d8-1c77-4ca6-85c3-79f482003985.jsonl
+-rw-r--r-- 1 igord 197609 0 Oct 28 20:53 6eae7ef9-980c-4365-8ff0-ed93f3c9de5d.jsonl
+
+%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Escritorio (ctl.key velho de 06:45; o real é de 16:23):
+-rw-r--r-- 1 igord 197609     32 Oct 28 06:45 ctl.key
+-rw-r--r-- 1 igord 197609      0 Oct 28 06:42 ctl.key.a21e3477116c.tmp
+-rw-r--r-- 1 igord 197609    100 Oct 28 07:03 ctl.key.sealed
+-rw-r--r-- 1 igord 197609      0 Oct 28 06:49 ctl.key.sealed.63b620f32f6a.tmp
+-rw-r--r-- 1 igord 197609 159744 Oct 28 06:45 escritorio.db

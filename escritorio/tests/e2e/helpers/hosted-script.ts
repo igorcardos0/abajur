@@ -189,6 +189,27 @@ export function bash(
   };
 }
 
+/**
+ * A permission step of any other tool (`Read`, `Glob`, `Write`...). The scripted SDK never runs it, but it applies the
+ * read rules like the CLI: a `Read`/`Glob`/`Grep` covered by a session rule or by the team folders of `allowedTools`
+ * produces no card (hosted-perms, 2026-10-28).
+ */
+export function toolCall(
+  toolUseId: string,
+  toolName: string,
+  input: Readonly<Record<string, string | number | boolean | null>>,
+  after: AfterTexts = {},
+): ScriptStep {
+  return {
+    type: 'permission',
+    toolUseId,
+    toolName,
+    input,
+    ...(after.afterAllow === undefined ? {} : { afterAllow: after.afterAllow }),
+    ...(after.afterDeny === undefined ? {} : { afterDeny: after.afterDeny }),
+  };
+}
+
 /** Writes the script inside the sandbox; returns its absolute path. */
 export function writeScript(sandbox: Sandbox, script: HostedScript, name = 'roteiro.json'): string {
   checkScript(script);
@@ -359,9 +380,14 @@ export async function sendToTechLead(page: Page, text: string): Promise<void> {
 
 /** What the renderer itself recorded about the approve buttons of a permission card (see `watchApproveGuard`). */
 export interface GuardRecord {
-  /** `aria-disabled` of "Aprovar uma vez" / "Aprovar para a sessão" the moment the card entered the DOM. */
+  /**
+   * `aria-disabled` of "Aprovar só desta vez" / "Aprovar para esta sessão" the moment the card entered the DOM. The
+   * session button exists only when the host offers a rule for the request (`sessionRule`, contract v1.4): without it
+   * `hasSession` is false and `sessionAria` is null.
+   */
   readonly onceAria: string | null;
   readonly sessionAria: string | null;
+  readonly hasSession: boolean;
   /** `aria-disabled` of "Negar" then ("Negar" is meant to be always available). */
   readonly denyAria: string | null;
   /** The native `disabled` of either button then (must be false: aria-disabled keeps them focusable). */
@@ -392,19 +418,22 @@ export async function watchApproveGuard(page: Page, title: string): Promise<void
       for (const article of Array.from(document.querySelectorAll('article'))) {
         if (!(article.querySelector('h3')?.textContent ?? '').includes(wanted)) continue;
         const buttons = Array.from(article.querySelectorAll('button'));
-        const once = buttons.find((b) => b.textContent.trim() === 'Aprovar uma vez');
-        const session = buttons.find((b) => b.textContent.trim() === 'Aprovar para a sessão');
+        const once = buttons.find((b) => b.textContent.trim() === 'Aprovar só desta vez');
+        // Only when the host offers a rule (`sessionRule`); a card without it has "Aprovar só desta vez" and "Negar".
+        const session = buttons.find((b) => b.textContent.trim() === 'Aprovar para esta sessão');
         const deny = buttons.find((b) => b.textContent.trim() === 'Negar');
-        if (once === undefined || session === undefined || deny === undefined) continue;
+        if (once === undefined || deny === undefined) continue;
+        const approvals = session === undefined ? [once] : [once, session];
         const now = performance.now();
         if (window.__e2eGuard === null || window.__e2eGuard === undefined) {
           const describedBy = once.getAttribute('aria-describedby');
           window.__e2eGuard = {
             onceAria: once.getAttribute('aria-disabled'),
-            sessionAria: session.getAttribute('aria-disabled'),
+            sessionAria: session?.getAttribute('aria-disabled') ?? null,
+            hasSession: session !== undefined,
             denyAria: deny.getAttribute('aria-disabled'),
-            nativeDisabled: once.disabled || session.disabled,
-            tabIndexes: [once.tabIndex, session.tabIndex],
+            nativeDisabled: approvals.some((b) => b.disabled),
+            tabIndexes: approvals.map((b) => b.tabIndex),
             description:
               describedBy === null
                 ? null
@@ -416,8 +445,7 @@ export async function watchApproveGuard(page: Page, title: string): Promise<void
         const record = window.__e2eGuard;
         if (
           record.unlockedAt === null &&
-          once.getAttribute('aria-disabled') !== 'true' &&
-          session.getAttribute('aria-disabled') !== 'true'
+          approvals.every((b) => b.getAttribute('aria-disabled') !== 'true')
         ) {
           window.__e2eGuard = { ...record, unlockedAt: now };
         }
