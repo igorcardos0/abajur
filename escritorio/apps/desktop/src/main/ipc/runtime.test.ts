@@ -76,6 +76,7 @@ function fakeBridge() {
       permissionMode: 'default',
       access: 'claude-login',
       startedAt: Date.now(),
+      cwd: 'C:/Users/voce/projetos/loja',
     },
   ];
   const dispose = vi.fn(() => Promise.resolve());

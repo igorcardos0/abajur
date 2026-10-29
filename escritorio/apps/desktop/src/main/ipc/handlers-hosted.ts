@@ -9,6 +9,9 @@ import {
   HostedPermissionModeSchema,
   MAX_MESSAGE_CHARS,
   PERMISSIVE_PERMISSION_MODES,
+  PROJECT_KIND_LABELS,
+  VIDEO_FORMAT_LABELS,
+  VIDEO_SOURCE_LABELS,
   codePointLength,
   isJsonObject,
   isUuidV7,
@@ -54,6 +57,23 @@ type HostedHandlers = Pick<
 export const CARD_MIN_AGE_MS = 700;
 /** The TechLead command the initial description is sent with (comum O2-BE-03a: the host does not add it). */
 export const TECHLEAD_COMMAND = '/techlead ';
+
+/**
+ * R29: the initial prompt of "Novo projeto": `/techlead [Tipo: <rótulo>] <descrição>`, and for a video
+ * `/techlead [Tipo: Vídeo · Formato: <rótulo> · Ponto de partida: <rótulo>] <descrição>`. The /techlead skill reads the
+ * prefix to pick the team (and does not ask the type again). Without a type, the prompt of before.
+ */
+export function initialPromptOf(input: HandlerInput<'createHostedSession'>): string {
+  if (input.projectKind === undefined) return `${TECHLEAD_COMMAND}${input.description}`;
+  const parts = [`Tipo: ${PROJECT_KIND_LABELS[input.projectKind]}`];
+  if (input.projectKind === 'video' && input.videoFormat !== undefined) {
+    parts.push(`Formato: ${VIDEO_FORMAT_LABELS[input.videoFormat]}`);
+  }
+  if (input.projectKind === 'video' && input.videoSource !== undefined) {
+    parts.push(`Ponto de partida: ${VIDEO_SOURCE_LABELS[input.videoSource]}`);
+  }
+  return `${TECHLEAD_COMMAND}[${parts.join(' · ')}] ${input.description}`;
+}
 
 const FOLDER_DETAIL: Readonly<Record<FolderRejection, string>> = {
   invalid: 'Escolha uma pasta local comum.',
@@ -375,7 +395,7 @@ export function createHostedHandlers(ctx: IpcContext): HostedHandlers {
       if (!status.ok) return status;
       if (!status.data.configured) return fail('API_KEY_NOT_CONFIGURED');
     }
-    const initialPrompt = `${TECHLEAD_COMMAND}${input.description}`;
+    const initialPrompt = initialPromptOf(input);
     // The content of the action: the initial prompt, by its hash only (never the description).
     note.contentSha256 = sha256Hex(initialPrompt);
     if (codePointLength(initialPrompt) > MAX_MESSAGE_CHARS) {

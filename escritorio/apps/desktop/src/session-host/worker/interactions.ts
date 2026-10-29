@@ -47,6 +47,7 @@ import type {
 } from '../protocol.ts';
 import { buildReadSessionRule, type ReadRuleContext } from '../read-rules.ts';
 import { canonicalJson, sha256Hex } from './canonical.ts';
+import { ptBrDecisionReason, ptBrTitle } from './reason-ptbr.ts';
 
 export const DEFAULT_INTERACTION_TIMEOUT_MS = 30 * 60 * 1000;
 export const ASK_USER_QUESTION = 'AskUserQuestion';
@@ -153,7 +154,8 @@ const QUESTION_LIMITS = {
   preview: 65_536,
 };
 /** Fixed deny text of a stopped agent (SR-038 wording, the same the control channel gives external sessions). */
-export const STOPPED_BY_USER = 'Parado pelo usuário via Abajur.';
+export const STOPPED_BY_USER =
+  'Parado pelo usuário no Abajur. Não tente de novo: encerre o turno e espere ele retomar.';
 
 function iso(ms: number): string {
   return new Date(ms).toISOString();
@@ -405,9 +407,10 @@ export function createInteractionBroker(deps: InteractionBrokerDeps): Interactio
       expiresAt: iso(createdAt + timeoutMs),
     };
     if (questions !== undefined) card.questions = questions.questions;
-    const title = maskedText(options.title, MAX_TITLE);
+    // R29: the CLI writes the title and the reason in English; the card shows them in PT-BR.
+    const title = ptBrTitle(maskedText(options.title, MAX_TITLE), toolName);
     if (title !== undefined) card.title = title;
-    const reason = maskedText(options.decisionReason, MAX_REASON);
+    const reason = ptBrDecisionReason(maskedText(options.decisionReason, MAX_REASON), toolName);
     if (reason !== undefined) card.decisionReason = reason;
     if (offer !== undefined) {
       // Present = the card offers "aprovar para a sessão" (the renderer shows the button only then, v1.4).

@@ -368,7 +368,8 @@ describe('USO-09: pause, resume and stop of a hosted agent', () => {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: 'Parado pelo usuário via Abajur.',
+        permissionDecisionReason:
+          'Parado pelo usuário no Abajur. Não tente de novo: encerre o turno e espere ele retomar.',
       },
     });
     // The main thread goes on.

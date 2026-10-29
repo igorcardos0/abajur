@@ -29,7 +29,7 @@ import { c7StopAgent, c8StopSession } from './texts.ts';
 
 type ControlHandlers = Pick<
   Handlers,
-  'sendMessage' | 'pauseAgent' | 'resumeAgent' | 'stopAgent' | 'stopSession'
+  'sendMessage' | 'pauseAgent' | 'resumeAgent' | 'stopAgent' | 'stopSession' | 'resumeSession'
 >;
 type Out<K extends keyof ControlHandlers> = ReturnType<ControlHandlers[K]>;
 
@@ -257,8 +257,13 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
       const host = deps.sessionHost();
       if (host === undefined) return hostUnavailable();
       if (hosted.state === 'ended') return fail('SESSION_NOT_ACTIVE');
+      const info = await queries.getSession({ sessionId: input.sessionId });
       const answer = await ctx.confirm(
-        c8StopSession({ hosted: true, project: await ctx.projectLabel(input.sessionId) }),
+        c8StopSession({
+          hosted: true,
+          project: await ctx.projectLabel(input.sessionId),
+          ...(info.ok ? { startedAt: info.data.startedAt, title: info.data.title } : {}),
+        }),
       );
       if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
       note.confirmation = 'native_dialog';
@@ -275,7 +280,12 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
     if (!session.ok) return session;
     if (ENDED.has(session.data.status)) return fail('SESSION_NOT_ACTIVE');
     const answer = await ctx.confirm(
-      c8StopSession({ hosted: false, project: await ctx.projectLabel(input.sessionId) }),
+      c8StopSession({
+        hosted: false,
+        project: await ctx.projectLabel(input.sessionId),
+        startedAt: session.data.startedAt,
+        title: session.data.title,
+      }),
     );
     if (answer === 'busy') return fail('OPERATION_IN_PROGRESS');
     note.confirmation = 'native_dialog';
@@ -315,6 +325,28 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
     return ok({ outcome: 'stopped' });
   }
 
+  /** R29: "Retomar" of an external session stopped as a whole. A hosted session has no such stop (its stop ends it). */
+  async function resumeSession(
+    input: HandlerInput<'resumeSession'>,
+    note: AuditNote,
+  ): Out<'resumeSession'> {
+    if (ctx.hostedSession(input.sessionId) !== undefined) return ok({ outcome: 'not_stopped' });
+    const control = deps.control();
+    if (control === undefined) return hostUnavailable();
+    note.delegated = true;
+    const r = await control.resumeSession({ sessionId: input.sessionId, source: 'user' });
+    if (!r.ok) return { ok: false, error: r.error.problem };
+    if (r.value.outcome === 'resumed') {
+      ctx.pusher.push('onControlState', {
+        sessionId: input.sessionId,
+        agentId: null,
+        state: 'running',
+        pausedUntil: null,
+      });
+    }
+    return ok({ outcome: r.value.outcome });
+  }
+
   return {
     sendMessage: (input) =>
       audited(
@@ -345,6 +377,10 @@ export function createControlHandlers(ctx: IpcContext): ControlHandlers {
         ctx.audit,
         { action: 'stop_session', sessionId: input.sessionId, agentId: null },
         (note) => stopSession(input, note),
+      ),
+    resumeSession: (input) =>
+      audited(ctx.audit, { action: 'resume', sessionId: input.sessionId, agentId: null }, (note) =>
+        resumeSession(input, note),
       ),
   };
 }

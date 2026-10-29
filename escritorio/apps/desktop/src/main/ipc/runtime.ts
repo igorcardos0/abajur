@@ -24,6 +24,7 @@ import { registerKnownSecret, unregisterKnownSecret } from '@escritorio/core/red
 
 import type { ControlApi } from '../control/api/control-api.ts';
 import { attachDeliveryConfirmer } from '../control/api/delivery-confirm.ts';
+import { attachPromptResume } from '../control/api/prompt-resume.ts';
 import { createHooksConfig } from '../hooks-config/index.ts';
 import type { HooksConfig } from '../hooks-config/ports.ts';
 import { createIngestService } from '../ingest/index.ts';
@@ -384,6 +385,8 @@ export async function startRuntime<W extends BrowserWindowLike>(
       );
       // SR-034 / PI-06 (QA-101): delivered message whose tool_use_id the spool does not show in 60 s -> `unconfirmed`.
       unsubscribes.push(attachDeliveryConfirmer({ control, ingest, warn: sub('control') }));
+      // R29: a new prompt of the user in a session stopped from the app lifts the stop.
+      unsubscribes.push(attachPromptResume({ control, ingest, warn: sub('control') }));
     } catch {
       warn('control_attach_failed');
     }
@@ -433,6 +436,9 @@ export async function startRuntime<W extends BrowserWindowLike>(
                       ? 'plan'
                       : 'permission',
                 agentId: m.interaction.agentId,
+                requestId: m.interaction.requestId,
+                projectDir:
+                  bridge.list().find((s) => s.sessionId === m.interaction.sessionId)?.cwd ?? null,
               });
               return;
             case 'interaction_resolved':

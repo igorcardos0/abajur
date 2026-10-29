@@ -9,6 +9,7 @@ import {
   EmptyInputSchema,
   IPC_CONTRACT,
   IPC_METHOD_NAMES,
+  isHostedHookDuplicate,
   ipcChannel,
   resultSchema,
   toIngestErrorCode,
@@ -309,7 +310,13 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
   unsubscribes.push(
     deps.ingest.onIngested(
       guard('ingested_listener_failed', (batch) => {
-        pusher.pushEvents(batch.events);
+        // R29: the hook copies of the main-thread lifecycle of a hosted session stay out of the live push (the
+        // database hides them on read too): the SDK stream already brought them.
+        pusher.pushEvents(
+          batch.events.filter(
+            (e) => !(isHostedHookDuplicate(e) && ctx.hostedSession(e.session_id) !== undefined),
+          ),
+        );
         sessionsChanged(batch.sessionIds);
         checkConnection();
       }),
@@ -350,7 +357,21 @@ export function registerIpc<W extends BrowserWindowLike>(depsIn: IpcDeps<W>): Ip
         pusher.push('onMessageStatus', e.payload);
         return;
       case 'user_action':
-        // Forwarded to the ingestor by the runtime composition (front .3), not here.
+        // Forwarded to the ingestor by the runtime composition (front .3), not here. R29: the stop of a whole session
+        // lifted (the "Retomar" or a new prompt of the user) shows at once in the renderer.
+        if (
+          e.event.action === 'resume' &&
+          e.event.outcome === 'applied' &&
+          e.event.agent_id === undefined &&
+          (e.event.payload as { scope?: unknown }).scope === 'session'
+        ) {
+          pusher.push('onControlState', {
+            sessionId: e.event.session_id,
+            agentId: null,
+            state: 'running',
+            pausedUntil: null,
+          });
+        }
         return;
     }
   });

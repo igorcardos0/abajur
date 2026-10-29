@@ -217,6 +217,11 @@ export function startControlHost(rawInit: unknown, opts: ControlHostOptions): Co
         });
         return;
       }
+      case 'resumeSession': {
+        const r = await svc.resumeSession(command.args.sessionId);
+        respondOk(id, 'resumeSession', { wasStopped: r.wasStopped });
+        return;
+      }
       case 'targetEnded': {
         const r = await svc.targetEnded(target(command.args));
         respondOk(id, 'targetEnded', { failedMessageIds: [...r.failedMessageIds] });

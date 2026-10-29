@@ -361,7 +361,8 @@ export function fakeDocuments(): {
   };
 }
 
-type ControlFnName = 'enqueueMessage' | 'pause' | 'resume' | 'stop' | 'stopSession';
+type ControlFnName =
+  'enqueueMessage' | 'pause' | 'resume' | 'stop' | 'stopSession' | 'resumeSession';
 
 export interface FakeControl {
   readonly api: Omit<ControlApi, ControlFnName> & {
@@ -408,6 +409,9 @@ export function fakeControl(newId: () => string, clock: Clock): FakeControl {
       stopSession: vi.fn<ControlApi['stopSession']>(() =>
         Promise.resolve({ ok: true, value: { outcome: 'stopped' as const, cancelledMessages: 0 } }),
       ),
+      resumeSession: vi.fn<ControlApi['resumeSession']>(() =>
+        Promise.resolve({ ok: true, value: { outcome: 'resumed' as const } }),
+      ),
       targetEnded: () => Promise.resolve({ ok: true, value: { failedMessageIds: [] } }),
       getState: () => fake.state,
       onEvent: (l) => {
@@ -444,6 +448,7 @@ export function hostedInfo(over: Partial<SessionInfo> = {}): SessionInfo {
     permissionMode: 'default',
     access: 'claude-login',
     startedAt: START_MS - 1_000,
+    cwd: 'C:/Users/voce/projetos/loja',
     ...over,
   };
 }

@@ -258,6 +258,26 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
     expect(h.host.api.stop).toHaveBeenCalledWith({ hostedSessionId: HOSTED_ID });
   },
 
+  async resumeSession() {
+    h = setup();
+    // R29: external -> the control channel lifts the stop of the whole session and the renderer sees it running.
+    expect(dataOf(await h.call('resumeSession', { sessionId: SESSION }))).toEqual({
+      outcome: 'resumed',
+    });
+    expect(h.control.api.resumeSession).toHaveBeenCalledWith({
+      sessionId: SESSION,
+      source: 'user',
+    });
+    expect(h.pushed('onControlState')).toEqual([
+      { sessionId: SESSION, agentId: null, state: 'running', pausedUntil: null },
+    ]);
+    // Hosted: a hosted session has no such stop (its stop ends it).
+    h.host.sessions.push(hostedInfo());
+    expect(dataOf(await h.call('resumeSession', { sessionId: SESSION }))).toEqual({
+      outcome: 'not_stopped',
+    });
+    expect(h.control.api.resumeSession).toHaveBeenCalledTimes(1);
+  },
   async getControlState() {
     h = setup();
     const now = h.clock.now();
@@ -297,6 +317,7 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
         { agentId: AGENT, state: 'stopped', pausedUntil: null, queued: 0 },
         { agentId: 'aold', state: 'running', pausedUntil: null, queued: 0 },
       ],
+      sessionStoppedAt: null,
     });
     // O2-BE-03d: a session stop shows every target of that session stopped (also after a reload).
     h.control.state = {
@@ -310,6 +331,7 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
         { agentId: AGENT, state: 'stopped', pausedUntil: null, queued: 0 },
         { agentId: 'aold', state: 'stopped', pausedUntil: null, queued: 0 },
       ],
+      sessionStoppedAt: iso(now),
     });
   },
 
@@ -639,7 +661,8 @@ const CASES: Record<InvokeMethodName, () => Promise<void>> = {
 
   async getSoundSettings() {
     h = setup();
-    expect(dataOf(await h.call('getSoundSettings'))).toEqual({ muted: false, volume: 0.6 });
+    // R29: the app starts silent.
+    expect(dataOf(await h.call('getSoundSettings'))).toEqual({ muted: true, volume: 0.6 });
   },
 
   async setSoundSettings() {

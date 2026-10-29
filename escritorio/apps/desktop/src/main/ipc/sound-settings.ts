@@ -9,7 +9,8 @@ import type { IpcFs } from './types.ts';
 export type SoundSettings = IpcOutput<'getSoundSettings'>;
 
 export const SOUND_SETTINGS_FILE = 'sound-settings.json';
-export const DEFAULT_SOUND_SETTINGS: SoundSettings = Object.freeze({ muted: false, volume: 0.6 });
+/** R29 (2026-10-29): the app starts silent (the user asked it to stop beeping); Configurações > Sons turns it on. */
+export const DEFAULT_SOUND_SETTINGS: SoundSettings = Object.freeze({ muted: true, volume: 0.6 });
 const MAX_FILE_BYTES = 16 * 1024;
 
 export interface SoundSettingsStore {

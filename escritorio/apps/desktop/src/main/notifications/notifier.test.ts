@@ -243,7 +243,8 @@ describe('Notifier', () => {
     await h.notifier.idle();
     expect(h.toasts).toHaveLength(1);
     expect(h.toasts[0]?.shown).toBe(true);
-    expect(h.got[0]).toMatchObject({ kind: 'error', subkind: 'session', systemSound: true });
+    // R29 (B9): the Windows notification is silent, so it never plays its own sound.
+    expect(h.got[0]).toMatchObject({ kind: 'error', subkind: 'session', systemSound: false });
     h.toasts[0]?.handlers.get('click')?.();
     expect(h.focusWindow).toHaveBeenCalledTimes(1);
     expect(h.opened).toEqual([S1]);
@@ -286,20 +287,33 @@ describe('Notifier', () => {
     expect(NotificationPayloadSchema.safeParse(h.got[6]).success).toBe(true);
   });
 
-  it('"precisa de você" of the same session within 2 s is one; the same notification within 60 s is one', async () => {
+  it('"precisa de você" of the same session within 2 s is one; the same request within 60 s is one; a new request is new (USO-15)', async () => {
     const h = harness();
     h.notifier.observe([
-      ev({ kind: 'permission_request', tool: 'Bash' }),
+      ev({ kind: 'permission_request', tool: 'Bash', tool_use_id: 'toolu_p1' }),
       ev({ kind: 'notification', target: 'permission_prompt' }),
     ]);
     h.advance(1_000);
-    h.notifier.observe([ev({ kind: 'question', tool: 'AskUserQuestion' })]);
+    h.notifier.observe([
+      ev({ kind: 'question', tool: 'AskUserQuestion', tool_use_id: 'toolu_q1' }),
+    ]);
     h.advance(1_500);
-    h.notifier.observe([ev({ kind: 'question', tool: 'AskUserQuestion' })]);
+    h.notifier.observe([
+      ev({ kind: 'question', tool: 'AskUserQuestion', tool_use_id: 'toolu_q1' }),
+    ]);
     h.advance(2_500);
-    h.notifier.observe([ev({ kind: 'question', tool: 'AskUserQuestion' })]);
+    h.notifier.observe([
+      ev({ kind: 'question', tool: 'AskUserQuestion', tool_use_id: 'toolu_q1' }),
+    ]);
     await h.notifier.idle();
     expect(h.got.map((n) => n.subkind)).toEqual(['permission', 'question']);
+    // USO-15: a 2nd card of the session right after the 1st one (another request) still notifies.
+    h.advance(2_500);
+    h.notifier.observe([
+      ev({ kind: 'question', tool: 'AskUserQuestion', tool_use_id: 'toolu_q2' }),
+    ]);
+    await h.notifier.idle();
+    expect(h.got.map((n) => n.subkind)).toEqual(['permission', 'question', 'question']);
   });
 
   it('error.repeated: 3 failures in a row of the same agent within 2 min; a success resets the count', async () => {

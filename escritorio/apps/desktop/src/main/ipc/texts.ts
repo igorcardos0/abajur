@@ -318,14 +318,52 @@ export function c7StopAgent(p: {
 }
 
 /** C8 — Parar a sessão. */
-export function c8StopSession(p: { hosted: boolean; project: string }): ConfirmText {
+/** "HH:MM" in local time of an ISO timestamp, or null when it does not parse. */
+function localTime(iso: string | undefined): string | null {
+  if (iso === undefined) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** The session title without the TechLead command and the "[Tipo: …]" prefix of "Novo projeto". */
+export function sessionTitleText(title: string): string {
+  return title
+    .replace(/^\s*\/techlead\s+/i, '')
+    .replace(/^\[Tipo:[^\]]*\]\s*/, '')
+    .trim();
+}
+
+/**
+ * C8 — Parar a sessão. R29: names the session (project, origin, start, title), so the user knows which one stops, and
+ * says how to undo it (an external session resumes with "Retomar" or with a new message in Claude Code).
+ */
+export function c8StopSession(p: {
+  hosted: boolean;
+  project: string;
+  startedAt?: string;
+  title?: string | null;
+}): ConfirmText {
+  const origin = p.hosted ? 'hospedada pelo Abajur' : 'Claude Code, fora do Abajur';
+  const at = localTime(p.startedAt);
+  const title = p.title === undefined || p.title === null ? '' : sessionTitleText(p.title);
+  const which =
+    `Sessão: ${name(p.project)} (${origin}${at === null ? '' : `, iniciada às ${at}`})` +
+    (title === ''
+      ? '.'
+      : `.
+Pedido: "${cutEnd(clean(title), 120)}"`);
   return {
     type: 'warning',
     message: `Parar a sessão de "${name(p.project)}"?`,
     detail: p.hosted
-      ? 'O TechLead e todos os agentes são interrompidos, o que estava na fila é cancelado e a sessão é encerrada.'
-      : 'Todos os agentes desta sessão vão ter os próximos passos negados. A sessão continua aberta no Claude Code, ' +
-        'mas sem conseguir usar ferramentas.',
+      ? `${which}
+O TechLead e todos os agentes são interrompidos, o que estava na fila é cancelado e a sessão é ` +
+        'encerrada.'
+      : `${which}
+Todos os agentes desta sessão vão ter os próximos passos negados enquanto ela estiver parada. ` +
+        'Para continuar, clique em Retomar no Abajur ou mande uma nova mensagem nessa sessão do Claude Code.',
     action: 'Parar sessão',
   };
 }

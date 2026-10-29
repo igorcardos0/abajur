@@ -108,6 +108,13 @@ export interface NotifierImpl extends Notifier {
     sessionId: string;
     kind: 'permission' | 'question' | 'plan';
     agentId?: string | null;
+    /**
+     * R29 (USO-15): the id of the card. Each card is its own "precisa de você": a 2nd card of the same session right
+     * after the 1st one was answered is not swallowed by the 60 s antirepetition.
+     */
+    requestId?: string;
+    /** R29 (USO-02): the session folder, known by the host before the first event is stored ("(sem projeto)"). */
+    projectDir?: string | null;
   }): void;
   /** Problems reported by the session host: the session ended with an error, or a card expired (SR-095). */
   notifyHostProblem(input: {
@@ -244,7 +251,8 @@ export function createNotifier(options: NotifierOptions): NotifierImpl {
     if (factory === null) return false;
     try {
       if (!factory.isSupported()) return false;
-      const toast = factory.create({ title: text.title, body: text.body, silent: false });
+      // R29 (B9): no system sound. The user asked the app to stop beeping; the in-app sound is off by default too.
+      const toast = factory.create({ title: text.title, body: text.body, silent: true });
       // A reference is kept: Windows drops the click handler of a garbage-collected notification.
       live.add(toast);
       if (live.size > MAX_LIVE_WINDOWS_NOTIFICATIONS) {
@@ -283,7 +291,9 @@ export function createNotifier(options: NotifierOptions): NotifierImpl {
     } catch {
       warn('focus_check_failed');
     }
-    const systemSound = focused ? false : showWindows(text, sessionId);
+    // R29 (B9): the Windows notification is silent, so it never "played its own sound".
+    if (!focused) showWindows(text, sessionId);
+    const systemSound = false;
     emitToListeners({
       notificationId: options.newId(),
       kind,
@@ -556,7 +566,15 @@ export function createNotifier(options: NotifierOptions): NotifierImpl {
                 ? 'needs_you.plan'
                 : 'needs_you.permission'
               : 'needs_you.external';
-        notify({ template, sessionId: e.session_id, agentId, agentType: e.agent_type });
+        // R29 (USO-15): each request is its own notification (the tool call, else the event); the 2 s grouping per
+        // session still merges the permission_request + notification pair of one request.
+        notify({
+          template,
+          sessionId: e.session_id,
+          agentId,
+          agentType: e.agent_type,
+          discriminator: `req:${e.tool_use_id ?? e.event_id}`,
+        });
         return;
       }
       default:
@@ -576,6 +594,10 @@ export function createNotifier(options: NotifierOptions): NotifierImpl {
 
     notifyInteraction(input) {
       if (disposed) return;
+      if (input.projectDir !== undefined && input.projectDir !== null) {
+        const st = session(input.sessionId);
+        st.projectDir ??= input.projectDir;
+      }
       const template: TemplateId =
         input.kind === 'plan'
           ? 'needs_you.plan'
@@ -587,6 +609,7 @@ export function createNotifier(options: NotifierOptions): NotifierImpl {
         sessionId: input.sessionId,
         agentId: input.agentId ?? null,
         agentType: undefined,
+        ...(input.requestId === undefined ? {} : { discriminator: `card:${input.requestId}` }),
       });
     },
 

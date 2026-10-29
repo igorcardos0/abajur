@@ -73,9 +73,12 @@ describe('classification of IPC_CONTRACT', () => {
     expect(confirmedOutside).toEqual(['openExternal']);
   });
 
-  it('the privileged table covers the 16 USER_ACTIONS, each once', () => {
+  it('the privileged table covers the 16 USER_ACTIONS, each once (resume: agent and, since R29, whole session)', () => {
     const actions = Object.values(PRIVILEGED_ACTIONS).flatMap((p) => [...p.actions]);
-    expect([...actions].sort()).toEqual([...USER_ACTIONS].sort());
+    const resumes = actions.filter((a) => a === 'resume');
+    expect(resumes).toHaveLength(2);
+    expect([...new Set(actions)].sort()).toEqual([...USER_ACTIONS].sort());
+    expect(actions.filter((a) => a !== 'resume')).toHaveLength(USER_ACTIONS.length - 1);
   });
 });
 
@@ -118,6 +121,13 @@ const SCENARIOS: Record<PrivilegedMethod, () => Promise<Harness>> = {
     const x = setup();
     x.host.sessions.push(hostedInfo());
     dataOf(await x.call('stopSession', { sessionId: SESSION }));
+    return x;
+  },
+  async resumeSession() {
+    // The hosted path answers in the IPC layer (the external one is recorded by the control channel).
+    const x = setup();
+    x.host.sessions.push(hostedInfo());
+    dataOf(await x.call('resumeSession', { sessionId: SESSION }));
     return x;
   },
   async createHostedSession() {

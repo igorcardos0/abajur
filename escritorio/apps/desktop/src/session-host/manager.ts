@@ -155,6 +155,8 @@ export interface SessionInfo {
   readonly permissionMode: HostedPermissionMode;
   readonly access: AccessMode;
   readonly startedAt: number;
+  /** R29: the session folder (the notifications name the project from it before the first event is stored). */
+  readonly cwd: string;
 }
 
 export interface StartResult {
@@ -893,6 +895,7 @@ export function createSessionHostManager(deps: SessionHostManagerDeps): SessionH
           permissionMode: rec.permissionMode,
           access: rec.access,
           startedAt: rec.startedAt,
+          cwd: rec.cwd,
         })),
     subscribe: (listener) => {
       listeners.add(listener);

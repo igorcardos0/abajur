@@ -321,6 +321,21 @@ export class ControlState {
   }
 
   /**
+   * R29: lifts the stop of the whole session (the "Retomar" of the app, or a new prompt of the user in that session).
+   * Targets stopped on their own (`stop`) stay stopped. `wasStopped` is false when the session had no such stop.
+   */
+  resumeSession(sessionId: string): { wasStopped: boolean } {
+    if (!this.#sessionStops.delete(sessionId)) return { wasStopped: false };
+    this.#revision++;
+    return { wasStopped: true };
+  }
+
+  /** R29: when the whole session was stopped (ISO UTC), or null. */
+  sessionStoppedAt(sessionId: string): string | null {
+    return this.#sessionStops.get(sessionId) ?? null;
+  }
+
+  /**
    * SubagentStop/SessionEnd of exactly this target: clears its stop and pause and fails what is still queued with
    * 'agent_ended' ('session_ended' when `agentId === null`). Does not touch other targets nor a stop of the whole
    * session; to end a whole session (main agent and every subagent) use `sessionEnded`.

@@ -29,7 +29,8 @@ export const MAX_QUEUED_TOTAL = 1_000;
 /** Base name of the pipe: `\\.\pipe\escritorio-ctl-<user SID>` (contract §3). */
 export const PIPE_BASE_NAME = 'escritorio-ctl';
 /** Constant deny reason printed by the client itself (SR-038). Informative: the server never sends it. */
-export const DENY_REASON = 'Parado pelo usuário via Escritório.';
+export const DENY_REASON =
+  'Parado pelo usuário no Abajur. Não tente de novo: encerre o turno e espere ele retomar.';
 
 /**
  * Request JSON sent by `escritorio-hook-ctl.exe` after the client HMAC (contract §5). Only these keys. `agent_id` and

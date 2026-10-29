@@ -138,6 +138,15 @@ export interface ControlApi {
     sessionId: string;
     confirmation?: StopConfirmation;
   }): Promise<ApiResult<{ outcome: 'stopped'; cancelledMessages: number }>>;
+  /**
+   * R29: lifts the stop of the whole session. `source: 'user'` is the "Retomar" of the app (one token of CONTROL_RATE);
+   * `'prompt'` is the main lifting it by itself because the user sent a new prompt in that session (no token). Audited as
+   * a `resume` of the main agent only when there was a stop.
+   */
+  resumeSession(i: {
+    sessionId: string;
+    source?: 'user' | 'prompt';
+  }): Promise<ApiResult<{ outcome: 'resumed' | 'not_stopped' }>>;
   targetEnded(i: {
     sessionId: string;
     agentId: string | null;
@@ -203,6 +212,10 @@ const StopInputSchema = z.strictObject({
 const StopSessionInputSchema = z.strictObject({
   sessionId: SessionIdSchema,
   confirmation: ConfirmationSchema,
+});
+const ResumeSessionInputSchema = z.strictObject({
+  sessionId: SessionIdSchema,
+  source: z.enum(['user', 'prompt']).optional(),
 });
 
 /** Reads the target of an input even when the rest is invalid (to audit the rejection). */
@@ -771,6 +784,41 @@ export function createControlApi(opts: ControlApiOptions): ControlApiImpl {
         },
       });
       return { ok: true, value: { outcome: 'stopped' } };
+    },
+
+    async resumeSession(input) {
+      const parsed = ResumeSessionInputSchema.safeParse(input);
+      if (!parsed.success) return fail('validation_failed');
+      const tgt: AgentTarget = { sessionId: parsed.data.sessionId, agentId: null };
+      const source = parsed.data.source ?? 'user';
+      if (source === 'user' && !controlLimiter.tryAcquire('app')) {
+        userAction({
+          action: 'resume',
+          outcome: 'rejected',
+          target: tgt,
+          payload: { error: 'rate_limited', scope: 'session' },
+        });
+        return fail('rate_limited');
+      }
+      const r = await command('resumeSession', { sessionId: tgt.sessionId });
+      if (!r.ok) {
+        userAction({
+          action: 'resume',
+          outcome: auditOutcome(r.code),
+          target: tgt,
+          payload: { error: r.code, scope: 'session' },
+        });
+        return fail(r.code);
+      }
+      if (r.value.wasStopped) {
+        userAction({
+          action: 'resume',
+          outcome: 'applied',
+          target: tgt,
+          payload: { scope: 'session', source },
+        });
+      }
+      return { ok: true, value: { outcome: r.value.wasStopped ? 'resumed' : 'not_stopped' } };
     },
 
     async stopSession(input) {

@@ -171,8 +171,9 @@ describe('permission cards', () => {
       agentId: 'a7ef54b8dcf846b4e',
       kind: 'permission',
       toolName: 'Bash',
-      title: 'Claude wants to run curl',
-      decisionReason: 'This command requires approval',
+      // R29: the English title and reason of the CLI reach the card in PT-BR.
+      title: 'Permitir o Bash?',
+      decisionReason: 'O Bash precisa da sua aprovação para continuar.',
       createdAt: '2026-10-28T12:00:00.000Z',
       expiresAt: '2026-10-28T12:01:00.000Z',
     });
@@ -824,7 +825,8 @@ describe('denyAgent and the gate (USO-09)', () => {
     expect(broker.denyAgent('a1b2c3d4e5f60718')).toBe(1);
     await expect(sub.result).resolves.toEqual({
       behavior: 'deny',
-      message: 'Parado pelo usuário via Abajur.',
+      message:
+        'Parado pelo usuário no Abajur. Não tente de novo: encerre o turno e espere ele retomar.',
     });
     expect(broker.pendingCount).toBe(1);
   });
@@ -833,7 +835,8 @@ describe('denyAgent and the gate (USO-09)', () => {
     const { ask, cards } = setup({ gate: () => Promise.resolve('deny' as const) });
     await expect(ask('Bash', { command: 'npm test' }).result).resolves.toEqual({
       behavior: 'deny',
-      message: 'Parado pelo usuário via Abajur.',
+      message:
+        'Parado pelo usuário no Abajur. Não tente de novo: encerre o turno e espere ele retomar.',
     });
     expect(cards()).toHaveLength(0);
   });

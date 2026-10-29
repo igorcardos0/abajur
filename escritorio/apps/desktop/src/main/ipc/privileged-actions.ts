@@ -21,6 +21,7 @@ export const PRIVILEGED_ACTIONS = {
   resumeAgent: { actions: ['resume'], recordedBy: 'ipc+control' },
   stopAgent: { actions: ['stop_agent'], recordedBy: 'ipc+control' },
   stopSession: { actions: ['stop_session'], recordedBy: 'ipc+control' },
+  resumeSession: { actions: ['resume'], recordedBy: 'ipc+control' },
   createHostedSession: { actions: ['create_session'], recordedBy: 'ipc' },
   setSessionPermissionMode: { actions: ['set_permission_mode'], recordedBy: 'ipc' },
   answerPermission: { actions: ['approve_once', 'approve_session', 'deny'], recordedBy: 'ipc' },

@@ -43,6 +43,8 @@ const AREA_NAME: Readonly<Record<Exclude<AgentArea, 'techlead'>, string>> = {
   qa: 'QA',
   seguranca: 'Segurança',
   mobile: 'Mobile',
+  video: 'Vídeo',
+  social: 'Mídia Social',
 };
 
 export interface AgentDisplay {

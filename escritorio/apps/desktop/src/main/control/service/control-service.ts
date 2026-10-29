@@ -83,6 +83,7 @@ export type EnqueueResult = ReturnType<ControlState['enqueueMessage']>;
 export type PauseResult = ReturnType<ControlState['pause']>;
 export type StopResult = ReturnType<ControlState['stop']>;
 export type StopSessionResult = ReturnType<ControlState['stopSession']>;
+export type ResumeSessionResult = ReturnType<ControlState['resumeSession']>;
 export type TargetEndedResult = ReturnType<ControlState['targetEnded']>;
 
 export interface ControlService {
@@ -98,6 +99,11 @@ export interface ControlService {
    * any `agent_id`, until the session ends.
    */
   stopSession(sessionId: string): Promise<StopSessionResult>;
+  /**
+   * R29: lifts the stop of the whole session (resolves after it is on disk). The next calls of its agents are decided
+   * again as usual (a target stopped on its own stays stopped).
+   */
+  resumeSession(sessionId: string): Promise<ResumeSessionResult>;
   /**
    * SubagentStop (`agentId` set): acts on the exact target. SessionEnd/main agent ended (`agentId === null`): the whole
    * session ends (`ControlState.sessionEnded`): every target's stop, pause, held calls (released with `none`) and queue.
@@ -592,6 +598,16 @@ export async function createControlService(opts: ControlServiceOptions): Promise
       log({ status: 'session-stopped', session_id: sessionId });
       changed();
       await persistOrThrow();
+      return result;
+    },
+    async resumeSession(sessionId) {
+      assertOpen();
+      const result = state.resumeSession(sessionId);
+      if (result.wasStopped) {
+        log({ status: 'session-resumed', session_id: sessionId });
+        changed();
+        await persistOrThrow();
+      }
       return result;
     },
     async targetEnded(target) {

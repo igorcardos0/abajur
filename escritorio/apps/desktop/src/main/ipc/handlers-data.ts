@@ -114,12 +114,20 @@ export function createDataHandlers(ctx: IpcContext): DataHandlers {
       const state = control.getState();
       const nowMs = ctx.now();
       // A session stop (L-20, O2-BE-03d) denies every target of the session, so every listed target shows it.
-      const sessionStopped = state.stoppedSessions.some((s) => s.sessionId === input.sessionId);
+      const sessionStop = state.stoppedSessions.find((s) => s.sessionId === input.sessionId);
+      const sessionStopped = sessionStop !== undefined;
       const targets = state.targets
         .filter((t) => t.target.sessionId === input.sessionId)
         .map((t) => toTargetState(t, nowMs))
         .map((t) => (sessionStopped ? { ...t, state: 'stopped' as const, pausedUntil: null } : t));
-      return Promise.resolve(ok({ maxPauseMs: state.maxPauseMs, targets }));
+      return Promise.resolve(
+        ok({
+          maxPauseMs: state.maxPauseMs,
+          targets,
+          // R29: when the whole session was stopped, for the "Parada pelo Abajur às HH:MM · Retomar" of the UI.
+          sessionStoppedAt: sessionStop?.stoppedAt ?? null,
+        }),
+      );
     },
 
     listPendingInteractions(input) {
