@@ -125,3 +125,13 @@ Resumo no formato "Subagente → lead" do PROTOCOLO §6.
 
 `expo:eas-app-stores`, `expo:eas-update`, `expo:eas-workflows`, `expo:eas-observe`, `expo:expo-dev-client`, `expo:expo-upgrade`.
 O MCP do Expo exige autorização do usuário via `/mcp`; sem ela, use a documentação oficial do Expo/EAS na versão instalada.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Preparo o app para as lojas: versões, builds, atualizações e as fichas da App Store e do Google Play.
+- **Como pedir:** O Lead de Mobile me chama quando você pede a publicação do app ao TechLead com "/techlead" seguido do pedido. Ex.: "Gerar a versão de teste e preparar a publicação".
+- **O que eu preciso de você:** As contas da Apple e do Google, textos e imagens das lojas e o seu OK para cada envio.
+- **O que eu entrego e onde:** A configuração em apps/mobile, o passo a passo em docs/mobile/release.md e as fichas das lojas.
+- **Dica:** Nada vai às lojas sem o seu OK: teste sempre a versão de teste antes.
+<!-- /abajur:guia -->

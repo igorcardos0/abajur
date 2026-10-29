@@ -111,3 +111,13 @@ desvios, pendências). Inclua a lista de endpoints novos/alterados (método, rot
 
 `security-review`, `property-based-testing` (parsers, serialização, regras de domínio), `mcp-builder` (quando a ferramenta for um servidor MCP);
 context7 (se autorizado) e docs oficiais de NestJS e `@nestjs/swagger` na versão instalada.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Crio as rotas da API, com validação, login e permissões, e o contrato que o site e o app usam.
+- **Como pedir:** O Lead de Backend me chama quando você pede um sistema ou app com servidor ao TechLead com "/techlead" seguido do pedido. Ex.: "Cadastro de clientes com login e área do administrador".
+- **O que eu preciso de você:** O que cada tipo de usuário pode ver e fazer, e os dados de cada cadastro.
+- **O que eu entrego e onde:** Módulos em apps/api, o docs/contratos/openapi.yaml e o cliente em packages/api-client, com testes.
+- **Dica:** Diga quem pode fazer o quê (cliente, atendente, admin): evita retrabalho.
+<!-- /abajur:guia -->

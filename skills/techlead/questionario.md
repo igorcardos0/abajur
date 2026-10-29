@@ -3,8 +3,20 @@
 Use este banco como **matéria-prima**, não como formulário. Reescreva cada pergunta para o projeto do usuário
 e troque as opções por alternativas concretas daquele contexto. Primeira opção = sua recomendação "(Recomendado)".
 
+### Modo rápido (padrão): no máximo 4 perguntas, numa rodada, ou nenhuma
+Escolha só o que muda o resultado e não dá para assumir. Ordem de preferência:
+1. **Vídeo:** V1 (formato) e V2 (ponto de partida), se o pedido não trouxer o prefixo `[Tipo: Vídeo · ...]`.
+   **Mídia social:** S1 a S5 (exceção: até 5 perguntas, numa rodada de 4 + 1), pulando o que o pedido ou a pasta já responderem.
+2. **O que e para quem:** A1/A3, só se o pedido não disser.
+3. **Ação principal ou objetivo:** C1 (site ou landing) ou A2.
+4. **Marca:** D1, se houver entrega visual.
+5. **Específica do tipo:** H1 (app), G1 resumida (sistema com login ou dado sensível).
+
+O resto vira premissa com o recomendado. Registre as premissas no `questionario.md`.
+
+### Modo completo (só quando o usuário pedir)
 **Núcleo obrigatório (★):** A1, A2, A3, B1, D1, F1, F2, G1, J1, J2.
-**Condicionais obrigatórias:** C1 (há site/landing) · E1 (há produto com dados) · H1 (há mobile).
+**Condicionais obrigatórias:** C1 (há site/landing) · E1 (há produto com dados) · H1 (há mobile) · V1 e V2 (há vídeo).
 **Total:** mínimo 10, máximo 30.
 
 ---
@@ -86,6 +98,26 @@ e troque as opções por alternativas concretas daquele contexto. Primeira opç�
 | H1 ◆ | Quais plataformas? | iOS + Android (Recomendado) · Só Android · Só iOS · Também tablets |
 | H2 | Quais recursos nativos? (multiSelect) | Push · Câmera/galeria · Geolocalização · Biometria · Offline · Pagamento in-app |
 | H3 | Publicação nas lojas? | Você tem contas Apple/Google · Precisa criar · Distribuição interna primeiro |
+
+## V — Vídeo
+
+| ID | Pergunta | Opções sugeridas |
+|---|---|---|
+| V1 ◆ | Em que formato o vídeo vai sair? (multiSelect) | Reels (Instagram, 9:16) · Stories (9:16) · Shorts (YouTube, 9:16) · YouTube (16:9) |
+| V2 ◆ | De onde partimos? | Tenho o vídeo bruto (vou colocar na pasta do projeto) · Do zero, por prompt (roteiro, imagens, narração e trilha geradas ou livres) |
+| V3 | O que o vídeo divulga e qual a ação? | Anúncio de site ou sistema (CTA: visitar o site) · Demo de produto ou app (CTA: testar/baixar) · Crescer o perfil do Instagram (CTA: seguir/DM) · Conteúdo de tecnologia (alcance) |
+| V4 | Quantas variações e que duração? | 1 criativo + 2 variações de gancho, 15–30 s (Recomendado para anúncio) · 1 vídeo de 30–60 s · Série de 3 a 5 conteúdos |
+| V5 | Há marca e material de tela? | Usar a marca e gravar as telas do site/sistema (Recomendado) · Tenho gravações prontas na pasta · Sem marca: texto animado e mockups genéricos |
+
+## S — Mídia social (as 5 perguntas básicas)
+
+| ID | Pergunta | Opções sugeridas |
+|---|---|---|
+| S1 ◆ | Qual o objetivo e para quem? | Vender ou gerar contatos · Crescer o perfil (seguidores e alcance) · Autoridade no nicho · Divulgar lançamento de site/sistema/produto |
+| S2 ◆ | Que estilo de arte? | Moderno e clean (Recomendado para tecnologia) · Colorido e chamativo · Escuro e premium · Divertido com ilustrações |
+| S3 ◆ | Tem referências? | Vou deixar na pasta `social/referencias/` (Recomendado) · Vou mandar links · Pesquise você referências do nicho |
+| S4 ◆ | E a marca? | Usar a minha (cores, fontes e logo na pasta) · Criar um estilo simples para os posts · Pedir uma marca completa ao lead-design |
+| S5 ◆ | Período, frequência e formatos? (multiSelect nos formatos) | 1 mês, 3 posts por semana (Recomendado) · 2 semanas, post diário · Feed (4:5) · Carrossel · Stories |
 
 ## I — Qualidade
 

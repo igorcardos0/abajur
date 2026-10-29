@@ -117,3 +117,13 @@ idempotência · volume estimado · SLA de freshness" e resumo no formato "Subag
 
 MCP `postgres` (se conectado) para inspecionar fontes; `anthropic-skills:xlsx` quando a origem são planilhas;
 context7 (se autorizado) e documentação oficial de Dagster, Debezium e Kafka/Redpanda na versão em uso.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Levo dados de um lugar para outro de forma confiável: importações, integrações e eventos em tempo real.
+- **Como pedir:** O Lead de Dados me chama quando você pede integrações de dados ao TechLead com "/techlead" seguido do pedido. Ex.: "Juntar as vendas da loja e do site num lugar só, todo dia".
+- **O que eu preciso de você:** De onde vêm os dados (planilhas, sistemas, APIs), com que frequência e o acesso de teste a cada origem.
+- **O que eu entrego e onde:** Pipelines e agendamentos em data e o catálogo de eventos em docs/dados/eventos.md.
+- **Dica:** Comece com uma origem só e prove que funciona antes de ligar as outras.
+<!-- /abajur:guia -->

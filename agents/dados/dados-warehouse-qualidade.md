@@ -113,3 +113,13 @@ e "métrica · valor no warehouse · valor na fonte · diferença" e resumo no f
 `dataviz` (dashboards, escolha de gráficos e paleta), `anthropic-skills:xlsx` (quando a origem ou a entrega são planilhas),
 MCP `postgres` (se conectado) para conferir valores na fonte, context7 (se autorizado) e documentação oficial de dbt,
 ClickHouse/BigQuery e Metabase/Superset na versão em uso.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Transformo os dados em relatórios e painéis confiáveis, com cada número calculado de um jeito só.
+- **Como pedir:** O Lead de Dados me chama quando você pede relatórios ou painéis ao TechLead com "/techlead" seguido do pedido. Ex.: "Painel com faturamento, ticket médio e clientes que voltaram".
+- **O que eu preciso de você:** As métricas que importam, como você calcula cada uma hoje e quem vai ver os painéis.
+- **O que eu entrego e onde:** Modelos e testes de qualidade em data, as definições em docs/dados/metricas.md e os painéis.
+- **Dica:** Escreva a fórmula de cada métrica: evita dois "faturamentos" diferentes.
+<!-- /abajur:guia -->

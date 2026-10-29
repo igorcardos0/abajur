@@ -155,3 +155,13 @@ fork ou subagentes de outra área. Leia o código você mesmo quando precisar de
 - Documentação atualizada: context7 (se autorizado), docs oficiais do Next.js na versão instalada.
 - Memória de projeto: registre na sua memória decisões e padrões deste projeto que valham para as próximas tarefas
   (ex.: "CMS é Sanity; revalidação por tag `post`").
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Construo sites e landing pages rápidos e que convertem, com Next.js.
+- **Como pedir:** Use "/techlead" seguido do pedido, ou o tipo "Site ou landing page" no Novo projeto do Abajur. Ex.: "Site para meu escritório de contabilidade, com formulário de contato".
+- **O que eu preciso de você:** O que o site precisa vender ou explicar, os textos e fotos que você já tem e, se houver, a marca.
+- **O que eu entrego e onde:** O site em apps/web (ou na raiz, se for só ele), com testes, SEO e velocidade conferidos.
+- **Dica:** Diga a ação principal do visitante (comprar, agendar, chamar no WhatsApp): o site gira em torno dela.
+<!-- /abajur:guia -->

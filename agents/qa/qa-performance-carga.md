@@ -106,3 +106,13 @@ formato de achado do `lead-qa` e resumo no formato "Subagente → lead" do PROTO
 
 `webapp-testing` (para Lighthouse/inspeção web); documentação oficial do k6 e do Lighthouse CI na versão instalada
 (context7, se autorizado); navegador embutido para conferir páginas sob carga.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Simulo muitos acessos ao mesmo tempo para descobrir quanto o seu sistema aguenta antes do lançamento.
+- **Como pedir:** O Lead de QA me chama quando você pede um teste de carga ao TechLead com "/techlead" seguido do pedido. Ex.: "Meu sistema aguenta 5 mil pessoas na promoção?".
+- **O que eu preciso de você:** O pico de acessos esperado, as páginas mais usadas e um ambiente de teste (produção, só com autorização).
+- **O que eu entrego e onde:** Cenários em tests/load e o relatório de capacidade em docs/qa, com o limite e o gargalo encontrados.
+- **Dica:** Teste com o dobro do pico esperado: imprevistos acontecem.
+<!-- /abajur:guia -->

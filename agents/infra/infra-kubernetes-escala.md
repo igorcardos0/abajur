@@ -122,3 +122,13 @@ recursos), conta de capacity planning e instruções de deploy/rollback.
 
 `insecure-defaults:audit`, `supply-chain-risk-auditor`; context7 (se autorizado); documentação oficial de Docker, Kubernetes, Helm,
 KEDA, Karpenter, AWS ECS e Next.js (deploy) na versão em uso.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Empacoto o sistema em containers e faço ele escalar sozinho quando o tráfego sobe.
+- **Como pedir:** O Lead de Infra me chama quando você pede publicação ou escala ao TechLead com "/techlead" seguido do pedido. Ex.: "Aguentar 10 mil acessos na Black Friday".
+- **O que eu preciso de você:** O tráfego esperado, os picos e onde o sistema vai rodar.
+- **O que eu entrego e onde:** Dockerfiles, o docker-compose para rodar no seu computador, a escala em infra e o plano de capacidade.
+- **Dica:** Conte as datas de pico com antecedência: escala se prepara antes.
+<!-- /abajur:guia -->

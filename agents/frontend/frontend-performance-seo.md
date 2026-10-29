@@ -95,3 +95,13 @@ e resumo no formato "Subagente → lead" do PROTOCOLO §6.
 ## 8. Skills úteis
 
 `react-best-practices`, `web-design-guidelines`, `webapp-testing`; documentação oficial do Next.js na versão instalada.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Deixo o seu site rápido e bem posicionado no Google.
+- **Como pedir:** O Lead de Frontend me chama quando você pede um site ou uma melhoria ao TechLead com "/techlead" seguido do pedido. Ex.: "Meu site está lento no celular e não aparece no Google".
+- **O que eu preciso de você:** O endereço ou o código do site, as páginas mais importantes e as palavras que o seu cliente procura.
+- **O que eu entrego e onde:** Ajustes em apps/web, o plano de cache em docs/frontend/rotas.md e os números de antes e depois no relatório.
+- **Dica:** Peça uma medição antes de mudar o visual: ela mostra o que mais pesa.
+<!-- /abajur:guia -->

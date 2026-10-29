@@ -114,3 +114,13 @@ cold start medido. Resumo no formato "Subagente → lead" do PROTOCOLO §6.
 
 `react-native-skills`, `expo:expo-data-fetching`, `expo:expo-router`, `expo:expo-dev-client`, `expo:eas-observe`.
 O MCP do Expo exige autorização do usuário via `/mcp`; sem ela, use a documentação oficial do Expo na versão do SDK instalado.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Faço o app conversar com o servidor, funcionar sem internet, manter o login seguro e enviar notificações.
+- **Como pedir:** O Lead de Mobile me chama quando você pede um app com dados, login ou notificações ao TechLead com "/techlead" seguido do pedido. Ex.: "Funcionar sem sinal e sincronizar depois".
+- **O que eu preciso de você:** O que precisa funcionar offline, quando enviar notificações e a API que o app usa.
+- **O que eu entrego e onde:** Dados, offline, login e notificações em apps/mobile, com os endpoints usados e os que faltam.
+- **Dica:** Defina o que acontece quando duas pessoas editam o mesmo dado sem internet.
+<!-- /abajur:guia -->

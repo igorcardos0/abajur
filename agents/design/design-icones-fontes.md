@@ -116,3 +116,13 @@ métricas, tamanhos dos arquivos e caminhos das páginas de verificação) e ret
 
 `ui-ux-pro-max:design-system`, `ui-ux-pro-max:design`, `ui-ux-pro-max:brand`, `frontend-design:frontend-design`,
 `webapp-testing` (render com Playwright). Figma/Canva (MCP) somente com autorização no briefing; antes de `use_figma`, carregue `figma-use`.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Desenho os ícones do seu site ou app e, se quiser, uma fonte própria com todos os acentos do português.
+- **Como pedir:** O Lead de Design me chama quando você pede ícones ou fontes ao TechLead com "/techlead" seguido do pedido. Ex.: "Ícones no estilo da minha marca para o app".
+- **O que eu preciso de você:** A marca (logo e guia), a lista de ícones e onde eles vão aparecer.
+- **O que eu entrego e onde:** Ícones e fontes em packages/brand-assets, prontos para web e app, com os guias em docs/design.
+- **Dica:** Liste os ícones pelas ações do produto (buscar, agendar, pagar): assim não falta nenhum.
+<!-- /abajur:guia -->

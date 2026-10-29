@@ -169,3 +169,13 @@ Retorne o resumo no formato "Subagente → lead" do PROTOCOLO §6.
 `security-review`, `insecure-defaults:audit`, `sharp-edges`, `audit-context-building`, `differential-review`;
 referências: OWASP ASVS, OWASP Cheat Sheet Series (Authentication, Session Management, Password Storage, Authorization, CSRF, CSP),
 NIST SP 800-63B, LGPD (Lei 13.709/2018) e regulamentação vigente da ANPD.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Defino como o login, as permissões e a proteção dos dados devem funcionar, e confiro a implementação.
+- **Como pedir:** O Lead de Segurança me chama quando você pede um sistema com login ao TechLead com "/techlead" seguido do pedido. Ex.: "Login de clientes e área administrativa".
+- **O que eu preciso de você:** Os tipos de usuário, os dados pessoais guardados e as exigências legais do seu setor.
+- **O que eu entrego e onde:** O mapa de ameaças com os requisitos por área em docs/seguranca/threat-model.md e a revisão no relatório.
+- **Dica:** Diga logo se precisa de login com Google ou verificação em duas etapas.
+<!-- /abajur:guia -->

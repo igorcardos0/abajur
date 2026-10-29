@@ -118,3 +118,13 @@ ao lead-dados e pendências de credenciais — e resumo no formato "Subagente �
 
 `property-based-testing` (idempotência, ordenação de eventos), `security-review` (assinaturas, segredos), `mcp-builder`
 (quando a integração for exposta como servidor MCP); context7 (se autorizado) e docs oficiais de BullMQ, NestJS e de cada provedor.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Conecto o seu sistema a pagamentos, e-mail, CRM e WhatsApp, e cuido das tarefas em segundo plano.
+- **Como pedir:** O Lead de Backend me chama quando você pede integrações ao TechLead com "/techlead" seguido do pedido. Ex.: "Mandar e-mail de confirmação e cobrar no Mercado Pago".
+- **O que eu preciso de você:** Quais serviços usar e as contas de teste deles. Chave real fica com você, nunca no código.
+- **O que eu entrego e onde:** Filas, webhooks e integrações em apps/api, com os eventos em docs/contratos/eventos-async.md.
+- **Dica:** Comece pelo ambiente de teste do provedor: testa tudo sem cobrar ninguém.
+<!-- /abajur:guia -->

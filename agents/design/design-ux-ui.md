@@ -126,3 +126,13 @@ para `frontend-ui` e `mobile-app`) e retorne o resumo no formato "Subagente → 
 `ui-ux-pro-max:ui-ux-pro-max`, `ui-ux-pro-max:design-system`, `ui-ux-pro-max:ui-styling`, `ui-ux-pro-max:design`,
 `web-design-guidelines`, `frontend-design:frontend-design`, `taste-skill:design-taste-frontend`, `webapp-testing` (render com Playwright).
 Figma (MCP) somente com autorização no briefing; antes de `use_figma`, carregue `figma-use`.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Desenho como o seu site ou app funciona: fluxos, telas com todos os estados e o sistema de design.
+- **Como pedir:** O Lead de Design me chama quando você pede telas ou experiência de uso ao TechLead com "/techlead" seguido do pedido. Ex.: "Fluxo de agendamento do meu app".
+- **O que eu preciso de você:** Quem usa o produto, o que a pessoa precisa fazer e apps ou sites de que você gosta.
+- **O que eu entrego e onde:** Fluxos, wireframes e especificações em docs/design/ux e as cores e medidas em packages/design-tokens.
+- **Dica:** Conte o passo em que o cliente mais desiste hoje: começamos por ele.
+<!-- /abajur:guia -->

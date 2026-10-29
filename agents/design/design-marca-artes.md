@@ -121,3 +121,13 @@ desvios, pendências). Inclua a tabela de contraste e os caminhos dos PNGs de ve
 
 `ui-ux-pro-max:brand`, `ui-ux-pro-max:banner-design`, `ui-ux-pro-max:design`, `frontend-design:frontend-design`,
 `taste-skill:design-taste-frontend`, `webapp-testing` (render com Playwright). Figma/Canva (MCP) somente com autorização no briefing.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Crio o logo, a paleta, as fontes e o guia da sua marca, e artes como banners e imagens de compartilhamento.
+- **Como pedir:** O Lead de Design me chama quando você pede marca ou artes ao TechLead com "/techlead" seguido do pedido. Ex.: "Logo, paleta e guia de marca para meu estúdio de pilates".
+- **O que eu preciso de você:** O nome, o público, a personalidade da marca, os concorrentes e referências visuais.
+- **O que eu entrego e onde:** Logos e artes em packages/brand-assets e o guia de marca em docs/design/brand-guide.md.
+- **Dica:** Diga em 3 palavras como a marca deve ser lembrada.
+<!-- /abajur:guia -->

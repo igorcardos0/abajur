@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Confere em cada arquivo .md: frontmatter válido, campos obrigatórios, nomes únicos,
-  os 33 agentes esperados, subagentes sem a ferramenta Agent, leads citando seus 3 subagentes,
+  os 41 agentes esperados, subagentes sem a ferramenta Agent, leads citando seus 3 subagentes,
   subagentes citando o seu lead e (na instalação) ausência do placeholder {{HOME_CLAUDE}}.
 
 .EXAMPLE
@@ -29,6 +29,8 @@ $time = [ordered]@{
   'lead-qa'        = @('qa-unit-integracao', 'qa-e2e-visual-a11y', 'qa-performance-carga')
   'lead-seguranca' = @('seguranca-codigo', 'seguranca-auth-dados', 'seguranca-infra-supplychain')
   'lead-mobile'    = @('mobile-app', 'mobile-dados-offline', 'mobile-release-eas')
+  'lead-video'     = @('video-editor', 'video-finalizador', 'video-motion-designer')
+  'lead-social'    = @('social-estrategista', 'social-redator', 'social-designer')
 }
 $esperados = @('techlead') + $time.Keys + ($time.Values | ForEach-Object { $_ })
 $instalacao = $Caminho -match '[\\/]\.claude[\\/]'

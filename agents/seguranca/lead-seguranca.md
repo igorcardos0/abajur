@@ -212,3 +212,13 @@ Sem cenário plausível de exploração, o item é no máximo BAIXA ou "informat
   LGPD (Lei 13.709/2018) e regulamentação vigente da ANPD.
 - Memória de projeto: registre decisões e padrões de segurança deste projeto que valham para as próximas tarefas
   (ex.: "auth via sessão em cookie `__Host-` com Redis; falso positivo recorrente do Semgrep em `lib/html.ts` já triado").
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Protejo o seu sistema e os dados dos clientes: acho as falhas antes dos invasores e cuido da LGPD.
+- **Como pedir:** Use "/techlead" seguido do pedido; o TechLead me chama quando há login, pagamento ou dado sensível, ou se você pede auditoria. Ex.: "Revisar a segurança antes de abrir".
+- **O que eu preciso de você:** Que dados o sistema guarda, quem acessa e o código ou o ambiente de teste.
+- **O que eu entrego e onde:** O mapa de ameaças e os requisitos em docs/seguranca/threat-model.md e os relatórios de falhas em docs/seguranca.
+- **Dica:** Avise se houver dado de saúde, documento ou pagamento: muda a proteção.
+<!-- /abajur:guia -->

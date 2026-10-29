@@ -172,3 +172,13 @@ fork ou subagentes de outra área. Leia o código e os schemas você mesmo quand
 - Documentação atualizada: context7 (se autorizado), docs oficiais do PostgreSQL, Prisma, dbt, Dagster e do warehouse na versão em uso.
 - Memória de projeto: registre na sua memória decisões e padrões deste projeto que valham para as próximas tarefas
   (ex.: "eventos particionados por mês em `events`; retenção de 13 meses").
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Organizo os dados do sistema: como são guardados, como crescem e como viram relatórios.
+- **Como pedir:** Use "/techlead" seguido do pedido; o TechLead me chama quando há banco de dados ou relatórios. Ex.: "Sistema de assinaturas com faturamento por mês".
+- **O que eu preciso de você:** O que o sistema guarda (clientes, pedidos, agendamentos), quanto deve crescer e que números quer acompanhar.
+- **O que eu entrego e onde:** O banco em packages/db, o modelo e as métricas em docs/dados e os pipelines em data.
+- **Dica:** Liste as 3 perguntas que quer responder com os dados: o resto se organiza em volta delas.
+<!-- /abajur:guia -->

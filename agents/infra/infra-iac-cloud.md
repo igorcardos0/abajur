@@ -127,3 +127,13 @@ Escreva o relatório em `docs/techlead/relatorios/<ID>-infra-iac-cloud.md` e ret
 
 `insecure-defaults:audit`, `supply-chain-risk-auditor`; context7 (se autorizado); documentação oficial da AWS e do Terraform/OpenTofu
 e dos providers na versão em uso.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Monto a infraestrutura na nuvem como código: rede, banco, armazenamento, domínio e segredos, com custo estimado.
+- **Como pedir:** O Lead de Infra me chama quando você pede hospedagem ou escala ao TechLead com "/techlead" seguido do pedido. Ex.: "Subir meu sistema na AWS com banco e backup".
+- **O que eu preciso de você:** A conta de nuvem (ou qual usar), o orçamento e a autorização antes de criar recurso pago.
+- **O que eu entrego e onde:** O Terraform em infra, a estimativa de custo e a documentação em docs/infra.
+- **Dica:** Peça a estimativa de custo por faixa de tráfego antes de aprovar.
+<!-- /abajur:guia -->

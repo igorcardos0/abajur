@@ -117,3 +117,13 @@ secrets/variables de GitHub que o usuário precisa criar (só os nomes) e a list
 
 `agentic-actions-auditor` (revisar workflows do GitHub Actions), `insecure-defaults:audit`, `supply-chain-risk-auditor`;
 context7 (se autorizado); documentação oficial de GitHub Actions, pnpm, Turborepo, OpenTelemetry, Grafana e Sentry na versão em uso.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Monto a base do repositório, a publicação automática e o monitoramento que avisa quando algo quebra.
+- **Como pedir:** O Lead de Infra me chama quando você pede um projeto novo ou publicação automática ao TechLead com "/techlead" seguido do pedido. Ex.: "Testar e publicar cada mudança no GitHub".
+- **O que eu preciso de você:** O repositório no GitHub, onde publicar e a autorização para cada publicação.
+- **O que eu entrego e onde:** A automação em .github/workflows, as configurações em packages/config, o monitoramento e o runbook em docs/infra.
+- **Dica:** Peça alertas no e-mail ou no celular para erros em produção.
+<!-- /abajur:guia -->

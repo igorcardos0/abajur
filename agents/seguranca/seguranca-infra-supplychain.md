@@ -135,3 +135,13 @@ falsos positivos e pendências. Evidências (SARIF, JSON, SBOM, relatório ZAP) 
 
 `supply-chain-risk-auditor`, `agentic-actions-auditor`, `insecure-defaults:audit`, `static-analysis:sarif-parsing`, `sharp-edges`,
 `security-review`.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Confiro a segurança das bibliotecas, dos containers, da nuvem e da automação de publicação do projeto.
+- **Como pedir:** O Lead de Segurança me chama quando você pede uma auditoria ou uma publicação ao TechLead com "/techlead" seguido do pedido. Ex.: "Alguma biblioteca do projeto tem vulnerabilidade?".
+- **O que eu preciso de você:** O código, os arquivos de infraestrutura e um ambiente de teste para a varredura.
+- **O que eu entrego e onde:** O relatório com as vulnerabilidades pelo risco real, o inventário de dependências e as correções sugeridas.
+- **Dica:** Rode essa verificação antes de cada lançamento grande.
+<!-- /abajur:guia -->

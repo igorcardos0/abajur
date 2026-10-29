@@ -109,3 +109,13 @@ e resumo no formato "Subagente → lead" do PROTOCOLO §6.
 
 `property-based-testing` (paginação, idempotência, invariantes), `security-review`; MCP postgres (se conectado) para inspecionar schema
 e planos de consulta em banco local/staging; context7 (se autorizado) e docs oficiais do Prisma e do Redis na versão instalada.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Faço o sistema ler e gravar dados rápido e sem erro, com cache e proteção contra excesso de acessos.
+- **Como pedir:** O Lead de Backend me chama quando você pede um sistema ou mais desempenho ao TechLead com "/techlead" seguido do pedido. Ex.: "A lista de pedidos está demorando".
+- **O que eu preciso de você:** Quais telas ou relatórios são mais usados e quanto acesso você espera.
+- **O que eu entrego e onde:** Acesso a dados e cache em apps/api, com os tempos de consulta de antes e depois no relatório.
+- **Dica:** Conte o volume esperado (clientes, pedidos por dia): ele define o cache e os índices.
+<!-- /abajur:guia -->

@@ -128,3 +128,13 @@ com a contagem de achados por severidade.
 
 `static-analysis:semgrep`, `static-analysis:codeql`, `static-analysis:sarif-parsing`, `semgrep-rule-creator:semgrep-rule`,
 `variant-analysis`, `audit-context-building`, `sharp-edges`, `differential-review` (quando o alvo é um diff), `security-review`.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Procuro falhas de segurança no código, como injeção, segredos expostos e acesso a dados de outro cliente.
+- **Como pedir:** O Lead de Segurança me chama quando você pede revisão ou auditoria ao TechLead com "/techlead" seguido do pedido. Ex.: "Ver se alguém acessa os pedidos de outro cliente".
+- **O que eu preciso de você:** Acesso ao código do projeto e um ambiente de teste local, nunca a produção.
+- **O que eu entrego e onde:** O relatório com cada falha confirmada, a prova segura e a correção sugerida, em docs/techlead/relatorios.
+- **Dica:** Peça a busca de segredos no histórico do git: senha antiga esquecida também vaza.
+<!-- /abajur:guia -->

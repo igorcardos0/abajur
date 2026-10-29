@@ -1,11 +1,12 @@
 # Time de Desenvolvimento — Agentes do Claude Code
 
-Um time de **33 agentes** organizado em hierarquia: um **TechLead** que conversa com você, faz um questionário,
-monta o plano e delega para **8 leads**, e cada lead delega para **3 subagentes** especialistas, revisa e corrige.
+Um time de **41 agentes** organizado em hierarquia: um **TechLead** que conversa com você, faz só as perguntas que
+importam, monta o plano e delega para **10 leads** (incluindo os setores de vídeo e de mídia social), e cada lead delega
+para **3 subagentes** especialistas, revisa e corrige.
 
 ```
 Você
- └── techlead  (questionário 10–30 perguntas → plano → aprovação → ondas → gates → entrega)
+ └── techlead  (modo rápido: 0–4 perguntas · modo completo: 10–30 → plano → aprovação → ondas → gates → entrega)
        ├── lead-frontend   → frontend-ui · frontend-performance-seo · frontend-cro-analytics
        ├── lead-backend    → backend-api · backend-dados-cache · backend-async-integracoes
        ├── lead-dados      → dados-modelagem · dados-pipelines · dados-warehouse-qualidade
@@ -13,7 +14,9 @@ Você
        ├── lead-design     → design-marca-artes · design-icones-fontes · design-ux-ui
        ├── lead-qa         → qa-unit-integracao · qa-e2e-visual-a11y · qa-performance-carga
        ├── lead-seguranca  → seguranca-codigo · seguranca-auth-dados · seguranca-infra-supplychain
-       └── lead-mobile     → mobile-app · mobile-dados-offline · mobile-release-eas
+       ├── lead-mobile     → mobile-app · mobile-dados-offline · mobile-release-eas
+       ├── lead-video      → video-editor · video-finalizador · video-motion-designer
+       └── lead-social     → social-estrategista · social-redator · social-designer
 ```
 
 ## Como usar
@@ -26,12 +29,17 @@ Você
 
 O TechLead:
 1. Reconhece a pasta (projeto novo, existente ou retomada).
-2. Faz de **10 a 30 perguntas** em rodadas de até 4, com opções e recomendação.
-3. Escreve `docs/techlead/PLANO.md` + ADRs e pede sua aprovação.
-4. Executa em **ondas**, chamando os leads em paralelo. Cada lead delega para até 3 subagentes,
+2. Identifica o **tipo de projeto** (aplicativo, site ou landing, sistema web, sistema Windows, design ou marca, vídeo,
+   mídia social, outro) e monta o **time enxuto** para ele: uma landing vai direto para o frontend; um sistema robusto usa os leads
+   necessários.
+3. **Modo rápido (padrão):** no máximo 4 perguntas numa rodada, ou nenhuma se o pedido já for claro.
+   **Modo completo:** peça "modo completo" (ou `/techlead completo ...`) para o questionário de 10 a 30 perguntas.
+4. Escreve `docs/techlead/PLANO.md` (curto no modo rápido) e pede sua aprovação.
+5. Executa em **ondas**, chamando os leads em paralelo. Cada lead delega para os subagentes necessários (até 3),
    revisa a entrega e **só escreve código para corrigir o que os subagentes fizeram**.
-5. Passa por **gates de QA e Segurança**; achados voltam para o lead dono corrigir.
-6. Entrega com evidências (lint, typecheck, testes, build) e instruções para rodar.
+6. Passa por **gates de QA e Segurança proporcionais ao projeto** (sistemas com login, pagamento ou dados sensíveis);
+   achados voltam para o lead dono corrigir.
+7. Entrega com evidências (lint, typecheck, testes, build) e instruções para rodar.
 
 Tudo fica registrado em `docs/techlead/` do projeto, então dá para retomar em outra sessão com `/techlead`.
 
@@ -42,9 +50,9 @@ Commit, push, deploy, gastos em cloud e publicação em loja **só acontecem com
 
 ```
 AGENTES/
-├── agents/              # definições dos 33 agentes (frontmatter + prompt)
+├── agents/              # definições dos 41 agentes (frontmatter + prompt + "Como me usar")
 │   ├── techlead.md
-│   ├── frontend/  backend/  dados/  infra/  design/  qa/  seguranca/  mobile/
+│   ├── frontend/  backend/  dados/  infra/  design/  qa/  seguranca/  mobile/  video/  social/
 ├── skills/techlead/     # playbook do TechLead, banco de perguntas, template do plano
 ├── time-dev/            # PROTOCOLO, PADRÕES TÉCNICOS e CONTRATOS do time
 ├── install.ps1          # instala/atualiza no ~/.claude (global)

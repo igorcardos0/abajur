@@ -173,3 +173,13 @@ fork ou subagentes de outra área. Leia o código você mesmo quando precisar de
 - Lint de OpenAPI: Redocly CLI ou Spectral (`npx @redocly/cli lint docs/contratos/openapi.yaml`).
 - Memória de projeto: registre na sua memória decisões e padrões deste projeto que valham para as próximas tarefas
   (ex.: "validação com nestjs-zod; erros com `code` em SCREAMING_SNAKE_CASE; filas por domínio com prefixo `orders:`").
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Construo o que roda por trás: API, regras de negócio, integrações e filas, pronto para crescer.
+- **Como pedir:** Use "/techlead" seguido do pedido; o TechLead me chama em sistemas e apps com servidor. Ex.: "API de pedidos com Pix e aviso no WhatsApp".
+- **O que eu preciso de você:** As regras do negócio e as integrações (pagamento, e-mail, WhatsApp), com as contas de teste delas.
+- **O que eu entrego e onde:** A API em apps/api, o contrato em docs/contratos/openapi.yaml e o cliente em packages/api-client.
+- **Dica:** Liste os casos que dão errado (pagamento recusado, estoque zerado): eles tornam o sistema confiável.
+<!-- /abajur:guia -->

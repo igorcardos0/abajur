@@ -180,3 +180,13 @@ fork ou subagentes de outra área. Leia o código você mesmo quando precisar de
   — sempre na versão em uso no projeto.
 - Memória de projeto: registre decisões e padrões que valham para as próximas tarefas
   (ex.: "compute em ECS Fargate; state em S3 `proj-tfstate`; produção na conta separada").
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Coloco o seu projeto no ar e mantenho de pé: servidores, publicação automática, escala e monitoramento.
+- **Como pedir:** Use "/techlead" seguido do pedido; o TechLead me chama quando há publicação, servidor ou instalador. Ex.: "Publicar meu sistema na AWS".
+- **O que eu preciso de você:** Onde hospedar (ou deixe eu recomendar), o domínio, o tráfego esperado e a autorização para gastos.
+- **O que eu entrego e onde:** Infraestrutura como código em infra, automação em .github e a arquitetura com o runbook em docs/infra.
+- **Dica:** Nada vai ao ar nem gera custo sem o seu OK: diga o orçamento mensal no começo.
+<!-- /abajur:guia -->

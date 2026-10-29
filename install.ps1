@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Copia a fonte desta pasta para o diretório global do Claude Code:
-    agents\    -> <Destino>\agents\time-dev\   (techlead + 8 leads + 24 subagentes)
+    agents\    -> <Destino>\agents\time-dev\   (techlead + 10 leads + 30 subagentes)
     skills\    -> <Destino>\skills\            (skill /techlead)
     time-dev\  -> <Destino>\time-dev\          (protocolo, padrões e contratos do time)
   Substitui o placeholder {{HOME_CLAUDE}} pelo caminho real do destino.

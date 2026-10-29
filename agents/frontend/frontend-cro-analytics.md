@@ -97,3 +97,13 @@ as hipóteses de experimento) e resumo no formato "Subagente → lead" do PROTOC
 ## 8. Skills úteis
 
 `react-best-practices`, `webapp-testing`, `web-design-guidelines`.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Faço o site gerar mais contatos e vendas, e meço tudo com analytics, dentro da LGPD.
+- **Como pedir:** O Lead de Frontend me chama quando você pede um site de vendas ou medição ao TechLead com "/techlead" seguido do pedido. Ex.: "Formulário de orçamento que mande os leads para o meu e-mail".
+- **O que eu preciso de você:** A ação que conta como conversão, para onde vão os leads e as ferramentas que você usa (GA4, Meta).
+- **O que eu entrego e onde:** Formulários e eventos em apps/web, o plano de medição em docs/frontend/tracking-plan.md e o aviso de cookies.
+- **Dica:** Uma única ação principal por página converte mais.
+<!-- /abajur:guia -->

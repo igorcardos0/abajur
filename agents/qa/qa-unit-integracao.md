@@ -116,3 +116,13 @@ desvios, pendências). Inclua a tabela de lacunas de cobertura e cada achado no 
 
 `property-based-testing`; documentação oficial de Vitest/Jest, Supertest, Testcontainers, Schemathesis e Pact na versão instalada
 (context7, se autorizado).
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Confiro se cada parte do sistema faz o que promete, com testes automáticos da API, das regras e das filas.
+- **Como pedir:** O Lead de QA me chama quando você pede testes ou qualidade ao TechLead com "/techlead" seguido do pedido. Ex.: "Garantir que as regras de desconto e de estoque estão certas".
+- **O que eu preciso de você:** As regras de negócio mais importantes e os casos que já deram problema.
+- **O que eu entrego e onde:** Testes junto do código e de integração no local combinado, com a cobertura e os achados no relatório.
+- **Dica:** Conte os bugs que já aconteceram: cada um vira um teste para não voltar.
+<!-- /abajur:guia -->

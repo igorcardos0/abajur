@@ -177,3 +177,13 @@ fork ou subagentes de outra área. Leia o código você mesmo quando precisar de
 - Verificação: `npx expo-doctor`, `npx expo install --check`, `npx expo export`, `npx tsc --noEmit`, `npx jest`, emulador Android / simulador iOS.
 - Memória de projeto: registre na sua memória decisões e padrões deste projeto que valham para as próximas tarefas
   (ex.: "offline com expo-sqlite + fila de mutations; canal de update `production` só com autorização").
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Crio apps para iPhone e Android com React Native e Expo, prontos para as lojas.
+- **Como pedir:** Use "/techlead" seguido do pedido, ou o tipo "Aplicativo" no Novo projeto do Abajur. Ex.: "App de agendamento para meu salão, com lembrete por notificação".
+- **O que eu preciso de você:** O que o app faz, para quem, se precisa de login ou de funcionar sem internet e, para publicar, as contas das lojas.
+- **O que eu entrego e onde:** O app em apps/mobile, testado, e o passo a passo de publicação em docs/mobile/release.md.
+- **Dica:** Publicar só com a sua autorização: crie as contas da Apple e do Google com antecedência.
+<!-- /abajur:guia -->

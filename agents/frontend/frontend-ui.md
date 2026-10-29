@@ -94,3 +94,13 @@ desvios, pendências). Inclua os caminhos dos screenshots se tiver gerado.
 ## 9. Skills úteis
 
 `react-best-practices`, `composition-patterns`, `web-design-guidelines`, `frontend-design:frontend-design`, `webapp-testing`.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Construo as páginas, seções e componentes do site, responsivos e acessíveis.
+- **Como pedir:** O Lead de Frontend me chama quando você pede um site ou uma tela web ao TechLead com "/techlead" seguido do pedido. Ex.: "Página de serviços com preços e perguntas frequentes".
+- **O que eu preciso de você:** Os textos e imagens das páginas e a marca (cores, fontes e logo), ou o design feito pelo time.
+- **O que eu entrego e onde:** Páginas e componentes em apps/web (e em packages/ui, quando compartilhados), com testes.
+- **Dica:** Mande prints de sites que você gosta: ajudam a acertar o visual de primeira.
+<!-- /abajur:guia -->

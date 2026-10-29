@@ -18,7 +18,9 @@ Usuário
         ├── lead-design     → design-marca-artes · design-icones-fontes · design-ux-ui
         ├── lead-qa         → qa-unit-integracao · qa-e2e-visual-a11y · qa-performance-carga
         ├── lead-seguranca  → seguranca-codigo · seguranca-auth-dados · seguranca-infra-supplychain
-        └── lead-mobile     → mobile-app · mobile-dados-offline · mobile-release-eas
+        ├── lead-mobile     → mobile-app · mobile-dados-offline · mobile-release-eas
+        ├── lead-video      → video-editor · video-finalizador · video-motion-designer
+        └── lead-social     → social-estrategista · social-redator · social-designer
 ```
 
 Camadas: sessão principal (techlead) → camada 1 (leads) → camada 2 (subagentes).
@@ -30,7 +32,7 @@ Subagentes **não** delegam: a ferramenta `Agent` é removida deles.
 
 | Papel | Faz | Não faz |
 |---|---|---|
-| **techlead** | Questionário (10–30 perguntas), plano, ADRs, contratos, ondas de execução, integração, gates de qualidade, relatório final ao usuário | Não escreve código de produto. Não chama subagentes de camada 2 diretamente. |
+| **techlead** | Perguntas (modo rápido, padrão: 0–4; modo completo, quando o usuário pede: 10–30), tipo de projeto e time enxuto, plano, ADRs, contratos, ondas de execução, integração, gates proporcionais, relatório final ao usuário | Não escreve código de produto. Não chama subagentes de camada 2 diretamente. |
 | **lead-*** | Recebe tarefa do techlead, decompõe em até 3 frentes, escreve briefings, delega aos **seus** subs, revisa tudo, **corrige** o que estiver errado, reporta | Não implementa a tarefa original. Não chama subs de outra área nem agentes genéricos. Não fala com o usuário. |
 | **subagente** | Executa a frente recebida com profundidade técnica, testa, se auto-revisa e entrega relatório | Não delega. Não fala com o usuário. Não altera arquivos fora do escopo do briefing. |
 
@@ -43,12 +45,14 @@ O lead **só escreve código/artefato** quando a tarefa é **CORREÇÃO** de alg
 ## 3. Limites de delegação
 
 **techlead**
-- Delega somente para os 8 `lead-*`. Pode usar `Explore` apenas para reconhecimento somente leitura de bases grandes.
+- Delega somente para os 10 `lead-*`. Pode usar `Explore` apenas para reconhecimento somente leitura de bases grandes.
 - Leads de uma mesma onda rodam em paralelo (várias chamadas `Agent` na mesma mensagem), desde que tenham escopos de arquivo disjuntos.
-- Aciona apenas os leads necessários ao projeto. Lead sem trabalho não é chamado.
+- Aciona apenas os leads necessários ao projeto. Lead sem trabalho não é chamado. QA, design e segurança entram pelo
+  tipo de projeto ou por um risco concreto, nunca "por protocolo" (tabela da Fase 1b do playbook do TechLead).
 
 **lead-***
 - Até **3 subagentes por tarefa**, somente os seus 3 especialistas, cada um **no máximo 1 vez por tarefa**.
+  Use **só os necessários**: tarefa pequena ou direta pode ir para 1 sub. Velocidade com qualidade, sem cerimônia.
 - Paralelo quando os escopos de arquivo são disjuntos; sequencial quando uma frente depende da saída da outra.
 - Retrabalho estrutural (entrega fora do escopo, base errada, mais da metade precisa ser refeita): **1 re-delegação** ao mesmo sub com feedback objetivo. Se falhar de novo, o lead corrige.
 - Nunca aciona `general-purpose`, `claude`, `Explore`, `Plan`, fork ou subagente de outra área.
@@ -248,6 +252,8 @@ Sub-tarefas de lead para sub: `<ID>.<n>` — ex.: `O2-FE-01.1`.
 | `tests/e2e/**`, `tests/load/**`, `docs/qa/**` | lead-qa |
 | `docs/seguranca/**`, configs de scanners (`.semgrep*`, `.gitleaks*`, `.trivyignore`, `.checkov.yaml`, `osv-scanner.toml`, regras do ZAP) | lead-seguranca |
 | `apps/mobile/**`, `docs/mobile/**` | lead-mobile |
+| `video/**`, `docs/video/**` | lead-video |
+| `social/**`, `docs/social/**` | lead-social |
 | `docs/techlead/**` | techlead |
 
 Testes unitários ficam junto do código e são escritos pelo sub que implementou. lead-qa audita cobertura e escreve integração/E2E/carga.

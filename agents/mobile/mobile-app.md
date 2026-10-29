@@ -113,3 +113,13 @@ desvios, pendências). Inclua os caminhos dos screenshots se tiver gerado e as p
 `react-native-skills`, `composition-patterns`, `expo:expo-router`, `expo:expo-ui`, `expo:expo-native-ui`,
 `expo:expo-design-system`, `expo:expo-animation`, `expo:expo-dev-client`. O MCP do Expo exige autorização do usuário via `/mcp`;
 sem ela, use a documentação oficial do Expo na versão do SDK instalado.
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Construo as telas do app: navegação, formulários, animações e acessibilidade, com a cara da sua marca.
+- **Como pedir:** O Lead de Mobile me chama quando você pede um app ao TechLead com "/techlead" seguido do pedido. Ex.: "Telas de login, catálogo e carrinho do meu app de delivery".
+- **O que eu preciso de você:** O que cada tela precisa mostrar, a marca e, se houver, o desenho das telas.
+- **O que eu entrego e onde:** Telas e componentes em apps/mobile, com testes.
+- **Dica:** Diga quais telas são as mais usadas: elas recebem o maior cuidado com velocidade.
+<!-- /abajur:guia -->

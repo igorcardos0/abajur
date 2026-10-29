@@ -116,3 +116,13 @@ Resumo no formato "Subagente → lead" do PROTOCOLO §6.
 
 `webapp-testing`; Playwright MCP e o navegador embutido para reproduzir e inspecionar fluxos; documentação oficial do Playwright,
 axe-core e Maestro na versão instalada (context7, se autorizado).
+
+## Como me usar
+
+<!-- abajur:guia -->
+- **Pra que eu sirvo:** Uso o sistema como um cliente usaria, em navegadores e celulares, e confiro o visual e a acessibilidade.
+- **Como pedir:** O Lead de QA me chama quando você pede testes de ponta a ponta ao TechLead com "/techlead" seguido do pedido. Ex.: "Testar cadastro, login e compra no celular e no computador".
+- **O que eu preciso de você:** Os fluxos principais, o endereço de teste e uma conta de demonstração.
+- **O que eu entrego e onde:** Testes em tests/e2e, imagens de referência das telas e os achados de acessibilidade no relatório.
+- **Dica:** Peça a comparação visual: ela pega mudanças de layout que ninguém notou.
+<!-- /abajur:guia -->
