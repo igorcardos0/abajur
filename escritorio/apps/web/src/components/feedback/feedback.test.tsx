@@ -9,7 +9,7 @@ import { seriousViolations } from '@/test/axe';
 import { Banner } from './banner';
 import { EmptyState } from './empty-state';
 import { InlineError } from './inline-error';
-import { ToastProvider, useToast, type ToastInput } from './toast';
+import { ToastDock, ToastProvider, useToast, type ToastInput } from './toast';
 
 describe('EmptyState', () => {
   it('renders icon, title, sentence and up to two actions', async () => {
@@ -97,6 +97,78 @@ describe('Toast', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('with a dock the region sits in the layout, before the screen, and nothing floats over it (USO-02)', async () => {
+    vi.useRealTimers(); // axe needs real timers
+    const { container } = render(
+      <ToastProvider>
+        <ToastDock />
+        <main>
+          <button type="button">Começar com o TechLead</button>
+          <Shower toast={{ kind: 'needs-you', title: 'loja', id: 'a' }} />
+        </main>
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByText('mostrar loja'));
+    const regions = screen.getAllByRole('region', { name: 'Notificações do app' });
+    expect(regions).toHaveLength(1);
+    const [region] = regions;
+    expect(region).toHaveAttribute('data-docked', 'true');
+    expect(region?.className).not.toMatch(/\bfixed\b/);
+    // The region comes before the screen in the DOM: it takes room instead of covering the button.
+    const button = screen.getByRole('button', { name: 'Começar com o TechLead' });
+    expect(region?.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(region).toContainElement(screen.getByRole('alert'));
+    expect(await seriousViolations(container)).toEqual([]);
+  });
+
+  it('without a dock the region floats at the bottom right, and a dock mounted later takes it over', () => {
+    const { rerender } = render(
+      <ToastProvider>
+        <Shower toast={{ kind: 'info', title: 'Salvo' }} />
+      </ToastProvider>,
+    );
+    expect(screen.getByRole('region', { name: 'Notificações do app' }).className).toMatch(/fixed/);
+    rerender(
+      <ToastProvider>
+        <ToastDock />
+        <Shower toast={{ kind: 'info', title: 'Salvo' }} />
+      </ToastProvider>,
+    );
+    expect(screen.getAllByRole('region', { name: 'Notificações do app' })).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Notificações do app' })).toHaveAttribute(
+      'data-docked',
+      'true',
+    );
+  });
+
+  it('dismissById removes only the toast with that id', () => {
+    function Remover() {
+      const { dismissById } = useToast();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            dismissById('a');
+          }}
+        >
+          tirar a
+        </button>
+      );
+    }
+    render(
+      <ToastProvider>
+        <Shower toast={{ kind: 'needs-you', title: 'Aviso A', id: 'a' }} />
+        <Shower toast={{ kind: 'needs-you', title: 'Aviso B', id: 'b' }} />
+        <Remover />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByText('mostrar Aviso A'));
+    fireEvent.click(screen.getByText('mostrar Aviso B'));
+    fireEvent.click(screen.getByText('tirar a'));
+    expect(screen.queryByText('Aviso A', { selector: 'p' })).toBeNull();
+    expect(screen.getByText('Aviso B', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('puts info in the polite region and disappears after the hold time', () => {

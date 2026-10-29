@@ -41,6 +41,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { problemText } from '@/lib/format/problem';
+import { rememberHostedFolder } from '@/lib/hosted-folders';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcQuery } from '@/lib/ipc';
 
@@ -256,6 +257,8 @@ export function NewProjectScreen() {
         toast.show({ kind: 'info', title: t('novo.start.cancelled'), id: 'novo-start' });
         return;
       }
+      // The folder name goes to the notice of "precisa de você" when the main does not know the project yet (USO-02).
+      rememberHostedFolder(result.data.hostedSessionId, folder.displayPath);
       // `sessionId: null`: the Claude session id is only known after `system/init`. The session shows up in the listing
       // (`onSessionsChanged`) a moment later; it is recognised by `hostedSessionId` and the console opens on it.
       let sessionId = result.data.sessionId;

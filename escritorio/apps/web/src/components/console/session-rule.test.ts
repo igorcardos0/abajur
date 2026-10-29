@@ -163,7 +163,15 @@ describe('readableRule: v1.3 (no `scope`), worked out from the tool and the rule
     const long = readableRule({ toolName: 'Read', ruleContent: `${'pasta/'.repeat(60)}**` });
     const tail = ' e nas subpastas (só leitura)';
     expect(long.length).toBeLessThanOrEqual('ler arquivos em '.length + 100 + tail.length);
-    expect(long.endsWith(`…${tail}`)).toBe(true);
+    // Cut in the middle: the start and the END of the path (where the name is) stay.
+    expect(long).toContain('…');
+    expect(long.endsWith(`pasta/${tail}`) || long.endsWith(`pasta${tail}`)).toBe(true);
+    const name = readableRule({
+      toolName: 'Read',
+      ruleContent: `//c/${'pasta/'.repeat(40)}relatorio-final.md`,
+    });
+    expect(name).toContain('relatorio-final.md');
+    expect(name).toContain('…');
   });
 
   it('fits the sentence of the card and the line of the answered card', () => {

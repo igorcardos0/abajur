@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { ToastDock } from '@/components/feedback/toast';
 import { t } from '@/lib/i18n';
 import { usePrefs } from '@/lib/prefs';
 import { cycleRegion, useShortcut } from '@/lib/shortcuts';
@@ -134,6 +135,8 @@ function ShellFrame({ children }: { readonly children: ReactNode }) {
           <NavRail />
           <div className="flex min-w-0 flex-1 flex-col">
             <GlobalBanners />
+            {/* The toasts live in the layout, not over the screen: they never cover an action button (USO-02). */}
+            <ToastDock />
             <main
               id="main"
               ref={mainRef}

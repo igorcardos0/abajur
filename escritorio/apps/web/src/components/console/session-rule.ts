@@ -75,6 +75,14 @@ function verbOf(toolName: string): PathVerb | null {
 }
 
 const piece = (text: string): string => toSafeLabel(text, MAX_PIECE);
+/** How much of the START of a long path stays (the drive and the first folders); the END (the name) keeps the rest. */
+const PATH_HEAD = 30;
+/** A path piece: cut in the MIDDLE, so the file name the user is deciding about stays visible (C-03). */
+const pathPiece = (text: string): string => {
+  const flat = toSafeLabel(text, Number.MAX_SAFE_INTEGER);
+  if (flat.length <= MAX_PIECE) return flat;
+  return `${flat.slice(0, PATH_HEAD)}…${flat.slice(flat.length - (MAX_PIECE - PATH_HEAD - 1))}`;
+};
 const filled = (text: string | undefined): text is string => text !== undefined && text !== '';
 
 /**
@@ -102,8 +110,8 @@ function pathRule(verb: PathVerb, content: string | undefined): string {
   if (!filled(content) || content === '**' || content === '*') return t(texts.any);
   const folder = folderOf(content);
   return folder === null
-    ? t(texts.one, { caminho: piece(displayPath(content)) })
-    : t(texts.folder, { caminho: piece(displayPath(folder)) });
+    ? t(texts.one, { caminho: pathPiece(displayPath(content)) })
+    : t(texts.folder, { caminho: pathPiece(displayPath(folder)) });
 }
 
 function commandRule(toolName: string, content: string | undefined): string {
@@ -176,14 +184,16 @@ function scopedRule(rule: OfferedSessionRule): string | null {
     }
     case 'read_file': {
       const file = target ?? (filled(ruleContent) ? displayPath(ruleContent) : undefined);
-      return filled(file) ? t('console.permission.rule.read-file', { caminho: piece(file) }) : null;
+      return filled(file)
+        ? t('console.permission.rule.read-file', { caminho: pathPiece(file) })
+        : null;
     }
     case 'read_folder': {
       const folder =
         target ??
         (filled(ruleContent) ? displayPath(folderOf(ruleContent) ?? ruleContent) : undefined);
       return filled(folder)
-        ? t('console.permission.rule.read-folder', { caminho: piece(folder) })
+        ? t('console.permission.rule.read-folder', { caminho: pathPiece(folder) })
         : null;
     }
     default:

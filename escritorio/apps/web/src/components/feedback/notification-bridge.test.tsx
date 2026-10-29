@@ -5,6 +5,7 @@ import { problem } from '@escritorio/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { emit, ipcState, resetIpc } from '@/components/shell/test-support';
+import { rememberHostedFolder } from '@/lib/hosted-folders';
 import { seriousViolations } from '@/test/axe';
 
 import { NotificationBridge } from './notification-bridge';
@@ -175,6 +176,182 @@ describe('NotificationBridge', () => {
       expect(push).toHaveBeenCalledWith('/sessao/?id=sess-z');
     });
     expect(screen.queryByText('Esta sessão não existe mais.')).toBeNull();
+  });
+
+  describe('one toast per session (USO-02)', () => {
+    const pending = (n: number) =>
+      ipcState.api.listPendingInteractions?.mockResolvedValue({
+        ok: true,
+        data: { items: Array.from({ length: n }, (_, i) => ({ requestId: `r${String(i)}` })) },
+      });
+    const resolved = { requestId: 'r0', sessionId: 'sess-a', outcome: 'answered' } as const;
+
+    it('groups the requests of a session in one toast: the newest replaces the previous', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      mount();
+      emit('onNotification', { ...notification, subkind: 'permission' });
+      emit('onNotification', {
+        ...notification,
+        notificationId: 'b',
+        subkind: 'permission',
+        body: 'O TechLead precisa de você: aprovar o plano.',
+      });
+      emit('onNotification', { ...notification, notificationId: 'c', subkind: 'plan' });
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getByRole('alert')).toHaveTextContent('precisa de você');
+    });
+
+    it('keeps a toast per session', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      mount();
+      emit('onNotification', { ...notification, subkind: 'permission' });
+      emit('onNotification', {
+        ...notification,
+        notificationId: 'b',
+        sessionId: 'sess-b',
+        subkind: 'permission',
+      });
+      expect(screen.getAllByRole('alert')).toHaveLength(2);
+    });
+
+    it.each(['answered', 'denied', 'expired', 'aborted', 'session_closed'] as const)(
+      'the toast leaves when the last request ends as %s',
+      async (outcome) => {
+        vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+        pending(0);
+        mount();
+        emit('onNotification', { ...notification, subkind: 'permission' });
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+        emit('onInteractionResolved', { ...resolved, outcome });
+        await waitFor(() => {
+          expect(screen.queryByRole('alert')).toBeNull();
+        });
+        expect(ipcState.api.listPendingInteractions).toHaveBeenCalledWith({
+          sessionId: 'sess-a',
+        });
+      },
+    );
+
+    it('stays while the session still has a request waiting', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      pending(1);
+      mount();
+      emit('onNotification', { ...notification, subkind: 'permission' });
+      emit('onInteractionResolved', resolved);
+      await waitFor(() => {
+        expect(ipcState.api.listPendingInteractions).toHaveBeenCalled();
+      });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
+    it('stays when it cannot tell what is pending', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      ipcState.api.listPendingInteractions?.mockResolvedValue({
+        ok: false,
+        error: problem('HOST_UNAVAILABLE'),
+      });
+      mount();
+      emit('onNotification', { ...notification, subkind: 'question' });
+      emit('onInteractionResolved', resolved);
+      await waitFor(() => {
+        expect(ipcState.api.listPendingInteractions).toHaveBeenCalled();
+      });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
+    it('only the toast of the same session leaves, and an error notice stays', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      pending(0);
+      mount();
+      emit('onNotification', { ...notification, subkind: 'permission' });
+      emit('onNotification', {
+        ...notification,
+        notificationId: 'b',
+        sessionId: 'sess-b',
+        subkind: 'permission',
+        body: 'Outra sessão',
+      });
+      emit('onNotification', {
+        ...notification,
+        notificationId: 'c',
+        kind: 'error',
+        subkind: 'blocked',
+        body: 'Bloqueado',
+      });
+      emit('onInteractionResolved', resolved);
+      await waitFor(() => {
+        expect(screen.queryByText(/uma permissão/)).toBeNull();
+      });
+      expect(screen.getByText('Outra sessão')).toBeInTheDocument();
+      expect(screen.getByText('Bloqueado')).toBeInTheDocument();
+    });
+
+    it('a notice that was still waiting for its title does not show after the request ended', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      pending(0);
+      ipcState.api.getHostedSessionInfo?.mockResolvedValue({
+        ok: true,
+        data: { hostedSessionId: 'host-late' },
+      });
+      mount();
+      emit('onNotification', { ...notification, title: '(sem projeto)', subkind: 'permission' });
+      emit('onInteractionResolved', resolved);
+      await waitFor(() => {
+        expect(ipcState.api.listPendingInteractions).toHaveBeenCalled();
+      });
+      rememberHostedFolder('host-late', 'C:\\Users\\ana\\loja-da-ana');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  describe('the project name of the notice (USO-02)', () => {
+    it('replaces "(sem projeto)" by the folder name that Novo projeto remembered', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      ipcState.api.getHostedSessionInfo?.mockResolvedValue({
+        ok: true,
+        data: { hostedSessionId: 'host-1' },
+      });
+      rememberHostedFolder('host-1', 'C:\\Users\\ana\\loja-da-ana');
+      mount();
+      emit('onNotification', { ...notification, title: '(sem projeto)', subkind: 'question' });
+      expect(await screen.findByText('loja-da-ana')).toBeInTheDocument();
+      expect(screen.queryByText('(sem projeto)')).toBeNull();
+    });
+
+    it('waits for the folder when the notice beats the answer of the create call', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      ipcState.api.getHostedSessionInfo?.mockResolvedValue({
+        ok: true,
+        data: { hostedSessionId: 'host-2' },
+      });
+      mount();
+      emit('onNotification', { ...notification, title: '(sem projeto)', subkind: 'question' });
+      await waitFor(() => {
+        expect(ipcState.api.getHostedSessionInfo).toHaveBeenCalled();
+      });
+      rememberHostedFolder('host-2', '/home/ana/loja-2/');
+      expect(await screen.findByText('loja-2')).toBeInTheDocument();
+    });
+
+    it('keeps the title it came with when the folder is not known', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      ipcState.api.getHostedSessionInfo?.mockResolvedValue({
+        ok: true,
+        data: { hostedSessionId: 'host-unknown' },
+      });
+      mount();
+      emit('onNotification', { ...notification, title: '(sem projeto)', subkind: 'question' });
+      expect(await screen.findByText('(sem projeto)', {}, { timeout: 3000 })).toBeInTheDocument();
+    });
+
+    it('does not look anything up for a notice that already has a project name', () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      mount();
+      emit('onNotification', { ...notification, subkind: 'question' });
+      expect(screen.getByText('loja')).toBeInTheDocument();
+      expect(ipcState.api.getHostedSessionInfo).not.toHaveBeenCalled();
+    });
   });
 
   it('plays no sound of its own: systemSound is the main process business', () => {
