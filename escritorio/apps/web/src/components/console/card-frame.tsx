@@ -117,10 +117,12 @@ export function resolutionText(resolution: Resolution): string {
       return resolution.summary.length === 0
         ? t('console.question.done.no-summary', { hora })
         : t('console.question.done', { hora, resumo: '' }).replace(/:\s*$/, ':');
+    // C-21 / C-16 (R29): the request also closes this way when the user stops the agent or interrupts the session, so
+    // the text no longer blames the clock or the agent.
     case 'expired':
-      return t('console.permission.expired');
+      return t('console.permission.closed.expired');
     case 'aborted':
-      return t('console.permission.aborted');
+      return t('console.permission.closed.aborted');
     case 'session-closed':
       return t('console.permission.session-closed');
     case 'already-answered':

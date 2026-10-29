@@ -75,6 +75,12 @@ function Detail({ inspection }: { readonly inspection: ProjectInspection }) {
       title: t('novo.preflight.skills', { n: inspection.skills.length }),
       items: inspection.skills,
     },
+    // USO-06 (R29): the other keys of the settings (`model`, `outputStyle`...) showed an empty box.
+    {
+      key: 'other',
+      title: t('novo.preflight.other', { n: inspection.otherSettings?.length ?? 0 }),
+      items: (inspection.otherSettings ?? []).map((item) => `${item.name} → ${item.value}`),
+    },
   ].filter((list) => list.items.length > 0);
   return (
     <UntrustedContent origin={{ kind: 'agent-text', agent: t('novo.preflight') }}>
@@ -115,9 +121,7 @@ function Detail({ inspection }: { readonly inspection: ProjectInspection }) {
           </p>
         ))}
         {inspection.truncated ? (
-          <p className="text-caption text-untrusted-meta-text">
-            {t('novo.preflight.truncated')}
-          </p>
+          <p className="text-caption text-untrusted-meta-text">{t('novo.preflight.truncated')}</p>
         ) : null}
       </div>
     </UntrustedContent>

@@ -9,7 +9,7 @@ import type { InteractionRegistry } from './interactions';
 import type { ScriptHandle } from './hosted-script';
 import type { RateLimiter } from './rate-limit';
 import type { FixtureApiOptions, FixtureScenario, HooksScenario } from './types';
-import type { World } from './world';
+import type { SessionRecord, World } from './world';
 
 export type HookIssue = IpcOutput<'getHooksStatus'>['issues'][number];
 export type MessagePayload = IpcOutput<'getMessageStatus'>;
@@ -40,6 +40,11 @@ export interface FixtureStore {
   readonly pauses: Map<string, PauseEntry>;
   /** Keys (`sessionId|agentId`) of the agents the user stopped, for `getControlState`. */
   readonly stoppedAgents: Set<string>;
+  /** R29: external sessions stopped as a whole (`stopSession`), with the status they had and when, for `resumeSession`. */
+  readonly stoppedSessions: Map<
+    string,
+    { readonly at: string; readonly status: SessionRecord['status'] }
+  >;
   readonly folders: Map<string, { readonly displayPath: string }>;
   folderPickIndex: number;
   readonly scripts: Map<string, ScriptHandle>;

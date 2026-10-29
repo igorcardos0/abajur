@@ -26,6 +26,11 @@ export interface UiPrefs {
   readonly buildingProject: string;
   /** History "Periodo" filter in days, `'all'` for no limit (added by sub A). */
   readonly historyPeriod: 7 | 30 | 'all';
+  /**
+   * R29 (F12): the "Como usar" section of the agent panel was already shown open once. Until then it opens expanded; after
+   * that it starts collapsed (the user can still open it).
+   */
+  readonly agentGuideSeen: boolean;
 }
 
 export const DEFAULT_PREFS: UiPrefs = {
@@ -41,6 +46,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   buildingOrigin: 'all',
   buildingProject: 'all',
   historyPeriod: 30,
+  agentGuideSeen: false,
 };
 
 export const PREFS_STORAGE_KEY = 'escritorio.ui-prefs.v1';
@@ -65,6 +71,7 @@ const VALIDATORS: Validators = {
   buildingOrigin: oneOf('all', 'external', 'hosted'),
   buildingProject: (v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64,
   historyPeriod: oneOf<7 | 30 | 'all'>(7, 30, 'all'),
+  agentGuideSeen: isBool,
 };
 
 function merge(base: UiPrefs, source: Readonly<Record<string, unknown>>): UiPrefs {

@@ -1,4 +1,9 @@
-import { problem, type EscritorioApi, type NormalizedEvent } from '@escritorio/contracts';
+import {
+  AGENT_CATALOG,
+  problem,
+  type EscritorioApi,
+  type NormalizedEvent,
+} from '@escritorio/contracts';
 import { deriveSessionView, OFFICE_STATE_VERSION, reduceAll } from '@escritorio/core';
 import { trustRedacted } from '@escritorio/core/trusted';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -152,7 +157,9 @@ describe.each(FIXTURE_NAMES)('replay of %s', (name) => {
     store.stop();
   });
 
-  it('the engine state follows: hierarchy order, one entry per agent in the scene, deliveries and the end of the session', async () => {
+  // R29: the scene always has the whole catalog at the desks (`desk:<name>`), so the ids are no longer the keys of the
+  // present agents; every id is a desk or translates to a present agent, and every present agent has a scene id.
+  it('the engine state follows: the whole team at the desks, ids translated, deliveries and the end of the session', async () => {
     const { store } = await openReplay(name);
     const { clock } = store.getSnapshot();
     store.getSnapshot().clock.seek(Math.floor(clock.durationMs * 0.5));
@@ -160,9 +167,18 @@ describe.each(FIXTURE_NAMES)('replay of %s', (name) => {
     expect(mid.engineState).toBeDefined();
     const ids = mid.engineState?.agents.map((a) => a.id) ?? [];
     expect(new Set(ids).size).toBe(ids.length);
+    for (const entry of AGENT_CATALOG) expect(ids).toContain(`desk:${entry.name}`);
     const inScene = mid.agents.filter((a) => a.present).map((a) => a.key);
-    for (const id of ids) expect(inScene).toContain(id);
-    expect(mid.engineState?.agents[0]?.role).toBe('techlead');
+    const sceneIds = mid.sceneIds;
+    if (sceneIds === undefined) throw new Error('no sceneIds');
+    for (const id of ids) {
+      const key = sceneIds.toAgent.get(id);
+      if (key === undefined) expect(id.startsWith('desk:')).toBe(true);
+      else expect(inScene).toContain(key);
+    }
+    for (const key of inScene) expect(ids).toContain(sceneIds.toScene.get(key));
+    expect(mid.sceneRoster?.awake.every((e) => ids.includes(e.key))).toBe(true);
+    expect(mid.engineState?.agents[0]).toMatchObject({ id: 'desk:techlead', role: 'techlead' });
     expect(mid.engineState?.ended).toBe(false);
     for (const agent of mid.engineState?.agents ?? []) {
       expect(['techlead', 'lead', 'sub', 'visitor']).toContain(agent.role);
@@ -241,6 +257,34 @@ describe('replay clock', () => {
     env.advance(100);
     const after = store.getSnapshot().agents;
     expect(after).toBe(before);
+    store.stop();
+  });
+
+  it('the scene ids and the roster keep their identity between ticks without a change, and follow a real change', async () => {
+    const { store, env } = await openReplay('landing-pequena');
+    store.getSnapshot().clock.seek(600_000);
+    const before = store.getSnapshot();
+    expect(before.sceneIds).toBeDefined();
+    expect(before.sceneRoster).toBeDefined();
+    // a tick that only moves the clock by a few ms: same objects (no re-render of the scene host)
+    store.getSnapshot().clock.setSpeed(0.5);
+    store.getSnapshot().clock.play();
+    env.advance(100);
+    const after = store.getSnapshot();
+    expect(after.clock.positionMs).not.toBe(before.clock.positionMs);
+    expect(after.engineState).toBe(before.engineState);
+    expect(after.sceneIds).toBe(before.sceneIds);
+    expect(after.sceneRoster).toBe(before.sceneRoster);
+    // a jump to the end changes the scene: new values, still the whole catalog asleep or awake
+    store.getSnapshot().clock.pause();
+    store.getSnapshot().clock.seek(store.getSnapshot().clock.durationMs);
+    const end = store.getSnapshot();
+    expect(end.engineState).not.toBe(before.engineState);
+    const roster = end.sceneRoster;
+    expect(roster).toBeDefined();
+    expect((roster?.awake.length ?? 0) + (roster?.asleepCount ?? 0)).toBeGreaterThanOrEqual(
+      AGENT_CATALOG.length,
+    );
     store.stop();
   });
 

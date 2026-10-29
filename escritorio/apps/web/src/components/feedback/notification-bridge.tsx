@@ -23,6 +23,18 @@ import { NO_PROJECT_TITLE, whenHostedFolderKnown } from '@/lib/hosted-folders';
 import { t } from '@/lib/i18n';
 import { useEscritorio, useIpcSubscription } from '@/lib/ipc';
 
+/** USO-14: the window shows the Console tab of this session (`/sessao/?id=<id>&aba=console`). */
+export function isConsoleOpen(
+  sessionId: string,
+  location: Pick<Location, 'pathname' | 'search'> | null = typeof window === 'undefined'
+    ? null
+    : window.location,
+): boolean {
+  if (location?.pathname.includes('/sessao') !== true) return false;
+  const params = new URLSearchParams(location.search);
+  return params.get('id') === sessionId && params.get('aba') === 'console';
+}
+
 type NotificationKind = 'needs_you' | 'wave_done' | 'error' | 'delivered';
 type Subkind = 'permission' | 'question' | 'plan' | 'blocked' | 'repeated' | 'session' | 'expired';
 
@@ -138,6 +150,8 @@ export function NotificationBridge(): null {
         if (!oldest.done) last.current.delete(oldest.value);
       }
       if (!isWindowFocused()) return;
+      // USO-14: the console of that session is on screen, and its card already asks; a notice on top only shrinks it.
+      if (payload.kind === 'needs_you' && isConsoleOpen(payload.sessionId)) return;
       const epoch = cleared.current.get(payload.sessionId) ?? 0;
       const show = (title: string): void => {
         if ((cleared.current.get(payload.sessionId) ?? 0) !== epoch) return;

@@ -14,11 +14,13 @@ import {
   EMPTY_DRAFT,
   buildAnswers,
   cardKindOf,
+  delegatedAnswers,
   diffText,
   draftProblem,
   formComplete,
   permissionBody,
   permissionTitle,
+  recommendedAnswers,
   type PendingInteraction,
 } from './interaction-model';
 import { MODE_RANK, isPermissive, modeStyle } from './mode-meta';
@@ -226,6 +228,9 @@ describe('new project rules', () => {
 
   it('validates in the order of the form', () => {
     const values = {
+      projectKind: 'site',
+      videoFormat: null,
+      videoSource: null,
       folder: null,
       access: 'api-key',
       apiKeyConfigured: false,
@@ -248,6 +253,15 @@ describe('new project rules', () => {
     ).toEqual(['description-too-long']);
     expect(
       validate({ ...values, folder: picked, access: 'claude-login', description: 'ok' }),
+    ).toEqual([]);
+    // R29: the type of project is required, and a video also needs its format and starting point.
+    const ready = { ...values, folder: picked, access: 'claude-login', description: 'ok' } as const;
+    expect(validate({ ...ready, projectKind: null }).map((e) => e.error)).toEqual(['kind-missing']);
+    expect(validate({ ...ready, projectKind: 'video' }).map((e) => e.error)).toEqual([
+      'video-missing',
+    ]);
+    expect(
+      validate({ ...ready, projectKind: 'video', videoFormat: 'reels', videoSource: 'prompt' }),
     ).toEqual([]);
   });
 
@@ -278,5 +292,54 @@ describe('new project rules', () => {
       ),
     ).toEqual({ field: 'description', kind: 'field' });
     expect(placeRefusal(problem('INTERNAL_ERROR'))).toEqual({ field: null, kind: 'other' });
+  });
+});
+
+describe('R29: question card shortcuts', () => {
+  const questions = [
+    {
+      question: 'Qual estilo?',
+      header: 'Estilo',
+      multiSelect: false,
+      options: [
+        { label: 'Escuro', description: 'a' },
+        { label: 'Claro (Recomendado)', description: 'b' },
+      ],
+    },
+    {
+      question: 'Quais páginas?',
+      header: 'Páginas',
+      multiSelect: true,
+      options: [
+        { label: 'Home (Recommended)', description: 'a' },
+        { label: 'Blog', description: 'b' },
+        { label: 'Contato (Recomendada)', description: 'c' },
+      ],
+    },
+    {
+      question: 'Sem marca?',
+      header: 'X',
+      multiSelect: false,
+      options: [
+        { label: 'A', description: '' },
+        { label: 'B', description: '' },
+      ],
+    },
+  ] as unknown as Parameters<typeof recommendedAnswers>[0];
+
+  it('"Aceitar recomendadas" picks the marked options, else the first one', () => {
+    expect(recommendedAnswers(questions)).toEqual({
+      'Qual estilo?': 'Claro (Recomendado)',
+      'Quais páginas?': 'Home (Recommended), Contato (Recomendada)',
+      'Sem marca?': 'A',
+    });
+  });
+
+  it('"Deixar o agente decidir" answers every question with the same text', () => {
+    expect(Object.values(delegatedAnswers(questions, 'Decida você.'))).toEqual([
+      'Decida você.',
+      'Decida você.',
+      'Decida você.',
+    ]);
   });
 });

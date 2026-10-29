@@ -26,6 +26,11 @@ export interface SessionHeaderProps {
   /** Why "Parar sessão" is blocked (G2/G3/stopping), or `null`. */
   readonly stopBlockedReason: string | null;
   readonly ended: boolean;
+  /**
+   * R29: the text of "Parar sessão" says which session stops ("Parar a sessão de galetos (Claude Code, iniciada às
+   * 00:16)"); the generic text when absent.
+   */
+  readonly stopLabel?: string;
   readonly onStop: () => void;
   readonly onShortcuts: () => void;
 }
@@ -36,6 +41,7 @@ export function SessionHeader({
   canStop,
   stopBlockedReason,
   ended,
+  stopLabel,
   onStop,
   onShortcuts,
 }: SessionHeaderProps) {
@@ -72,7 +78,7 @@ export function SessionHeader({
                 onSelect={onStop}
                 className="flex-col items-start gap-0"
               >
-                {t('escritorio.menu.stop-session')}
+                {stopLabel ?? t('escritorio.menu.stop-session')}
                 {stopBlockedReason ? (
                   <span className="text-caption text-menu-item-meta">{stopBlockedReason}</span>
                 ) : null}

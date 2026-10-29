@@ -162,7 +162,11 @@ describe('the projection of the reducer view', () => {
     const sessionId = expectedOf('landing-pequena').sessions[0] ?? '';
     const at = Date.parse('2026-10-19T12:40:00.000Z');
     const upTo = events.filter((e) => Date.parse(e.ts) <= at);
-    const view = deriveSessionView(reduceAll(upTo.map((e) => trustRedacted(e, 'fixture'))), sessionId, at);
+    const view = deriveSessionView(
+      reduceAll(upTo.map((e) => trustRedacted(e, 'fixture'))),
+      sessionId,
+      at,
+    );
     if (view === null) throw new Error('no view');
     const agents = toAgentViews(view);
     expect(agents[0]).toMatchObject({
@@ -198,11 +202,20 @@ describe('the projection of the reducer view', () => {
     const sessionId = expectedOf('produto-medio').sessions[0] ?? '';
     const at = Date.parse('2026-10-20T12:20:00.000Z');
     const upTo = events.filter((e) => Date.parse(e.ts) <= at);
-    const view = deriveSessionView(reduceAll(upTo.map((e) => trustRedacted(e, 'fixture'))), sessionId, at);
+    const view = deriveSessionView(
+      reduceAll(upTo.map((e) => trustRedacted(e, 'fixture'))),
+      sessionId,
+      at,
+    );
     if (view === null) throw new Error('no view');
     const scene = toSceneState(view, { board: ['a', 'b', 'c', 'd'] });
     expect(scene.board).toEqual({ lines: ['a', 'b', 'c'] });
-    expect(scene.agents.length).toBe(view.inScene.length);
+    // R29: the whole catalog is always at the desks (a sleeper for whoever has no execution), plus the visitors and the
+    // second instances, which still come in through the door.
+    const extras = view.agents.filter(
+      (a) => a.inScene && !(a.identity.kind === 'team' && a.badge.instance === 1),
+    ).length;
+    expect(scene.agents.length).toBe(AGENT_CATALOG.length + extras);
     for (const agent of scene.agents) {
       expect(agent.name.length).toBeGreaterThan(0);
       expect((agent.balloon?.text ?? '').length).toBeLessThanOrEqual(28);

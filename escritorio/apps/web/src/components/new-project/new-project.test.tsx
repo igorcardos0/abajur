@@ -21,9 +21,9 @@ import { NewProjectScreen } from './new-project-screen';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 // The health of the link with the app, set by each test (the real hook is owned by the data layer).
-const link = vi.hoisted(
-  (): { value: 'connected' | 'reconnecting' | 'unavailable' } => ({ value: 'connected' }),
-);
+const link = vi.hoisted((): { value: 'connected' | 'reconnecting' | 'unavailable' } => ({
+  value: 'connected',
+}));
 vi.mock('@/lib/ipc', async (importOriginal) => ({
   ...(await importOriginal<typeof IpcModule>()),
   useIpcLink: () => link.value,
@@ -57,7 +57,14 @@ async function open(picks: readonly FolderPick[] = ['loja'], options: FixtureApi
   return view;
 }
 
+/** R29: the type of project is required; the tests of the rest of the form start from a site. */
+async function chooseKind(name = t('novo.kind.site')) {
+  const radio = screen.getByRole('radio', { name });
+  if (radio.getAttribute('aria-checked') !== 'true') await userEvent.click(radio);
+}
+
 async function pick() {
+  await chooseKind();
   await userEvent.click(screen.getByRole('button', { name: t('novo.folder.pick') }));
   return screen.findByText('C:\\Users\\voce\\projetos\\loja');
 }
@@ -283,6 +290,13 @@ describe('Novo projeto: validation and sending', { timeout: 30_000 }, () => {
     const create = vi.spyOn(api, 'createHostedSession');
     await userEvent.click(await screen.findByRole('button', { name: t('novo.start') }));
     expect(create).not.toHaveBeenCalled();
+    // R29: the type of project is the first field.
+    await waitFor(() => {
+      expect(screen.getAllByRole('radio', { name: t('novo.kind.app') })[0]).toHaveFocus();
+    });
+    expect(screen.getByText(t('novo.kind.required'))).toBeInTheDocument();
+    await chooseKind();
+    await userEvent.click(start());
     await waitFor(() => {
       expect(screen.getByRole('button', { name: t('novo.folder.pick') })).toHaveFocus();
     });
@@ -292,6 +306,31 @@ describe('Novo projeto: validation and sending', { timeout: 30_000 }, () => {
       expect(screen.getByRole('textbox', { name: t('novo.description') })).toHaveFocus();
     });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('R29: a video needs the format and the starting point, and both go to createHostedSession', async () => {
+    const { api } = await open();
+    const create = vi.spyOn(api, 'createHostedSession');
+    await chooseKind(t('novo.kind.video'));
+    await userEvent.click(screen.getByRole('button', { name: t('novo.folder.pick') }));
+    await screen.findAllByText(/voce.projetos.loja/);
+    await describeProject('Criativo do app de agenda');
+    await userEvent.click(start());
+    expect(await screen.findByText(t('novo.video.required'))).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('radio', { name: t('novo.video.format.reels') }));
+    await userEvent.click(screen.getByRole('radio', { name: t('novo.video.source.prompt') }));
+    await userEvent.click(start());
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectKind: 'video',
+        videoFormat: 'reels',
+        videoSource: 'prompt',
+      }),
+    );
   });
 
   it('starts once: a double click calls createHostedSession one time and locks the fields', async () => {
@@ -350,6 +389,7 @@ describe('Novo projeto: validation and sending', { timeout: 30_000 }, () => {
 
   it('loading the project settings asks one dialog for the mode and the settings (C2 + C4)', async () => {
     await open(['settings']);
+    await chooseKind();
     await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
     await screen.findByText(t('novo.preflight.found'));
     await describeProject();
@@ -491,101 +531,105 @@ describe('Novo projeto -> Console (adapter de fixtures real)', { timeout: 60_000
   });
 });
 
-describe('Novo projeto: the session id that arrives later (contract v1.2)', { timeout: 60_000 }, () => {
-  it('createHostedSession with sessionId null waits for onSessionsChanged and opens the console of THAT session', async () => {
-    const { api } = await open(['loja'], { scenario: { hostedSessionIdLag: 400 } });
-    const original = api.createHostedSession.bind(api);
-    let answered: { hostedSessionId: string; sessionId: string | null } | null = null;
-    vi.spyOn(api, 'createHostedSession').mockImplementation(async (input) => {
-      const result = await original(input);
-      if (result.ok && result.data.outcome === 'created') {
-        answered = {
-          hostedSessionId: result.data.hostedSessionId,
-          sessionId: result.data.sessionId,
-        };
-      }
-      return result;
+describe(
+  'Novo projeto: the session id that arrives later (contract v1.2)',
+  { timeout: 60_000 },
+  () => {
+    it('createHostedSession with sessionId null waits for onSessionsChanged and opens the console of THAT session', async () => {
+      const { api } = await open(['loja'], { scenario: { hostedSessionIdLag: 400 } });
+      const original = api.createHostedSession.bind(api);
+      let answered: { hostedSessionId: string; sessionId: string | null } | null = null;
+      vi.spyOn(api, 'createHostedSession').mockImplementation(async (input) => {
+        const result = await original(input);
+        if (result.ok && result.data.outcome === 'created') {
+          answered = {
+            hostedSessionId: result.data.hostedSessionId,
+            sessionId: result.data.sessionId,
+          };
+        }
+        return result;
+      });
+      await pick();
+      await describeProject();
+      await userEvent.click(start());
+      // Nothing is opened before the session exists, and the button says it is starting.
+      expect(nav.push).not.toHaveBeenCalled();
+      expect((await screen.findAllByText(t('novo.start.starting'))).length).toBeGreaterThan(0);
+      await waitFor(
+        () => {
+          expect(nav.push).toHaveBeenCalledTimes(1);
+        },
+        { timeout: 10_000 },
+      );
+      // The main answered without the session id; the screen found it by the hosted session it belongs to.
+      expect(answered).toMatchObject({ sessionId: null });
+      const url = new URL(String(nav.push.mock.calls[0]?.[0]), 'http://app.local');
+      expect(url.pathname).toBe('/sessao/');
+      expect(url.searchParams.get('aba')).toBe('console');
+      const id = url.searchParams.get('id') ?? '';
+      expect(id).not.toBe('');
+      const info = await api.getHostedSessionInfo({ sessionId: id });
+      expect(info.ok && info.data.hostedSessionId).toBe(
+        (answered as { hostedSessionId: string } | null)?.hostedSessionId,
+      );
     });
-    await pick();
-    await describeProject();
-    await userEvent.click(start());
-    // Nothing is opened before the session exists, and the button says it is starting.
-    expect(nav.push).not.toHaveBeenCalled();
-    expect((await screen.findAllByText(t('novo.start.starting'))).length).toBeGreaterThan(0);
-    await waitFor(
-      () => {
-        expect(nav.push).toHaveBeenCalledTimes(1);
-      },
-      { timeout: 10_000 },
-    );
-    // The main answered without the session id; the screen found it by the hosted session it belongs to.
-    expect(answered).toMatchObject({ sessionId: null });
-    const url = new URL(String(nav.push.mock.calls[0]?.[0]), 'http://app.local');
-    expect(url.pathname).toBe('/sessao/');
-    expect(url.searchParams.get('aba')).toBe('console');
-    const id = url.searchParams.get('id') ?? '';
-    expect(id).not.toBe('');
-    const info = await api.getHostedSessionInfo({ sessionId: id });
-    expect(info.ok && info.data.hostedSessionId).toBe(
-      (answered as { hostedSessionId: string } | null)?.hostedSessionId,
-    );
-  });
 
-  it('SESSION_LIMIT_REACHED: a toast with the title and the next step, the form stays as it was', async () => {
-    const { api } = await open();
-    vi.spyOn(api, 'createHostedSession').mockResolvedValueOnce({
-      ok: false,
-      error: problem('SESSION_LIMIT_REACHED'),
+    it('SESSION_LIMIT_REACHED: a toast with the title and the next step, the form stays as it was', async () => {
+      const { api } = await open();
+      vi.spyOn(api, 'createHostedSession').mockResolvedValueOnce({
+        ok: false,
+        error: problem('SESSION_LIMIT_REACHED'),
+      });
+      await pick();
+      await describeProject();
+      await userEvent.click(start());
+      expect(await screen.findByText(problem('SESSION_LIMIT_REACHED').title)).toBeInTheDocument();
+      expect(await screen.findByText(t('errors.session-limit-reached'))).toBeInTheDocument();
+      expect(nav.push).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: t('novo.description') })).toHaveValue(
+        'Uma landing page para a loja',
+      );
+      // The form is usable again: a second try is possible.
+      await waitFor(() => {
+        expect(start()).not.toHaveAttribute('aria-disabled');
+      });
     });
-    await pick();
-    await describeProject();
-    await userEvent.click(start());
-    expect(await screen.findByText(problem('SESSION_LIMIT_REACHED').title)).toBeInTheDocument();
-    expect(await screen.findByText(t('errors.session-limit-reached'))).toBeInTheDocument();
-    expect(nav.push).not.toHaveBeenCalled();
-    expect(screen.getByRole('textbox', { name: t('novo.description') })).toHaveValue(
-      'Uma landing page para a loja',
-    );
-    // The form is usable again: a second try is possible.
-    await waitFor(() => {
-      expect(start()).not.toHaveAttribute('aria-disabled');
-    });
-  });
 
-  it('an expired folder token found while inspecting asks for the folder again', async () => {
-    const { api } = await open(['settings']);
-    vi.spyOn(api, 'inspectProjectFolder').mockResolvedValueOnce({
-      ok: false,
-      error: problem('NOT_FOUND'),
+    it('an expired folder token found while inspecting asks for the folder again', async () => {
+      const { api } = await open(['settings']);
+      vi.spyOn(api, 'inspectProjectFolder').mockResolvedValueOnce({
+        ok: false,
+        error: problem('NOT_FOUND'),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
+      expect(await screen.findByText(t('novo.folder.expired'))).toBeInTheDocument();
+      expect(screen.getByText(t('novo.folder.none'))).toBeInTheDocument();
     });
-    await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
-    expect(await screen.findByText(t('novo.folder.expired'))).toBeInTheDocument();
-    expect(screen.getByText(t('novo.folder.none'))).toBeInTheDocument();
-  });
 
-  it('a pre-flight list cut by the main says so', async () => {
-    const { api } = await open(['settings']);
-    vi.spyOn(api, 'inspectProjectFolder').mockResolvedValueOnce({
-      ok: true,
-      data: {
-        displayPath: 'C:\\Users\\voce\\projetos\\blog',
-        files: [],
-        settingsSha256: null,
-        hooks: [],
-        mcpServers: [{ file: '.mcp.json', name: 'docs', type: 'stdio' }],
-        allowRules: [],
-        envNames: [],
-        defaultModes: [],
-        agents: [],
-        commands: [],
-        skills: [],
-        truncated: true,
-      },
+    it('a pre-flight list cut by the main says so', async () => {
+      const { api } = await open(['settings']);
+      vi.spyOn(api, 'inspectProjectFolder').mockResolvedValueOnce({
+        ok: true,
+        data: {
+          displayPath: 'C:\\Users\\voce\\projetos\\blog',
+          files: [],
+          settingsSha256: null,
+          hooks: [],
+          mcpServers: [{ file: '.mcp.json', name: 'docs', type: 'stdio' }],
+          allowRules: [],
+          envNames: [],
+          defaultModes: [],
+          agents: [],
+          commands: [],
+          skills: [],
+          truncated: true,
+        },
+      });
+      await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
+      expect(await screen.findByText(t('novo.preflight.truncated'))).toBeInTheDocument();
     });
-    await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
-    expect(await screen.findByText(t('novo.preflight.truncated'))).toBeInTheDocument();
-  });
-});
+  },
+);
 
 describe('Novo projeto: without contact with the app (read-only)', { timeout: 30_000 }, () => {
   it.each([

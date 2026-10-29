@@ -4,4 +4,10 @@
 export type * from './types';
 export { useSceneController } from './use-scene-controller';
 export { createSceneStore, REPLAY_SPEEDS, type SceneStore, type SceneStoreOptions } from './store';
-export { toSceneState, sceneFromAgents } from './scene-state';
+export {
+  toScene,
+  toSceneState,
+  sceneFromAgents,
+  rosterFromAgents,
+  type SceneBuild,
+} from './scene-state';

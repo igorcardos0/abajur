@@ -8,7 +8,7 @@ import { emit, ipcState, resetIpc } from '@/components/shell/test-support';
 import { rememberHostedFolder } from '@/lib/hosted-folders';
 import { seriousViolations } from '@/test/axe';
 
-import { NotificationBridge } from './notification-bridge';
+import { isConsoleOpen, NotificationBridge } from './notification-bridge';
 import { ToastProvider } from './toast';
 
 vi.mock('@/lib/ipc', async () => (await import('@/components/shell/test-support')).ipcModuleMock);
@@ -364,5 +364,16 @@ describe('NotificationBridge', () => {
     emit('onNotification', { ...notification, notificationId: 'b', systemSound: true });
     expect(audio).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('USO-14: no notice for the console that is on screen', () => {
+  it('isConsoleOpen is true only on the Console tab of that session', () => {
+    const at = (search: string) => ({ pathname: '/sessao/', search });
+    expect(isConsoleOpen('s1', at('?id=s1&aba=console'))).toBe(true);
+    expect(isConsoleOpen('s1', at('?id=s1'))).toBe(false);
+    expect(isConsoleOpen('s1', at('?id=s2&aba=console'))).toBe(false);
+    expect(isConsoleOpen('s1', { pathname: '/predio/', search: '?id=s1&aba=console' })).toBe(false);
+    expect(isConsoleOpen('s1', null)).toBe(false);
   });
 });

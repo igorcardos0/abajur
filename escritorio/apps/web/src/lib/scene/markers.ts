@@ -56,7 +56,7 @@ export function createMarkerBuilder(): MarkerBuilder {
 
   const nameOf = (key: string): string => types.get(key) ?? (key === 'main' ? 'techlead' : key);
   const labelOf = (key: string): string => {
-    if (key === 'main') return mainIsTechlead ? 'TechLead' : 'Agente principal';
+    if (key === 'main') return mainIsTechlead ? 'TechLead' : resolveAgent(undefined).label;
     const type = types.get(key);
     if (type === undefined) return t('notif.visitor');
     const resolved = resolveAgent(type);

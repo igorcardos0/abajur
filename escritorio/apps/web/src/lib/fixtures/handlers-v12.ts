@@ -141,7 +141,10 @@ export function createV12Handlers(rt: Runtime): HandlerGroup<V12Methods> {
         if (key.startsWith(prefix) && !seen.has(key))
           add(key, 'paused', new Date(pause.expiresAtMs).toISOString());
       }
-      return Promise.resolve(ok({ maxPauseMs: 570_000, targets }));
+      const sessionStop = store.stoppedSessions.get(input.sessionId);
+      return Promise.resolve(
+        ok({ maxPauseMs: 570_000, targets, sessionStoppedAt: sessionStop?.at ?? null }),
+      );
     },
 
     inspectProjectFolder(input) {

@@ -17,3 +17,6 @@ coverage/
 **/dist/
 **/release/
 **/next-env.d.ts
+
+# Generated from the agent team source (R29): scripts/gen-agent-guides.mjs owns the format
+apps/web/src/lib/i18n/agent-guides.generated.ts

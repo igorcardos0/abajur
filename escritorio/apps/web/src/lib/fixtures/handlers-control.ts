@@ -9,7 +9,8 @@ import type { HandlerGroup, MessagePayload, Runtime } from './runtime';
 import { sha256Hex } from './sha256';
 import type { SessionRecord } from './world';
 
-type ControlMethods = 'sendMessage' | 'pauseAgent' | 'resumeAgent' | 'stopAgent' | 'stopSession';
+type ControlMethods =
+  'sendMessage' | 'pauseAgent' | 'resumeAgent' | 'stopAgent' | 'stopSession' | 'resumeSession';
 
 /** A pause holds the next step for up to the hook timeout minus 30 s (docs/design/ux/painel-agente.md §5.2). */
 export const MAX_PAUSE_MS = 570_000;
@@ -293,8 +294,27 @@ export function createControlHandlers(rt: Runtime): HandlerGroup<ControlMethods>
         rt.after(STOP_APPLY_MS, finish);
         return ok({ outcome: 'stopping' as const });
       }
+      // R29: an external session stopped as a whole can be resumed (`resumeSession`), so the status it had is kept.
+      store.stoppedSessions.set(session.id, {
+        at: new Date(rt.clock.now()).toISOString(),
+        status: session.status,
+      });
       finish();
       return ok({ outcome: 'stopped' as const });
+    },
+
+    async resumeSession(input) {
+      const found = await target(input.sessionId);
+      if ('failure' in found) return found.failure;
+      const { session } = found;
+      const stop = store.stoppedSessions.get(session.id);
+      if (session.origin !== 'external' || stop === undefined) {
+        return ok({ outcome: 'not_stopped' as const });
+      }
+      store.stoppedSessions.delete(session.id);
+      session.status = stop.status;
+      record(session, { action: 'resume', outcome: 'applied', confirmation: 'none' });
+      return ok({ outcome: 'resumed' as const });
     },
   };
 }

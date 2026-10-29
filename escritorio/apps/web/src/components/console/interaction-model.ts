@@ -186,6 +186,41 @@ export function answerOf(draft: QuestionDraft): string {
   return parts.join(', ');
 }
 
+/** R29: an option marked as the recommendation by the agent ("(Recommended)", "(Recomendado)", "(Recomendada)"). */
+const RECOMMENDED = /\((recommended|recomendad[oa])\)/i;
+
+/**
+ * R29 ("Aceitar recomendadas"): each question answered with its recommended option(s), the first option when none is
+ * marked (the AskUserQuestion rule: the first is the recommendation). Same text format as an answer chosen by hand.
+ */
+export function recommendedAnswers(questions: readonly Question[]): Record<string, string> {
+  const answers: Record<string, string> = {};
+  for (const question of questions) {
+    const marked = question.options.filter((o) => RECOMMENDED.test(o.label)).map((o) => o.label);
+    const first = question.options[0]?.label;
+    const chosen =
+      marked.length > 0
+        ? question.multiSelect
+          ? marked
+          : marked.slice(0, 1)
+        : first === undefined
+          ? []
+          : [first];
+    answers[question.question] = chosen.join(', ');
+  }
+  return answers;
+}
+
+/** R29 ("Deixar o agente decidir"): the same free text for every question. */
+export function delegatedAnswers(
+  questions: readonly Question[],
+  text: string,
+): Record<string, string> {
+  const answers: Record<string, string> = {};
+  for (const question of questions) answers[question.question] = text;
+  return answers;
+}
+
 export type DraftProblem = 'empty' | 'other-empty' | 'too-long' | null;
 
 export function draftProblem(draft: QuestionDraft): DraftProblem {

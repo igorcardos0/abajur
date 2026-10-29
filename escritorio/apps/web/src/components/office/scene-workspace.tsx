@@ -24,7 +24,8 @@ import { useNow } from '@/lib/format/use-now';
 import { t } from '@/lib/i18n';
 import { useConnectionState, useEscritorio, useIpcQuery } from '@/lib/ipc';
 import { OfficeCanvas } from '@/lib/engine/office-canvas';
-import { usePrefs } from '@/lib/prefs';
+import { useExplicitPrefs, usePrefs } from '@/lib/prefs';
+import { repeatsLabel, sceneText } from '@/lib/scene/texts.scene';
 import type { SceneController } from '@/lib/scene/types';
 import { useShortcut } from '@/lib/shortcuts';
 import { LiveRegion, useAnnouncer } from '@/components/feedback/use-announcer';
@@ -115,6 +116,10 @@ export function SceneWorkspace({
   const { readOnly } = useReadOnly();
   const { openShortcuts } = useShellActions();
   const [prefs, setPrefs] = usePrefs();
+  // FA-1 "Esconder os nomes": the same explicit choice that folds the rail (`navExpanded: false`) hides the names of the
+  // scene; nothing chosen = names shown.
+  // TODO(R29-FE-B FA-1): switch to `useShowAgentNames()` of @/lib/prefs once R29-FE-B publishes it.
+  const showNames = useExplicitPrefs().navExpanded !== false;
 
   // ---- width of the area, for the "scene needs 560 px" rule
   const rootRef = useRef<HTMLDivElement>(null);
@@ -350,13 +355,15 @@ export function SceneWorkspace({
     if (selectedKey === null) return;
     const agent = controller.agents.find((a) => a.key === selectedKey);
     if (!agent) return;
+    const rotulo = toSafeLabel(agent.label, 40);
+    const area = agent.area ? areaLabel(agent.area) : t('escritorio.visitor.label');
+    const estado = statusLabel(agent.status);
+    const acao = agent.actionText ? toSafeLabel(agent.actionText, 80) : estado;
+    // FA-3: the TechLead's area is "TechLead" too; it is left out instead of "Selecionado: TechLead, TechLead".
     announceSelection(
-      t('escritorio.scene.selected', {
-        rotulo: toSafeLabel(agent.label, 40),
-        area: agent.area ? areaLabel(agent.area) : t('escritorio.visitor.label'),
-        estado: statusLabel(agent.status),
-        acao: agent.actionText ? toSafeLabel(agent.actionText, 80) : statusLabel(agent.status),
-      }),
+      repeatsLabel(rotulo, area, agent.area)
+        ? sceneText('escritorio.scene.selected.no-area', { rotulo, estado, acao })
+        : t('escritorio.scene.selected', { rotulo, area, estado, acao }),
     );
     // Only a change of selection is announced, not every action update of the selected agent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -509,6 +516,7 @@ export function SceneWorkspace({
               onOfficeReady={handleOfficeReady}
               insets={insets}
               lighting={prefs.dayNight}
+              showNames={showNames}
               {...(prefs.motion === 'system' ? {} : { reducedMotion: prefs.motion === 'reduce' })}
               {...(mode === 'replay' ? { timeScale: controller.clock.speed } : {})}
             />

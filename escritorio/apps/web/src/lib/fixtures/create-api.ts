@@ -190,6 +190,7 @@ export function createFixtureApi(options: FixtureApiOptions = {}): FixtureApi {
       hostedQueue: new Map(),
       pauses: new Map(),
       stoppedAgents: new Set(),
+      stoppedSessions: new Map(),
       folders: new Map(),
       folderPickIndex: 0,
       scripts: new Map(),

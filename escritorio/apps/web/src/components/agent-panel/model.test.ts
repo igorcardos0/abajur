@@ -20,7 +20,15 @@ import {
 } from './control-store';
 import { controlGate } from './control-gate';
 import { mergeMessages, canResend } from './messages-list';
-import { agentEnded, buildTimeline, eventsOfAgent, taskOf, touchedFiles, trailRows } from './model';
+import {
+  agentEnded,
+  buildTimeline,
+  errorSummaryOf,
+  eventsOfAgent,
+  taskOf,
+  touchedFiles,
+  trailRows,
+} from './model';
 
 function ev(
   partial: Partial<NormalizedEvent> & Pick<NormalizedEvent, 'kind' | 'ts'>,
@@ -304,7 +312,9 @@ describe('messages list rules', () => {
       expect(text).not.toMatch(/^painel\./);
     }
     expect(messageStatusText('cancelled', undefined, 0)).toBe(t('painel.message.failed.cancelled'));
-    expect(messageStatusText('sent', undefined, 0)).not.toBe(messageStatusText('queued', undefined, 0));
+    expect(messageStatusText('sent', undefined, 0)).not.toBe(
+      messageStatusText('queued', undefined, 0),
+    );
   });
 
   it('remembers messages from the trail with only their size (the trail never stores the text)', () => {
@@ -463,5 +473,31 @@ describe('applyRemoteControl: what the main says about a target', () => {
       updatedAtMs: 1,
     };
     expect(mergeMessages([local], [], false)[0]).toMatchObject({ status: 'sent' });
+  });
+});
+
+describe('R29: the reason of a tool error', () => {
+  const sdkError = {
+    event_id: '01930000-0000-7000-8000-0000000000e1',
+    schema_version: 1,
+    source: 'sdk',
+    session_id: 'sess-r29',
+    project_dir: null,
+    ts: '2026-10-29T03:00:00.000Z',
+    redact_version: '1',
+    kind: 'tool_error',
+    tool_use_id: 'toolu_01',
+    payload: {
+      block: {
+        type: 'tool_result',
+        is_error: true,
+        content: [{ type: 'text', text: '\nError: Command failed: pnpm build\nexit 1' }],
+      },
+    },
+  } as unknown as Parameters<typeof errorSummaryOf>[0];
+
+  it('reads the text of the SDK tool_result and summarizes its first line', () => {
+    expect(errorSummaryOf(sdkError)).toBe('Error: Command failed: pnpm build');
+    expect(errorSummaryOf(null)).toBeNull();
   });
 });

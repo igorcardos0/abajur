@@ -13,6 +13,8 @@ export const AREA_FILL: Readonly<Record<AgentArea, string>> = {
   qa: 'fill-chart-area-qa',
   seguranca: 'fill-chart-area-seguranca',
   mobile: 'fill-chart-area-mobile',
+  video: 'fill-chart-area-video',
+  social: 'fill-chart-area-social',
 };
 
 export const AREA_NAMES: Readonly<Record<AgentArea, string>> = {
@@ -25,6 +27,8 @@ export const AREA_NAMES: Readonly<Record<AgentArea, string>> = {
   qa: 'QA',
   seguranca: 'Segurança',
   mobile: 'Mobile',
+  video: 'Vídeo',
+  social: 'Mídia Social',
 };
 
 const polygon = (points: readonly (readonly [number, number])[]): string =>
@@ -90,6 +94,18 @@ export function areaShapePath(area: AgentArea | null, r = 5): string {
       return regular(5, r);
     case 'mobile':
       return regular(8, r, Math.PI / 8);
+    case 'video':
+      // A play triangle pointing right (the backend triangle points up).
+      return polygon([
+        [-r * 0.7, -r],
+        [r, 0],
+        [-r * 0.7, r],
+      ]);
+    case 'social': {
+      // A heart.
+      const k = r / 5;
+      return `M0 ${(4.5 * k).toFixed(2)}L${(-4.6 * k).toFixed(2)} ${(-0.2 * k).toFixed(2)}A${(2.5 * k).toFixed(2)} ${(2.5 * k).toFixed(2)} 0 0 1 0 ${(-3.4 * k).toFixed(2)}A${(2.5 * k).toFixed(2)} ${(2.5 * k).toFixed(2)} 0 0 1 ${(4.6 * k).toFixed(2)} ${(-0.2 * k).toFixed(2)}Z`;
+    }
     case null:
       return regular(4, r, Math.PI / 4);
   }

@@ -277,7 +277,7 @@ describe('PermissionCard: what the main process refuses', { timeout: 40_000 }, (
   it('REQUEST_EXPIRED: the card says it expired and has no actions', async () => {
     const { bash } = await refuse('REQUEST_EXPIRED');
     await waitFor(() => {
-      expect(bash).toHaveTextContent(t('console.permission.expired'));
+      expect(bash).toHaveTextContent(t('console.permission.closed.expired'));
     });
     expect(
       within(bash).queryByRole('button', { name: t('console.permission.approve-once') }),
@@ -323,7 +323,7 @@ describe(
           listener({ requestId: item?.requestId, sessionId, outcome: 'aborted' });
       });
       await waitFor(() => {
-        expect(questions).toHaveTextContent(t('console.permission.aborted'));
+        expect(questions).toHaveTextContent(t('console.permission.closed.aborted'));
       });
     });
   },

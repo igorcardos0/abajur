@@ -45,7 +45,13 @@ import { UntrustedContent } from '@/components/untrusted/untrusted-content';
 import { formatClockSeconds, formatDuration } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
-import { TIMELINE_PAGE_SIZE, toolInputOf, toolOutputOf, type TimelineRow } from './model';
+import {
+  errorSummaryOf,
+  TIMELINE_PAGE_SIZE,
+  toolInputOf,
+  toolOutputOf,
+  type TimelineRow,
+} from './model';
 import { SectionEmpty } from './section-parts';
 
 // "Linha do tempo" (painel-agente.md section 6.1): one line per tool call, newest first, 50 at a time. Each line expands to
@@ -194,6 +200,8 @@ function TimelineItem({
   const tool = toSafeLabel(row.tool ?? '', 40);
   const input = open ? toolInputOf(row.start) : null;
   const output = open && row.end !== null ? toolOutputOf(row.end) : null;
+  // R29: the reason of an error shows without opening the row ("Erro em Bash: <resumo>").
+  const errorSummary = row.result === 'error' && !open ? errorSummaryOf(row.end) : null;
   return (
     <li
       aria-current={current ? 'true' : undefined}
@@ -239,6 +247,13 @@ function TimelineItem({
           </span>
         ) : null}
       </button>
+      {errorSummary !== null ? (
+        <div className="pb-2 pl-6 text-small text-feedback-danger-text">
+          <UntrustedContent origin={{ kind: 'tool-output', tool, agent: agentLabel }}>
+            <span className="line-clamp-2 break-words">{errorSummary}</span>
+          </UntrustedContent>
+        </div>
+      ) : null}
       {open ? (
         <div className="flex flex-col gap-2 pb-3 pl-6">
           {input === null && output === null ? (

@@ -26,13 +26,15 @@ import type { SceneCue } from '@escritorio/office-engine';
 import { boardLines } from './board';
 import { createMarkerBuilder } from './markers';
 import { stabilizeAgents, toAgentViews } from './project';
-import { toSceneState } from './scene-state';
+import { toScene } from './scene-state';
 import type {
   AgentView,
   IdleGap,
   SceneClock,
   SceneController,
   SceneControllerStatus,
+  SceneIds,
+  SceneRoster,
   SceneSummary,
   TimelineMarker,
 } from './types';
@@ -196,7 +198,14 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
   let dirty = true;
   let cached: SceneController | null = null;
   let previousAgents: readonly AgentView[] = [];
-  let previousScene = { signature: '', value: undefined as SceneController['engineState'] };
+  // The engine state, its id translation and its roster keep their identity while the signature does not change, so a
+  // 4-30 Hz tick does not re-render the scene host.
+  let previousScene: {
+    signature: string;
+    value: SceneController['engineState'];
+    ids: SceneIds | undefined;
+    roster: SceneRoster | undefined;
+  } = { signature: '', value: undefined, ids: undefined, roster: undefined };
   let slicedEvents: { index: number; value: readonly NormalizedEvent[] } = { index: -1, value: [] };
 
   const firstMs = (): number => eventMs[0] ?? 0;
@@ -286,7 +295,8 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
       from = { index: k * every, state: checkpoints[k] ?? createOfficeState() };
       if (index < from.index) from = { index: 0, state: checkpoints[0] ?? createOfficeState() };
     }
-    const state = from.index < index ? reduceMany(from.state, trusted(from.index, index)) : from.state;
+    const state =
+      from.index < index ? reduceMany(from.state, trusted(from.index, index)) : from.state;
     cursor = { index, state };
     return state;
   }
@@ -339,15 +349,15 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
     const view = events.length === 0 ? null : deriveSessionView(state, sessionId, nowEpoch);
 
     previousAgents = view === null ? [] : stabilizeAgents(previousAgents, toAgentViews(view));
-    let engineState = previousScene.value;
     if (view !== null) {
-      const next = toSceneState(view, { board, cues: cuesAt(nowEpoch) });
-      const signature = JSON.stringify(next);
+      const next = toScene(view, { board, cues: cuesAt(nowEpoch) });
+      // The ids are part of the signature: a new execution can take a desk without changing what the engine draws.
+      const signature = `${JSON.stringify(next.state)}|${JSON.stringify([...next.ids.toAgent])}`;
       if (signature !== previousScene.signature || signature.length > SIGNATURE_LIMIT) {
-        previousScene = { signature, value: next };
+        previousScene = { signature, value: next.state, ids: next.ids, roster: next.roster };
       }
-      engineState = previousScene.value;
     }
+    const { value: engineState, ids: sceneIds, roster: sceneRoster } = previousScene;
 
     if (slicedEvents.index !== index) slicedEvents = { index, value: events.slice(0, index) };
 
@@ -379,6 +389,8 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
       clock,
       events: slicedEvents.value,
       ...(engineState === undefined ? {} : { engineState }),
+      ...(sceneIds === undefined ? {} : { sceneIds }),
+      ...(sceneRoster === undefined ? {} : { sceneRoster }),
       summary: view === null ? EMPTY_SUMMARY : summaryOf(view),
       progress: { loaded: loadedCount, total: loadedAll ? loadedCount : null },
       problem,
@@ -592,7 +604,7 @@ export function createSceneStore(options: SceneStoreOptions): SceneStore {
     positionMs = 0;
     requestedMs = null;
     previousAgents = [];
-    previousScene = { signature: '', value: undefined };
+    previousScene = { signature: '', value: undefined, ids: undefined, roster: undefined };
     slicedEvents = { index: -1, value: [] };
   }
 

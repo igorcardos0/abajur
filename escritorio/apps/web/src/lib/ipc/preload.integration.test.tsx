@@ -170,6 +170,7 @@ describe('the default API over the simulated preload', () => {
       },
       interruptSession: () => Promise.resolve({ sessionId: hosted }),
       stopSession: () => Promise.resolve({ sessionId: hosted }),
+      resumeSession: () => Promise.resolve({ sessionId: hosted }),
       getHooksStatus: () => Promise.resolve(undefined),
       installHooks: () => Promise.resolve(undefined),
       uninstallHooks: () => Promise.resolve(undefined),

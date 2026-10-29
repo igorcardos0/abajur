@@ -15,6 +15,7 @@ import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { formatSince } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { UiPrefs } from '@/lib/prefs';
+import { repeatsLabel, sceneText } from '@/lib/scene/texts.scene';
 import type { AgentUiStatus, AgentView } from '@/lib/scene/types';
 
 // SceneList (RF-22; docs/design/ux/escritorio.md section 10, acessibilidade.md): the text alternative of the scene.
@@ -53,6 +54,14 @@ const IMPORTANT: ReadonlySet<AgentUiStatus> = new Set([
   'stopped',
 ]);
 
+/**
+ * Name shown for an agent: its label, except for a visitor, who is "Visitante" with the technical name beside it. The main
+ * thread without /techlead is the exception (FA-4): the core already calls it "Claude Códigos".
+ */
+function displayName(agent: AgentView, label: string): string {
+  return agent.isVisitor && agent.agentId !== null ? t('escritorio.visitor.label') : label;
+}
+
 function agentName(agent: AgentView): string {
   return agent.catalog?.name ?? agent.agentType ?? 'visitor';
 }
@@ -79,9 +88,7 @@ function RowContent({
       <div role="gridcell" className="flex min-w-0 items-center gap-2">
         {!dense ? <AgentPortrait agentName={agentName(agent)} label={label} decorative /> : null}
         <span className="min-w-0 truncate">
-          <span className="font-medium text-scene-list-row-text">
-            {agent.isVisitor ? t('escritorio.visitor.label') : label}
-          </span>
+          <span className="font-medium text-scene-list-row-text">{displayName(agent, label)}</span>
           {technical && (agent.isVisitor || technical !== label) ? (
             <>
               {' · '}
@@ -176,13 +183,13 @@ export function SceneList({
       const actionChanged = old.action !== agent.actionText;
       const important = statusChanged && IMPORTANT.has(agent.status);
       if (important || (announce === 'all' && (statusChanged || actionChanged))) {
+        const estado = statusLabel(agent.status);
+        const acao = agent.actionText ? toSafeLabel(agent.actionText, 80) : estado;
+        // FA-3: "TechLead (TechLead) trabalhando" repeats the name; the area is left out when it repeats the label.
         push(
-          t('escritorio.list.live.one', {
-            rotulo: label,
-            area,
-            estado: statusLabel(agent.status),
-            acao: agent.actionText ? toSafeLabel(agent.actionText, 80) : statusLabel(agent.status),
-          }),
+          repeatsLabel(label, area, agent.area)
+            ? sceneText('escritorio.list.live.one.no-area', { rotulo: label, estado, acao })
+            : t('escritorio.list.live.one', { rotulo: label, area, estado, acao }),
         );
       }
     }

@@ -86,157 +86,169 @@ function controlStateOf(
                   queued: 0,
                 },
               ],
+        sessionStoppedAt: null,
       },
     });
 }
 
 const panel = () => screen.findByRole('complementary', {}, { timeout: 8_000 });
 
-describe('AgentPanel: pause counter (the main is the source: getControlState, onControlState, onControlNotice)', {
-  timeout: 30_000,
-}, () => {
-  it('a pause that was already active when the panel opened shows the counter until pausedUntil (L-06)', async () => {
-    await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 300_000) });
-    const aside = await panel();
-    const timer = await within(aside).findByRole('timer');
-    expect(timer).toHaveAttribute('aria-live', 'off');
-    expect(timer).not.toHaveAttribute('data-warn');
-    expect(timer).toHaveTextContent(/Pausado · libera sozinho em 4 min \d+ s|Pausado · libera sozinho em 5 min 0 s/);
-    // "Retomar" is offered, not "Pausar".
-    expect(within(aside).getByRole('button', { name: /^Retomar / })).toBeInTheDocument();
-    expect(within(aside).queryByRole('button', { name: /^Pausar / })).toBeNull();
-  });
-
-  it('one minute before the end it warns, offers "Parar agente" and announces it once, assertively', async () => {
-    await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 55_000) });
-    const aside = await panel();
-    const timer = await within(aside).findByRole('timer');
-    expect(timer).toHaveAttribute('data-warn');
-    expect(timer).toHaveTextContent(
-      /A pausa libera sozinha em \d+ s\. Depois disso o agente segue\. Parar agora\?/,
-    );
-    expect(within(aside).getByRole('button', { name: t('painel.pause.stop') })).toBeInTheDocument();
-    expect(within(aside).getByRole('button', { name: /^Retomar / })).toBeInTheDocument();
-    const assertive = aside.querySelector('[aria-live="assertive"]');
-    expect(assertive?.textContent).toMatch(/A pausa libera sozinha em/);
-  });
-
-  it('"Parar agente" of the warning opens the same Windows confirmation as "Parar"', async () => {
-    await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 55_000) });
-    const aside = await panel();
-    await userEvent.click(
-      await within(aside).findByRole('button', { name: t('painel.pause.stop') }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/^Parar o /)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: t('confirm.cancel') }));
-  });
-
-  it('at the limit the pause frees itself: toast, the counter goes away (the local clock covers a late push)', async () => {
-    await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 1_500) });
-    const aside = await panel();
-    expect(await within(aside).findByRole('timer')).toBeInTheDocument();
-    expect(
-      await screen.findByText(t('painel.pause.released'), {}, { timeout: 6_000 }),
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(within(aside).queryByRole('timer')).not.toBeInTheDocument();
+describe(
+  'AgentPanel: pause counter (the main is the source: getControlState, onControlState, onControlNotice)',
+  {
+    timeout: 30_000,
+  },
+  () => {
+    it('a pause that was already active when the panel opened shows the counter until pausedUntil (L-06)', async () => {
+      await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 300_000) });
+      const aside = await panel();
+      const timer = await within(aside).findByRole('timer');
+      expect(timer).toHaveAttribute('aria-live', 'off');
+      expect(timer).not.toHaveAttribute('data-warn');
+      expect(timer).toHaveTextContent(
+        /Pausado · libera sozinho em 4 min \d+ s|Pausado · libera sozinho em 5 min 0 s/,
+      );
+      // "Retomar" is offered, not "Pausar".
+      expect(within(aside).getByRole('button', { name: /^Retomar / })).toBeInTheDocument();
+      expect(within(aside).queryByRole('button', { name: /^Pausar / })).toBeNull();
     });
-  });
 
-  it('the main frees the pause (onControlState running + onControlNotice pause_auto_released): the screen follows and says it once', async () => {
-    const state = pushChannel<{
-      sessionId: string;
-      agentId: string | null;
-      state: 'running' | 'paused' | 'stopped';
-      pausedUntil: string | null;
-    }>();
-    const notice = pushChannel<Parameters<Parameters<EscritorioApi['onControlNotice']>[0]>[0]>();
-    await mountLive(
-      {},
-      {
-        getControlState: controlStateOf(running.agentId, 'paused', 300_000),
-        onControlState: state.subscribe,
-        onControlNotice: notice.subscribe,
-      },
-    );
-    const aside = await panel();
-    expect(await within(aside).findByRole('timer')).toBeInTheDocument();
-    // The pause of ANOTHER agent changes nothing here.
-    act(() => {
-      state.emit({
-        sessionId: LIVE_SESSION,
-        agentId: 'outro-agente',
-        state: 'running',
-        pausedUntil: null,
+    it('one minute before the end it warns, offers "Parar agente" and announces it once, assertively', async () => {
+      await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 55_000) });
+      const aside = await panel();
+      const timer = await within(aside).findByRole('timer');
+      expect(timer).toHaveAttribute('data-warn');
+      expect(timer).toHaveTextContent(
+        /A pausa libera sozinha em \d+ s\. Depois disso o agente segue\. Parar agora\?/,
+      );
+      expect(
+        within(aside).getByRole('button', { name: t('painel.pause.stop') }),
+      ).toBeInTheDocument();
+      expect(within(aside).getByRole('button', { name: /^Retomar / })).toBeInTheDocument();
+      const assertive = aside.querySelector('[aria-live="assertive"]');
+      expect(assertive?.textContent).toMatch(/A pausa libera sozinha em/);
+    });
+
+    it('"Parar agente" of the warning opens the same Windows confirmation as "Parar"', async () => {
+      await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 55_000) });
+      const aside = await panel();
+      await userEvent.click(
+        await within(aside).findByRole('button', { name: t('painel.pause.stop') }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/^Parar o /)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: t('confirm.cancel') }));
+    });
+
+    it('at the limit the pause frees itself: toast, the counter goes away (the local clock covers a late push)', async () => {
+      await mountLive({}, { getControlState: controlStateOf(running.agentId, 'paused', 1_500) });
+      const aside = await panel();
+      expect(await within(aside).findByRole('timer')).toBeInTheDocument();
+      expect(
+        await screen.findByText(t('painel.pause.released'), {}, { timeout: 6_000 }),
+      ).toBeInTheDocument();
+      await waitFor(() => {
+        expect(within(aside).queryByRole('timer')).not.toBeInTheDocument();
       });
     });
-    expect(within(aside).getByRole('timer')).toBeInTheDocument();
-    act(() => {
-      state.emit({
+
+    it('the main frees the pause (onControlState running + onControlNotice pause_auto_released): the screen follows and says it once', async () => {
+      const state = pushChannel<{
+        sessionId: string;
+        agentId: string | null;
+        state: 'running' | 'paused' | 'stopped';
+        pausedUntil: string | null;
+      }>();
+      const notice = pushChannel<Parameters<Parameters<EscritorioApi['onControlNotice']>[0]>[0]>();
+      await mountLive(
+        {},
+        {
+          getControlState: controlStateOf(running.agentId, 'paused', 300_000),
+          onControlState: state.subscribe,
+          onControlNotice: notice.subscribe,
+        },
+      );
+      const aside = await panel();
+      expect(await within(aside).findByRole('timer')).toBeInTheDocument();
+      // The pause of ANOTHER agent changes nothing here.
+      act(() => {
+        state.emit({
+          sessionId: LIVE_SESSION,
+          agentId: 'outro-agente',
+          state: 'running',
+          pausedUntil: null,
+        });
+      });
+      expect(within(aside).getByRole('timer')).toBeInTheDocument();
+      act(() => {
+        state.emit({
+          sessionId: LIVE_SESSION,
+          agentId: running.agentId,
+          state: 'running',
+          pausedUntil: null,
+        });
+        notice.emit({
+          kind: 'pause_auto_released',
+          target: { sessionId: LIVE_SESSION, agentId: running.agentId },
+          at: new Date().toISOString(),
+          message: 'Pausa encerrada: liberado automaticamente.',
+        });
+      });
+      await waitFor(() => {
+        expect(within(aside).queryByRole('timer')).not.toBeInTheDocument();
+      });
+      // Said once even though the push and the notice both reported it: the toast and, for readers, the live region.
+      const said = await screen.findAllByText(t('painel.pause.released'));
+      expect(said.length).toBeGreaterThanOrEqual(1);
+      expect(said.length).toBeLessThanOrEqual(2);
+      // "Pausar" is back.
+      expect(within(aside).getByRole('button', { name: /^Pausar / })).toBeInTheDocument();
+    });
+
+    it('a pause made outside the panel (onControlState paused) shows the counter without any click here', async () => {
+      const state = pushChannel<{
+        sessionId: string;
+        agentId: string | null;
+        state: 'running' | 'paused' | 'stopped';
+        pausedUntil: string | null;
+      }>();
+      await mountLive({}, { onControlState: state.subscribe });
+      const aside = await panel();
+      expect(within(aside).queryByRole('timer')).toBeNull();
+      act(() => {
+        state.emit({
+          sessionId: LIVE_SESSION,
+          agentId: running.agentId,
+          state: 'paused',
+          pausedUntil: new Date(Date.now() + 200_000).toISOString(),
+        });
+      });
+      expect(await within(aside).findByRole('timer')).toBeInTheDocument();
+    });
+
+    it('with the real adapter: pausing through the API is followed by the panel, and a panel opened later reads it (getControlState)', async () => {
+      const view = await mountLive();
+      const aside = await panel();
+      expect(within(aside).queryByRole('timer')).toBeNull();
+      const paused = await view.api.pauseAgent({
         sessionId: LIVE_SESSION,
         agentId: running.agentId,
-        state: 'running',
-        pausedUntil: null,
       });
-      notice.emit({
-        kind: 'pause_auto_released',
-        target: { sessionId: LIVE_SESSION, agentId: running.agentId },
-        at: new Date().toISOString(),
-        message: 'Pausa encerrada: liberado automaticamente.',
-      });
+      expect(paused.ok).toBe(true);
+      expect(await within(aside).findByRole('timer')).toBeInTheDocument();
+      // Close everything and open the panel again: the pause comes from the main, not from the memory of the screen.
+      view.unmount();
+      resetControlStore();
+      const again = renderTree(
+        view.api,
+        <PanelHarness sessionId={LIVE_SESSION} agentType={running.agentType} />,
+      );
+      const second = await panel();
+      expect(await within(second).findByRole('timer')).toBeInTheDocument();
+      again.unmount();
     });
-    await waitFor(() => {
-      expect(within(aside).queryByRole('timer')).not.toBeInTheDocument();
-    });
-    // Said once even though the push and the notice both reported it: the toast and, for readers, the live region.
-    const said = await screen.findAllByText(t('painel.pause.released'));
-    expect(said.length).toBeGreaterThanOrEqual(1);
-    expect(said.length).toBeLessThanOrEqual(2);
-    // "Pausar" is back.
-    expect(within(aside).getByRole('button', { name: /^Pausar / })).toBeInTheDocument();
-  });
-
-  it('a pause made outside the panel (onControlState paused) shows the counter without any click here', async () => {
-    const state = pushChannel<{
-      sessionId: string;
-      agentId: string | null;
-      state: 'running' | 'paused' | 'stopped';
-      pausedUntil: string | null;
-    }>();
-    await mountLive({}, { onControlState: state.subscribe });
-    const aside = await panel();
-    expect(within(aside).queryByRole('timer')).toBeNull();
-    act(() => {
-      state.emit({
-        sessionId: LIVE_SESSION,
-        agentId: running.agentId,
-        state: 'paused',
-        pausedUntil: new Date(Date.now() + 200_000).toISOString(),
-      });
-    });
-    expect(await within(aside).findByRole('timer')).toBeInTheDocument();
-  });
-
-  it('with the real adapter: pausing through the API is followed by the panel, and a panel opened later reads it (getControlState)', async () => {
-    const view = await mountLive();
-    const aside = await panel();
-    expect(within(aside).queryByRole('timer')).toBeNull();
-    const paused = await view.api.pauseAgent({ sessionId: LIVE_SESSION, agentId: running.agentId });
-    expect(paused.ok).toBe(true);
-    expect(await within(aside).findByRole('timer')).toBeInTheDocument();
-    // Close everything and open the panel again: the pause comes from the main, not from the memory of the screen.
-    view.unmount();
-    resetControlStore();
-    const again = renderTree(
-      view.api,
-      <PanelHarness sessionId={LIVE_SESSION} agentType={running.agentType} />,
-    );
-    const second = await panel();
-    expect(await within(second).findByRole('timer')).toBeInTheDocument();
-    again.unmount();
-  });
-});
+  },
+);
 
 describe('AgentPanel: stopped and stopping', { timeout: 30_000 }, () => {
   it('a stopped agent shows "Parado. Ele não retoma sozinho." and no controls', async () => {
@@ -259,7 +271,8 @@ describe('AgentPanel: stopped and stopping', { timeout: 30_000 }, () => {
       {},
       {
         onControlState: state.subscribe,
-        stopAgent: () => Promise.resolve({ ok: true as const, data: { outcome: 'stopping' as const } }),
+        stopAgent: () =>
+          Promise.resolve({ ok: true as const, data: { outcome: 'stopping' as const } }),
       },
     );
     const aside = await panel();
@@ -277,7 +290,9 @@ describe('AgentPanel: stopped and stopping', { timeout: 30_000 }, () => {
       });
     });
     expect(await within(aside).findByText(t('painel.stop.done'))).toBeInTheDocument();
-    expect(within(aside).queryByRole('button', { name: /^(Mandar mensagem|Pausar|Parar) / })).toBeNull();
+    expect(
+      within(aside).queryByRole('button', { name: /^(Mandar mensagem|Pausar|Parar) / }),
+    ).toBeNull();
     expect(view.api).toBeDefined();
   });
 
@@ -285,20 +300,24 @@ describe('AgentPanel: stopped and stopping', { timeout: 30_000 }, () => {
     await mountLive(
       {},
       {
-        stopAgent: () => Promise.resolve({ ok: true as const, data: { outcome: 'stopped' as const } }),
+        stopAgent: () =>
+          Promise.resolve({ ok: true as const, data: { outcome: 'stopped' as const } }),
       },
     );
     const aside = await panel();
     await userEvent.click(within(aside).getByRole('button', { name: /^Parar / }));
     expect((await within(aside).findAllByText(t('painel.stop.done'))).length).toBeGreaterThan(0);
-    expect(within(aside).queryByRole('button', { name: /^(Mandar mensagem|Pausar|Parar) / })).toBeNull();
+    expect(
+      within(aside).queryByRole('button', { name: /^(Mandar mensagem|Pausar|Parar) / }),
+    ).toBeNull();
   });
 
   it('stopAgent answers "cancelled": nothing changes, no toast of failure, and the focus returns to "Parar"', async () => {
     await mountLive(
       {},
       {
-        stopAgent: () => Promise.resolve({ ok: true as const, data: { outcome: 'cancelled' as const } }),
+        stopAgent: () =>
+          Promise.resolve({ ok: true as const, data: { outcome: 'cancelled' as const } }),
       },
     );
     const aside = await panel();

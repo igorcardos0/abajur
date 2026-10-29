@@ -7,6 +7,9 @@ import {
   codePointLength,
   MAX_MESSAGE_CHARS,
   type HostedPermissionMode,
+  type ProjectKind,
+  type VideoFormat,
+  type VideoSource,
 } from '@escritorio/contracts';
 import { cn } from 'cn';
 
@@ -47,6 +50,9 @@ import { useEscritorio, useIpcQuery } from '@/lib/ipc';
 
 import { watchSessionArrival } from './session-arrival';
 import {
+  KIND_ORDER,
+  VIDEO_FORMAT_ORDER,
+  VIDEO_SOURCE_ORDER,
   needsPreflight,
   placeRefusal,
   validate,
@@ -86,6 +92,9 @@ export function NewProjectScreen() {
   const keyLoading = useDelayedFlag(keyStatus.status === 'loading');
   const apiKeyConfigured = keyStatus.status === 'ready' ? keyStatus.data.configured : null;
 
+  const [projectKind, setProjectKind] = useState<ProjectKind | null>(null);
+  const [videoFormat, setVideoFormat] = useState<VideoFormat | null>(null);
+  const [videoSource, setVideoSource] = useState<VideoSource | null>(null);
   const [folder, setFolder] = useState<FolderPick | null>(null);
   const [picking, setPicking] = useState(false);
   const [access, setAccess] = useState<AccessMode>('claude-login');
@@ -103,10 +112,12 @@ export function NewProjectScreen() {
   const linkReason = useLinkReadOnlyReason();
   const readOnly = linkReason !== null;
 
+  const kindGroup = useRef<HTMLDivElement>(null);
   const folderButton = useRef<HTMLButtonElement>(null);
   const accessGroup = useRef<HTMLDivElement>(null);
   const descriptionField = useRef<HTMLTextAreaElement>(null);
   const ids = {
+    kind: useId(),
     folder: useId(),
     access: useId(),
     description: useId(),
@@ -116,6 +127,9 @@ export function NewProjectScreen() {
   };
 
   const values: FormValues = {
+    projectKind,
+    videoFormat,
+    videoSource,
     folder,
     access,
     apiKeyConfigured,
@@ -201,7 +215,9 @@ export function NewProjectScreen() {
   const focusFirstInvalid = (): void => {
     const first = errors[0];
     if (first === undefined) return;
-    if (first.field === 'folder') folderButton.current?.focus();
+    if (first.field === 'kind')
+      kindGroup.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+    else if (first.field === 'folder') folderButton.current?.focus();
     else if (first.field === 'access')
       accessGroup.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
     else descriptionField.current?.focus();
@@ -209,7 +225,7 @@ export function NewProjectScreen() {
 
   const start = async (): Promise<void> => {
     setSubmitted(true);
-    if (errors.length > 0 || folder === null) {
+    if (errors.length > 0 || folder === null || projectKind === null) {
       window.setTimeout(focusFirstInvalid, 0);
       return;
     }
@@ -228,6 +244,11 @@ export function NewProjectScreen() {
         permissionMode: mode,
         description,
         loadProjectSettings: load,
+        // R29: the type goes to the TechLead (the main builds `/techlead [Tipo: …] <descrição>`).
+        projectKind,
+        ...(projectKind === 'video' && videoFormat !== null && videoSource !== null
+          ? { videoFormat, videoSource }
+          : {}),
       });
       if (!result.ok) {
         const placed = placeRefusal(result.error);
@@ -340,9 +361,92 @@ export function NewProjectScreen() {
 
           <div className="flex items-start gap-stack-lg">
             <div className="flex max-w-3xl min-w-0 flex-1 flex-col gap-stack-xl">
-              {/* 1 · Pasta */}
+              {/* 1 · Tipo de projeto (R29) */}
               <fieldset disabled={locked} className="flex flex-col gap-2 border-0 p-0">
-                <legend className="text-body-strong text-fg-strong">{`1 · ${t('novo.folder')}`}</legend>
+                <legend className="text-body-strong text-fg-strong">{`1 · ${t('novo.kind.legend')}`}</legend>
+                <RadioGroup
+                  ref={kindGroup}
+                  value={projectKind ?? ''}
+                  aria-label={t('novo.kind.legend')}
+                  aria-describedby={errorOf('kind') === null ? undefined : `${ids.kind}-error`}
+                  onValueChange={(value) => {
+                    const next = KIND_ORDER.find((k) => k === value);
+                    if (next !== undefined) setProjectKind(next);
+                  }}
+                  className="grid gap-2 sm:grid-cols-2"
+                >
+                  {KIND_ORDER.map((option) => (
+                    <RadioCard
+                      key={option}
+                      value={option}
+                      checked={projectKind === option}
+                      title={t(`novo.kind.${option}`)}
+                      help={t(`novo.kind.${option}.help`)}
+                    />
+                  ))}
+                </RadioGroup>
+                {projectKind === 'video' ? (
+                  <div className="mt-2 flex flex-col gap-3 rounded-card border border-card-border p-3">
+                    <div className="flex flex-col gap-2">
+                      <p className="text-small font-medium text-fg-strong">
+                        {t('novo.video.format.legend')}
+                      </p>
+                      <RadioGroup
+                        value={videoFormat ?? ''}
+                        aria-label={t('novo.video.format.legend')}
+                        onValueChange={(value) => {
+                          const next = VIDEO_FORMAT_ORDER.find((f) => f === value);
+                          if (next !== undefined) setVideoFormat(next);
+                        }}
+                        className="grid gap-2 sm:grid-cols-2"
+                      >
+                        {VIDEO_FORMAT_ORDER.map((option) => (
+                          <RadioCard
+                            key={option}
+                            value={option}
+                            checked={videoFormat === option}
+                            title={t(`novo.video.format.${option}`)}
+                          />
+                        ))}
+                      </RadioGroup>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <p className="text-small font-medium text-fg-strong">
+                        {t('novo.video.source.legend')}
+                      </p>
+                      <RadioGroup
+                        value={videoSource ?? ''}
+                        aria-label={t('novo.video.source.legend')}
+                        onValueChange={(value) => {
+                          const next = VIDEO_SOURCE_ORDER.find((f) => f === value);
+                          if (next !== undefined) setVideoSource(next);
+                        }}
+                        className="gap-2"
+                      >
+                        {VIDEO_SOURCE_ORDER.map((option) => (
+                          <RadioCard
+                            key={option}
+                            value={option}
+                            checked={videoSource === option}
+                            title={t(`novo.video.source.${option}`)}
+                          />
+                        ))}
+                      </RadioGroup>
+                    </div>
+                  </div>
+                ) : null}
+                {errorOf('kind') === null ? null : (
+                  <FieldMessage id={`${ids.kind}-error`}>
+                    {errorOf('kind') === 'video-missing'
+                      ? t('novo.video.required')
+                      : t('novo.kind.required')}
+                  </FieldMessage>
+                )}
+              </fieldset>
+
+              {/* 2 · Pasta */}
+              <fieldset disabled={locked} className="flex flex-col gap-2 border-0 p-0">
+                <legend className="text-body-strong text-fg-strong">{`2 · ${t('novo.folder')}`}</legend>
                 <div className="flex flex-wrap items-center gap-3">
                   <Button
                     ref={folderButton}
@@ -391,7 +495,7 @@ export function NewProjectScreen() {
 
               {/* 2 · Acesso */}
               <fieldset disabled={locked} className="flex flex-col gap-2 border-0 p-0">
-                <legend className="text-body-strong text-fg-strong">{`2 · ${t('novo.access')}`}</legend>
+                <legend className="text-body-strong text-fg-strong">{`3 · ${t('novo.access')}`}</legend>
                 <div ref={accessGroup}>
                   <RadioGroup
                     value={access}
@@ -449,7 +553,7 @@ export function NewProjectScreen() {
 
               {/* 3 · Modo de permissão */}
               <fieldset disabled={locked} className="flex flex-col gap-2 border-0 p-0">
-                <legend className="text-body-strong text-fg-strong">{`3 · ${t('novo.mode')}`}</legend>
+                <legend className="text-body-strong text-fg-strong">{`4 · ${t('novo.mode')}`}</legend>
                 <RadioGroup
                   value={mode}
                   aria-label={t('novo.mode')}
@@ -479,7 +583,7 @@ export function NewProjectScreen() {
 
               {/* 4 · Descrição */}
               <fieldset disabled={locked} className="flex flex-col gap-2 border-0 p-0">
-                <legend className="text-body-strong text-fg-strong">{`4 · ${t('novo.description')}`}</legend>
+                <legend className="text-body-strong text-fg-strong">{`5 · ${t('novo.description')}`}</legend>
                 <label htmlFor={ids.description} className="sr-only">
                   {t('novo.description')}
                 </label>

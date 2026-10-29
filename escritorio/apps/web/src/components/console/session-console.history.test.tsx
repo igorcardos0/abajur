@@ -190,7 +190,11 @@ describe('buildHistory: the cards of the past, from the events', () => {
   it('pairs each answer with its request, by tool use first and by tool and order otherwise', () => {
     const history = buildHistory(pastOf(S));
     expect(
-      history.items.map((i) => [i.interaction.toolName, i.resolution?.kind ?? null, i.interaction.kind]),
+      history.items.map((i) => [
+        i.interaction.toolName,
+        i.resolution?.kind ?? null,
+        i.interaction.kind,
+      ]),
     ).toEqual([
       ['AskUserQuestion', 'answered', 'question'],
       ['Bash', 'allow-once', 'permission'],
@@ -210,7 +214,10 @@ describe('buildHistory: the cards of the past, from the events', () => {
 
   it('an action that did not happen (cancelled, failed) leaves the request without an answer', () => {
     const events = [
-      observed(S, 'permission_request', { tool: 'Bash', payload: { tool_input: { command: 'ls' } } }),
+      observed(S, 'permission_request', {
+        tool: 'Bash',
+        payload: { tool_input: { command: 'ls' } },
+      }),
       action(S, 'approve_once', { tool: 'Bash', outcome: 'cancelled' }),
       action(S, 'approve_once', { tool: 'Bash', outcome: 'failed' }),
     ];
@@ -236,9 +243,13 @@ describe('buildHistory: the cards of the past, from the events', () => {
     const real = { ...historic.interaction, requestId: 'real', toolUseId: 'toolu_x' };
     expect(sameRequest(real, historic.interaction)).toBe(true);
     expect(sameRequest({ ...real, toolUseId: 'outro' }, historic.interaction)).toBe(true);
-    expect(sameRequest({ ...real, toolUseId: 'outro', toolName: 'Edit' }, historic.interaction)).toBe(false);
+    expect(
+      sameRequest({ ...real, toolUseId: 'outro', toolName: 'Edit' }, historic.interaction),
+    ).toBe(false);
     const later = new Date(Date.parse(real.createdAt) + 60_000).toISOString();
-    expect(sameRequest({ ...real, toolUseId: 'outro', createdAt: later }, historic.interaction)).toBe(false);
+    expect(
+      sameRequest({ ...real, toolUseId: 'outro', createdAt: later }, historic.interaction),
+    ).toBe(false);
   });
 });
 
@@ -248,13 +259,19 @@ describe('SessionConsole: app opened again', { timeout: 40_000 }, () => {
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(5);
     });
-    const cards = screen.getAllByRole('article') as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const cards = screen.getAllByRole('article') as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
     // In order of time, each one with the sentence of its end.
     expect(within(cards[0]).getByText(/^Respondido às \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(within(cards[1]).getByText(/^Aprovado uma vez às \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(within(cards[2]).getByText(/^Negado às \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(within(cards[3]).getByText(/^Plano aprovado às \d{2}:\d{2}$/)).toBeInTheDocument();
-    expect(within(cards[4]).getByText(t('console.permission.expired'))).toBeInTheDocument();
+    expect(within(cards[4]).getByText(t('console.permission.closed.expired'))).toBeInTheDocument();
     // None of them can be answered anymore.
     expect(screen.queryByRole('button', { name: t('console.permission.approve-once') })).toBeNull();
     // One note for the message, without its words.
@@ -276,7 +293,7 @@ describe('SessionConsole: app opened again', { timeout: 40_000 }, () => {
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(1);
     });
-    expect(screen.getByText(t('console.permission.expired'))).toBeInTheDocument();
+    expect(screen.getByText(t('console.permission.closed.expired'))).toBeInTheDocument();
     const createdAt = new Date().toISOString();
     act(() => {
       requests.emit({
@@ -293,10 +310,12 @@ describe('SessionConsole: app opened again', { timeout: 40_000 }, () => {
       });
     });
     await waitFor(() => {
-      expect(screen.queryByText(t('console.permission.expired'))).toBeNull();
+      expect(screen.queryByText(t('console.permission.closed.expired'))).toBeNull();
     });
     expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: t('console.permission.approve-once') })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: t('console.permission.approve-once') }),
+    ).toBeInTheDocument();
   });
 
   it('a session that ended says so on the request nobody answered', async () => {

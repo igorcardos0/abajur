@@ -115,6 +115,33 @@ export interface SceneSummary {
   };
 }
 
+/**
+ * Translation between the ids of the engine scene and the agent keys of the rest of the screen (list, panel, selection).
+ * Added by FE-A R29: every catalog agent owns a desk with the stable id `desk:<name>` whatever execution sits there, while
+ * visitors and second instances keep the core key.
+ */
+export interface SceneIds {
+  /** Agent key (core) → scene id. The live owner of a desk → `desk:<name>`; everybody else → its own key. */
+  readonly toScene: ReadonlyMap<string, string>;
+  /** Scene id → agent key (core). Only ids backed by a core agent: a synthetic sleeper has none. */
+  readonly toAgent: ReadonlyMap<string, string>;
+}
+
+export interface SceneRosterEntry {
+  /** Scene id. */
+  readonly key: string;
+  /** Catalog label for the team ("Editor e Roteirista"), the core label for a visitor ("Claude Códigos"). */
+  readonly label: string;
+}
+
+/** Who is awake in the scene (text alternative of the container, `aria-describedby`). Added by FE-A R29. */
+export interface SceneRoster {
+  /** Awake and present agents, in the order of the scene (the focus order). */
+  readonly awake: readonly SceneRosterEntry[];
+  /** Present agents asleep (synthetic sleepers included). */
+  readonly asleepCount: number;
+}
+
 export type SceneControllerStatus = 'loading' | 'ready' | 'empty' | 'error';
 
 export interface SceneController {
@@ -138,6 +165,10 @@ export interface SceneController {
   readonly oldVersion?: boolean;
   /** Added by B: the session is still running (replay may follow it: "Ir para o ao vivo"). */
   readonly sessionActive?: boolean;
+  /** Added by FE-A R29: ids of `engineState` ↔ agent keys. Missing (mocks) = the same ids on both sides. */
+  readonly sceneIds?: SceneIds;
+  /** Added by FE-A R29: who is awake in `engineState`, for the accessible description of the scene. */
+  readonly sceneRoster?: SceneRoster;
 }
 
 export interface SceneControllerOptions {

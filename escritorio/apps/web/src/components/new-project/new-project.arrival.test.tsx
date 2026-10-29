@@ -45,6 +45,7 @@ describe('Novo projeto: the session never shows up in time', { timeout: 30_000 }
       scenario: { folderPicks: ['loja'], hostedSessionIdLag: 60_000 },
     });
     mounted.push(view);
+    await userEvent.click(await screen.findByRole('radio', { name: t('novo.kind.site') }));
     await userEvent.click(await screen.findByRole('button', { name: t('novo.folder.pick') }));
     await screen.findByText('C:\\Users\\voce\\projetos\\loja');
     const field = screen.getByRole('textbox', { name: t('novo.description') });

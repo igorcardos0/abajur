@@ -3,10 +3,16 @@
 import {
   MAX_MESSAGE_CHARS,
   PERMISSIVE_PERMISSION_MODES,
+  PROJECT_KINDS,
+  VIDEO_FORMATS,
+  VIDEO_SOURCES,
   codePointLength,
   type HostedPermissionMode,
   type IpcOutput,
   type Problem,
+  type ProjectKind,
+  type VideoFormat,
+  type VideoSource,
 } from '@escritorio/contracts';
 
 export type AccessMode = 'claude-login' | 'api-key';
@@ -14,6 +20,11 @@ export type FolderPick = Extract<IpcOutput<'pickProjectFolder'>, { outcome: 'pic
 export type ProjectInspection = IpcOutput<'inspectProjectFolder'>;
 
 export interface FormValues {
+  /** R29: type of project (required to start). */
+  readonly projectKind: ProjectKind | null;
+  /** R29: format and starting point of a `video` project (both required for it). */
+  readonly videoFormat: VideoFormat | null;
+  readonly videoSource: VideoSource | null;
   readonly folder: FolderPick | null;
   readonly access: AccessMode;
   readonly apiKeyConfigured: boolean | null;
@@ -22,15 +33,32 @@ export interface FormValues {
   readonly loadProjectSettings: boolean;
 }
 
-export type FieldId = 'folder' | 'access' | 'description';
+export type FieldId = 'kind' | 'folder' | 'access' | 'description';
 export type FieldError =
-  'folder-missing' | 'key-missing' | 'description-required' | 'description-too-long';
+  | 'kind-missing'
+  | 'video-missing'
+  | 'folder-missing'
+  | 'key-missing'
+  | 'description-required'
+  | 'description-too-long';
+
+/** R29: the types of project of the form, in display order (the contract's PROJECT_KINDS). */
+export const KIND_ORDER: readonly ProjectKind[] = PROJECT_KINDS;
+export const VIDEO_FORMAT_ORDER: readonly VideoFormat[] = VIDEO_FORMATS;
+export const VIDEO_SOURCE_ORDER: readonly VideoSource[] = VIDEO_SOURCES;
 
 /** Everything that stops the form from being sent, in the order of the form (the first one gets the focus). */
 export function validate(
   values: FormValues,
 ): readonly { readonly field: FieldId; readonly error: FieldError }[] {
   const errors: { field: FieldId; error: FieldError }[] = [];
+  if (values.projectKind === null) errors.push({ field: 'kind', error: 'kind-missing' });
+  else if (
+    values.projectKind === 'video' &&
+    (values.videoFormat === null || values.videoSource === null)
+  ) {
+    errors.push({ field: 'kind', error: 'video-missing' });
+  }
   if (values.folder === null) errors.push({ field: 'folder', error: 'folder-missing' });
   if (values.access === 'api-key' && values.apiKeyConfigured === false) {
     errors.push({ field: 'access', error: 'key-missing' });

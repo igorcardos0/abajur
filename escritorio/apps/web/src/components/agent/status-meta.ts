@@ -79,6 +79,8 @@ export const AREA_SOFT: Record<AgentArea, string> = {
   seguranca:
     'border-area-seguranca-soft-border bg-area-seguranca-soft-bg text-area-seguranca-soft-text',
   mobile: 'border-area-mobile-soft-border bg-area-mobile-soft-bg text-area-mobile-soft-text',
+  video: 'border-area-video-soft-border bg-area-video-soft-bg text-area-video-soft-text',
+  social: 'border-area-social-soft-border bg-area-social-soft-bg text-area-social-soft-text',
 };
 
 export const AREA_SOLID: Record<AgentArea, string> = {
@@ -91,4 +93,6 @@ export const AREA_SOLID: Record<AgentArea, string> = {
   qa: 'border-transparent bg-area-qa-solid-bg text-area-qa-solid-text',
   seguranca: 'border-transparent bg-area-seguranca-solid-bg text-area-seguranca-solid-text',
   mobile: 'border-transparent bg-area-mobile-solid-bg text-area-mobile-solid-text',
+  video: 'border-transparent bg-area-video-solid-bg text-area-video-solid-text',
+  social: 'border-transparent bg-area-social-solid-bg text-area-social-solid-text',
 };

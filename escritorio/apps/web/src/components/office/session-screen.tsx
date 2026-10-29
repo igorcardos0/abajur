@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { toSafeLabel } from '@/components/untrusted/sanitize';
 import { isActive } from '@/components/building/building-model';
-import { sessionTitle } from '@/lib/format';
+import { formatClock, sessionTitle } from '@/lib/format';
 import { problemText } from '@/lib/format/problem';
 import { useNow } from '@/lib/format/use-now';
 import { t } from '@/lib/i18n';
@@ -29,6 +29,7 @@ import { useConnectionState, useEscritorio } from '@/lib/ipc';
 
 import { OfficeView } from './office-view';
 import { SessionHeader } from './session-header';
+import { SessionStoppedBanner } from './session-stopped-banner';
 import { useSessionSummary } from './use-session-summary';
 
 // SessionScreen (`/sessao/?id=&aba=`; docs/design/ux/escritorio.md): header with tabs, then the tab body.
@@ -41,7 +42,9 @@ export function SessionScreen() {
   const id = params.get('id');
   const tab = parseSessionTab(params.get('aba'));
   if (!id) return <SessionNotFound />;
-  return <SessionBody sessionId={id} requestedTab={tab} focusPending={params.get('foco') === 'pedido'} />;
+  return (
+    <SessionBody sessionId={id} requestedTab={tab} focusPending={params.get('foco') === 'pedido'} />
+  );
 }
 
 function SessionNotFound() {
@@ -168,10 +171,18 @@ function SessionBody({
         hosted={hosted}
         canStop={active}
         stopBlockedReason={stopBlockedReason}
+        stopLabel={t('escritorio.menu.stop-session.which', {
+          projeto: shownProject,
+          origem: hosted ? t('escritorio.origin.hosted') : t('escritorio.origin.external'),
+          hora: formatClock(Date.parse(session.startedAt)),
+        })}
         ended={!active}
         onStop={() => void stop()}
         onShortcuts={openShortcuts}
       />
+      {hosted ? null : (
+        <SessionStoppedBanner sessionId={sessionId} readOnly={readOnlyReason !== null} />
+      )}
       <TabsContent value="escritorio" className="min-h-0 flex-1">
         <OfficeView
           session={session}

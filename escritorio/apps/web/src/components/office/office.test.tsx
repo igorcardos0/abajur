@@ -234,7 +234,9 @@ describe('SessionScreen routing and tabs', () => {
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: 'Métricas da sessão' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Parar sessão' })).toBeInTheDocument();
+    expect(
+      within(menu).getByRole('menuitem', { name: /^Parar a sessão de .*iniciada às/ }),
+    ).toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitem', { name: 'Atalhos' }));
     expect(shell.openShortcuts).toHaveBeenCalled();
   });
@@ -276,7 +278,9 @@ describe('SessionScreen routing and tabs', () => {
     });
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Parar sessão' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: /^Parar a sessão de .*iniciada às/ }),
+    );
     expect(ipcState.api.stopSession).toHaveBeenCalledWith({ sessionId: 'sess-a' });
     expect(await screen.findByText('Muitas ações em pouco tempo')).toBeInTheDocument();
     expect(screen.getByText(/Espere alguns segundos/)).toBeInTheDocument();
@@ -292,7 +296,7 @@ describe('SessionScreen routing and tabs', () => {
     };
     renderScreen(<SessionScreen />);
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
-    const stop = await screen.findByRole('menuitem', { name: /Parar sessão/ });
+    const stop = await screen.findByRole('menuitem', { name: /Parar a sessão de/ });
     expect(stop).toHaveAttribute('aria-disabled', 'true');
     expect(stop).toHaveTextContent('fora do ar');
   });
@@ -905,7 +909,7 @@ describe('Office: states', () => {
     expect(within(hud).getByRole('link', { name: 'Rever' })).toBeInTheDocument();
     expect(within(hud).getByRole('link', { name: 'Métricas da sessão' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
-    expect(screen.queryByRole('menuitem', { name: 'Parar sessão' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Parar a sessão de/ })).toBeNull();
   });
 
   it('stopping: chip in the HUD and the stop item says why it is blocked', async () => {
@@ -918,7 +922,7 @@ describe('Office: states', () => {
     renderScreen(<SessionScreen />);
     expect(within(screen.getByRole('toolbar')).getByText('Parando…')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mais ações da sessão' }));
-    expect(await screen.findByRole('menuitem', { name: /Parar sessão/ })).toHaveTextContent(
+    expect(await screen.findByRole('menuitem', { name: /Parar a sessão de/ })).toHaveTextContent(
       'A sessão está parando.',
     );
   });

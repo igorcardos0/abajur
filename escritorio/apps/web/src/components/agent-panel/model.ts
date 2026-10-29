@@ -2,11 +2,12 @@
 // 60-character action phrase of the balloon dictionary, which is app text). The events come from the scene controller
 // (`controller.events`: the session up to the clock position, already masked by the main), so the same code serves the live
 // scene and the replay.
-import type {
-  JsonObject,
-  JsonValue,
-  NormalizedEvent,
-  UserActionEvent,
+import {
+  isJsonObject,
+  type JsonObject,
+  type JsonValue,
+  type NormalizedEvent,
+  type UserActionEvent,
 } from '@escritorio/contracts';
 import { balloonFor } from '@escritorio/core';
 
@@ -40,9 +41,33 @@ export function toolInputOf(event: NormalizedEvent): JsonObject | null {
 
 /** `payload.tool_response` of a tool event as display text (a string, or indented JSON), or `null`. */
 export function toolOutputOf(event: NormalizedEvent): string | null {
-  const response = event.payload.tool_response ?? event.payload.error;
-  if (response === undefined) return null;
-  return typeof response === 'string' ? response : JSON.stringify(response, null, 2);
+  // Hooks: `tool_response` (PostToolUse) or `error` (PostToolUseFailure). SDK (R29): the `tool_result` block, whose
+  // `content` is a string or a list of text blocks.
+  const block = event.payload.block;
+  const sdkContent = isJsonObject(block) ? block.content : undefined;
+  const response = event.payload.tool_response ?? event.payload.error ?? sdkContent;
+  if (response === undefined || response === null) return null;
+  if (typeof response === 'string') return response;
+  if (Array.isArray(response)) {
+    const texts = response
+      .map((part) => (isJsonObject(part) && typeof part.text === 'string' ? part.text : null))
+      .filter((text): text is string => text !== null);
+    if (texts.length > 0) return texts.join(String.fromCharCode(10));
+  }
+  return JSON.stringify(response, null, 2);
+}
+
+/** R29: the first line of a tool error, short, for the timeline row ("Erro em Bash: <resumo>"). */
+export function errorSummaryOf(event: NormalizedEvent | null, max = 160): string | null {
+  if (event?.kind !== 'tool_error') return null;
+  const output = toolOutputOf(event);
+  if (output === null) return null;
+  const line = output
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== '');
+  if (line === undefined) return null;
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
 // ---------------------------------------------------------------------------------------------- timeline
@@ -108,7 +133,15 @@ export function buildTimeline(agentEvents: readonly NormalizedEvent[]): Timeline
         const row = index === undefined ? undefined : rows[index];
         if (index !== undefined && row !== undefined) {
           const error = event.kind === 'tool_error';
-          const phrase = error ? phraseOf(event, true) : null;
+          // The SDK reports the error without the tool name: the phrase takes it from the start of the call (R29).
+          const phrase = error
+            ? phraseOf(
+                event.tool === undefined && row.tool !== null
+                  ? { ...event, tool: row.tool }
+                  : event,
+                true,
+              )
+            : null;
           rows[index] = {
             ...row,
             durationMs: event.duration_ms ?? null,

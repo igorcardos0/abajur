@@ -236,6 +236,17 @@ describe('pause, resume and stop', () => {
     });
   });
 
+  it('R29: an external session stopped as a whole shows sessionStoppedAt and can be resumed', async () => {
+    const { api } = make();
+    await api.fixture.ready();
+    expect(await ok(api.resumeSession({ sessionId: LIVE }))).toEqual({ outcome: 'not_stopped' });
+    expect((await ok(api.getControlState({ sessionId: LIVE }))).sessionStoppedAt).toBeNull();
+    expect(await ok(api.stopSession({ sessionId: LIVE }))).toEqual({ outcome: 'stopped' });
+    expect((await ok(api.getControlState({ sessionId: LIVE }))).sessionStoppedAt).not.toBeNull();
+    expect(await ok(api.resumeSession({ sessionId: LIVE }))).toEqual({ outcome: 'resumed' });
+    expect((await ok(api.getControlState({ sessionId: LIVE }))).sessionStoppedAt).toBeNull();
+  });
+
   it('stopping a session stops the playback; a second stop and an ended session say it is not active', async () => {
     const { api, clock } = make();
     await api.fixture.ready();

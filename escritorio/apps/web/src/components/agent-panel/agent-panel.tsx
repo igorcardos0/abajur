@@ -49,6 +49,7 @@ import { PauseCounter, WARN_BEFORE_MS, remainingMs } from './pause-counter';
 import { ReportSection } from './report-section';
 import { SectionLoading } from './section-parts';
 import { TaskSection } from './task-section';
+import { AgentIntro } from './agent-intro';
 import { TimelineSection } from './timeline-section';
 import { TrailSection, visibleTrail } from './trail-section';
 import { useAgentControls } from './use-agent-controls';
@@ -337,6 +338,9 @@ function PanelBody({
             <X aria-hidden="true" />
           </Button>
         </header>
+
+        {/* R29: who the agent is and how to use it (the guide comes from the agent file of the team). */}
+        <AgentIntro agent={agent} />
 
         {gate.kind === 'readonly' ? (
           <p className="text-small text-fg-secondary">{t('replay.panel.readonly')}</p>

@@ -22,7 +22,9 @@ import {
   MAX_ANSWER_CHARS,
   MAX_NOTES_CHARS,
   buildAnswers,
+  delegatedAnswers,
   draftProblem,
+  recommendedAnswers,
   formComplete,
   type PendingInteraction,
   type QuestionDraft,
@@ -280,6 +282,9 @@ export function QuestionCard({
   const guard = useApproveGuard({ card: wrapper, actions }, pending && !frozen, item.epoch);
   const complete = formComplete(questions, drafts);
   const locked = !pending || frozen || busy || guard !== 'ready' || !complete;
+  // R29: the two shortcuts answer every question at once, so they do not wait for the form to be complete.
+  const shortcutLocked = !pending || frozen || busy || guard !== 'ready';
+  const shortcutHelpId = useId();
 
   useEffect(() => {
     if (resolution !== null && answeredHere.current) {
@@ -294,6 +299,15 @@ export function QuestionCard({
     answeredHere.current = true;
     const { answers, annotations } = buildAnswers(questions, drafts);
     const result = await onSubmit(answers, annotations);
+    setBusy(false);
+    if (result !== 'done') answeredHere.current = false;
+  };
+
+  const answerAll = async (answers: Record<string, string>): Promise<void> => {
+    if (shortcutLocked || questions.length === 0) return;
+    setBusy(true);
+    answeredHere.current = true;
+    const result = await onSubmit(answers, {});
     setBusy(false);
     if (result !== 'done') answeredHere.current = false;
   };
@@ -336,6 +350,40 @@ export function QuestionCard({
                 {reasonText}
               </p>
             )}
+            <p id={shortcutHelpId} className="sr-only">
+              {t('console.question.accept-recommended.help')}{' '}
+              {t('console.question.let-agent-decide.help')}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={shortcutLocked ? true : undefined}
+                aria-describedby={shortcutHelpId}
+                title={t('console.question.let-agent-decide.help')}
+                onClick={() => {
+                  void answerAll(
+                    delegatedAnswers(questions, t('console.question.let-agent-decide.answer')),
+                  );
+                }}
+              >
+                {t('console.question.let-agent-decide')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-disabled={shortcutLocked ? true : undefined}
+                aria-describedby={shortcutHelpId}
+                title={t('console.question.accept-recommended.help')}
+                onClick={() => {
+                  void answerAll(recommendedAnswers(questions));
+                }}
+              >
+                {t('console.question.accept-recommended')}
+              </Button>
+            </div>
             <Button
               type="button"
               size="sm"
