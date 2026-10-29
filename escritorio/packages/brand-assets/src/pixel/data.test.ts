@@ -52,7 +52,7 @@ describe('palette', () => {
     }
   });
 
-  it('has the scene-only ramps: skin ≥ 6 tones × 4 steps, hair ≥ 10 colors × 3 steps, total ≤ 160', () => {
+  it('has the scene-only ramps: skin ≥ 6 tones × 4 steps, hair ≥ 10 colors × 3 steps, total ≤ 176', () => {
     expect(Object.keys(paletteData.ramps.skin).length).toBeGreaterThanOrEqual(6);
     expect(Object.keys(paletteData.ramps.hair).length).toBeGreaterThanOrEqual(10);
     for (const r of Object.values(paletteData.ramps.skin))
@@ -60,7 +60,8 @@ describe('palette', () => {
     for (const r of Object.values(paletteData.ramps.hair)) expect(r).toHaveLength(3);
     for (const c of paletteData.colors.filter((x) => x.group !== 'brand'))
       expect(c.oklch).toHaveLength(3);
-    expect(paletteData.colors.length).toBeLessThanOrEqual(160);
+    // 160 until R29; +16 for the ramps of the two areas added on 2026-10-29 (video and social, 4 steps each, plus margin).
+    expect(paletteData.colors.length).toBeLessThanOrEqual(176);
     expect(new Set(paletteData.colors.map((c) => c.id)).size).toBe(paletteData.colors.length);
     expect(new Set(paletteData.colors.map((c) => c.hex)).has('#000000')).toBe(false);
     expect(new Set(paletteData.colors.map((c) => c.hex)).has('#ffffff')).toBe(false);

@@ -15,7 +15,7 @@ import type {
 export type { AnimId, AreaId, Dir, LayoutFile, LightingMode, Role, StatusId };
 
 /** Version of this contract (semver). Also exported as the runtime constant `OFFICE_API_VERSION`. */
-export type OfficeApiVersion = '1.1.0';
+export type OfficeApiVersion = '1.2.0';
 
 // ---------------------------------------------------------------------------------------------------------
 // Input: the view model (SceneState). The engine never reads the core reducer; apps/web maps it.
@@ -65,6 +65,19 @@ export interface SceneAgent {
   readonly balloon?: SceneBalloon | null;
   /** Latest pending delivery; keep it in the state until the agent leaves (the engine dedups by id). */
   readonly delivery?: SceneDelivery | null;
+  /**
+   * 1.2.0 (R29): asleep. The host sends the whole team all the time (one desk owner per catalog name) and marks
+   * `asleep: true` everyone without a live instance in an active state. Default false. The engine then:
+   * - spawns it directly at its place, even in a non-instant update (no walk through the door, no `arrived`);
+   * - at a seated place plays `sleep` whatever `activity` says, with the floating "Zzz" (one still "z" with reduced
+   *   motion); at a standing place it stands `idle` (no "Zzz"). Walking (a delivery, the way back) animates as usual;
+   * - never shows its balloon, needs-you halo or pointer hover ring; its CRT is off; it does not join celebrations;
+   * - makes it NOT interactive: pointer click and double click go through it (to an awake agent behind it, the board
+   *   or the empty floor), the hand cursor never shows over it, `focusNext` / `focusToward` skip it. The pointer hover
+   *   still emits `hover` with `asleep: true` (the host shows a tooltip with the name only);
+   * - still accepts `select(id)` / `hover(id)` from the API (a list row shows where the agent sits).
+   */
+  readonly asleep?: boolean;
 }
 
 export interface SceneCue {
@@ -179,6 +192,11 @@ export interface OfficeOptions {
   readonly deterministic?: DeterministicOptions;
   /** Office layout (default: the kit's office-default.json). */
   readonly layout?: LayoutFile;
+  /**
+   * 1.2.0 (R29): name badges over the agents ("Esconder os nomes" / "Mostrar os nomes"). Default true. With false, only
+   * the selected agent and the hovered one (pointer or `hover(id)`) show their badge.
+   */
+  readonly showNames?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -209,8 +227,16 @@ export interface OfficeEvents {
   select: { readonly agentId: string | null; readonly source: SelectSource };
   /** Double click on an agent (the host opens the panel / follows). */
   activate: { readonly agentId: string };
-  /** Pointer hover (for the HTML tooltip). `box` is the agent's sprite box. */
-  hover: { readonly agentId: string | null; readonly box: ScreenBox | null };
+  /**
+   * Pointer hover (for the HTML tooltip). `box` is the agent's sprite box. 1.2.0: `asleep` tells the host the agent
+   * under the pointer is asleep (tooltip with the name only, no action); false when `agentId` is null. An awake agent
+   * wins over an asleep one under the same pointer.
+   */
+  hover: {
+    readonly agentId: string | null;
+    readonly box: ScreenBox | null;
+    readonly asleep: boolean;
+  };
   /** Click on the wall board (opens the board popover, RF-11). */
   board: Record<string, never>;
   camera: CameraState;
@@ -307,6 +333,8 @@ export interface Office {
   /** Replay speed 0.5–16 (time of the choreography). Above 2×, only `ui` sounds play. */
   setTimeScale(scale: number): void;
   setInsets(insets: Insets): void;
+  /** 1.2.0 (R29): name badges on/off ("Esconder os nomes"). Same rule as `OfficeOptions.showNames`. */
+  setShowNames(show: boolean): void;
   /** Forces a size check (the engine also observes `resizeTo`). */
   resize(): void;
 

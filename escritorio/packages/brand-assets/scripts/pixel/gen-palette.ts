@@ -128,6 +128,8 @@ for (const area of [
   'qa',
   'seguranca',
   'mobile',
+  'video',
+  'social',
 ]) {
   for (const step of ['300', '400', '600', '700']) tokens.add(`area.${area}.${step}`);
 }

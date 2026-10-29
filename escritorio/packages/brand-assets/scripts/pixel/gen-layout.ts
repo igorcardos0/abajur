@@ -1,5 +1,6 @@
-// Generates pixel/layout/office-default.json: the default office (28 × 27 tiles) with the TechLead room,
-// 8 islands of 4 desks (one per area: lead + 3 subs), the door, the visitors' area and the board.
+// Generates pixel/layout/office-default.json: the default office (28 × 31 tiles) with the TechLead room,
+// 10 islands of 4 desks (one per area: lead + 3 subs; the Video and Social Media islands, added in R29, sit in their own
+// carpeted rooms at the front), the door, the visitors' area and the board.
 // The walkable mask is derived from the blocking footprints (rule in docs/design/pixel-art.md §8).
 // Usage: node scripts/pixel/gen-layout.ts
 
@@ -7,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { pkgPath, writeJson } from '../lib/io.ts';
 
 const W = 28;
-const H = 27;
+const H = 31;
 
 interface Obj {
   id: string;
@@ -47,14 +48,18 @@ const add = (o: Obj) => {
   return o.id;
 };
 
-// Floor: carpet in the TechLead room, wood elsewhere (3 plank variants spread without repeating neighbors).
+// Floor: carpet in the TechLead room and in the Video and Social Media rooms, wood elsewhere (3 plank variants spread
+// without repeating neighbors).
 const TL_ROOM = { x0: 0, y0: 0, x1: 10, y1: 8 };
+const VIDEO_ROOM = { x0: 15, y0: 23, x1: 21, y1: 31 };
+const SOCIAL_ROOM = { x0: 22, y0: 23, x1: 28, y1: 31 };
+const CARPET_ROOMS = [TL_ROOM, VIDEO_ROOM, SOCIAL_ROOM];
 const floor: string[] = [];
 for (let y = 0; y < H; y++) {
   let row = '';
   for (let x = 0; x < W; x++) {
-    const inTl = x >= TL_ROOM.x0 && x < TL_ROOM.x1 && y >= TL_ROOM.y0 && y < TL_ROOM.y1;
-    row += inTl ? 't' : ('abc'[(x * 2 + y + ((x * 7 + y * 3) % 5 === 0 ? 1 : 0)) % 3] ?? 'a');
+    const carpet = CARPET_ROOMS.some((r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1);
+    row += carpet ? 't' : ('abc'[(x * 2 + y + ((x * 7 + y * 3) % 5 === 0 ? 1 : 0)) % 3] ?? 'a');
   }
   floor.push(row);
 }
@@ -132,26 +137,42 @@ add({ id: 'plant-aisle-2', object: 'plant-tall', x: 14, y: 15, face: 'default' }
 add({ id: 'plant-aisle-3', object: 'plant-bush', x: 21, y: 15, face: 'default' });
 add({ id: 'plant-aisle-4', object: 'plant-tall', x: 21, y: 8, face: 'default' });
 add({ id: 'plant-aisle-5', object: 'plant-bush', x: 13, y: 22, face: 'default' });
-add({ id: 'plant-aisle-6', object: 'plant-tall', x: 20, y: 24, face: 'default' });
-add({ id: 'plant-aisle-7', object: 'plant-bush', x: 17, y: 24, face: 'default' });
+add({ id: 'plant-aisle-6', object: 'plant-tall', x: 21, y: 21, face: 'default' });
 
 // Front decoration.
-add({ id: 'plant-front-1', object: 'plant-bush', x: 27, y: 26, face: 'default' });
-add({ id: 'plant-front-2', object: 'plant-tall', x: 15, y: 26, face: 'default' });
+add({ id: 'plant-front-1', object: 'plant-bush', x: 27, y: 23, face: 'default' });
+add({ id: 'plant-front-2', object: 'plant-tall', x: 15, y: 23, face: 'default' });
 add({ id: 'plant-front-3', object: 'plant-bush', x: 27, y: 13, face: 'default' });
+add({ id: 'plant-front-4', object: 'plant-tall', x: 12, y: 30, face: 'default' });
+add({ id: 'plant-front-5', object: 'plant-bush', x: 8, y: 29, face: 'default' });
+
+// Video room (R29): two cameras on tripods and a studio light pointed at the island.
+add({ id: 'camera-video-1', object: 'tripod-camera', x: 16, y: 29, face: 'default' });
+add({ id: 'camera-video-2', object: 'tripod-camera', x: 19, y: 29, face: 'default' });
+add({ id: 'light-video', object: 'ring-light', x: 20, y: 24, face: 'default', state: 'on' });
+add({ id: 'shelf-video', object: 'bookshelf', x: 15, y: 27, face: 'SE', state: 'a' });
+
+// Social Media room (R29): ring lights for the photos, a plant and a shelf of props.
+add({ id: 'light-social-1', object: 'ring-light', x: 23, y: 29, face: 'default', state: 'on' });
+add({ id: 'light-social-2', object: 'ring-light', x: 26, y: 29, face: 'default', state: 'on' });
+add({ id: 'plant-social', object: 'plant-bush', x: 22, y: 30, face: 'default' });
+add({ id: 'shelf-social', object: 'bookshelf', x: 22, y: 26, face: 'SE', state: 'b' });
 
 // Islands: one per area, lead + 3 subs.
 const AREAS_ROW1 = ['frontend', 'backend', 'dados', 'infra'];
 const AREAS_ROW2 = ['design', 'qa', 'seguranca', 'mobile'];
+// Row 3 (R29): the Video and Social Media rooms, under the 3rd and 4th columns (the visitors' area keeps the 1st two).
+const AREAS_ROW3 = ['', '', 'video', 'social'];
 const ISLAND_X = [2, 9, 16, 23];
-const ISLAND_Y = [10, 17];
+const ISLAND_Y = [10, 17, 24];
 const seats: Record<string, unknown> = {};
 const deliver: Record<string, { x: number; y: number; dir: Dir }> = {};
 const islands: Record<string, { x: number; y: number; lead: string }> = {};
 
 const team = Object.entries(recipes.agents);
-for (const [row, areas] of [AREAS_ROW1, AREAS_ROW2].entries()) {
+for (const [row, areas] of [AREAS_ROW1, AREAS_ROW2, AREAS_ROW3].entries()) {
   for (const [col, area] of areas.entries()) {
+    if (area === '') continue;
     const ix = ISLAND_X[col] ?? 0;
     const iy = ISLAND_Y[row] ?? 0;
     const members = team.filter(([, r]) => r.area === area);

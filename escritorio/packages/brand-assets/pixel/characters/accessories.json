@@ -449,6 +449,217 @@
           }
         }
       }
+    },
+    "beret": {
+      "label": "Boina de diretor",
+      "layer": "head",
+      "group": "hat",
+      "silhouette": true,
+      "incompatibleHair": ["afro", "bun", "quiff"],
+      "legend": {
+        "b": "neutral.800",
+        "B": "neutral.900",
+        "l": "neutral.600",
+        "p": "neutral.700"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -2,
+            "y": -4,
+            "rows": [
+              "........pp.....",
+              ".....bbbbbbb...",
+              "...bbbbbbbblll.",
+              ".bbbbbbbbbbbbll",
+              "bbbbbbbbbbbbbbb",
+              "bBbbbbbbbbbbbB.",
+              "BBBBBBBBBBBBB..",
+              ".BBB..........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -2,
+            "y": -4,
+            "rows": [
+              ".......pp......",
+              "....bbbbbbbb...",
+              "..bbbllbbbbbbb.",
+              ".bbblllbbbbbbbb",
+              "bbbbbbbbbbbbbbb",
+              "bBbbbbbbbbbbbBb",
+              "BBBBBBBBBBBBBBB",
+              ".BBB..........."
+            ]
+          }
+        }
+      }
+    },
+    "headset": {
+      "label": "Fone com microfone",
+      "layer": "head",
+      "group": "ears",
+      "silhouette": true,
+      "legend": {
+        "k": "neutral.700",
+        "K": "neutral.800",
+        "m": "neutral.500",
+        "n": "neutral.600",
+        "r": "primary.300"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              "....kkkkk.....",
+              "..kk.....kk...",
+              ".k.........k..",
+              "k............k",
+              "k.............",
+              "k.............",
+              "k.............",
+              ".kk...........",
+              ".KmK..........",
+              ".KmK..........",
+              "..Kn..........",
+              "....nnnr......"
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -1,
+            "y": -2,
+            "rows": [
+              ".....kkkk.....",
+              "...kk....kk...",
+              "..k........k..",
+              ".k..........k.",
+              ".k..........k.",
+              ".k..........k.",
+              ".kk.........k.",
+              "KmK........kk.",
+              "KmK...........",
+              ".Kn...........",
+              "..nn.........."
+            ]
+          }
+        }
+      }
+    },
+    "studio-headphones": {
+      "label": "Fone de estúdio",
+      "layer": "head",
+      "group": "ears",
+      "silhouette": true,
+      "legend": {
+        "k": "neutral.800",
+        "K": "neutral.900",
+        "l": "neutral.600",
+        "c": "neutral.500",
+        "g": "phosphor.400"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": -2,
+            "y": -3,
+            "rows": [
+              ".....kkkkkk.....",
+              "...kkllllllkk...",
+              "..kll......lkk..",
+              ".kl..........kk.",
+              ".kl...........k.",
+              ".kl.............",
+              "kkkkk...........",
+              "kKKKck..........",
+              "kKggck..........",
+              "kKggck..........",
+              "kKKKck..........",
+              "kKKKck..........",
+              ".kkkk..........."
+            ]
+          }
+        },
+        "back": {
+          "over": {
+            "x": -2,
+            "y": -3,
+            "rows": [
+              "......kkkk......",
+              "...kkllllllkk...",
+              "..kll......llk..",
+              ".kl..........lk.",
+              ".kl..........lk.",
+              ".kl..........lk.",
+              "kkkkk......kkkkk",
+              "kcKKk......kKKck",
+              "kcggk......kggck",
+              "kcggk......kggck",
+              "kcKKk......kKKck",
+              "kcKKk......kKKck",
+              ".kkkk......kkkk."
+            ]
+          }
+        }
+      }
+    },
+    "glasses-bold": {
+      "label": "Óculos de armação colorida",
+      "layer": "eyewear",
+      "group": "eyes",
+      "silhouette": false,
+      "legend": {
+        "g": "primary.400",
+        "G": "primary.600"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 4,
+            "y": 5,
+            "rows": [".ggggggg", "Gg..g..g", ".g..g..g", "..gg.gg."]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 10,
+            "y": 6,
+            "rows": ["gg", "G."]
+          }
+        }
+      }
+    },
+    "stylus": {
+      "label": "Caneta atrás da orelha",
+      "layer": "eyewear",
+      "group": "ears",
+      "silhouette": false,
+      "legend": {
+        "p": "night.300",
+        "P": "night.500",
+        "t": "neutral.200"
+      },
+      "views": {
+        "front": {
+          "over": {
+            "x": 1,
+            "y": 2,
+            "rows": ["t..", "pP.", ".pP", "..p"]
+          }
+        },
+        "back": {
+          "over": {
+            "x": 9,
+            "y": 2,
+            "rows": ["..t", ".Pp", "Pp.", "p.."]
+          }
+        }
+      }
     }
   }
 }

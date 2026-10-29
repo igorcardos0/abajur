@@ -139,7 +139,9 @@ export const BRAND_FAMILIES: readonly FamilySpec[] = [
 ];
 
 /**
- * The 9 areas. Hues ~40° apart and a lightness shift per family (found by a search that maximizes the smallest
+ * The 11 areas. Hues ~40° apart (video and social, added in R29, sit in the lime gap between qa and backend and in the
+ * blue gap between dados and infra, with their own lightness shift) and a lightness shift per family (found by a search
+ * that maximizes the smallest
  * OKLab ΔE under normal vision and under protanopia, deuteranopia and tritanopia simulations).
  */
 export const AREAS: readonly FamilySpec[] = [
@@ -164,6 +166,20 @@ export const AREAS: readonly FamilySpec[] = [
     description: 'Segurança: lavanda-violeta.',
   },
   { id: 'mobile', hue: 192, chroma: 0.14, lShift: 0.07, description: 'Mobile: verde-água.' },
+  {
+    id: 'video',
+    hue: 128,
+    chroma: 0.15,
+    lShift: 0.1,
+    description: 'Vídeo: verde-lima (o fundo de chroma key do estúdio).',
+  },
+  {
+    id: 'social',
+    hue: 252,
+    chroma: 0.15,
+    lShift: 0.08,
+    description: 'Mídia Social: azul-royal (o feed).',
+  },
 ];
 
 /** The 8 agent states (ids fixed by the product). Same search as the areas, with the product rules as constraints. */

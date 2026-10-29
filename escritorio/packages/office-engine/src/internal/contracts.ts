@@ -45,7 +45,12 @@ export type Project = (x: number, y: number) => { readonly x: number; readonly y
 export interface SimFrameOptions {
   /** Current integer camera zoom (badge visibility at 1×). */
   readonly zoom: number;
+  /** API 1.2.0 `showNames` (default true). False: badges only on the selected and the hovered agent. */
+  readonly showNames?: boolean;
 }
+
+/** Where a hover comes from: the pointer over the canvas, or `office.hover(id)` (a list row). */
+export type HoverSource = 'pointer' | 'api';
 
 export interface Simulation {
   /** Applies the view model (API.md §2). Diffing, dedup of deliveries/cues and seat allocation happen here. */
@@ -56,7 +61,10 @@ export interface Simulation {
    * the call is still valid.
    */
   step(dtMs: number): readonly SimEvent[];
-  /** Snapshot for the renderer. Must be cheap (called every frame); may reuse objects between calls. */
+  /**
+   * Snapshot for the renderer. Must be cheap (called every frame) and allocates nothing per agent: the frame, the
+   * actor views and their balloons are the same objects from call to call (valid until the next call).
+   */
   frame(opts: SimFrameOptions): SimFrame;
 
   setReducedMotion(reduced: boolean): void;
@@ -64,14 +72,21 @@ export interface Simulation {
 
   select(agentId: string | null): void;
   getSelection(): string | null;
-  hover(agentId: string | null): void;
+  /**
+   * Hovered agent (default source "api"). A pointer hover of an asleep agent shows its badge but no ring (API 1.2.0:
+   * sleepers are not interactive); a hover from the API (list row) shows the ring on anybody.
+   */
+  hover(agentId: string | null, source?: HoverSource): void;
   getHover(): string | null;
 
-  /** Ids of the agents currently drawn, in the order of `state.agents` (focus order). */
+  /** Ids of the AWAKE agents currently drawn, in the order of `state.agents` (focus order; sleepers are skipped). */
   focusOrder(): readonly string[];
-  /** Next/previous drawn agent from the selection in focus order (null at the end). Does not select. */
+  /**
+   * Next/previous awake drawn agent from the selection in the order of `state.agents` (null at the end). From an
+   * asleep selection (set through the list), the next awake one after it. Does not select.
+   */
   nextInOrder(step: 1 | -1): string | null;
-  /** Nearest drawn agent in a screen direction from the selection (or from the screen center). Does not select. */
+  /** Nearest awake drawn agent in a screen direction from the selection (or the first in focus order). Does not select. */
   nearestToward(direction: 'up' | 'down' | 'left' | 'right', project: Project): string | null;
   /** Continuous world position of an agent's feet (tiles), or null when not drawn. */
   positionOf(agentId: string): { readonly x: number; readonly y: number } | null;
@@ -111,13 +126,19 @@ export interface ActorView {
   readonly badge: boolean;
   /** At most one balloon after the display rules (max visible, min/max duration, thought rule). */
   readonly balloon: SimBalloon | null;
+  /** Ring on the floor. A sleeper hovered by the pointer gets none (API 1.2.0); selection and API hover still show. */
   readonly ring: 'none' | 'hover' | 'selected';
   /** needs-you halo alpha (0 = none; pulse 1 → 0.6 in 1.6 s; fixed with reduced motion). */
   readonly halo: number;
-  /** "Zzz" frame (sleep) or null. */
+  /** "Zzz" frame (at the place, playing `sleep`) or null. */
   readonly zzz: number | null;
   /** 0–1: fade while crossing the door (optional; 1 = opaque). */
   readonly alpha: number;
+  /**
+   * API 1.2.0: asleep (`SceneAgent.asleep`). Not interactive: the pointer clicks go through it and the hand cursor
+   * never shows over it. Always filled by the simulation; optional for frames built by hand (visual test plan).
+   */
+  readonly asleep?: boolean;
 }
 
 export interface SimFrame {

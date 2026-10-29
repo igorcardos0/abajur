@@ -9,4 +9,4 @@ exports[`determinism > composes the same bytes twice (pure, no hidden state) and
 ]
 `;
 
-exports[`determinism > composes the same bytes twice (pure, no hidden state) and pins the hashes of key frames 2`] = `"c5f9364d"`;
+exports[`determinism > composes the same bytes twice (pure, no hidden state) and pins the hashes of key frames 2`] = `"109a7fa8"`;

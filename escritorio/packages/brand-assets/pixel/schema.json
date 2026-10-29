@@ -98,7 +98,9 @@
         "design",
         "qa",
         "seguranca",
-        "mobile"
+        "mobile",
+        "video",
+        "social"
       ]
     },
     "statusId": {
@@ -146,7 +148,7 @@
         },
         "colors": {
           "type": "array",
-          "maxItems": 160,
+          "maxItems": 176,
           "items": {
             "type": "object",
             "required": ["id", "hex", "group"],
@@ -927,8 +929,8 @@
         },
         "agents": {
           "type": "object",
-          "minProperties": 33,
-          "maxProperties": 33,
+          "minProperties": 41,
+          "maxProperties": 41,
           "propertyNames": {
             "pattern": "^[a-z][a-z0-9-]{1,63}$"
           },
@@ -1350,7 +1352,7 @@
         },
         "seats": {
           "type": "object",
-          "minProperties": 33,
+          "minProperties": 41,
           "additionalProperties": {
             "type": "object",
             "required": ["x", "y", "dir", "chair", "desk", "crt"],
@@ -1431,8 +1433,8 @@
         },
         "islands": {
           "type": "object",
-          "minProperties": 8,
-          "maxProperties": 8,
+          "minProperties": 10,
+          "maxProperties": 10,
           "propertyNames": {
             "$ref": "#/$defs/areaId"
           },

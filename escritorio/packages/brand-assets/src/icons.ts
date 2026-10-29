@@ -1,4 +1,4 @@
-// Status (8) and area (9) icons as data, in the Lucide grid (brand guide §9): 24 × 24, live area 20, stroke 2,
+// Status (8) and area (11) icons as data, in the Lucide grid (brand guide §9): 24 × 24, live area 20, stroke 2,
 // round caps and joins, no fill, currentColor. The frontend builds its React component from this data; the SVG files
 // in icons/ (and icons/sprite.svg) are generated from it by scripts/build-icons.ts. Same metaphors as the pixel
 // status icons of the scene (pixel/ui/status-icons.json). Generic controls use lucide-react (ISC).
@@ -221,6 +221,31 @@ export const ICONS: Readonly<Record<IconName, IconData>> = {
     elements: [
       ['rect', { x: 6.5, y: 2, width: 11, height: 20, rx: 2.5 }],
       ['path', { d: 'M11 18h2' }],
+    ],
+  },
+  'area-video': {
+    viewBox: v,
+    label: 'Vídeo',
+    metaphor: 'claquete',
+    elements: [
+      ['rect', { x: 3, y: 10, width: 18, height: 11, rx: 2 }],
+      ['path', { d: 'M3 14.5h18' }],
+      ['path', { d: 'M3.6 10 2.8 6.6l16.1-3.8.8 3.4Z' }],
+      ['path', { d: 'M9.2 5.1 8.4 8.9M14.1 3.9l-.8 3.8' }],
+    ],
+  },
+  'area-social': {
+    viewBox: v,
+    label: 'Mídia Social',
+    metaphor: 'balão com coração',
+    elements: [
+      [
+        'path',
+        {
+          d: 'M5 3.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5l-4.5 4v-4H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2',
+        },
+      ],
+      ['path', { d: 'M12 13.5 9.4 11a1.6 1.6 0 0 1 2.6-1.9 1.6 1.6 0 0 1 2.6 1.9Z' }],
     ],
   },
 };

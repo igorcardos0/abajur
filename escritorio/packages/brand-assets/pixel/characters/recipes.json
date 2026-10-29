@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "$description": "Receita explícita de cada um dos 33 agentes do time (determinística). Para nomes fora do time (visitantes): FNV-1a 32 bits sobre o UTF-8 do nome; os índices saem por divisões sucessivas do hash (skin = h mod n1; h = floor(h / n1); hairStyle = h mod n2; …), sempre com roupa de visitante. Regras de unicidade verificadas em src/pixel/recipes.test.ts.",
+  "$description": "Receita explícita de cada um dos 41 agentes do time (determinística). Para nomes fora do time (visitantes): FNV-1a 32 bits sobre o UTF-8 do nome; os índices saem por divisões sucessivas do hash (skin = h mod n1; h = floor(h / n1); hairStyle = h mod n2; …), sempre com roupa de visitante. Regras de unicidade verificadas em src/pixel/recipes.test.ts.",
   "instanceSuffix": "·2",
   "minPixelDistance": 100,
   "minPixelDistanceSameArea": 150,
@@ -375,6 +375,96 @@
       "outfit": "hoodie",
       "accessories": ["cap"],
       "pants": "light"
+    },
+    "lead-video": {
+      "area": "video",
+      "role": "lead",
+      "badgeLabel": "Vídeo",
+      "skin": "7",
+      "hairStyle": "crop",
+      "hairColor": "gray",
+      "outfit": "shirt",
+      "leadPiece": "vest",
+      "accessories": ["beret", "beard"],
+      "pants": "dark"
+    },
+    "video-editor": {
+      "area": "video",
+      "role": "sub",
+      "badgeLabel": "Editor",
+      "skin": "5",
+      "hairStyle": "ponytail",
+      "hairColor": "auburn",
+      "outfit": "longsleeve",
+      "accessories": ["headset"],
+      "pants": "neutral"
+    },
+    "video-finalizador": {
+      "area": "video",
+      "role": "sub",
+      "badgeLabel": "FFmpeg",
+      "skin": "2",
+      "hairStyle": "wavy",
+      "hairColor": "espresso",
+      "outfit": "tee",
+      "accessories": ["studio-headphones"],
+      "pants": "dark"
+    },
+    "video-motion-designer": {
+      "area": "video",
+      "role": "sub",
+      "badgeLabel": "Motion",
+      "skin": "6",
+      "hairStyle": "afro",
+      "hairColor": "ink",
+      "outfit": "hoodie",
+      "accessories": ["glasses-bold", "stylus"],
+      "pants": "light"
+    },
+    "lead-social": {
+      "area": "social",
+      "role": "lead",
+      "badgeLabel": "Social",
+      "skin": "1",
+      "hairStyle": "long",
+      "hairColor": "copper",
+      "outfit": "shirt",
+      "leadPiece": "cardigan",
+      "accessories": ["earring", "glasses-bold"],
+      "pants": "neutral"
+    },
+    "social-estrategista": {
+      "area": "social",
+      "role": "sub",
+      "badgeLabel": "Estratégia",
+      "skin": "5",
+      "hairStyle": "bun",
+      "hairColor": "chestnut",
+      "outfit": "longsleeve",
+      "accessories": ["glasses-square"],
+      "pants": "neutral"
+    },
+    "social-redator": {
+      "area": "social",
+      "role": "sub",
+      "badgeLabel": "Redator",
+      "skin": "3",
+      "hairStyle": "curly",
+      "hairColor": "brown",
+      "outfit": "tee",
+      "accessories": ["beanie", "freckles"],
+      "pants": "light"
+    },
+    "social-designer": {
+      "area": "social",
+      "role": "sub",
+      "badgeLabel": "Designer",
+      "skin": "7",
+      "hairStyle": "braids",
+      "hairColor": "ink",
+      "outfit": "hoodie",
+      "accessories": ["stylus", "headband"],
+      "pants": "dark"
     }
   },
   "visitor": {

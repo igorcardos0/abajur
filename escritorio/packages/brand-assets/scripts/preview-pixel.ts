@@ -84,6 +84,8 @@ const AREA_ORDER = [
   'qa',
   'seguranca',
   'mobile',
+  'video',
+  'social',
 ] as const;
 const AREA_LABEL: Record<string, string> = {
   techlead: 'TechLead',
@@ -95,6 +97,8 @@ const AREA_LABEL: Record<string, string> = {
   qa: 'QA',
   seguranca: 'Segurança',
   mobile: 'Mobile',
+  video: 'Vídeo',
+  social: 'Mídia Social',
 };
 
 // ---------------------------------------------------------------------------------------------------------

@@ -82,7 +82,7 @@ describe('tokens.json structure (DTCG, three layers)', () => {
     expect(componentToPrimitive.map((l) => l.path)).toEqual([]);
   });
 
-  it('has a semantic family for each of the 9 areas and 8 states with the full role set', () => {
+  it('has a semantic family for each of the 10 areas and 8 states with the full role set', () => {
     const roles = [
       'text',
       'base',

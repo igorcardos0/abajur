@@ -895,6 +895,150 @@
     "reference": "{primitive.color.neutral.950}",
     "description": "Texto sobre o sólido."
   },
+  "color.area.video.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ccf29d",
+    "cssVar": "--esc-color-area-video-text",
+    "reference": "{primitive.color.area.video.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.video.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a9d868",
+    "cssVar": "--esc-color-area-video-base",
+    "reference": "{primitive.color.area.video.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.video.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#749d34",
+    "cssVar": "--esc-color-area-video-shade",
+    "reference": "{primitive.color.area.video.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.video.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#283b02",
+    "cssVar": "--esc-color-area-video-soft-bg",
+    "reference": "{primitive.color.area.video.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.video.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#def8c0",
+    "cssVar": "--esc-color-area-video-soft-text",
+    "reference": "{primitive.color.area.video.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.video.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8ebb4a",
+    "cssVar": "--esc-color-area-video-soft-border",
+    "reference": "{primitive.color.area.video.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.video.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a9d868",
+    "cssVar": "--esc-color-area-video-solid-bg",
+    "reference": "{primitive.color.area.video.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.video.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#ccf29d",
+    "cssVar": "--esc-color-area-video-solid-bg-hover",
+    "reference": "{primitive.color.area.video.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.video.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-video-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
+  "color.area.social.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c4dfff",
+    "cssVar": "--esc-color-area-social-text",
+    "reference": "{primitive.color.area.social.300}",
+    "description": "Texto e ícone da cor sobre surface.app/base/raised/inset (nunca sobre surface.selected)."
+  },
+  "color.area.social.base": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8fc4ff",
+    "cssVar": "--esc-color-area-social-base",
+    "reference": "{primitive.color.area.social.400}",
+    "description": "Tom-base: ponto, ícone, marcador e traço (≥ 3:1 sobre app/base/raised)."
+  },
+  "color.area.social.shade": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#3f8bda",
+    "cssVar": "--esc-color-area-social-shade",
+    "reference": "{primitive.color.area.social.600}",
+    "description": "Sombra (cena e ilustração)."
+  },
+  "color.area.social.soft.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#0b335a",
+    "cssVar": "--esc-color-area-social-soft-bg",
+    "reference": "{primitive.color.area.social.900}",
+    "description": "Fundo do chip suave."
+  },
+  "color.area.social.soft.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#daebff",
+    "cssVar": "--esc-color-area-social-soft-text",
+    "reference": "{primitive.color.area.social.200}",
+    "description": "Texto e ícone do chip suave."
+  },
+  "color.area.social.soft.border": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#56a7fd",
+    "cssVar": "--esc-color-area-social-soft-border",
+    "reference": "{primitive.color.area.social.500}",
+    "description": "Borda do chip suave (≥ 3:1 contra soft.bg)."
+  },
+  "color.area.social.solid.bg": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8fc4ff",
+    "cssVar": "--esc-color-area-social-solid-bg",
+    "reference": "{primitive.color.area.social.400}",
+    "description": "Fundo do chip/botão sólido."
+  },
+  "color.area.social.solid.bg-hover": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#c4dfff",
+    "cssVar": "--esc-color-area-social-solid-bg-hover",
+    "reference": "{primitive.color.area.social.300}",
+    "description": "Hover do sólido."
+  },
+  "color.area.social.solid.text": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#18120e",
+    "cssVar": "--esc-color-area-social-solid-text",
+    "reference": "{primitive.color.neutral.950}",
+    "description": "Texto sobre o sólido."
+  },
   "color.status.working.text": {
     "layer": "semantic",
     "type": "color",
@@ -1918,6 +2062,22 @@
     "cssVar": "--esc-color-chart-area-mobile",
     "reference": "{primitive.color.area.mobile.400}",
     "description": "Série da área Mobile (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.video": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#a9d868",
+    "cssVar": "--esc-color-chart-area-video",
+    "reference": "{primitive.color.area.video.400}",
+    "description": "Série da área Vídeo (sempre com rótulo na legenda)."
+  },
+  "color.chart.area.social": {
+    "layer": "semantic",
+    "type": "color",
+    "value": "#8fc4ff",
+    "cssVar": "--esc-color-chart-area-social",
+    "reference": "{primitive.color.area.social.400}",
+    "description": "Série da área Mídia Social (sempre com rótulo na legenda)."
   },
   "color.chart.sequential.1": {
     "layer": "semantic",

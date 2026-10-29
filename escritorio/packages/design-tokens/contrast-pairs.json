@@ -987,6 +987,72 @@
       "use": "Área mobile: chip sólido em hover"
     },
     {
+      "fg": "color.area.video.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área video: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.video.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área video: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.video.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área video: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.video.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área video: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.video.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área video: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.video.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área video: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.video.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área video: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.video.soft.text",
+      "bg": "color.area.video.soft.bg",
+      "kind": "text",
+      "use": "Área video: chip suave"
+    },
+    {
+      "fg": "color.area.video.soft.border",
+      "bg": "color.area.video.soft.bg",
+      "kind": "component",
+      "use": "Área video: borda do chip suave"
+    },
+    {
+      "fg": "color.area.video.solid.text",
+      "bg": "color.area.video.solid.bg",
+      "kind": "text",
+      "use": "Área video: chip sólido"
+    },
+    {
+      "fg": "color.area.video.solid.text",
+      "bg": "color.area.video.solid.bg-hover",
+      "kind": "text",
+      "use": "Área video: chip sólido em hover"
+    },
+    {
       "fg": "color.status.working.text",
       "bg": "color.surface.app",
       "kind": "text",
@@ -1845,6 +1911,12 @@
       "use": "Crachá da área mobile"
     },
     {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.video.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área video"
+    },
+    {
       "fg": "color.scene.needs-you-halo",
       "bg": "color.scene.backdrop",
       "kind": "component",
@@ -1969,6 +2041,102 @@
       "bg": "color.surface.raised",
       "kind": "component",
       "use": "Série mobile sobre campo/menu"
+    },
+    {
+      "fg": "color.chart.area.video",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série video sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.video",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série video sobre campo/menu"
+    },
+    {
+      "fg": "color.area.social.text",
+      "bg": "color.surface.app",
+      "kind": "text",
+      "use": "Área video: texto sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.social.text",
+      "bg": "color.surface.base",
+      "kind": "text",
+      "use": "Área video: texto sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.social.text",
+      "bg": "color.surface.raised",
+      "kind": "text",
+      "use": "Área video: texto sobre campo/menu"
+    },
+    {
+      "fg": "color.area.social.text",
+      "bg": "color.surface.inset",
+      "kind": "text",
+      "use": "Área video: texto sobre bloco embutido"
+    },
+    {
+      "fg": "color.area.social.base",
+      "bg": "color.surface.app",
+      "kind": "component",
+      "use": "Área video: ponto/ícone sobre fundo da janela"
+    },
+    {
+      "fg": "color.area.social.base",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Área video: ponto/ícone sobre painel/cartão"
+    },
+    {
+      "fg": "color.area.social.base",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Área video: ponto/ícone sobre campo/menu"
+    },
+    {
+      "fg": "color.area.social.soft.text",
+      "bg": "color.area.social.soft.bg",
+      "kind": "text",
+      "use": "Área video: chip suave"
+    },
+    {
+      "fg": "color.area.social.soft.border",
+      "bg": "color.area.social.soft.bg",
+      "kind": "component",
+      "use": "Área video: borda do chip suave"
+    },
+    {
+      "fg": "color.area.social.solid.text",
+      "bg": "color.area.social.solid.bg",
+      "kind": "text",
+      "use": "Área video: chip sólido"
+    },
+    {
+      "fg": "color.area.social.solid.text",
+      "bg": "color.area.social.solid.bg-hover",
+      "kind": "text",
+      "use": "Área video: chip sólido em hover"
+    },
+    {
+      "fg": "color.scene.badge.text",
+      "bg": "color.area.social.solid.bg",
+      "kind": "text",
+      "use": "Crachá da área video"
+    },
+    {
+      "fg": "color.chart.area.social",
+      "bg": "color.surface.base",
+      "kind": "component",
+      "use": "Série video sobre painel/cartão"
+    },
+    {
+      "fg": "color.chart.area.social",
+      "bg": "color.surface.raised",
+      "kind": "component",
+      "use": "Série video sobre campo/menu"
     },
     {
       "fg": "color.chart.axis",
@@ -3274,6 +3442,14 @@
     },
     {
       "token": "color.area.mobile.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.video.shade",
+      "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
+    },
+    {
+      "token": "color.area.social.shade",
       "reason": "Sombra da pixel art e de ilustração (cena); não é texto nem borda de componente na UI."
     },
     {

@@ -59,7 +59,7 @@ describe('palette.json', () => {
     }
   });
 
-  it('keeps the 9 area base tones (400) at least 0.08 apart in OKLab', () => {
+  it('keeps the 10 area base tones (400) at least 0.08 apart in OKLab', () => {
     const labs = AREA_IDS.map((a) => hexToOklab(hex(`area.${a}.400`)));
     for (let i = 0; i < labs.length; i++) {
       for (let j = i + 1; j < labs.length; j++) {

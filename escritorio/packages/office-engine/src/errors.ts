@@ -1,6 +1,6 @@
 import type { OfficeApiVersion, OfficeErrorCode } from './api.ts';
 
-export const OFFICE_API_VERSION: OfficeApiVersion = '1.1.0';
+export const OFFICE_API_VERSION: OfficeApiVersion = '1.2.0';
 
 /** Error thrown/rejected by the engine (API.md §1). */
 export class OfficeError extends Error {

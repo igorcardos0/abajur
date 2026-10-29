@@ -9,8 +9,19 @@
 //
 // Time: `time` is the scene clock (balloons); `animTime` freezes while the animations are paused (movement,
 // animation frames, choreography timers, keystrokes, pulses).
+//
+// Asleep (API 1.2.0, `SceneAgent.asleep`): spawns at its place (no door, no `arrived`), plays `sleep` at a seated place
+// (`idle` at a standing one), never celebrates, and walks (deliveries, the way back) like anybody else. A seated
+// sleeper with nothing pending skips `decide` on every step (the cheap path of the 31 sleepers of a typical scene).
 
-import type { AnimEvent, Dir, LayoutFile, Role, StatusId } from '@escritorio/brand-assets/pixel';
+import type {
+  AnimEvent,
+  AnimId,
+  Dir,
+  LayoutFile,
+  Role,
+  StatusId,
+} from '@escritorio/brand-assets/pixel';
 
 import type { SceneAgent, SceneDelivery, SceneState, UpdateOptions } from '../api.ts';
 import type { Random, SimEvent } from '../internal/contracts.ts';
@@ -114,6 +125,11 @@ export class Actor {
   /** Drawn in the scene (inside the office or crossing the door). */
   get drawn(): boolean {
     return !this.removed && this.phase !== 'overflow';
+  }
+
+  /** API 1.2.0: asleep (not interactive, `sleep` at a seated place, no balloon/halo, CRT off). */
+  get asleep(): boolean {
+    return this.scene.asleep === true;
   }
 
   /** Zone of its place (island area, "techlead", "visitors"). */
@@ -262,7 +278,8 @@ export class Choreography {
       this.seenCues.add(cue.id);
       if (instant) continue;
       for (const a of this.actors.values()) {
-        if (!a.desiredPresent || a.phase !== 'place' || a.removed) continue;
+        // Sleepers do not join celebrations (API 1.2.0).
+        if (!a.desiredPresent || a.phase !== 'place' || a.removed || a.asleep) continue;
         a.celebrateUntil = this.animTime + cue.cycles * this.celebrateCycleMs;
         a.restartAnim = true;
         this.refreshAnim(a);
@@ -285,7 +302,10 @@ export class Choreography {
       }
       if (adt > 0 && a.phase === 'walk') this.move(a, adt);
       if (isRemoved(a)) continue;
-      if (a.phase === 'place' || a.phase === 'queue' || a.phase === 'stand') this.decide(a);
+      if (a.phase === 'place' || a.phase === 'queue' || a.phase === 'stand') {
+        // A seated sleeper with no delivery and no exit pending has nothing to decide: skip it (cheap sleepers).
+        if (!(a.phase === 'place' && a.asleep && this.idleAtPlace(a))) this.decide(a);
+      }
       if (isRemoved(a)) continue;
       this.refreshAnim(a);
       if (adt <= 0) continue;
@@ -366,7 +386,8 @@ export class Choreography {
     }
     a.place = place;
     a.lastPlace = place;
-    if (instant) {
+    // An asleep agent is already at its desk: no walk through the door, no `arrived` (API 1.2.0).
+    if (instant || sa.asleep === true) {
       this.positionAt(a, place.x, place.y);
       a.phase = 'place';
       a.dir = place.dir;
@@ -377,6 +398,11 @@ export class Choreography {
       a.phase = 'stand';
     }
     return a;
+  }
+
+  /** Nothing pending: no job, no queued delivery, not leaving. `decide` would return without doing anything. */
+  private idleAtPlace(a: Actor): boolean {
+    return a.job === null && a.deliveries.length === 0 && a.desiredPresent;
   }
 
   private positionAt(a: Actor, tx: number, ty: number): void {
@@ -825,13 +851,14 @@ export class Choreography {
         a.player.play('idle', 'standing', this.reduced, restart);
         return;
       case 'place': {
-        let anim =
-          this.animTime < a.celebrateUntil
-            ? 'celebrate'
-            : this.animTime < a.readUntil
-              ? 'read'
-              : a.scene.activity;
+        // Precedence at the place: own celebration (awake only) > reading a delivery received > asleep > activity.
         const seated = a.place?.seated ?? false;
+        const asleep = a.asleep;
+        let anim: AnimId;
+        if (!asleep && this.animTime < a.celebrateUntil) anim = 'celebrate';
+        else if (this.animTime < a.readUntil) anim = 'read';
+        else if (asleep) anim = seated ? 'sleep' : 'idle';
+        else anim = a.scene.activity;
         if (!seated && !hasPosture(anim, 'standing')) anim = 'idle';
         a.player.play(anim, seated ? 'seated' : 'standing', this.reduced, restart);
         return;

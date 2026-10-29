@@ -1510,6 +1510,189 @@
         }
       ]
     },
+    "tripod-camera": {
+      "label": "Câmera no tripé (sala de Vídeo)",
+      "category": "appliance",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "default": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -18,
+                      "rows": [
+                        "..iiiiiii..",
+                        ".ihhhhhhhii",
+                        ".ihggggghih",
+                        ".ihgjjgghih",
+                        ".ihgjjgghii",
+                        ".ihggggzhi.",
+                        ".ihhhhhhhi.",
+                        "..iiiiiii..",
+                        "....ighi...",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "...igigi...",
+                        "..ig.i.gi..",
+                        ".ig..i..gi.",
+                        "ig...i...gi",
+                        "i....i....i"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ring-light": {
+      "label": "Ring light (salas de Vídeo e Mídia Social)",
+      "category": "lamp",
+      "footprint": [1, 1],
+      "elevation": 0,
+      "blocking": true,
+      "layer": "sorted",
+      "faces": {
+        "default": {
+          "states": {
+            "on": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -19,
+                      "rows": [
+                        "...iiiii...",
+                        "..ixxxxxi..",
+                        ".ixziiizxi.",
+                        "ixzi...izxi",
+                        "ixi.....ixi",
+                        "ixi.....ixi",
+                        "ixzi...izxi",
+                        ".ixziiizxi.",
+                        "..ixxxxxi..",
+                        "...iigii...",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "...ighgi...",
+                        "..igggggi..",
+                        "..iiiiiii.."
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "off": {
+              "parts": {
+                "main": {
+                  "depthBias": 0,
+                  "frames": [
+                    {
+                      "x": -4,
+                      "y": -19,
+                      "rows": [
+                        "...iiiii...",
+                        "..iDDDDDi..",
+                        ".iDFiiiFDi.",
+                        "iDFi...iFDi",
+                        "iDi.....iDi",
+                        "iDi.....iDi",
+                        "iDFi...iFDi",
+                        ".iDFiiiFDi.",
+                        "..iDDDDDi..",
+                        "...iigii...",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "....igi....",
+                        "...ighgi...",
+                        "..igggggi..",
+                        "..iiiiiii.."
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "lights": [
+        {
+          "id": "pool",
+          "layer": "pool",
+          "kind": "lamp",
+          "offset": [0.5, 0.5],
+          "radius": 44,
+          "color": "primary.500",
+          "rings": [
+            { "r": 1, "intensity": 0.14 },
+            { "r": 0.68, "intensity": 0.24 },
+            { "r": 0.36, "intensity": 0.36 }
+          ]
+        },
+        {
+          "id": "glow",
+          "layer": "glow",
+          "kind": "lamp",
+          "offset": [0.5, 0.5],
+          "radius": 24,
+          "color": "primary.400",
+          "rings": [
+            { "r": 1, "intensity": 0.07 },
+            { "r": 0.5, "intensity": 0.12 }
+          ]
+        }
+      ]
+    },
     "bookshelf": {
       "label": "Estante com livros (2 tiles; face = para onde abre)",
       "category": "shelf",

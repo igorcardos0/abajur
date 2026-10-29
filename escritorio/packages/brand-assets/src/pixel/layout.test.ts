@@ -41,7 +41,7 @@ function distances(from: readonly [number, number]): Map<string, number> {
 }
 
 describe('default layout', () => {
-  it('has 1 + 8 × 4 seats (one per team agent) on seat tiles, with the facing of the desks', () => {
+  it('has 1 + 10 × 4 seats (one per team agent; 8 islands until R29, + video and social) on seat tiles, with the facing of the desks', () => {
     expect(Object.keys(L.seats).sort()).toEqual(Object.keys(recipeData.agents).sort());
     for (const [agent, s] of Object.entries(L.seats)) {
       expect(cell(s.x, s.y), agent).toBe('s');
@@ -51,7 +51,7 @@ describe('default layout', () => {
         agent,
       ).toBe(true);
     }
-    expect(Object.keys(L.islands)).toHaveLength(8);
+    expect(Object.keys(L.islands)).toHaveLength(10);
     for (const [area, island] of Object.entries(L.islands)) {
       const members = Object.entries(recipeData.agents).filter(([, r]) => r.area === area);
       expect(members).toHaveLength(4);

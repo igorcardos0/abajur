@@ -7,6 +7,7 @@ import { objectDef, type LayoutFile } from '@escritorio/brand-assets/pixel';
 import type {
   ActorView,
   CreateSimulation,
+  HoverSource,
   Project,
   SimBalloon,
   SimFrame,
@@ -76,10 +77,14 @@ export const createSimulation: CreateSimulation = (opts) => {
 
   let selection: string | null = null;
   let hovered: string | null = null;
+  let hoverSource: HoverSource = 'api';
 
   const outs = new Map<string, ActorOut>();
   const actorsOut: ActorView[] = [];
   const slots: BalloonSlot[] = [];
+  /** Outputs of the drawn actors of this frame, parallel to `frameActors` (reused: no allocation per frame). */
+  const frameOuts: ActorOut[] = [];
+  const frameActors: Actor[] = [];
   const objectStates: Record<string, string> = {};
   const zonesPresent = new Set<string>();
   const frameOut: Mutable<SimFrame> = {
@@ -92,16 +97,26 @@ export const createSimulation: CreateSimulation = (opts) => {
     ended: false,
   };
 
-  // Focus order cache (drawn actors in the order of state.agents).
+  // Focus order cache (drawn actors in the order of state.agents). `asleep` only changes in `update`, which bumps
+  // the version, so the awake order is cached with it.
   let orderVersion = -1;
-  let order: readonly string[] = [];
+  /** Every drawn actor, in the order of state.agents. */
   let ordered: readonly Actor[] = [];
+  /** Their ids (where a step from an asleep selection starts). */
+  let allOrder: readonly string[] = [];
+  /** The awake ones: the keyboard focus order (API 1.2.0). */
+  let order: readonly string[] = [];
+  const asleepIds = new Set<string>();
+  const isAsleepId = (id: string): boolean => asleepIds.has(id);
 
   function refreshOrder(): void {
     if (orderVersion === choreo.orderVersion) return;
     orderVersion = choreo.orderVersion;
     ordered = [...choreo.actors.values()].filter((a) => a.drawn).sort((p, q) => p.order - q.order);
-    order = ordered.map((a) => a.id);
+    allOrder = ordered.map((a) => a.id);
+    asleepIds.clear();
+    for (const a of ordered) if (a.asleep) asleepIds.add(a.id);
+    order = allOrder.filter((id) => !asleepIds.has(id));
     if (selection !== null && !isDrawn(selection)) selection = null;
     if (hovered !== null && !isDrawn(hovered)) hovered = null;
     for (const id of outs.keys()) if (!choreo.actors.has(id)) outs.delete(id);
@@ -143,6 +158,7 @@ export const createSimulation: CreateSimulation = (opts) => {
           halo: 0,
           zzz: null,
           alpha: 1,
+          asleep: false,
         },
         slot: {
           track: a.balloon,
@@ -174,7 +190,8 @@ export const createSimulation: CreateSimulation = (opts) => {
       const ownerId = choreo.places.ownerOf(seat);
       const a = ownerId === null ? undefined : choreo.actors.get(ownerId);
       let state = 'off';
-      if (a?.arrivedOnce && a.desiredPresent && a.place === seat) {
+      // A sleeper's CRT is off (API 1.2.0), seated or away on a delivery.
+      if (a?.arrivedOnce && a.desiredPresent && a.place === seat && !a.asleep) {
         if (a.scene.status === 'error') state = 'error';
         else if (a.scene.activity === 'sleep') state = 'off';
         else if (a.phase === 'place' && a.player.anim === 'type') state = 'code';
@@ -212,11 +229,14 @@ export const createSimulation: CreateSimulation = (opts) => {
     frame(frameOpts: SimFrameOptions) {
       refreshOrder();
       const zoom = frameOpts.zoom;
+      const showNames = frameOpts.showNames ?? true;
       const reduced = choreo.reduced;
       const now = choreo.time;
       const t = choreo.animTime;
       actorsOut.length = 0;
       slots.length = 0;
+      frameOuts.length = 0;
+      frameActors.length = 0;
       for (const a of ordered) {
         if (!a.drawn) continue;
         const o = outOf(a);
@@ -227,15 +247,21 @@ export const createSimulation: CreateSimulation = (opts) => {
         s.status = a.scene.status;
         s.delivering = a.player.anim === 'carry' || a.player.anim === 'handover';
         s.order = a.order;
-        slots.push(s);
+        frameOuts.push(o);
+        frameActors.push(a);
+        // Sleepers never show a balloon (API 1.2.0) and take no place in the max-visible budget.
+        if (a.asleep) s.visible = false;
+        else slots.push(s);
       }
       resolver.resolve(slots, now);
-      for (const a of ordered) {
-        if (!a.drawn) continue;
-        const o = outOf(a);
+      for (let i = 0; i < frameActors.length; i++) {
+        const a = frameActors[i];
+        const o = frameOuts[i];
+        if (!a || !o) continue;
         const v = o.view;
         const s = o.slot;
         const status = a.scene.status;
+        const asleep = a.asleep;
         v.name = a.scene.name;
         v.role = a.scene.role;
         v.area = a.scene.area;
@@ -247,12 +273,14 @@ export const createSimulation: CreateSimulation = (opts) => {
         v.frame = a.player.frame;
         v.posture = a.player.posture;
         v.reducedMotion = reduced;
-        v.badge = badgeVisible(zoom, s.selected, s.hovered, status);
-        v.ring = ringOf(s.selected, s.hovered);
-        v.halo = haloAlpha(status, t - a.needsYouSince, reduced);
+        v.asleep = asleep;
+        v.badge = badgeVisible(zoom, s.selected, s.hovered, status, showNames);
+        // A sleeper under the pointer gets no hover ring (not interactive); a list-row hover still rings it.
+        v.ring = ringOf(s.selected, s.hovered && !(asleep && hoverSource === 'pointer'));
+        v.halo = asleep ? 0 : haloAlpha(status, t - a.needsYouSince, reduced);
         v.zzz = zzzFrame(a.phase === 'place' && a.player.anim === 'sleep', t, reduced);
         v.alpha = choreo.alphaOf(a);
-        if (s.visible) {
+        if (s.visible && !asleep) {
           const b = o.balloon;
           const track = a.balloon;
           b.kind = track.kind;
@@ -293,9 +321,10 @@ export const createSimulation: CreateSimulation = (opts) => {
       return selection;
     },
 
-    hover(agentId) {
+    hover(agentId, source: HoverSource = 'api') {
       refreshOrder();
       hovered = agentId !== null && isDrawn(agentId) ? agentId : null;
+      hoverSource = source;
     },
 
     getHover() {
@@ -310,14 +339,17 @@ export const createSimulation: CreateSimulation = (opts) => {
 
     nextInOrder(step) {
       refreshOrder();
-      return nextInOrder(order, selection, step);
+      return nextInOrder(allOrder, selection, step, isAsleepId);
     },
 
     nearestToward(direction, project: Project) {
       refreshOrder();
       const origin = selection ?? order[0] ?? null;
       if (origin === null) return null;
-      const points: FocusPoint[] = ordered.map((a) => ({ id: a.id, x: a.x, y: a.y }));
+      // Awake agents only; the origin stays in even when it is an asleep selection (set through the list).
+      const points: FocusPoint[] = [];
+      for (const a of ordered)
+        if (!a.asleep || a.id === origin) points.push({ id: a.id, x: a.x, y: a.y });
       return nearestToward(points, origin, direction, project);
     },
 

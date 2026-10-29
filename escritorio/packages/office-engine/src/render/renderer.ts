@@ -100,6 +100,8 @@ export interface DrawnActor {
   readonly box: Rect;
   /** Draw order (zIndex in the sorted layer). */
   readonly depth: number;
+  /** API 1.2.0: asleep (not interactive: clicks and the hand cursor go through it). */
+  readonly asleep: boolean;
 }
 
 /** Screen rects of the scene UI of the last frame (visual test masks, diagnostics). */
@@ -910,6 +912,7 @@ export class OfficeRenderer {
           height: (d.b.maxY - d.b.minY) * zoom,
         },
         depth: d.s.z,
+        asleep: d.a.asleep === true,
       });
       let tipY = headY - BALLOON_GAP * ui;
       if (d.a.badge) {

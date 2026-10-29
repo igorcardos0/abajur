@@ -1,4 +1,4 @@
-// Uniqueness and determinism of the 33 recipes (docs/design/pixel-art.md §6).
+// Uniqueness and determinism of the 41 recipes (33 until R29, + the 4 of the video area and the 4 of social) (docs/design/pixel-art.md §6).
 
 import { describe, expect, it } from 'vitest';
 import { composeCharacterFrame, composePortrait } from './character.ts';
@@ -49,6 +49,14 @@ const BADGES: Record<string, string> = {
   'mobile-app': 'App',
   'mobile-dados-offline': 'Offline',
   'mobile-release-eas': 'Release',
+  'lead-video': 'Vídeo',
+  'video-editor': 'Editor',
+  'video-finalizador': 'FFmpeg',
+  'video-motion-designer': 'Motion',
+  'lead-social': 'Social',
+  'social-estrategista': 'Estratégia',
+  'social-redator': 'Redator',
+  'social-designer': 'Designer',
 };
 
 const accKey = (r: Recipe) => [...r.accessories].sort().join('+');
@@ -77,10 +85,10 @@ function pixelDistance(a: string, b: string): number {
   return d;
 }
 
-describe('recipes of the 33', () => {
+describe('recipes of the 41', () => {
   const entries = TEAM_AGENTS.map((n) => [n, recipeFor(n)] as const);
 
-  it('has exactly the 33 team agents with the contract badge labels (≤ 10 characters)', () => {
+  it('has exactly the 41 team agents with the contract badge labels (≤ 10 characters)', () => {
     expect([...TEAM_AGENTS].sort()).toEqual(Object.keys(BADGES).sort());
     for (const [n, r] of entries) {
       expect(r.badgeLabel, n).toBe(BADGES[n]);
@@ -156,10 +164,10 @@ describe('recipes of the 33', () => {
       if (r.outfit === 'techlead') expect(n).toBe('techlead');
     }
     expect(entries.filter(([, r]) => r.role === 'techlead').map(([n]) => n)).toEqual(['techlead']);
-    expect(entries.filter(([, r]) => r.role === 'lead')).toHaveLength(8);
+    expect(entries.filter(([, r]) => r.role === 'lead')).toHaveLength(10);
   });
 
-  it('spreads real diversity: ≥ 6 skin tones, ≥ 10 hair colors and ≥ 10 hair styles, no tone above 1/4 of the team', () => {
+  it('spreads real diversity: ≥ 6 skin tones, ≥ 10 hair colors and ≥ 10 hair styles, no tone with more than 6 people', () => {
     const count = (f: (r: Recipe) => string) => {
       const m = new Map<string, number>();
       for (const [, r] of entries) m.set(f(r), (m.get(f(r)) ?? 0) + 1);
@@ -167,7 +175,7 @@ describe('recipes of the 33', () => {
     };
     const skins = count((r) => r.skin);
     expect(skins.size).toBeGreaterThanOrEqual(6);
-    for (const v of skins.values()) expect(v).toBeLessThanOrEqual(Math.ceil(33 / 4));
+    for (const v of skins.values()) expect(v).toBeLessThanOrEqual(6);
     expect(count((r) => r.hairColor).size).toBeGreaterThanOrEqual(10);
     expect(count((r) => r.hairStyle).size).toBeGreaterThanOrEqual(10);
   });

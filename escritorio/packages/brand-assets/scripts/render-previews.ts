@@ -454,6 +454,8 @@ function sceneBackdrop(x: number, y: number, w: number, h: number, px = 4): stri
     'qa',
     'seguranca',
     'mobile',
+    'video',
+    'social',
   ])
     families.push(`area.${a}`);
   for (const s of [

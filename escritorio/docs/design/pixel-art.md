@@ -113,7 +113,7 @@
 
 ## 3. Paleta indexada — `pixel/palette.json`
 
-- **159 cores** no total (limite 160). O índice de cada cor é a posição no array `colors`.
+- **Até 176 cores** no total (limite 160 até a R29; subiu 16 com as áreas Vídeo e Mídia Social, em 2026-10-29). O índice de cada cor é a posição no array `colors`.
   - **Marca (91):** cópia de `palette/palette.json`, com `token` = caminho (`area.qa.400`). O gerador
     `scripts/pixel/gen-palette.ts` só inclui os tokens que algum arquivo de `pixel/**` usa e copia o hex da paleta da
     marca (o teste confere hex a hex). Nenhum hex solto.
@@ -564,7 +564,7 @@ Puro e determinístico: sem DOM, sem `node:*`, sem dependências de runtime (reg
   detalhes), pegada quadrada ou ≤ 2 tiles, partes com `depthBias` se alguém senta, `lights`/`interactions` se precisar;
   coloque-o em `gen-layout.ts`. Rode `pixel:generate`; o teste de ordenação acusa qualquer conflito com tiles andáveis.
 - **Nova cor:** só da marca (`palette/palette.json`) para o cenário; o gerador copia o token. Rampas só da cena ficam em
-  `gen-palette.ts`. O total tem de continuar ≤ 160 e o cenário ≤ 64 (testes).
+  `gen-palette.ts`. O total tem de continuar ≤ 176 e o cenário ≤ 64 (testes).
 
 ## 14. Fontes, licenças e ferramentas
 

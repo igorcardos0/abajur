@@ -11,6 +11,8 @@ export const AREA_IDS = [
   'qa',
   'seguranca',
   'mobile',
+  'video',
+  'social',
 ] as const;
 export type AreaId = (typeof AREA_IDS)[number];
 

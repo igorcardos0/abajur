@@ -1,7 +1,7 @@
 {
   "version": 1,
   "$description": "Layout padrão do escritório (gerado por scripts/pixel/gen-layout.ts). x = coluna (cresce para SE), y = linha (cresce para SW). floor: um caractere por tile (floorLegend → objeto:estado). walls.left[y] = segmento da parede esquerda (x = 0) na linha y; walls.right[x] = segmento da parede direita (y = 0). objects: posição = tile do canto mínimo da pegada; parent = desenhado logo depois do pai, na ordem da lista. walkable: \".\" andável, \"#\" bloqueado, \"s\" assento (só como destino), \"D\" porta.",
-  "grid": { "width": 28, "height": 27 },
+  "grid": { "width": 28, "height": 31 },
   "floorLegend": {
     "a": "floor-wood:a",
     "b": "floor-wood:b",
@@ -32,10 +32,14 @@
     "abacbbcbaccacbaabacbbcbaccac",
     "aabacbbcbaccacbaabacbbcbacca",
     "baabacbbcbaccacbaabacbbcbacc",
-    "cbaabacbbcbaccacbaabacbbcbac",
-    "acbaabacbbcbaccacbaabacbbcba",
-    "cacbaabacbbcbaccacbaabacbbcb",
-    "ccacbaabacbbcbaccacbaabacbbc"
+    "cbaabacbbcbaccattttttctttttt",
+    "acbaabacbbcbaccttttttatttttt",
+    "cacbaabacbbcbacttttttbtttttt",
+    "ccacbaabacbbcbattttttatttttt",
+    "accacbaabacbbcbttttttatttttt",
+    "baccacbaabacbbcttttttbtttttt",
+    "cbaccacbaabacbbttttttctttttt",
+    "bcbaccacbaabacbttttttatttttt"
   ],
   "walls": {
     "left": [
@@ -63,6 +67,10 @@
       "wall-left:plain",
       "wall-left:plain",
       "door:closed",
+      "wall-left:plain",
+      "wall-left:plain",
+      "wall-left:plain",
+      "wall-left:plain",
       "wall-left:plain",
       "wall-left:plain",
       "wall-left:end"
@@ -198,11 +206,41 @@
     { "id": "plant-aisle-3", "object": "plant-bush", "x": 21, "y": 15, "face": "default" },
     { "id": "plant-aisle-4", "object": "plant-tall", "x": 21, "y": 8, "face": "default" },
     { "id": "plant-aisle-5", "object": "plant-bush", "x": 13, "y": 22, "face": "default" },
-    { "id": "plant-aisle-6", "object": "plant-tall", "x": 20, "y": 24, "face": "default" },
-    { "id": "plant-aisle-7", "object": "plant-bush", "x": 17, "y": 24, "face": "default" },
-    { "id": "plant-front-1", "object": "plant-bush", "x": 27, "y": 26, "face": "default" },
-    { "id": "plant-front-2", "object": "plant-tall", "x": 15, "y": 26, "face": "default" },
+    { "id": "plant-aisle-6", "object": "plant-tall", "x": 21, "y": 21, "face": "default" },
+    { "id": "plant-front-1", "object": "plant-bush", "x": 27, "y": 23, "face": "default" },
+    { "id": "plant-front-2", "object": "plant-tall", "x": 15, "y": 23, "face": "default" },
     { "id": "plant-front-3", "object": "plant-bush", "x": 27, "y": 13, "face": "default" },
+    { "id": "plant-front-4", "object": "plant-tall", "x": 12, "y": 30, "face": "default" },
+    { "id": "plant-front-5", "object": "plant-bush", "x": 8, "y": 29, "face": "default" },
+    { "id": "camera-video-1", "object": "tripod-camera", "x": 16, "y": 29, "face": "default" },
+    { "id": "camera-video-2", "object": "tripod-camera", "x": 19, "y": 29, "face": "default" },
+    {
+      "id": "light-video",
+      "object": "ring-light",
+      "x": 20,
+      "y": 24,
+      "face": "default",
+      "state": "on"
+    },
+    { "id": "shelf-video", "object": "bookshelf", "x": 15, "y": 27, "face": "SE", "state": "a" },
+    {
+      "id": "light-social-1",
+      "object": "ring-light",
+      "x": 23,
+      "y": 29,
+      "face": "default",
+      "state": "on"
+    },
+    {
+      "id": "light-social-2",
+      "object": "ring-light",
+      "x": 26,
+      "y": 29,
+      "face": "default",
+      "state": "on"
+    },
+    { "id": "plant-social", "object": "plant-bush", "x": 22, "y": 30, "face": "default" },
+    { "id": "shelf-social", "object": "bookshelf", "x": 22, "y": 26, "face": "SE", "state": "b" },
     { "id": "desk-frontend-a", "object": "desk", "x": 2, "y": 11, "face": "SW" },
     { "id": "chair-frontend-a", "object": "chair", "x": 3, "y": 10, "face": "SW" },
     {
@@ -1083,6 +1121,226 @@
       "state": "on",
       "parent": "desk-mobile-d"
     },
+    { "id": "desk-video-a", "object": "desk", "x": 16, "y": 25, "face": "SW" },
+    { "id": "chair-video-a", "object": "chair", "x": 17, "y": 24, "face": "SW" },
+    {
+      "id": "crt-video-a",
+      "object": "crt",
+      "x": 17,
+      "y": 25,
+      "face": "NE",
+      "state": "code",
+      "parent": "desk-video-a"
+    },
+    {
+      "id": "keyboard-video-a",
+      "object": "keyboard",
+      "x": 17,
+      "y": 25,
+      "face": "SW",
+      "parent": "desk-video-a"
+    },
+    {
+      "id": "desk-lamp-video-a",
+      "object": "desk-lamp",
+      "x": 16,
+      "y": 25,
+      "face": "default",
+      "state": "on",
+      "parent": "desk-video-a"
+    },
+    { "id": "desk-video-b", "object": "desk", "x": 18, "y": 25, "face": "SW" },
+    { "id": "chair-video-b", "object": "chair", "x": 19, "y": 24, "face": "SW" },
+    {
+      "id": "crt-video-b",
+      "object": "crt",
+      "x": 19,
+      "y": 25,
+      "face": "NE",
+      "state": "code",
+      "parent": "desk-video-b"
+    },
+    {
+      "id": "keyboard-video-b",
+      "object": "keyboard",
+      "x": 19,
+      "y": 25,
+      "face": "SW",
+      "parent": "desk-video-b"
+    },
+    {
+      "id": "mug-video-b",
+      "object": "mug",
+      "x": 18,
+      "y": 25,
+      "face": "default",
+      "parent": "desk-video-b"
+    },
+    { "id": "desk-video-c", "object": "desk", "x": 16, "y": 26, "face": "NE" },
+    { "id": "chair-video-c", "object": "chair", "x": 16, "y": 27, "face": "NE" },
+    {
+      "id": "crt-video-c",
+      "object": "crt",
+      "x": 16,
+      "y": 26,
+      "face": "SW",
+      "state": "code",
+      "parent": "desk-video-c"
+    },
+    {
+      "id": "keyboard-video-c",
+      "object": "keyboard",
+      "x": 16,
+      "y": 26,
+      "face": "NE",
+      "parent": "desk-video-c"
+    },
+    {
+      "id": "papers-video-c",
+      "object": "papers",
+      "x": 17,
+      "y": 26,
+      "face": "default",
+      "parent": "desk-video-c"
+    },
+    { "id": "desk-video-d", "object": "desk", "x": 18, "y": 26, "face": "NE" },
+    { "id": "chair-video-d", "object": "chair", "x": 18, "y": 27, "face": "NE" },
+    {
+      "id": "crt-video-d",
+      "object": "crt",
+      "x": 18,
+      "y": 26,
+      "face": "SW",
+      "state": "code",
+      "parent": "desk-video-d"
+    },
+    {
+      "id": "keyboard-video-d",
+      "object": "keyboard",
+      "x": 18,
+      "y": 26,
+      "face": "NE",
+      "parent": "desk-video-d"
+    },
+    {
+      "id": "desk-lamp-video-d",
+      "object": "desk-lamp",
+      "x": 19,
+      "y": 26,
+      "face": "default",
+      "state": "on",
+      "parent": "desk-video-d"
+    },
+    { "id": "desk-social-a", "object": "desk", "x": 23, "y": 25, "face": "SW" },
+    { "id": "chair-social-a", "object": "chair", "x": 24, "y": 24, "face": "SW" },
+    {
+      "id": "crt-social-a",
+      "object": "crt",
+      "x": 24,
+      "y": 25,
+      "face": "NE",
+      "state": "code",
+      "parent": "desk-social-a"
+    },
+    {
+      "id": "keyboard-social-a",
+      "object": "keyboard",
+      "x": 24,
+      "y": 25,
+      "face": "SW",
+      "parent": "desk-social-a"
+    },
+    {
+      "id": "desk-lamp-social-a",
+      "object": "desk-lamp",
+      "x": 23,
+      "y": 25,
+      "face": "default",
+      "state": "on",
+      "parent": "desk-social-a"
+    },
+    { "id": "desk-social-b", "object": "desk", "x": 25, "y": 25, "face": "SW" },
+    { "id": "chair-social-b", "object": "chair", "x": 26, "y": 24, "face": "SW" },
+    {
+      "id": "crt-social-b",
+      "object": "crt",
+      "x": 26,
+      "y": 25,
+      "face": "NE",
+      "state": "code",
+      "parent": "desk-social-b"
+    },
+    {
+      "id": "keyboard-social-b",
+      "object": "keyboard",
+      "x": 26,
+      "y": 25,
+      "face": "SW",
+      "parent": "desk-social-b"
+    },
+    {
+      "id": "mug-social-b",
+      "object": "mug",
+      "x": 25,
+      "y": 25,
+      "face": "default",
+      "parent": "desk-social-b"
+    },
+    { "id": "desk-social-c", "object": "desk", "x": 23, "y": 26, "face": "NE" },
+    { "id": "chair-social-c", "object": "chair", "x": 23, "y": 27, "face": "NE" },
+    {
+      "id": "crt-social-c",
+      "object": "crt",
+      "x": 23,
+      "y": 26,
+      "face": "SW",
+      "state": "code",
+      "parent": "desk-social-c"
+    },
+    {
+      "id": "keyboard-social-c",
+      "object": "keyboard",
+      "x": 23,
+      "y": 26,
+      "face": "NE",
+      "parent": "desk-social-c"
+    },
+    {
+      "id": "papers-social-c",
+      "object": "papers",
+      "x": 24,
+      "y": 26,
+      "face": "default",
+      "parent": "desk-social-c"
+    },
+    { "id": "desk-social-d", "object": "desk", "x": 25, "y": 26, "face": "NE" },
+    { "id": "chair-social-d", "object": "chair", "x": 25, "y": 27, "face": "NE" },
+    {
+      "id": "crt-social-d",
+      "object": "crt",
+      "x": 25,
+      "y": 26,
+      "face": "SW",
+      "state": "code",
+      "parent": "desk-social-d"
+    },
+    {
+      "id": "keyboard-social-d",
+      "object": "keyboard",
+      "x": 25,
+      "y": 26,
+      "face": "NE",
+      "parent": "desk-social-d"
+    },
+    {
+      "id": "desk-lamp-social-d",
+      "object": "desk-lamp",
+      "x": 26,
+      "y": 26,
+      "face": "default",
+      "state": "on",
+      "parent": "desk-social-d"
+    },
     { "id": "rug-visitors", "object": "rug-visitors", "x": 2, "y": 22, "face": "default" },
     { "id": "sofa-sw-left", "object": "sofa", "x": 3, "y": 22, "face": "SW", "state": "left" },
     { "id": "sofa-sw-mid", "object": "sofa", "x": 4, "y": 22, "face": "SW", "state": "mid" },
@@ -1359,6 +1617,70 @@
       "desk": "desk-mobile-d",
       "crt": "crt-mobile-d"
     },
+    "lead-video": {
+      "x": 17,
+      "y": 24,
+      "dir": "SW",
+      "chair": "chair-video-a",
+      "desk": "desk-video-a",
+      "crt": "crt-video-a"
+    },
+    "video-editor": {
+      "x": 19,
+      "y": 24,
+      "dir": "SW",
+      "chair": "chair-video-b",
+      "desk": "desk-video-b",
+      "crt": "crt-video-b"
+    },
+    "video-finalizador": {
+      "x": 16,
+      "y": 27,
+      "dir": "NE",
+      "chair": "chair-video-c",
+      "desk": "desk-video-c",
+      "crt": "crt-video-c"
+    },
+    "video-motion-designer": {
+      "x": 18,
+      "y": 27,
+      "dir": "NE",
+      "chair": "chair-video-d",
+      "desk": "desk-video-d",
+      "crt": "crt-video-d"
+    },
+    "lead-social": {
+      "x": 24,
+      "y": 24,
+      "dir": "SW",
+      "chair": "chair-social-a",
+      "desk": "desk-social-a",
+      "crt": "crt-social-a"
+    },
+    "social-estrategista": {
+      "x": 26,
+      "y": 24,
+      "dir": "SW",
+      "chair": "chair-social-b",
+      "desk": "desk-social-b",
+      "crt": "crt-social-b"
+    },
+    "social-redator": {
+      "x": 23,
+      "y": 27,
+      "dir": "NE",
+      "chair": "chair-social-c",
+      "desk": "desk-social-c",
+      "crt": "crt-social-c"
+    },
+    "social-designer": {
+      "x": 25,
+      "y": 27,
+      "dir": "NE",
+      "chair": "chair-social-d",
+      "desk": "desk-social-d",
+      "crt": "crt-social-d"
+    },
     "techlead": {
       "x": 4,
       "y": 2,
@@ -1377,6 +1699,8 @@
     "lead-qa": { "x": 9, "y": 17, "dir": "SE" },
     "lead-seguranca": { "x": 16, "y": 17, "dir": "SE" },
     "lead-mobile": { "x": 23, "y": 17, "dir": "SE" },
+    "lead-video": { "x": 16, "y": 24, "dir": "SE" },
+    "lead-social": { "x": 23, "y": 24, "dir": "SE" },
     "techlead": { "x": 6, "y": 2, "dir": "NW" }
   },
   "door": { "x": 0, "y": 23, "dir": "SE", "outside": [-1, 23], "object": "walls.left[23]" },
@@ -1407,7 +1731,9 @@
     "design": { "x": 2, "y": 17, "lead": "lead-design" },
     "qa": { "x": 9, "y": 17, "lead": "lead-qa" },
     "seguranca": { "x": 16, "y": 17, "lead": "lead-seguranca" },
-    "mobile": { "x": 23, "y": 17, "lead": "lead-mobile" }
+    "mobile": { "x": 23, "y": 17, "lead": "lead-mobile" },
+    "video": { "x": 16, "y": 24, "lead": "lead-video" },
+    "social": { "x": 23, "y": 24, "lead": "lead-social" }
   },
   "walkable": [
     ".....####.###...#####..##..#",
@@ -1431,11 +1757,15 @@
     "..####...####...####...####.",
     "#.####...####...####...####.",
     "..s.s....s.s....s.s....s.s..",
-    "............................",
+    ".....................#......",
     "...sss.......#..............",
-    "D...###.....................",
-    "...sss...........#..#.......",
-    "#...........................",
-    "#..............#...........#"
+    "D...###........#...........#",
+    "...sss...........s.s#...s.s.",
+    "#...............####...####.",
+    "#...............####..#####.",
+    "...............#s.s...#s.s..",
+    "...............#............",
+    "........#.......#..#...#..#.",
+    "............#.........#....."
   ]
 }

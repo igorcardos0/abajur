@@ -33,7 +33,7 @@ import { createAudioEngine } from './audio/index.ts';
 import { OfficeError } from './errors.ts';
 import type { AudioEngine, SimEvent, SimFrame, Simulation } from './internal/contracts.ts';
 import { Camera, officeBounds, sameCameraState, type Point, type Rect } from './render/camera.ts';
-import { contains, hitTest, HIT_MARGIN_ART } from './render/hit.ts';
+import { contains, hitTest, HIT_MARGIN_ART, pointerTarget } from './render/hit.ts';
 import { OfficeRenderer, WebGlUnavailableError, type FrameView } from './render/renderer.ts';
 import { minuteOfDay, systemClock } from './runtime/clock.ts';
 import { Emitter } from './runtime/emitter.ts';
@@ -112,6 +112,7 @@ export async function createOfficeWith(
 
   const camera = new Camera({ bounds: officeBounds(layout.grid), zoom: options.zoom ?? 'auto' });
   camera.setInsets(options.insets ?? {});
+  let showNames = options.showNames ?? true;
   const measure = (): boolean => {
     const r = target.getBoundingClientRect();
     const w =
@@ -263,7 +264,7 @@ export async function createOfficeWith(
       }
       const follow = camera.following;
       camera.tick(nowMs(), follow === null ? null : artOf(follow));
-      const frame = sim.frame({ zoom: camera.zoom });
+      const frame = sim.frame({ zoom: camera.zoom, showNames });
       lastFrame = frame;
       if (!contextLost) renderer.draw(frame, frameView());
       const ids = new Set<string>();
@@ -304,9 +305,22 @@ export async function createOfficeWith(
       return onScreen ? toCss(b) : null;
     }
 
+    /** Front-most AWAKE agent under the point (API 1.2.0: sleepers are not interactive). */
     function pickAgent(cssX: number, cssY: number): string | null {
       const k = camera.devicePixelRatio;
-      return hitTest(renderer.drawn(), cssX * k, cssY * k, HIT_MARGIN_ART * camera.zoom);
+      return hitTest(renderer.drawn(), cssX * k, cssY * k, HIT_MARGIN_ART * camera.zoom, true);
+    }
+
+    /** The whole pointer rule at a point (hover target, sleeper flag, cursor). */
+    function pointerAt(cssX: number, cssY: number) {
+      const k = camera.devicePixelRatio;
+      return pointerTarget(
+        renderer.drawn(),
+        cssX * k,
+        cssY * k,
+        HIT_MARGIN_ART * camera.zoom,
+        pickBoard(cssX, cssY),
+      );
     }
 
     function pickBoard(cssX: number, cssY: number): boolean {
@@ -321,11 +335,22 @@ export async function createOfficeWith(
     }
 
     let hoverId: string | null = null;
-    function pointerHover(agentId: string | null): void {
+    let cursor = '';
+    function pointerHover(agentId: string | null, asleep = false): void {
       if (agentId === hoverId) return;
       hoverId = agentId;
-      sim.hover(agentId);
-      emitter.emit('hover', { agentId, box: agentId === null ? null : screenBox(agentId) });
+      sim.hover(agentId, 'pointer');
+      emitter.emit('hover', {
+        agentId,
+        box: agentId === null ? null : screenBox(agentId),
+        asleep: agentId !== null && asleep,
+      });
+    }
+    function setCursor(next: 'pointer' | 'default'): void {
+      const value = next === 'pointer' ? 'pointer' : '';
+      if (value === cursor) return;
+      cursor = value;
+      canvas.style.cursor = value;
     }
 
     // ----------------------------------------------------------------------------------- input
@@ -396,7 +421,9 @@ export async function createOfficeWith(
           press.lastY = p.y;
           return;
         }
-        pointerHover(pickAgent(p.x, p.y));
+        const t = pointerAt(p.x, p.y);
+        pointerHover(t.hover, t.hoverAsleep);
+        setCursor(t.cursor);
       });
       const end = (e: PointerEvent, cancelled: boolean) => {
         const pr = press;
@@ -421,7 +448,10 @@ export async function createOfficeWith(
         end(e, true);
       });
       listen(canvas, 'pointerleave', () => {
-        if (!press) pointerHover(null);
+        if (!press) {
+          pointerHover(null);
+          setCursor('default');
+        }
       });
       listen(canvas, 'dblclick', (e) => {
         if (destroyed) return;
@@ -618,7 +648,7 @@ export async function createOfficeWith(
       hover(agentId) {
         alive();
         hoverId = agentId;
-        sim.hover(agentId);
+        sim.hover(agentId, 'api');
       },
       focusNext(step) {
         alive();
@@ -668,6 +698,10 @@ export async function createOfficeWith(
         alive();
         camera.setInsets(insets);
         emitCamera();
+      },
+      setShowNames(show: boolean) {
+        alive();
+        showNames = show;
       },
       resize() {
         alive();

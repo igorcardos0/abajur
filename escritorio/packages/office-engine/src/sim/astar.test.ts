@@ -111,8 +111,8 @@ describe('A*', () => {
       return pathSteps(p);
     };
 
-    it('reaches the 33 seats, the delivery points and the visitor places from the door', () => {
-      expect(Object.keys(L.seats)).toHaveLength(33);
+    it('reaches the 41 seats (33 until R29), the delivery points and the visitor places from the door', () => {
+      expect(Object.keys(L.seats)).toHaveLength(41);
       for (const s of Object.values(L.seats))
         expect(finite(door.x, door.y, s.x, s.y)).toBeLessThan(Infinity);
       for (const d of Object.values(L.deliver))

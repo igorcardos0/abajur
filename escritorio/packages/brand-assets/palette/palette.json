@@ -588,6 +588,80 @@
       },
       "$description": "Mobile: verde-água.",
       "$extensions": { "com.escritorio.brand": { "hue": 192, "chroma": 0.14, "lShift": 0.07 } }
+    },
+    "video": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.985, 0.027, 128], "hex": "#f5feeb" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.965, 0.045, 128], "hex": "#ebfada" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.945, 0.078, 128], "hex": "#def8c0" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.915, 0.117, 128], "hex": "#ccf29d" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.825, 0.15, 128], "hex": "#a9d868" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.735, 0.15, 128], "hex": "#8ebb4a" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.645, 0.141, 128], "hex": "#749d34" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.555, 0.126, 128], "hex": "#5d8023" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.435, 0.105, 128], "hex": "#405b0f" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.325, 0.0825, 128], "hex": "#283b02" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.25, 0.0653, 128], "hex": "#182700" }
+      },
+      "$description": "Vídeo: verde-lima (o fundo de chroma key do estúdio).",
+      "$extensions": { "com.escritorio.brand": { "hue": 128, "chroma": 0.15, "lShift": 0.1 } }
+    },
+    "social": {
+      "50": {
+        "$value": { "colorSpace": "oklch", "components": [0.982, 0.0087, 252], "hex": "#f5faff" }
+      },
+      "100": {
+        "$value": { "colorSpace": "oklch", "components": [0.959, 0.02, 252], "hex": "#e8f3ff" }
+      },
+      "200": {
+        "$value": { "colorSpace": "oklch", "components": [0.933, 0.033, 252], "hex": "#daebff" }
+      },
+      "300": {
+        "$value": { "colorSpace": "oklch", "components": [0.895, 0.0525, 252], "hex": "#c4dfff" }
+      },
+      "400": {
+        "$value": { "colorSpace": "oklch", "components": [0.805, 0.101, 252], "hex": "#8fc4ff" }
+      },
+      "500": {
+        "$value": { "colorSpace": "oklch", "components": [0.715, 0.15, 252], "hex": "#56a7fd" }
+      },
+      "600": {
+        "$value": { "colorSpace": "oklch", "components": [0.625, 0.141, 252], "hex": "#3f8bda" }
+      },
+      "700": {
+        "$value": { "colorSpace": "oklch", "components": [0.535, 0.126, 252], "hex": "#2e6fb3" }
+      },
+      "800": {
+        "$value": { "colorSpace": "oklch", "components": [0.421, 0.105, 252], "hex": "#1a4f84" }
+      },
+      "900": {
+        "$value": { "colorSpace": "oklch", "components": [0.317, 0.0825, 252], "hex": "#0b335a" }
+      },
+      "950": {
+        "$value": { "colorSpace": "oklch", "components": [0.245, 0.0675, 252], "hex": "#03213f" }
+      },
+      "$description": "Mídia Social: azul-royal (o feed).",
+      "$extensions": { "com.escritorio.brand": { "hue": 252, "chroma": 0.15, "lShift": 0.08 } }
     }
   },
   "status": {

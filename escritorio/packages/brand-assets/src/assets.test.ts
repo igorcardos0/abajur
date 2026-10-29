@@ -25,7 +25,7 @@ describe('package entry', () => {
   it('exports the palette helpers, the sounds and the brand constants', () => {
     expect(brand.hex('primary.400')).toMatch(/^#[0-9a-f]{6}$/);
     expect(brand.STATUS_IDS).toContain('needs-you');
-    expect(brand.AREA_IDS).toHaveLength(9);
+    expect(brand.AREA_IDS).toHaveLength(11);
     expect(Object.keys(brand.sounds)).toContain('sounds');
     expect(brand.NAME_PROPOSALS.map((n) => n.id)).toEqual(['abajur', 'serao', 'batente']);
     expect(brand.PROVISIONAL_NAME).toBe('Abajur');

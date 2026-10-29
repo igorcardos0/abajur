@@ -56,7 +56,7 @@ describe('fonts', () => {
 });
 
 describe('status and area icons', () => {
-  it('has 8 status + 9 area icons with the contract ids', () => {
+  it('has 8 status + 10 area icons with the contract ids', () => {
     expect(ICON_NAMES.filter((n) => n.startsWith('status-')).sort()).toEqual(
       STATUS_IDS.map((s) => `status-${s}`).sort(),
     );

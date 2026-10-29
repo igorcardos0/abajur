@@ -89,10 +89,18 @@
       "group": "brand",
       "token": "area.seguranca.700"
     },
+    { "id": "area.social.300", "hex": "#c4dfff", "group": "brand", "token": "area.social.300" },
+    { "id": "area.social.400", "hex": "#8fc4ff", "group": "brand", "token": "area.social.400" },
+    { "id": "area.social.600", "hex": "#3f8bda", "group": "brand", "token": "area.social.600" },
+    { "id": "area.social.700", "hex": "#2e6fb3", "group": "brand", "token": "area.social.700" },
     { "id": "area.techlead.300", "hex": "#f7cc74", "group": "brand", "token": "area.techlead.300" },
     { "id": "area.techlead.400", "hex": "#e3ac26", "group": "brand", "token": "area.techlead.400" },
     { "id": "area.techlead.600", "hex": "#a17700", "group": "brand", "token": "area.techlead.600" },
     { "id": "area.techlead.700", "hex": "#805e00", "group": "brand", "token": "area.techlead.700" },
+    { "id": "area.video.300", "hex": "#ccf29d", "group": "brand", "token": "area.video.300" },
+    { "id": "area.video.400", "hex": "#a9d868", "group": "brand", "token": "area.video.400" },
+    { "id": "area.video.600", "hex": "#749d34", "group": "brand", "token": "area.video.600" },
+    { "id": "area.video.700", "hex": "#5d8023", "group": "brand", "token": "area.video.700" },
     {
       "id": "status.delivered.300",
       "hex": "#e5b560",

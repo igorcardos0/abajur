@@ -765,6 +765,77 @@ furniture['floor-lamp'] = {
   lights: LAMP_POOL(72, [0.5, 0.5]),
 };
 
+// R29 (2026-10-29): the Video and Social Media rooms. A camera on a tripod and a ring light, same stamp style as the
+// lamps (11 px wide, anchored at the middle of the tile).
+const TRIPOD_CAMERA = [
+  '..ooooooo..',
+  '.oKKKKKKKoo',
+  '.oKkkkkkKoK',
+  '.oKkwwkkKoK',
+  '.oKkwwkkKoo',
+  '.oKkkkkYKo.',
+  '.oKKKKKKKo.',
+  '..ooooooo..',
+  '....okKo...',
+  ...Array.from({ length: 13 }, () => '....oko....'),
+  '...okoko...',
+  '..ok.o.ko..',
+  '.ok..o..ko.',
+  'ok...o...ko',
+  'o....o....o',
+];
+const TRIPOD_LEGEND = {
+  o: OUT,
+  k: 'neutral.800',
+  K: 'neutral.900',
+  w: 'night.300',
+  Y: 'primary.300*',
+};
+furniture['tripod-camera'] = {
+  label: 'Câmera no tripé (sala de Vídeo)',
+  category: 'appliance',
+  footprint: [1, 1],
+  elevation: 0,
+  blocking: true,
+  layer: 'sorted',
+  faces: { default: { states: { default: single(lampSprite(TRIPOD_CAMERA, TRIPOD_LEGEND, 0)) } } },
+};
+
+const RING_LIGHT_ON = [
+  '...ooooo...',
+  '..oYYYYYo..',
+  '.oYyoooyYo.',
+  'oYyo...oyYo',
+  'oYo.....oYo',
+  'oYo.....oYo',
+  'oYyo...oyYo',
+  '.oYyoooyYo.',
+  '..oYYYYYo..',
+  '...ookoo...',
+  ...Array.from({ length: 15 }, () => '....oko....'),
+  '...okKko...',
+  '..okkkkko..',
+  '..ooooooo..',
+];
+const RING_LIGHT_OFF = RING_LIGHT_ON.map((r) => r.replace(/Y/g, 'm').replace(/y/g, 'n'));
+furniture['ring-light'] = {
+  label: 'Ring light (salas de Vídeo e Mídia Social)',
+  category: 'lamp',
+  footprint: [1, 1],
+  elevation: 0,
+  blocking: true,
+  layer: 'sorted',
+  faces: {
+    default: {
+      states: {
+        on: single(lampSprite(RING_LIGHT_ON, LAMP_LEGEND, 0)),
+        off: single(lampSprite(RING_LIGHT_OFF, LAMP_OFF_LEGEND, 0)),
+      },
+    },
+  },
+  lights: LAMP_POOL(44, [0.5, 0.5]),
+};
+
 const BOOKS = [
   'primary.500',
   'night.500',

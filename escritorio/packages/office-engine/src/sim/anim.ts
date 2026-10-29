@@ -23,12 +23,23 @@ export interface TrackInfo {
   readonly eventsByFrame: readonly (readonly AnimEvent[])[];
 }
 
-const trackCache = new Map<string, TrackInfo>();
+/** anim → posture → [normal, reduced]. Nested maps: a lookup allocates nothing (it runs for every agent every step). */
+const trackCache = new Map<AnimId, Map<Posture, [TrackInfo | undefined, TrackInfo | undefined]>>();
 
 /** Timing of an animation for a posture and motion setting (cached; same for every direction). */
 export function trackInfo(anim: AnimId, posture: Posture, reduced: boolean): TrackInfo {
-  const key = `${anim}|${posture}|${reduced ? '1' : '0'}`;
-  const hit = trackCache.get(key);
+  let byPosture = trackCache.get(anim);
+  if (!byPosture) {
+    byPosture = new Map();
+    trackCache.set(anim, byPosture);
+  }
+  let pair = byPosture.get(posture);
+  if (!pair) {
+    pair = [undefined, undefined];
+    byPosture.set(posture, pair);
+  }
+  const slot = reduced ? 1 : 0;
+  const hit = pair[slot];
   if (hit) return hit;
   const info = frameInfo(anim, 'SE', 0, { posture, reducedMotion: reduced });
   const eventsByFrame: AnimEvent[][] = Array.from({ length: info.frameCount }, () => []);
@@ -43,7 +54,7 @@ export function trackInfo(anim: AnimId, posture: Posture, reduced: boolean): Tra
     essential: info.essential,
     eventsByFrame,
   };
-  trackCache.set(key, track);
+  pair[slot] = track;
   return track;
 }
 

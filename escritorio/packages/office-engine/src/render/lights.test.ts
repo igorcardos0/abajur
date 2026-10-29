@@ -6,10 +6,11 @@ import { activeLightsOf, bakeLight, collectLights, lightIsOn } from './lights.ts
 const lights = collectLights(layoutData);
 
 describe('lights (pixel-art.md §4.2, §11)', () => {
-  it('collects the 81 light sources of the default layout (29 pools, 52 glows)', () => {
-    expect(lights).toHaveLength(81);
-    expect(lights.filter((l) => l.source.layer === 'pool')).toHaveLength(29);
-    expect(lights.filter((l) => l.source.layer === 'glow')).toHaveLength(52);
+  // R29: + the Video and Social Media rooms (3 ring lights, 4 desk lamps and 8 screens): 81 -> 103.
+  it('collects the 103 light sources of the default layout (36 pools, 67 glows)', () => {
+    expect(lights).toHaveLength(103);
+    expect(lights.filter((l) => l.source.layer === 'pool')).toHaveLength(36);
+    expect(lights.filter((l) => l.source.layer === 'glow')).toHaveLength(67);
   });
 
   it('baked images equal lightAt pixel by pixel (same pixel centers as composeScene)', () => {

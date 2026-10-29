@@ -238,13 +238,18 @@ export function balloonFrame(
   return 0;
 }
 
-/** Badge: always at zoom ≥ 2; at 1× only for the selected, the hovered and who needs you. */
+/**
+ * Badge: always at zoom ≥ 2; at 1× only for the selected, the hovered and who needs you. With the names hidden
+ * (`showNames: false`, API 1.2.0), only the selected and the hovered one (pointer or `hover(id)`), at any zoom.
+ */
 export function badgeVisible(
   zoom: number,
   selected: boolean,
   hovered: boolean,
   status: StatusId,
+  showNames = true,
 ): boolean {
+  if (!showNames) return selected || hovered;
   return zoom >= 2 || selected || hovered || status === 'needs-you';
 }
 
@@ -262,7 +267,7 @@ export function haloAlpha(status: StatusId, sinceMs: number, reduced: boolean): 
   return PULSE_MIN + (1 - PULSE_MIN) * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
 }
 
-/** "Zzz" frame (2 frames at 2 fps; 0 with reduced motion) or null when not sleeping. */
+/** "Zzz" frame (frames and fps of the kit's `sceneUiData.zzz`; 0 with reduced motion) or null when not sleeping. */
 export function zzzFrame(sleeping: boolean, timeMs: number, reduced: boolean): number | null {
   if (!sleeping) return null;
   if (reduced) return 0;

@@ -7,16 +7,25 @@ export type FocusDirection = 'up' | 'down' | 'left' | 'right';
 /** cos(60°): the cone of ±60° around the requested direction. */
 const CONE_COS = 0.5;
 
-/** Next/previous id in `order` from `current` (none: first/last). Null past the ends. */
+/**
+ * Next/previous id in `order` from `current` (none: first/last). Null past the ends. Ids for which `skip` holds are
+ * stepped over (API 1.2.0: the keyboard skips sleepers), but `current` itself may be one of them: from a sleeper
+ * selected through the list, the step goes to the next one after it in the order.
+ */
 export function nextInOrder(
   order: readonly string[],
   current: string | null,
   step: 1 | -1,
+  skip?: (id: string) => boolean,
 ): string | null {
   if (order.length === 0) return null;
   const i = current === null ? -1 : order.indexOf(current);
-  if (i < 0) return (step === 1 ? order[0] : order[order.length - 1]) ?? null;
-  return order[i + step] ?? null;
+  let k = i < 0 ? (step === 1 ? 0 : order.length - 1) : i + step;
+  for (; k >= 0 && k < order.length; k += step) {
+    const id = order[k];
+    if (id !== undefined && !(skip?.(id) ?? false)) return id;
+  }
+  return null;
 }
 
 export interface FocusPoint {
