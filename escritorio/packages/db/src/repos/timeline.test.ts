@@ -1,7 +1,15 @@
 import { NormalizedEventSchema, type NormalizedEvent } from '@escritorio/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type EscritorioDb } from '../client.ts';
-import { ingestTrusted as ingestBatch, BASE_TS, counterIds, eventId, makeEvent, must, sessionId } from '../ingest/test-utils.ts';
+import {
+  ingestTrusted as ingestBatch,
+  BASE_TS,
+  counterIds,
+  eventId,
+  makeEvent,
+  must,
+  sessionId,
+} from '../ingest/test-utils.ts';
 import { readFixtureEvents } from '../test-support.ts';
 import { decodeCursor, encodeCursor, pageLimit } from './cursor.ts';
 import { RepoError } from './errors.ts';
@@ -295,5 +303,49 @@ describe('keyset pagination with equal timestamps', () => {
     ]);
     expect(allPages(db, sessionId(2), 50)).toHaveLength(1);
     expect(BASE_TS).toBeGreaterThan(0);
+  });
+});
+
+describe('R29: a hosted session hides the hook copies of the main-thread lifecycle', () => {
+  it('keeps the SDK prompt/stop and the hook tools of the subagents; an external session keeps everything', () => {
+    const db = memDb();
+    const hosted = sessionId(7);
+    must(
+      ingestBatch(
+        db,
+        [
+          makeEvent({ kind: 'session_start', source: 'sdk', session_id: hosted, atMs: 1 }),
+          makeEvent({ kind: 'session_start', source: 'hook', session_id: hosted, atMs: 2 }),
+          makeEvent({ kind: 'prompt', source: 'sdk', session_id: hosted, atMs: 3 }),
+          makeEvent({ kind: 'prompt', source: 'hook', session_id: hosted, atMs: 4 }),
+          makeEvent({
+            kind: 'tool_start',
+            source: 'hook',
+            session_id: hosted,
+            agent_id: 'sub1',
+            atMs: 5,
+          }),
+          makeEvent({ kind: 'stop', source: 'hook', session_id: hosted, atMs: 6 }),
+          makeEvent({ kind: 'stop', source: 'sdk', session_id: hosted, atMs: 7 }),
+        ],
+        OPTS(),
+      ),
+    );
+    const kinds = allPages(db, hosted, 50).map((e) => `${e.source}:${e.kind}`);
+    expect(kinds).toEqual(['sdk:session_start', 'sdk:prompt', 'hook:tool_start', 'sdk:stop']);
+    expect(countEvents(db, { sessionId: hosted })).toBe(4);
+
+    const external = sessionId(8);
+    must(
+      ingestBatch(
+        db,
+        [
+          makeEvent({ kind: 'prompt', source: 'hook', session_id: external, atMs: 1 }),
+          makeEvent({ kind: 'stop', source: 'hook', session_id: external, atMs: 2 }),
+        ],
+        OPTS(),
+      ),
+    );
+    expect(allPages(db, external, 50).map((e) => e.kind)).toEqual(['prompt', 'stop']);
   });
 });

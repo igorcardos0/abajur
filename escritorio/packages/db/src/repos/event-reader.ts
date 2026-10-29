@@ -1,4 +1,9 @@
-import { EVENT_KINDS, type JsonObject, type NormalizedEvent } from '@escritorio/contracts';
+import {
+  EVENT_KINDS,
+  HOSTED_HOOK_DUPLICATE_KINDS,
+  type JsonObject,
+  type NormalizedEvent,
+} from '@escritorio/contracts';
 import type Database from 'better-sqlite3';
 import type { EscritorioDb } from '../client.ts';
 import { MAIN_AGENT_ID, fromEventRow, MappingError, type AgentRef } from '../mapping.ts';
@@ -26,10 +31,17 @@ export interface SessionContext {
   readonly agents: Map<number, AgentRef>;
   readonly agentRefByKey: Map<string, number>;
   readonly redact: Map<number, string>;
+  /** R29: the session is hosted by the app (`origin = 'hosted'`): see {@link HOSTED_HOOK_DUPLICATES_SQL}. */
+  readonly hosted: boolean;
 }
 
-const SESSION_SQL = `SELECT s.id AS id, p.dir AS dir FROM sessions s JOIN projects p ON p.id = s.project_ref
-  WHERE s.session_id = ?`;
+const SESSION_SQL = `SELECT s.id AS id, p.dir AS dir, s.origin = 'hosted' AS hosted FROM sessions s
+  JOIN projects p ON p.id = s.project_ref WHERE s.session_id = ?`;
+
+/** R29: the hook copies of the main-thread lifecycle of a hosted session (see `HOSTED_HOOK_DUPLICATE_KINDS`). */
+const HOSTED_HOOK_DUPLICATES_SQL = `NOT (e.source = 'hook' AND e.kind IN (${HOSTED_HOOK_DUPLICATE_KINDS.map(
+  (k) => `'${k}'`,
+).join(', ')}))`;
 const AGENTS_SQL = 'SELECT id, agent_id, agent_type FROM agents WHERE session_ref = ?';
 const AGENT_BY_ID_SQL = 'SELECT agent_id, agent_type, session_ref FROM agents WHERE id = ?';
 const REDACT_SQL = 'SELECT id, version FROM redact_versions';
@@ -55,7 +67,7 @@ export function prepared(sqlite: Database.Database, sql: string): Database.State
 export function sessionContext(db: EscritorioDb, sessionId: string): SessionContext {
   const sqlite = db.sqlite;
   const row = prepared(sqlite, SESSION_SQL).get(sessionId) as
-    { id: number; dir: string | null } | undefined;
+    { id: number; dir: string | null; hosted: number } | undefined;
   if (row === undefined) throw new RepoError('SESSION_NOT_FOUND', 'session not found');
   const agents = new Map<number, AgentRef>();
   const agentRefByKey = new Map<string, number>();
@@ -71,7 +83,16 @@ export function sessionContext(db: EscritorioDb, sessionId: string): SessionCont
   for (const r of prepared(sqlite, REDACT_SQL).all() as { id: number; version: string }[]) {
     redact.set(r.id, r.version);
   }
-  return { sqlite, ref: row.id, sessionId, projectDir: row.dir, agents, agentRefByKey, redact };
+  return {
+    sqlite,
+    ref: row.id,
+    sessionId,
+    projectDir: row.dir,
+    agents,
+    agentRefByKey,
+    redact,
+    hosted: row.hosted === 1,
+  };
 }
 
 /** `agentId` option -> `agents.id`: `undefined` = no filter, `null` = main thread, string = that agent. */
@@ -143,6 +164,7 @@ export function buildEventsSql(q: EventQuery, filters: { agent: boolean; kinds: 
   if (filters.kinds > 0)
     where.push(`e.kind IN (${new Array<string>(filters.kinds).fill('?').join(', ')})`);
   if (q.after !== undefined) where.push('(e.ts_ms, e.seq) > (?, ?)');
+  if (q.ctx.hosted) where.push(HOSTED_HOOK_DUPLICATES_SQL);
   const payload = q.withPayload
     ? ', p.enc AS p_enc, p.data AS p_data'
     : ', NULL AS p_enc, NULL AS p_data';
@@ -288,6 +310,7 @@ export function countEventRows(q: Omit<EventQuery, 'limit' | 'withPayload' | 'af
     where.push(`e.kind IN (${new Array<string>(kinds.length).fill('?').join(', ')})`);
     params.push(...kinds);
   }
+  if (q.ctx.hosted) where.push(HOSTED_HOOK_DUPLICATES_SQL);
   const sql = `SELECT count(*) FROM events e WHERE ${where.join(' AND ')}`;
   return prepared(q.ctx.sqlite, sql)
     .pluck()

@@ -193,6 +193,18 @@ function asleep(ctx: Context, agent: AgentState, activity: Activity): Activity {
   return { phase: 'sleeping', sinceMs: sleepAt };
 }
 
+/**
+ * R29: some agent launched by `key` (directly) is still running and was active in the last `sleepAfterMs` (a child
+ * that went quiet without an `agent_end` does not keep its caller awake forever).
+ */
+function hasBusyChild(ctx: Context, key: string): boolean {
+  for (const other of Object.values(ctx.session.agents)) {
+    if (other.key === key || other.parent.key !== key || other.lifecycle !== 'running') continue;
+    if (ctx.now - other.lastEventMs < ctx.timing.sleepAfterMs) return true;
+  }
+  return false;
+}
+
 /** The current action of a present agent, by precedence (README "Fase do balão"). */
 function activityOf(ctx: Context, agent: AgentState): Activity {
   const { now, timing } = ctx;
@@ -231,7 +243,14 @@ function activityOf(ctx: Context, agent: AgentState): Activity {
   if (last !== null && within(now, last.ms, timing.toolLingerMs)) {
     return { phase: 'tool', sinceMs: last.ms, tool: last.tool, target: last.target };
   }
-  if (agent.idleMs !== null) return asleep(ctx, agent, { phase: 'idle', sinceMs: agent.idleMs });
+  if (agent.idleMs !== null) {
+    // R29: an agent whose turn ended while a subagent it launched is still running (the TechLead after starting the
+    // leads in the background) is waiting for the team, not idle: it shows `thinking` until the last child ends.
+    if (hasBusyChild(ctx, agent.key)) {
+      return { phase: 'thinking', sinceMs: agent.idleMs };
+    }
+    return asleep(ctx, agent, { phase: 'idle', sinceMs: agent.idleMs });
+  }
   const since = Math.max(
     agent.startMs ?? agent.firstEventMs,
     last === null ? Number.NEGATIVE_INFINITY : last.ms + timing.toolLingerMs,

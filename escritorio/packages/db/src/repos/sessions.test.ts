@@ -19,6 +19,7 @@ import {
   listSessions,
   registerSession,
   setSessionLiveState,
+  displayTitle,
 } from './sessions.ts';
 
 // Fixture-sized tests; the machine is shared with other builds, so leave room beyond vitest's 5 s default.
@@ -132,7 +133,7 @@ describe('listSessions / getSession', () => {
       expect(must(listed[i - 1]).lastEventAt >= must(listed[i]).lastEventAt).toBe(true);
     }
     const first = must(listed[0]);
-    expect(first.title).toContain('/techlead Quero uma landing');
+    expect(first.title).toContain('Quero uma landing');
     expect(first.title?.length).toBeLessThanOrEqual(200);
 
     for (const p of projects) {
@@ -148,10 +149,13 @@ describe('listSessions / getSession', () => {
     expect(listSessions(db, { status: 'active' }).items).toHaveLength(0);
     expect(code(() => listSessions(db, { status: 'bogus' as 'ended' }))).toBe('INVALID_ARGUMENT');
 
-    expect(setSessionLiveState(db, first.sessionId, { title: maskedText('Meu título') })).toBe(true);
+    expect(setSessionLiveState(db, first.sessionId, { title: maskedText('Meu título') })).toBe(
+      true,
+    );
     expect(getSession(db, first.sessionId)?.title).toBe('Meu título');
     expect(setSessionLiveState(db, first.sessionId, { title: null })).toBe(true);
-    expect(getSession(db, first.sessionId)?.title).toContain('/techlead');
+    // C-19: back to the first prompt, shown without the TechLead command.
+    expect(getSession(db, first.sessionId)?.title).toContain('Quero uma landing');
     expect(getSession(db, 'sess-inexistente-0001')).toBeNull();
   });
 
@@ -207,9 +211,9 @@ describe('listSessions / getSession', () => {
     expect(code(() => setSessionLiveState(db, sessionId(1), { status: 'bogus' as 'idle' }))).toBe(
       'INVALID_ARGUMENT',
     );
-    expect(code(() => setSessionLiveState(db, sessionId(1), { title: maskedText('x'.repeat(257)) }))).toBe(
-      'INVALID_ARGUMENT',
-    );
+    expect(
+      code(() => setSessionLiveState(db, sessionId(1), { title: maskedText('x'.repeat(257)) })),
+    ).toBe('INVALID_ARGUMENT');
     // a change of live state does not touch the aggregate state
     db.sqlite.exec("UPDATE sessions SET agg_state = 'fresh'");
     setSessionLiveState(db, sessionId(1), { status: 'idle' });
@@ -229,10 +233,12 @@ describe('registerSession', () => {
     };
     const created = registerSession(db, input);
     expect(created).toMatchObject({ sessionId: sessionId(5), created: true });
-    expect(registerSession(db, { ...input, title: maskedText('outro'), projectDir: null })).toEqual({
-      ...created,
-      created: false,
-    });
+    expect(registerSession(db, { ...input, title: maskedText('outro'), projectDir: null })).toEqual(
+      {
+        ...created,
+        created: false,
+      },
+    );
     const s = must(getSession(db, sessionId(5)));
     expect(s).toMatchObject({
       origin: 'hosted',
@@ -260,7 +266,11 @@ describe('registerSession', () => {
     );
     expect(
       code(() =>
-        registerSession(db, { sessionId: sessionId(1), projectDir: null, title: maskedText('x'.repeat(300)) }),
+        registerSession(db, {
+          sessionId: sessionId(1),
+          projectDir: null,
+          title: maskedText('x'.repeat(300)),
+        }),
       ),
     ).toBe('INVALID_ARGUMENT');
     expect(db.sqlite.prepare('SELECT count(*) FROM projects').pluck().get()).toBe(0);
@@ -304,5 +314,17 @@ describe('listAgents', () => {
       lastAt: new Date(BASE_TS + 10).toISOString(),
     });
     expect(code(() => listAgents(db, 'sess-inexistente-0001'))).toBe('SESSION_NOT_FOUND');
+  });
+});
+
+describe('C-19 / R29: displayTitle', () => {
+  it('drops the TechLead command and the type of project of "Novo projeto"', () => {
+    expect(displayTitle('/techlead Uma landing da padaria')).toBe('Uma landing da padaria');
+    expect(displayTitle('/techlead [Tipo: Site ou landing page] Uma landing da padaria')).toBe(
+      'Uma landing da padaria',
+    );
+    expect(displayTitle('Arrumar o bug do login')).toBe('Arrumar o bug do login');
+    expect(displayTitle('/techlead ')).toBeNull();
+    expect(displayTitle(null)).toBeNull();
   });
 });

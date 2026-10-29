@@ -53,13 +53,27 @@ interface Row {
   active_agents: number;
 }
 
+/**
+ * C-19 / R29: the title of a session without the title of its own is its first prompt, which for a session started by
+ * "Novo projeto" begins with the TechLead command and the type of project (`/techlead [Tipo: …] …`). The list shows the
+ * description only (null when nothing is left).
+ */
+export function displayTitle(title: string | null): string | null {
+  if (title === null) return null;
+  const clean = title
+    .replace(/^\s*\/techlead\b\s*/i, '')
+    .replace(/^\[Tipo:[^\]]*\]\s*/, '')
+    .trim();
+  return clean === '' ? null : clean;
+}
+
 function summaryOf(r: Row): SessionSummary {
   return {
     sessionId: r.session_id,
     projectId: r.project_id,
     origin: r.origin,
     status: r.status,
-    title: r.title,
+    title: displayTitle(r.title),
     startedAt: isoOf(r.started_ms),
     lastEventAt: isoOf(r.last_event_ms),
     activeAgents: r.active_agents,

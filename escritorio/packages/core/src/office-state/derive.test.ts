@@ -192,3 +192,35 @@ describe('deriveAgentView / deriveSessionView', () => {
     expect(viewAt(delivered, 'main', 30_000).phaseSinceMs).toBe(T0 + 22_000);
   });
 });
+
+describe('R29: waiting for the team', () => {
+  it('an agent whose turn ended while a child launched in the background is busy shows thinking, then sleeps', () => {
+    // The TechLead launches the lead in the background: the Agent call returns at once and its turn ends.
+    let s = reduceOffice(
+      reduce([...techleadStart()]),
+      ev('tool_start', 1_000, { tool: 'Agent', target: 'lead-frontend', tool_use_id: 'bg' }),
+    );
+    s = reduceOffice(
+      s,
+      ev('tool_end', 1_100, { tool: 'Agent', target: 'lead-frontend', tool_use_id: 'bg' }),
+    );
+    s = reduceOffice(s, ev('agent_start', 1_200, { agent_id: LEAD, agent_type: 'lead-frontend' }));
+    s = reduceOffice(s, ev('stop', 1_300));
+    s = reduceOffice(
+      s,
+      ev('tool_start', 60_000, {
+        agent_id: LEAD,
+        agent_type: 'lead-frontend',
+        tool: 'Read',
+        tool_use_id: 'r1',
+      }),
+    );
+    expect(viewAt(s, 'main', 61_000)).toMatchObject({ phase: 'thinking', status: 'thinking' });
+    // The lead ends: the TechLead is idle again.
+    const done = reduceOffice(
+      s,
+      ev('agent_end', 62_000, { agent_id: LEAD, agent_type: 'lead-frontend' }),
+    );
+    expect(viewAt(done, 'main', 63_000).status).toBe('idle');
+  });
+});
