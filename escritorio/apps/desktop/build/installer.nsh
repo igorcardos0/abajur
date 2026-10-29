@@ -29,13 +29,14 @@
 ;     anything else = failure: interactive -> MessageBox (default NO = abort); /S -> abort with exit code 2. A hook
 ;     pointing at deleted executables is never left behind silently. Then it waits (at most ~10 s) until no process
 ;     of that run still maps the exe, so RMDir /r $INSTDIR does not leave it behind (un.escritorioWaitAppExit).
-;   * Data (%LOCALAPPDATA%\Escritorio and %APPDATA%\Escritorio, runbook §11.10): interactive -> MessageBox YES/NO,
+;   * Data (%LOCALAPPDATA%\Escritorio, %APPDATA%\Escritorio and, since USO-01, %USERPROFILE%\.abajur = spool, control and
+;     diag of the hooks; runbook §11.10): interactive -> MessageBox YES/NO,
 ;     default NO; /S -> never deleted. After deleting, no *.db, *.db-wal, *.db-shm nor *.bak-v* may remain.
 ;   * The deletion function is the SAME in both flavours; only where the roots and the confirmation come from differs:
 ;       release: local root = environment variable LOCALAPPDATA (what resolveControlDataDir of the app uses), profile
 ;                root = shell folder $APPDATA (current user); confirmation = the MessageBox only.
-;       test   : (compile time, APP_ID app.escritorio.desktop.test) both roots come from ESCRITORIO_TEST_UNINSTALL_DATA_ROOT
-;                (<root>\local\Escritorio and <root>\roaming\Escritorio), which must be an existing folder inside
+;       test   : (compile time, APP_ID app.escritorio.desktop.test) the roots come from ESCRITORIO_TEST_UNINSTALL_DATA_ROOT
+;                (<root>\local\Escritorio, <root>\roaming\Escritorio and <root>\home\.abajur), which must be an existing folder inside
 ;                $TEMP, else nothing is deleted; confirmation = the MessageBox, or `--escritorio-test-delete-data` on the
 ;                command line of a silent uninstall. The test build has NO code path to the real folders.
 ;   * Test build only: before removing hooks, CLAUDE_CONFIG_DIR and LOCALAPPDATA must both point inside $TEMP (the
@@ -54,6 +55,7 @@
 !endif
 
 !define ESCRITORIO_DATA_DIR_NAME "Escritorio"
+!define ESCRITORIO_HOOKS_DIR_NAME ".abajur"
 
 !ifndef BUILD_UNINSTALLER
 ; See the header. $keepShortcuts is the template's own variable (installSection.nsh), declared before this macro is
@@ -77,6 +79,7 @@ Var escritorioArg      ; input of the helper functions
 Var escritorioOut      ; output of the helper functions ("1" / "0")
 Var escritorioLocalDir
 Var escritorioProfileDir
+Var escritorioHooksDir     ; %USERPROFILE%\.abajur: spool, control and diag of the hooks (USO-01); "" = do not touch
 
 !macro customUnInit
   StrCpy $escritorioSilent "0"
@@ -115,6 +118,17 @@ Function un.escritorioIsDataDir
   ${If} $escritorioOut == "1"
     ${GetFileName} $escritorioArg $R3
     ${If} $R3 != "${ESCRITORIO_DATA_DIR_NAME}"
+      StrCpy $escritorioOut "0"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; $escritorioArg = folder. $escritorioOut = "1" when it is an absolute local path whose last component is .abajur.
+Function un.escritorioIsHooksDir
+  Call un.escritorioIsAbsoluteLocal
+  ${If} $escritorioOut == "1"
+    ${GetFileName} $escritorioArg $R3
+    ${If} $R3 != "${ESCRITORIO_HOOKS_DIR_NAME}"
       StrCpy $escritorioOut "0"
     ${EndIf}
   ${EndIf}
@@ -245,6 +259,11 @@ Function un.escritorioDeleteData
   Delete "$escritorioLocalDir\escritorio.db.bak-v*"
   RMDir /r "$escritorioLocalDir"
   RMDir /r "$escritorioProfileDir"
+  ; USO-01: spool, control (ctl.key, ctl.key.sealed) and diag of the hooks live in %USERPROFILE%\.abajur. The variable is
+  ; empty when the guard in un.escritorioMaybeDeleteData refused the folder (wrong name or a junction/symlink).
+  ${If} $escritorioHooksDir != ""
+    RMDir /r "$escritorioHooksDir"
+  ${EndIf}
   StrCpy $escritorioOut "0"
   ${If} ${FileExists} "$escritorioLocalDir\*.db"
   ${OrIf} ${FileExists} "$escritorioLocalDir\*.db-wal"
@@ -266,11 +285,15 @@ Function un.escritorioMaybeDeleteData
     GetFullPathName $R0 $escritorioArg
     StrCpy $escritorioLocalDir "$R0\local\${ESCRITORIO_DATA_DIR_NAME}"
     StrCpy $escritorioProfileDir "$R0\roaming\${ESCRITORIO_DATA_DIR_NAME}"
+    StrCpy $escritorioHooksDir "$R0\home\${ESCRITORIO_HOOKS_DIR_NAME}"
   !else
     ReadEnvStr $R0 LOCALAPPDATA
     StrCpy $escritorioLocalDir "$R0\${ESCRITORIO_DATA_DIR_NAME}"
     SetShellVarContext current
     StrCpy $escritorioProfileDir "$APPDATA\${ESCRITORIO_DATA_DIR_NAME}"
+    ; USERPROFILE is what os.homedir() of the app (and of the hook) uses to build %USERPROFILE%\.abajur.
+    ReadEnvStr $R0 USERPROFILE
+    StrCpy $escritorioHooksDir "$R0\${ESCRITORIO_HOOKS_DIR_NAME}"
   !endif
   ; Guard: an empty or non-absolute root deletes nothing (neither folder).
   StrCpy $escritorioArg $escritorioLocalDir
@@ -282,6 +305,25 @@ Function un.escritorioMaybeDeleteData
   ${OrIf} $escritorioOut != "1"
     DetailPrint "Pasta de dados inválida; nenhum dado apagado."
     Return
+  ${EndIf}
+  ; The hooks folder (.abajur) has its own guard: absolute path whose last component is .abajur and NOT a reparse point
+  ; (junction/symlink, attribute 0x400: RMDir /r must never be pointed through a link). If refused, only that folder is
+  ; skipped; the other two are still handled. A missing folder (attributes -1) is harmless.
+  StrCpy $escritorioArg $escritorioHooksDir
+  Call un.escritorioIsHooksDir
+  ${If} $escritorioOut != "1"
+    StrCpy $escritorioHooksDir ""
+    DetailPrint "Pasta dos hooks (.abajur) inválida; ela não será apagada."
+  ${Else}
+    StrCpy $R0 $escritorioHooksDir
+    System::Call 'kernel32::GetFileAttributesW(w R0) i .R1'
+    ${If} $R1 != -1
+      IntOp $R2 $R1 & 0x400
+      ${If} $R2 != 0
+        StrCpy $escritorioHooksDir ""
+        DetailPrint "A pasta dos hooks (.abajur) é um link; ela não será apagada."
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 
   ${If} $escritorioSilent == "1"
@@ -299,7 +341,7 @@ Function un.escritorioMaybeDeleteData
       Return
     !endif
   ${Else}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus dados do Abajur?$\r$\n$\r$\nSe você escolher Sim, serão apagados para sempre:$\r$\n$\r$\n$escritorioLocalDir$\r$\n   o banco (escritorio.db, escritorio.db-wal, escritorio.db-shm) e os backups do banco (escritorio.db.bak-v*), o spool dos hooks, os backups do settings.json do Claude Code, a chave e o estado do controle, os transcripts e os logs$\r$\n$\r$\n$escritorioProfileDir$\r$\n   o perfil do aplicativo (preferências e armazenamento da janela)$\r$\n$\r$\nEscolha Não (padrão) para manter os dados: uma nova instalação do Abajur volta a usá-los." IDYES escritorio_delete_confirmed
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus dados do Abajur?$\r$\n$\r$\nSe você escolher Sim, serão apagados para sempre:$\r$\n$\r$\n$escritorioLocalDir$\r$\n   o banco (escritorio.db, escritorio.db-wal, escritorio.db-shm) e os backups do banco (escritorio.db.bak-v*), o spool dos hooks, os backups do settings.json do Claude Code, a chave e o estado do controle, os transcripts e os logs$\r$\n$\r$\n$escritorioProfileDir$\r$\n   o perfil do aplicativo (preferências e armazenamento da janela)$\r$\n$\r$\n$escritorioHooksDir$\r$\n   o spool, a chave do controle e o diagnóstico dos hooks$\r$\n$\r$\nEscolha Não (padrão) para manter os dados: uma nova instalação do Abajur volta a usá-los." IDYES escritorio_delete_confirmed
     DetailPrint "Dados do Abajur preservados."
     Return
     escritorio_delete_confirmed:

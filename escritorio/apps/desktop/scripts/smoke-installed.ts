@@ -831,6 +831,14 @@ async function runFlavor(name: InstallerFlavor): Promise<void> {
     existsSync(path.join(seeded.dataDir, 'escritorio.db')) &&
       existsSync(path.join(seeded.dataDir, 'escritorio.db.bak-v1-20261028')),
   );
+  // USO-01: the hooks folder (%USERPROFILE%\.abajur) of the isolated profile is data too.
+  const hooksHome = path.join(tmp, 'home', '.abajur');
+  mkdirSync(path.join(hooksHome, 'control'), { recursive: true });
+  writeFileSync(path.join(hooksHome, 'control', 'ctl.key'), 'smoke', 'utf8');
+  check(
+    `${name}: silent uninstall preserved %USERPROFILE%\\.abajur`,
+    existsSync(path.join(hooksHome, 'control', 'ctl.key')),
+  );
 
   if (name === 'test') {
     // Reinstall, then uninstall deleting the data (test flavour only: roots from ESCRITORIO_TEST_UNINSTALL_DATA_ROOT).
@@ -857,6 +865,10 @@ async function runFlavor(name: InstallerFlavor): Promise<void> {
       'test: data deleted (no *.db / *.db-wal / *.db-shm / *.bak-v*)',
       leftoverDb.length === 0,
       leftoverDb.join(', '),
+    );
+    check(
+      'test: data deleted also removed %USERPROFILE%\\.abajur of the isolated profile',
+      !existsSync(hooksHome),
     );
 
     // Guard counter-proof: CLAUDE_CONFIG_DIR outside %TEMP% (never created) -> exit 3, nothing removed.
@@ -1013,7 +1025,7 @@ try {
 say('');
 say('=== the real places ===');
 check(
-  'real %APPDATA%\\Escritorio*, %LOCALAPPDATA%\\Escritorio and ~/.claude/settings.json untouched (stat walk)',
+  'real %APPDATA%\\Escritorio*, %LOCALAPPDATA%\\Escritorio, %USERPROFILE%\\.abajur and ~/.claude/settings.json untouched (stat walk)',
   isUntouched(diffSnapshots(realBefore, snapshotRealLocations(real))),
   describeDiff(diffSnapshots(realBefore, snapshotRealLocations(real))),
 );

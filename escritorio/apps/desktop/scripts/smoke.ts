@@ -1229,7 +1229,7 @@ if (!isDryRun) {
   // The real places must be exactly as they were: nothing added, removed or modified.
   const diff = diffSnapshots(realBefore, snapshotRealLocations(real));
   check(
-    'real %APPDATA%\\Escritorio*, %LOCALAPPDATA%\\Escritorio and the Claude Code settings.json are untouched (before/after)',
+    'real %APPDATA%\\Escritorio*, %LOCALAPPDATA%\\Escritorio, %USERPROFILE%\\.abajur and the Claude Code settings.json are untouched (before/after)',
     isUntouched(diff),
     {
       entriesCompared: realBefore.size,

@@ -100,6 +100,8 @@ export interface RealLocations {
   readonly appDataDirs: readonly string[];
   /** `%LOCALAPPDATA%\Escritorio`. */
   readonly localDataDir: string | undefined;
+  /** USO-01: `%USERPROFILE%\.abajur` (spool, control key and diagnostics of the hooks). */
+  readonly hooksDir: string | undefined;
   /** The `settings.json` of Claude Code the hooks installer would write. */
   readonly claudeSettings: string | undefined;
 }
@@ -118,9 +120,11 @@ export function realLocations(env: Env, claudeSettings: string | undefined): Rea
     }
   }
   const local = env.LOCALAPPDATA;
+  const home = env.USERPROFILE;
   return {
     appDataDirs,
     localDataDir: local === undefined || local === '' ? undefined : path.join(local, 'Escritorio'),
+    hooksDir: home === undefined || home === '' ? undefined : path.join(home, '.abajur'),
     claudeSettings,
   };
 }
@@ -153,6 +157,7 @@ export function snapshotRealLocations(locations: RealLocations): Map<string, str
   const snapshot = new Map<string, string>();
   for (const dir of locations.appDataDirs) walk(dir, snapshot);
   if (locations.localDataDir !== undefined) walk(locations.localDataDir, snapshot);
+  if (locations.hooksDir !== undefined) walk(locations.hooksDir, snapshot);
   if (locations.claudeSettings !== undefined) walk(locations.claudeSettings, snapshot);
   return snapshot;
 }

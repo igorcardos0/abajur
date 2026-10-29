@@ -555,15 +555,17 @@ Informação para o techlead: o Node 24.22.0 embutido no Electron 45 tem **`node
 
 ### 11.10 Dados do usuário: desinstalação e "apagar projeto" (pedido O3-CORR-1-dados §3)
 
-Tudo o que o app grava de pessoal fica em `%LOCALAPPDATA%\Escritorio\` (banco, spool, chave e estado do controle, transcripts,
-logs) e em `%APPDATA%\Escritorio` (perfil do Chromium). Os dois são **dados pessoais**: o instalador (O4) nunca os apaga
+Tudo o que o app grava de pessoal fica em `%LOCALAPPDATA%\Escritorio\` (banco, estado do controle, transcripts, logs), em
+`%USERPROFILE%\.abajur\` (USO-01: `spool\`, `control\` com `ctl.key` e `ctl.key.sealed`, e `diag\` dos hooks) e em
+`%APPDATA%\Escritorio` (perfil do Chromium). Os três são **dados pessoais**: o instalador (O4) nunca os apaga
 sozinho numa atualização, e a desinstalação pergunta antes de apagá-los.
 
 | Item | Caminho | Quando é removido |
 |---|---|---|
 | Banco SQLite | `%LOCALAPPDATA%\Escritorio\escritorio.db`, mais `-wal` e `-shm` | Desinstalação com "remover meus dados"; "apagar projeto" apaga só as linhas do projeto (com `secure_delete`, `incremental_vacuum` e `wal_checkpoint(TRUNCATE)`) |
 | **Backups de migration** | `%LOCALAPPDATA%\Escritorio\escritorio.db.bak-v<versão>-<data>` (no máximo 3, ao lado do banco) | **Junto com o banco**, na desinstalação com remoção de dados, e **também** em "apagar projeto" (`packages/db/src/repos/delete-project.ts` remove `<db>.bak-v*`; senão o texto antigo sobrevive no backup) |
-| Spool dos hooks, chave, estado do controle, transcripts, logs | subpastas de `%LOCALAPPDATA%\Escritorio\` | Desinstalação com "remover meus dados" |
+| Estado do controle, transcripts, logs, backups do `settings.json` | subpastas de `%LOCALAPPDATA%\Escritorio\` | Desinstalação com "remover meus dados" |
+| **Spool, chave do controle e diagnóstico dos hooks** (USO-01) | `%USERPROFILE%\.abajur\{spool,control,diag}` (sem `*.db`) | Desinstalação com "remover meus dados"; sem apagar dados a pasta é preservada. A guarda recusa nome diferente de `.abajur` e pasta que seja junction/symlink (a pasta é pulada, as outras duas continuam) |
 | Perfil do Chromium | `%APPDATA%\Escritorio` | Desinstalação com "remover meus dados" |
 
 Regra para o script de desinstalação (NSIS, O4): apagar `escritorio.db*` com o glob `escritorio.db.bak-v*` incluído, nunca só
@@ -669,7 +671,7 @@ O `ingest/ports.ts` ainda tem `mode: 'inline'` como reserva (testes); o app real
 | `CLAUDE_CONFIG_DIR` | `<tmp>\claude-config` (vazia) | `~/.claude`: o ingestor e os transcripts só **leem** `projects\` |
 | `ESCRITORIO_CLAUDE_SETTINGS_PATH` | `<tmp>\claude-settings\settings.json` (não existe) | o `settings.json` real: nenhum hook real é instalado ou alterado |
 
-`USERPROFILE`/`HOME` não são trocados (não é preciso: os dois caminhos acima já cobrem o que o app lê). **Prova** de que nada do usuário foi tocado: o smoke lista (nome, tamanho e data de modificação, nunca o conteúdo) `%APPDATA%\Escritorio*`, `%LOCALAPPDATA%\Escritorio` e o `settings.json` real antes de iniciar e de novo depois, e **falha** se qualquer entrada foi acrescentada, removida ou alterada (`entriesCompared`, `added`, `removed`, `changed` no log). Limite: uma instância real do app (ou do Claude Code) escrevendo nessas pastas durante os ~10 s do smoke apareceria como mudança.
+`USERPROFILE` aponta para `<tmp>\home` (USO-01: o app grava `%USERPROFILE%\.abajur`, spool e chave dos hooks); `HOME` não é trocado. **Prova** de que nada do usuário foi tocado: o smoke lista (nome, tamanho e data de modificação, nunca o conteúdo) `%APPDATA%\Escritorio*`, `%LOCALAPPDATA%\Escritorio`, `%USERPROFILE%\.abajur` e o `settings.json` real antes de iniciar e de novo depois, e **falha** se qualquer entrada foi acrescentada, removida ou alterada (`entriesCompared`, `added`, `removed`, `changed` no log). Limite: uma instância real do app (ou do Claude Code) escrevendo nessas pastas durante os ~10 s do smoke apareceria como mudança.
 
 **O que a execução prova** (cada item com a evidência no log):
 
@@ -785,9 +787,9 @@ Tudo em arquivos de infra da casca; o `src/main/index.ts` só os registra.
 1. **Pasta de hooks somente leitura — DECIDIDO (a) instalação por usuário.** O `install` dos hooks grava `escritorio-hook.json`
    e atualiza o `manifest.json` em `<binDir>` = `<resources>\hooks`. Com `perMachine:false` a pasta é **gravável**
    (`%LOCALAPPDATA%\Programs\...`), então o `install` funciona e nada de código mudou. **Ressalva nova:** numa
-   **atualização** o NSIS recria essa pasta e o `escritorio-hook.json` por máquina se perde (os hooks ficam sem
-   configuração até reinstalar) — a opção (b) (configuração **fora** da pasta do app) resolveria isso: pedido O4-IN-02 §2
-   ao lead-backend.
+   **atualização** o NSIS recria essa pasta e o `escritorio-hook.json` por máquina se perde. **Resolvido no app (USO-12):**
+   no arranque o `reconcile` o regenera (e a entrada dele no manifesto) quando os hooks já estão no `settings.json`; o pedido
+   O4-IN-02 §2 (configuração fora da pasta do app) deixa de ser necessário e fica só como defesa opcional.
 2. **AppUserModelID** do instalador = `app.escritorio.desktop` (release) / `app.escritorio.desktop.test` (teste) (§12.10, §14.3).
 3. **`asarUnpack` conforme §12.9; `npmRebuild: false`.** O renderer agora vai **dentro** do asar (não em `extraResources`).
    Pendência de segurança: `asarUnpack` do `@anthropic-ai/**` inteiro deixa o `sdk.mjs` fora da integridade — decisão no
@@ -926,8 +928,10 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
   - Se já existe uma instalação do mesmo appId, o instalador **roda o desinstalador dela** antes (`uninstallOldVersion`,
     mesmo com `/D` para outra pasta). Por isso o smoke recusa instalar um sabor que já esteja instalado no PC (§14.9).
 - **Atualizar:** o instalador novo roda o desinstalador antigo com `/S /KEEP_APP_DATA --updated`; **não** mexe em hooks
-  nem em dados. (Ressalva: numa atualização a pasta `resources\hooks` é recriada e o `escritorio-hook.json` por máquina
-  se perde — pedido O4-IN-02 §2.)
+  nem em dados. A pasta `resources\hooks` é recriada e o `escritorio-hook.json` por máquina se perde, mas o **app se
+  repara sozinho no arranque** (USO-12): o `reconcile` regenera o config (com `spool_dir` e `key_file` em
+  `%USERPROFILE%\.abajur`) quando os hooks já estão no `settings.json` e registra
+  `{"event":"hooks_config_reconcile","outcome":"rewritten"}` em `<dataDir>\logs\hooks.jsonl`. Sem ação do usuário.
 - **Desinstalar (silencioso):** `"<instalação>\Uninstall Abajur.exe" /S`. O desinstalador do NSIS **se recopia para
   `%TEMP%`** e relança, então o primeiro processo retorna na hora. Para esperar o fim e ler o código de saída de verdade,
   rode-o **no lugar**: `"<instalação>\Uninstall Abajur.exe" /S _?=<instalação>` (`_?=` é o último argumento, sem aspas;
@@ -940,15 +944,16 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
   ambiente isolado (`CLAUDE_CONFIG_DIR`/`LOCALAPPDATA` fora de `%TEMP%`) · `4` apagar dados confirmado mas sobrou banco.
 - **Apagar dados** só acontece com confirmação: na produção, só no desinstalador **interativo** (MessageBox, padrão NÃO);
   o `/S` **nunca** apaga na produção. No build de teste, `/S --escritorio-test-delete-data` com
-  `ESCRITORIO_TEST_UNINSTALL_DATA_ROOT=<raiz em %TEMP%>` apaga `<raiz>\local\Escritorio` e `<raiz>\roaming\Escritorio`.
+  `ESCRITORIO_TEST_UNINSTALL_DATA_ROOT=<raiz em %TEMP%>` apaga `<raiz>\local\Escritorio`, `<raiz>\roaming\Escritorio` e
+  `<raiz>\home\.abajur`. Na produção, o interativo com Sim apaga também `%USERPROFILE%\.abajur` (spool, `control\`, `diag\`).
 - **Rollback de uma versão:** reinstale o instalador anterior (mesma versão → mesma pasta). Como é por usuário e sem feed
   de atualização, não há downgrade automático; guarde os instaladores e os `build-info.json` de cada release.
 
 ### 14.6 Onde ficam os dados e como recuperar o backup do `settings.json`
 
 - **Dados pessoais:** `%LOCALAPPDATA%\Escritorio\` (banco `escritorio.db` + `-wal`/`-shm`, backups `escritorio.db.bak-v*`,
-  spool, chave e estado do controle, transcripts, logs, **backups do `settings.json`**) e `%APPDATA%\Escritorio` (perfil
-  do Chromium). Ver §11.10.
+  estado do controle, transcripts, logs, **backups do `settings.json`**), `%USERPROFILE%\.abajur\` (spool, `ctl.key` e
+  `ctl.key.sealed` em `control\`, `diag\` dos hooks; USO-01) e `%APPDATA%\Escritorio` (perfil do Chromium). Ver §11.10.
 - **Backup do `settings.json`:** o `--escritorio-uninstall-hooks` (e o `install`/`uninstall` dos hooks) grava uma cópia
   datada do `settings.json` **antes** de alterá-lo em `%LOCALAPPDATA%\Escritorio\backups\settings-<AAAA-MM-DDTHH-mm-ss-SSSZ>.json`
   (`@escritorio/hooks`, no máximo 20, arquivos de terceiros nunca são tocados). **Restaurar:** `restoreBackup` /
@@ -964,7 +969,8 @@ controlar o app **instalado** com o Playwright (R-01 de `docs/qa/estrategia.md`)
 | Desinstalador sai com 2 | `--escritorio-uninstall-hooks` falhou (settings ilegível, backup ou escrita falhou) | Confira o `settings.json`; os arquivos do app **não** são removidos |
 | `check-fuses` falha num exe | fuse divergente (build velho ou corrompido) | Regere o instalador (`pnpm dist:snapshot`); o `package.ts` já barra isso no empacotamento |
 | Asar adulterado abre | integridade desligada | Confirme `EnableEmbeddedAsarIntegrityValidation ON` (`check:fuses`) e o recurso `INTEGRITY/ELECTRONASAR` no exe |
-| Hooks sem configuração depois de atualizar | o `escritorio-hook.json` por máquina foi recriado | Reinstale os hooks pela UI; correção definitiva: pedido O4-IN-02 §2 |
+| Hooks sem configuração logo depois de atualizar | o `escritorio-hook.json` por máquina foi recriado pelo instalador | Resolvido pelo app no arranque (USO-12): abra o Abajur e confira `hooks.jsonl` com `hooks_config_reconcile` / `rewritten`. Se não sair, veja a linha `[runtime] hooks:reconcile:<outcome>` abaixo |
+| `[runtime] hooks:reconcile:<outcome>` no log do app | o reparo do config dos hooks no arranque não conseguiu reescrever (binário diferente do manifesto, pasta `.abajur` com junction/symlink, `settings.json` ilegível) | Reinstale os hooks pela UI; se for `HOOKS_DIR_UNSAFE`, remova o link em `%USERPROFILE%\.abajur` |
 | `smoke:installed` diz `REFUSED` no pre-flight | o sabor está instalado de verdade no PC, ou um `Abajur.exe`/`Abajur Teste.exe` está rodando | Correto: instalar por cima rodaria o desinstalador da instalação real. Rode o smoke num PC/usuário sem o Abajur instalado, ou feche o app |
 | Sobra `%APPDATA%\Abajur` (Local State, GPUPersistentCache, ShaderCache) depois de desinstalar | o `--escritorio-uninstall-hooks` roda antes do app trocar a `userData`, e o Chromium cria o perfil padrão | Inofensivo (só caches). O smoke apaga o que ele mesmo criou; correção no app: pedido O4-IN-02 §5 |
 
