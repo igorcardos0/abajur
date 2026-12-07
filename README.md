@@ -1,12 +1,23 @@
-# Time de Desenvolvimento — Agentes do Claude Code
+# Abajur
 
-Um time de **41 agentes** organizado em hierarquia: um **TechLead** que conversa com você, faz só as perguntas que
-importam, monta o plano e delega para **10 leads** (incluindo os setores de vídeo e de mídia social), e cada lead delega
-para **3 subagentes** especialistas, revisa e corrige.
+**A team of 41 AI agents for Claude Code, and a desktop app that shows the team working live.**
+
+Abajur has two parts that work together:
+
+| Part | What it is | Folder |
+|---|---|---|
+| **Agent team** | 41 Claude Code agents organized as a hierarchy: one TechLead, 10 leads and 30 specialist subagents. You talk to the TechLead; it plans, delegates, reviews and delivers. | [`agents/`](agents), [`skills/`](skills), [`time-dev/`](time-dev) |
+| **Abajur desktop app** | A Windows app (Electron + Next.js) that draws the team as an isometric pixel-art office and lets you watch, pause, message and approve agents in real time. | [`escritorio/`](escritorio) |
+
+Personal project, built and tested end to end by one developer. Status: work in progress.
+
+---
+
+## 1. The agent team
 
 ```
-Você
- └── techlead  (modo rápido: 0–4 perguntas · modo completo: 10–30 → plano → aprovação → ondas → gates → entrega)
+You
+ └── techlead   (fast mode: 0–4 questions · full mode: 10–30 → plan → approval → waves → gates → delivery)
        ├── lead-frontend   → frontend-ui · frontend-performance-seo · frontend-cro-analytics
        ├── lead-backend    → backend-api · backend-dados-cache · backend-async-integracoes
        ├── lead-dados      → dados-modelagem · dados-pipelines · dados-warehouse-qualidade
@@ -19,68 +30,103 @@ Você
        └── lead-social     → social-estrategista · social-redator · social-designer
 ```
 
-## Como usar
+**How the TechLead works**
 
-| Onde | Como |
-|---|---|
-| App do Claude (aba Code) | Abra a pasta do projeto e digite `/techlead <o que você quer construir>` |
-| Terminal | `claude --agent techlead` dentro da pasta do projeto |
-| Projeto que sempre usa o TechLead | Em `.claude/settings.json` do projeto: `{ "agent": "techlead" }` |
+1. Recognizes the folder (new project, existing project or resume).
+2. Identifies the project type (app, site, web system, Windows system, design, video, social media) and builds the smallest team that fits.
+3. **Fast mode (default):** at most 4 questions in one round, or none when the request is clear. **Full mode:** a 10–30 question questionnaire.
+4. Writes `docs/techlead/PLANO.md` and asks for your approval.
+5. Runs the work in **waves**, calling leads in parallel. Each lead delegates to up to 3 subagents, reviews the result and only writes code to fix what the subagents got wrong.
+6. Applies **QA and security gates** proportional to the project (login, payments, sensitive data).
+7. Delivers with evidence (lint, typecheck, tests, build) and run instructions.
 
-O TechLead:
-1. Reconhece a pasta (projeto novo, existente ou retomada).
-2. Identifica o **tipo de projeto** (aplicativo, site ou landing, sistema web, sistema Windows, design ou marca, vídeo,
-   mídia social, outro) e monta o **time enxuto** para ele: uma landing vai direto para o frontend; um sistema robusto usa os leads
-   necessários.
-3. **Modo rápido (padrão):** no máximo 4 perguntas numa rodada, ou nenhuma se o pedido já for claro.
-   **Modo completo:** peça "modo completo" (ou `/techlead completo ...`) para o questionário de 10 a 30 perguntas.
-4. Escreve `docs/techlead/PLANO.md` (curto no modo rápido) e pede sua aprovação.
-5. Executa em **ondas**, chamando os leads em paralelo. Cada lead delega para os subagentes necessários (até 3),
-   revisa a entrega e **só escreve código para corrigir o que os subagentes fizeram**.
-6. Passa por **gates de QA e Segurança proporcionais ao projeto** (sistemas com login, pagamento ou dados sensíveis);
-   achados voltam para o lead dono corrigir.
-7. Entrega com evidências (lint, typecheck, testes, build) e instruções para rodar.
+Commit, push, deploy, cloud spending and store publishing **only happen with your authorization**.
 
-Tudo fica registrado em `docs/techlead/` do projeto, então dá para retomar em outra sessão com `/techlead`.
+### Install
 
-Commit, push, deploy, gastos em cloud e publicação em loja **só acontecem com a sua autorização**
-(o questionário pergunta isso).
-
-## Estrutura desta pasta (fonte)
-
-```
-AGENTES/
-├── agents/              # definições dos 41 agentes (frontmatter + prompt + "Como me usar")
-│   ├── techlead.md
-│   ├── frontend/  backend/  dados/  infra/  design/  qa/  seguranca/  mobile/  video/  social/
-├── skills/techlead/     # playbook do TechLead, banco de perguntas, template do plano
-├── time-dev/            # PROTOCOLO, PADRÕES TÉCNICOS e CONTRATOS do time
-├── install.ps1          # instala/atualiza no ~/.claude (global)
-└── validar.ps1          # valida as definições
-```
-
-Esta pasta é a **fonte**. A instalação global fica em:
-- `~/.claude/agents/time-dev/` — agentes
-- `~/.claude/skills/techlead/` — skill `/techlead`
-- `~/.claude/time-dev/` — protocolo e padrões (lidos pelos agentes)
-
-## Instalar / atualizar
-
-Edite os arquivos aqui e rode:
+Requires Claude Code and PowerShell.
 
 ```powershell
 .\install.ps1
 .\validar.ps1 -Caminho "$HOME\.claude\agents\time-dev"
 ```
 
-Depois, reinicie as sessões abertas do Claude Code para carregar as mudanças.
+Then restart open Claude Code sessions. Use it in two ways:
 
-## Detalhes técnicos
+| Where | How |
+|---|---|
+| Claude app (Code tab) | Open the project folder and type `/techlead <what you want to build>` |
+| Terminal | `claude --agent techlead` inside the project folder |
 
-- **Aninhamento**: subagentes podem chamar subagentes até 3 camadas abaixo da sessão principal (padrão do Claude Code ≥ 2.1.219).
-  Este time usa 2 camadas (leads e subagentes). Se você definir `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, use **2 ou mais**.
-- **Subagentes não delegam**: todos têm `disallowedTools: Agent`.
-- **O TechLead precisa ser a sessão principal**, porque subagentes não podem fazer perguntas ao usuário.
-- **Modelo**: todos usam `opus`; TechLead e leads com `effort: xhigh`, subagentes com `effort: high`.
-  Isso prioriza qualidade e consome bastante uso; para economizar, troque `model`/`effort` nos arquivos e reinstale.
-- **Memória**: os leads usam `memory: project` e guardam aprendizados do projeto em `.claude/agent-memory/<lead>/`.
+Installation targets: `~/.claude/agents/time-dev/` (agents), `~/.claude/skills/techlead/` (the `/techlead` skill) and `~/.claude/time-dev/` (protocol and standards).
+
+### Technical notes
+
+- **Nesting:** subagents may call subagents up to 3 levels below the main session (Claude Code ≥ 2.1.219). This team uses 2 levels. If you set `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, use 2 or more.
+- **Subagents do not delegate:** all have `disallowedTools: Agent`.
+- **The TechLead must be the main session**, because subagents cannot ask the user questions.
+- **Models:** all agents use `opus`; the TechLead and leads run with `effort: xhigh`, subagents with `effort: high`. This favors quality and uses a lot of quota; change `model`/`effort` in the files and reinstall to save.
+- **Memory:** leads use `memory: project` and keep project learnings in `.claude/agent-memory/<lead>/`.
+
+---
+
+## 2. The Abajur desktop app
+
+A Windows app that shows Claude Code agents working, live. From the app you can:
+
+- follow each agent: current task, tools used, briefing and report;
+- watch the **replay** of past runs and see metrics (time, tokens, actions, bottlenecks);
+- **control the team**: message an agent, pause, resume or stop it, answer the TechLead, approve permissions and start new projects.
+
+**How data gets in.** Claude Code's **global hooks** send events from any session, in the Claude app or in the terminal. Sessions started by Abajur itself run through the **Claude Agent SDK** with full control. Everything stays local in a SQLite database, with secrets masked before they are stored.
+
+**Design decisions**
+- Native **Rust** hook client, authenticated **named pipe**, and redaction in the hook before anything is written to disk.
+- Agent SDK sessions with `settingSources: ["user"]` and no `bypassPermissions`.
+- UUIDv7 event ids; spool-and-ingest so no events are lost while the app is closed.
+- Design targets: events visible in under 1 s (p95), sustained ingestion of 500+ events/s, and a frame budget of `max(16 ms, 1.05 × refresh period)`.
+
+**Stack:** Electron, Next.js, React, TypeScript, Rust, Claude Agent SDK, SQLite, Vitest, Playwright, pnpm workspaces + Turborepo.
+
+**Monorepo layout (`escritorio/`)**
+
+| Package | Role |
+|---|---|
+| `apps/desktop` | Electron shell, session host, installer config |
+| `apps/web` | UI (Next.js) |
+| `packages/core` | Event pipeline, redaction, metrics, office state |
+| `packages/hooks` | Native Rust hook binaries and installer |
+| `packages/office-engine` | Isometric office rendering |
+| `packages/db` | SQLite schema, migrations and benchmarks |
+| `packages/contracts`, `design-tokens`, `brand-assets`, `config` | Shared contracts, design system and tooling |
+
+**Run it (Node ≥ 24, pnpm)**
+
+```powershell
+cd escritorio
+pnpm install
+pnpm run verify         # supply-chain check, lint, typecheck, tests, build
+pnpm run start:desktop  # build and open the app
+```
+
+Docs, decision records (ADRs), security evidence and QA reports are in [`escritorio/docs`](escritorio/docs).
+
+---
+
+## Repository layout
+
+```
+.
+├── agents/        # definitions of the 41 agents (frontmatter + prompt + usage)
+├── skills/        # TechLead playbook, question bank, plan template
+├── time-dev/      # protocol, technical standards and contracts of the team
+├── escritorio/    # Abajur desktop app (monorepo)
+├── install.ps1    # installs/updates the team in ~/.claude
+└── validar.ps1    # validates the agent definitions
+```
+
+The agent prompts and project documents are written in Portuguese.
+
+## Author
+
+Igor Cardoso, [github.com/igorcardos0](https://github.com/igorcardos0)
